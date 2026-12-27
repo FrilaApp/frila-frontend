@@ -126,7 +126,7 @@ export default function DenunciarImagemIntima({ loaderData, actionData }: Route.
       </section>
       {recebido ? (
         <div ref={recibo} role="status" tabIndex={-1} className="font-semibold">
-          <p>{(recebido.menor ? u.comSim.replace("{situacao}", u.aEquipeJaSabe) : t.recibo).replace("{protocolo}", recebido.protocolo)}</p>
+          <p>{(recebido.menor ? u.comSim.replace("{situacao} ", "") : t.recibo).replace("{protocolo}", recebido.protocolo)}</p>
         </div>
       ) : (
         <>

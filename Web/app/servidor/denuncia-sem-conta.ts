@@ -1,10 +1,9 @@
 /**
- * `notificar_conteudo` (contrato 0.2.139, origem assinada na 0.2.155): o aviso de quem não tem conta. Sai só com a chave
+ * Edge Function `notificar-conteudo` (contrato 0.2.155): o aviso de quem não tem conta, com a origem assinada. Sai só com a chave
  * publicável, também quando há sessão aberta. Nenhum aviso é recusado por limite; cada campo tem teto, com erro claro e
  * sem corte. A resposta do servidor é a mesma, ache ou não o conteúdo, e a tela não afirma mais do que ela.
  */
 import type { AmbienteDoSupabase } from "./ambiente";
-import { criarApi } from "./api";
 import { chaveDerivada } from "./chave-derivada";
 import { caracteres, CONTEUDOS, IDADES, MOTIVOS_URGENTES, PAPEIS, protocoloCurto, REPRESENTACOES } from "./profissional/moderacao";
 import { cabecalhosDoIpDoAviso, type ChavesDoIp } from "./saida-rest";
@@ -69,15 +68,26 @@ export async function avisar(ambiente: AmbienteDoSupabase | null, origem: Origem
   const corpo = corpoDoAviso(valores);
   const chave = await chaveDerivada("aviso-sem-conta", envio, JSON.stringify(corpo));
   try {
-    const { data, error, response } = await criarApi(ambiente).POST("/rpc/notificar_conteudo", {
-      body: { ...corpo, chave } as never,
-      headers: (await cabecalhosDoIpDoAviso(origem.chaves, origem.visitante, chave)) ?? {},
-      signal: AbortSignal.timeout(PRAZO_MS),
-    });
-    const protocolo = (data as { protocolo?: unknown } | undefined)?.protocolo;
-    if (typeof protocolo === "string" && protocolo) return { tipo: "recebido", protocolo: protocoloCurto(protocolo), menor: valores.parece_menor === "sim" };
-    const recusado = CAMPOS_DO_AVISO.find((campo) => campo === (error as { details?: string } | undefined)?.details);
-    return response.status === 422 && recusado ? { tipo: "confira", erros: { [recusado]: "invalido" } } : { tipo: "falha" };
+    // A porta é a função, e não a RPC. Os tipos gerados ganham o caminho quando o contrato dela entrar.
+    const resposta = await fetch(
+      new Request(`${ambiente.url}/functions/v1/notificar-conteudo`, {
+        method: "POST",
+        headers: {
+          apikey: ambiente.chavePublicavel,
+          Authorization: `Bearer ${ambiente.chavePublicavel}`,
+          "Content-Type": "application/json",
+          ...(await cabecalhosDoIpDoAviso(origem.chaves, origem.visitante, chave)),
+        },
+        body: JSON.stringify({ ...corpo, chave }),
+        signal: AbortSignal.timeout(PRAZO_MS),
+      }),
+    );
+    const dados = (await resposta.json()) as { protocolo?: unknown; details?: unknown };
+    if (resposta.ok && typeof dados.protocolo === "string" && dados.protocolo) {
+      return { tipo: "recebido", protocolo: protocoloCurto(dados.protocolo), menor: valores.parece_menor === "sim" };
+    }
+    const recusado = CAMPOS_DO_AVISO.find((campo) => campo === dados.details);
+    return resposta.status === 422 && recusado ? { tipo: "confira", erros: { [recusado]: "invalido" } } : { tipo: "falha" };
   } catch {
     return { tipo: "falha" };
   }
