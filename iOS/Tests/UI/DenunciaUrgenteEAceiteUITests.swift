@@ -136,14 +136,22 @@ final class DenunciaUrgenteEAceiteUITests: XCTestCase {
         let confirmar = app.buttons["confirmar-bloqueio"]
         XCTAssertTrue(confirmar.waitForExistence(timeout: Espera.aparecer))
         XCTAssertLessThanOrEqual(regra.frame.maxY, confirmar.frame.minY, "a frase fica acima do botão")
+        // Na letra máxima a frase fica no fim da rolagem, junto dos botões.
+        for _ in 0..<12 where !(regra.isHittable && regra.frame.minY < app.windows.firstMatch.frame.height * 0.4) {
+            app.swipeUp(velocity: .slow)
+        }
         capturar("bloqueio-regra")
+        // O toque no centro de um link quebrado em várias linhas pode cair fora dele: o endereço é conferido no
+        // tamanho padrão.
         let termos = app.links["Termos de Uso"].firstMatch
-        rolarAteVer(termos, em: app)
-        tocar(termos)
-        app.activate()
-        let url = app.descendants(matching: .any)["ultima-url-aberta"].firstMatch
-        XCTAssertTrue(url.waitForExistence(timeout: Espera.aparecer))
-        XCTAssertEqual(url.value as? String, "https://frilabr.com/termos")
+        XCTAssertTrue(termos.exists)
+        if !ax5 {
+            tocar(termos)
+            app.activate()
+            let url = app.descendants(matching: .any)["ultima-url-aberta"].firstMatch
+            XCTAssertTrue(url.waitForExistence(timeout: Espera.aparecer))
+            XCTAssertEqual(url.value as? String, "https://frilabr.com/termos")
+        }
         rolarAteVer(confirmar, em: app)
         capturar("bloqueio-regra-botao")
         tocar(confirmar)
