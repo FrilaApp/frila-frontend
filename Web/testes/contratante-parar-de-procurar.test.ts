@@ -16,7 +16,9 @@ const chave = vi.hoisted(() => ({ ligada: true }));
 const ambiente = vi.hoisted(() => ({}) as { PARAR_DE_PROCURAR?: string });
 vi.mock("cloudflare:workers", () => ({ env: ambiente }));
 vi.mock("../app/servidor/eventos", () => ({ registrarEvento: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, profissionaisDaCasaLigado: () => false, avisoDoBloqueioLigado: () => true, pararDeProcurarLigado: () => chave.ligada }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, profissionaisDaCasaLigado: () => false, pararDeProcurarLigado: () => chave.ligada }));
+// Com o recurso do bloqueio ligado, a tela do turno oferece cancelar um profissional só.
+vi.mock("../app/servidor/configuracao", async (original) => ({ ...(await original<object>()), aceiteDoBloqueioLigado: async () => true }));
 
 const VAGA = "b027f000-0000-4000-8000-0000000000d1";
 const TURNO = "b027f000-0000-4000-8000-0000000000e1";

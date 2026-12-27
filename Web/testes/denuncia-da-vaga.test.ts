@@ -17,7 +17,7 @@ import { abrir, fecharTela } from "./queda-apoio";
 const { default: Denunciar, action: denunciar, loader: carregar } = rota;
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 const chaveDoWorker = vi.hoisted(() => ({ ligada: false }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, avisoDoBloqueioLigado: () => false, vagaNaDenunciaLigada: () => chaveDoWorker.ligada }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, vagaNaDenunciaLigada: () => chaveDoWorker.ligada }));
 
 const CASA = "0b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
 const VAGA = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f0b8a7c6d";

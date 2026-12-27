@@ -15,7 +15,7 @@ import { profissionalBloqueio } from "../app/textos/profissional-bloqueio";
 import { textos } from "../app/textos/pt-BR";
 import { abrir, fecharTela } from "./queda-apoio";
 
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => null, avisoDoBloqueioLigado: () => false }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => null,  }));
 vi.mock("cloudflare:workers", () => ({ env: {} }));
 
 const A = "11111111-1111-4111-8111-111111111111";

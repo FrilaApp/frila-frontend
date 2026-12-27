@@ -15,7 +15,6 @@ vi.mock("cloudflare:workers", () => ({ env: {} }));
 vi.mock("../app/servidor/deste-ambiente", () => ({
   vagaNaDenunciaLigada: () => false,
   apiDoUsuario: () => api,
-  avisoDoBloqueioLigado: () => false,
   authDesteAmbiente: () => auth,
   appleEntrarLigado: () => false,
   googleLigadoNesteAmbiente: () => false,

@@ -72,7 +72,10 @@ export function lerEsperaOtpDiretoSegundos(leitura: LeituraDaConfiguracao): numb
   return Math.floor(bruto);
 }
 
-/** A tela de bloquear mostra a frase da regra e manda o aceite? Sem conseguir ler, não: o bloqueio segue sem ela. */
+/**
+ * O recurso `aceite_do_bloqueio`: a frase e o aceite na tela de bloquear, o aviso do turno confirmado e o cancelamento de um
+ * profissional só. Sem conseguir ler, desligado: o bloqueio segue sem eles.
+ */
 export async function aceiteDoBloqueioLigado(api: Api | null): Promise<boolean> {
   let relogio: ReturnType<typeof setTimeout> | undefined;
   const demorou = new Promise<LeituraDaConfiguracao>((seguir) => {
