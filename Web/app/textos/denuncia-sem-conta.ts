@@ -27,7 +27,7 @@ export const denunciaSemConta = {
   enviando: "Enviando…",
   // Termina no link da Política.
   usoDosDados:
-    "Usamos o seu nome, e-mail, relato e endereço de internet (IP) para analisar o aviso, responder a você e evitar abuso. O IP fica guardado por 6 meses. O nome, o e-mail e o relato, por 12 meses depois da decisão. Esses prazos só aumentam se a lei ou uma autoridade exigir. Quem publicou não fica sabendo quem avisou, salvo se a lei ou uma autoridade obrigar. Veja os seus direitos na",
+    "Usamos o seu nome, e-mail, relato e endereço de internet (IP) para analisar o aviso, responder a você e evitar abuso. O IP fica guardado por 6 meses. O nome, o e-mail e o relato, por 12 meses depois da decisão. Esses prazos só aumentam em três casos: até a equipe analisar a suspeita de que o conteúdo mostra alguém com menos de 18 anos e, quando for o caso, comunicar à autoridade; por 6 meses depois dessa comunicação, ou até a autoridade validar o que recebeu, o que acontecer por último; ou se a lei ou uma autoridade exigir. Quem publicou não fica sabendo quem avisou, salvo se a lei ou uma autoridade obrigar. Veja os seus direitos na",
   politica: "Política de Privacidade",
   confira: "Confira os campos marcados. Nada foi enviado.",
   erros: {
@@ -39,8 +39,6 @@ export const denunciaSemConta = {
     invalido: "Confira este campo.",
   },
   falha: "Tente de novo. Se não der, escreva para suporte@frilabr.com, sem mandar a imagem. Em perigo, ligue 190. Para violência contra a mulher, ligue 180, a qualquer hora.",
-  // Igual para todos: nunca diz se o conteúdo foi achado.
-  recibo: "Recebemos o seu aviso, protocolo {protocolo}. {situacao} Uma pessoa da equipe vai olhar com prioridade. {email} Guarde este número.",
-  // À parte porque o servidor nem sempre manda o e-mail: esta é a frase que muda quando houver o texto novo.
-  reciboDoEmail: "A resposta, ou o pedido de algum dado que faltar, vai para o seu e-mail.",
+  // Igual para todos: nunca diz se o conteúdo foi achado, nem que a equipe já foi avisada.
+  recibo: "Recebemos o seu aviso, protocolo {protocolo}. Uma pessoa da equipe vai olhar com prioridade. A resposta, ou o pedido de algum dado que faltar, vai para o seu e-mail. Para saber do caso, escreva para suporte@frilabr.com com este número, sem mandar a imagem.",
 };

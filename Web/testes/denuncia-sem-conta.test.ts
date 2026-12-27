@@ -88,7 +88,7 @@ describe("a página", () => {
       "Como aparece no perfil. Se não souber o nome nem tiver o link, conte abaixo o que lembrar.",
       "De 10 a 2.000 caracteres. Se não tiver o nome nem o link, diga onde e quando viu e de quem é o conteúdo.",
       "Não contamos a quem publicou quem fez a denúncia.",
-      "Usamos o seu nome, e-mail, relato e endereço de internet (IP) para analisar o aviso, responder a você e evitar abuso. O IP fica guardado por 6 meses. O nome, o e-mail e o relato, por 12 meses depois da decisão. Esses prazos só aumentam se a lei ou uma autoridade exigir. Quem publicou não fica sabendo quem avisou, salvo se a lei ou uma autoridade obrigar. Veja os seus direitos na ",
+      "Usamos o seu nome, e-mail, relato e endereço de internet (IP) para analisar o aviso, responder a você e evitar abuso. O IP fica guardado por 6 meses. O nome, o e-mail e o relato, por 12 meses depois da decisão. Esses prazos só aumentam em três casos: até a equipe analisar a suspeita de que o conteúdo mostra alguém com menos de 18 anos e, quando for o caso, comunicar à autoridade; por 6 meses depois dessa comunicação, ou até a autoridade validar o que recebeu, o que acontecer por último; ou se a lei ou uma autoridade exigir. Quem publicou não fica sabendo quem avisou, salvo se a lei ou uma autoridade obrigar. Veja os seus direitos na ",
     ]) expect(pagina.replace(/&#x27;/g, "'")).toContain(trecho);
     expect(pagina).not.toContain("pessoa exposta");
   });
@@ -253,20 +253,20 @@ describe("o recibo", () => {
   it("protocolo e o que fazer, sem dizer se achou ou se saiu do ar, nem com resposta a mais", async () => {
     servidor.mockResolvedValue(json({ protocolo: PROTOCOLO, criada_em: "2026-12-27T12:00:00Z", conteudo_oculto: true }));
     const pagina = desenhar(await enviar());
-    expect(pagina).toContain("Recebemos o seu aviso, protocolo 6F1C2A4E. A equipe já foi avisada. Uma pessoa da equipe vai olhar com prioridade. A resposta, ou o pedido de algum dado que faltar, vai para o seu e-mail. Guarde este número.");
+    expect(pagina).toContain("Recebemos o seu aviso, protocolo 6F1C2A4E. Uma pessoa da equipe vai olhar com prioridade. A resposta, ou o pedido de algum dado que faltar, vai para o seu e-mail. Para saber do caso, escreva para suporte@frilabr.com com este número, sem mandar a imagem.");
     expect(pagina).toContain(u.emPerigo);
     expect(pagina).not.toContain("saiu do ar");
-    // A frase do e-mail é um texto à parte: o servidor nem sempre manda o recibo.
-    expect(t.recibo).toContain("{email}");
-    expect(pagina).toContain(t.reciboDoEmail);
+    // Sem conta o aviso pode esperar num alerta junto: a tela não afirma que a equipe já sabe.
+    expect(pagina).not.toContain("já foi avisada");
     expect(pagina).not.toContain("<form");
     expect(pagina).not.toContain(RELATO);
   });
 
   it("com Sim na idade, o texto aprovado", async () => {
     const pagina = desenhar(await enviar({ parece_menor: "sim" }));
-    expect(pagina).toContain("Recebemos o seu aviso, protocolo 6F1C2A4E. A equipe já foi avisada. Uma pessoa da equipe vai olhar com prioridade. Não salve, não copie e não envie a imagem a ninguém, nem a nós. Se houver perigo agora, ligue 190. Para denunciar às autoridades, ligue 100 (Disque 100), grátis, a qualquer hora. Guarde o número do protocolo.");
+    expect(pagina).toContain("Recebemos o seu aviso, protocolo 6F1C2A4E. Uma pessoa da equipe vai olhar com prioridade. Não salve, não copie e não envie a imagem a ninguém, nem a nós. Se houver perigo agora, ligue 190. Para denunciar às autoridades, ligue 100 (Disque 100), grátis, a qualquer hora. Guarde o número do protocolo.");
     expect(pagina).not.toContain("saiu do ar");
+    expect(pagina).not.toContain("já foi avisada");
   });
 });
 
