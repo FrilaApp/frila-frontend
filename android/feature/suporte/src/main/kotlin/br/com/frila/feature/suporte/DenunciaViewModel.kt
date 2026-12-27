@@ -95,18 +95,18 @@ class DenunciaViewModel(
         val midiaId: String?,
     )
 
-    /** Chaves e resumos (SHA-256) em dúvida: sobrevivem ao encerramento sem gravar o relato em disco. */
+    /** Chaves e resumos (SHA-256) persistidos apenas para tentativas em dúvida (teto de [MAX_DUVIDAS_SALVAS]). */
+    private val resumosIncertos = linkedSetOf<String>().apply {
+        estadoSalvo.get<List<String>>(CHAVE_SALVA_RESUMOS_INCERTOS)?.forEach { resumo ->
+            if (resumo.isNotBlank() && size < MAX_DUVIDAS_SALVAS) add(resumo)
+        }
+    }
     private val chavesPorResumo = linkedMapOf<String, String>().apply {
         estadoSalvo.get<List<String>>(CHAVE_SALVA_POR_RESUMO)?.forEach { item ->
             val partes = item.split('|', limit = 2)
-            if (partes.size == 2 && partes[0].isNotBlank() && partes[1].isNotBlank()) {
+            if (partes.size == 2 && partes[0] in resumosIncertos && partes[1].isNotBlank()) {
                 put(partes[0], partes[1])
             }
-        }
-    }
-    private val resumosIncertos = linkedSetOf<String>().apply {
-        estadoSalvo.get<List<String>>(CHAVE_SALVA_RESUMOS_INCERTOS)?.forEach { resumo ->
-            if (resumo.isNotBlank()) add(resumo)
         }
     }
 
@@ -159,15 +159,27 @@ class DenunciaViewModel(
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun persistirEstadoSalvo() {
-        if (chavesPorResumo.isEmpty()) {
-            estadoSalvo.remove<ArrayList<String>>(CHAVE_SALVA_POR_RESUMO)
-        } else {
-            estadoSalvo[CHAVE_SALVA_POR_RESUMO] = ArrayList(chavesPorResumo.entries.map { (resumo, chave) -> "$resumo|$chave" })
+    private fun registrarDuvida(resumo: String, chave: String) {
+        resumosIncertos.remove(resumo)
+        resumosIncertos.add(resumo)
+        chavesPorResumo[resumo] = chave
+        while (resumosIncertos.size > MAX_DUVIDAS_SALVAS) {
+            val maisAntigo = resumosIncertos.first()
+            resumosIncertos.remove(maisAntigo)
+            chavesPorResumo.remove(maisAntigo)
         }
-        if (resumosIncertos.isEmpty()) {
+        persistirEstadoSalvo()
+    }
+
+    private fun persistirEstadoSalvo() {
+        val entradasIncertas = resumosIncertos.mapNotNull { resumo ->
+            chavesPorResumo[resumo]?.let { chave -> "$resumo|$chave" }
+        }
+        if (entradasIncertas.isEmpty()) {
+            estadoSalvo.remove<ArrayList<String>>(CHAVE_SALVA_POR_RESUMO)
             estadoSalvo.remove<ArrayList<String>>(CHAVE_SALVA_RESUMOS_INCERTOS)
         } else {
+            estadoSalvo[CHAVE_SALVA_POR_RESUMO] = ArrayList(entradasIncertas)
             estadoSalvo[CHAVE_SALVA_RESUMOS_INCERTOS] = ArrayList(resumosIncertos)
         }
     }
@@ -217,10 +229,7 @@ class DenunciaViewModel(
             midiaId = if (atual.sobreAFoto) fotoId else null,
         )
         val resumo = resumoDoConteudo(conteudo)
-        val chave = chavesPorResumo[resumo] ?: gerarChave().also { novaChave ->
-            chavesPorResumo[resumo] = novaChave
-            persistirEstadoSalvo()
-        }
+        val chave = chavesPorResumo.getOrPut(resumo) { gerarChave() }
         val corpo = DenunciarDto(
             alvoTipo = alvoTipo.chave,
             alvoId = alvoId,
@@ -241,28 +250,26 @@ class DenunciaViewModel(
                 persistirEstadoSalvo()
                 _estado.update { it.copy(enviando = false, protocolo = protocolo, mudouDepoisDeDuvidaDenuncia = false) }
             } catch (_: TimeoutCancellationException) {
-                resumosIncertos += resumo
-                persistirEstadoSalvo()
+                registrarDuvida(resumo, chave)
                 _estado.update { it.copy(enviando = false, respostaPerdidaDenuncia = true, mudouDepoisDeDuvidaDenuncia = false, erroDenuncia = null) }
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: ErroDaApi) {
                 if (erro.foiRespostaPerdida) {
-                    resumosIncertos += resumo
-                    persistirEstadoSalvo()
+                    registrarDuvida(resumo, chave)
                     _estado.update { it.copy(enviando = false, respostaPerdidaDenuncia = true, mudouDepoisDeDuvidaDenuncia = false, erroDenuncia = null) }
                 } else {
                     if (erro.codigo != CodigoErroAPI.SEM_REDE) {
                         chavesPorResumo.remove(resumo)
-                        resumosIncertos.remove(resumo)
-                        persistirEstadoSalvo()
+                        if (resumosIncertos.remove(resumo)) {
+                            persistirEstadoSalvo()
+                        }
                     }
                     _estado.update { it.copy(enviando = false, respostaPerdidaDenuncia = false, mudouDepoisDeDuvidaDenuncia = false, erroDenuncia = mensagemDeErro(erro)) }
                 }
             } catch (erro: Exception) {
                 if (erro.foiRespostaPerdida()) {
-                    resumosIncertos += resumo
-                    persistirEstadoSalvo()
+                    registrarDuvida(resumo, chave)
                     _estado.update { it.copy(enviando = false, respostaPerdidaDenuncia = true, mudouDepoisDeDuvidaDenuncia = false, erroDenuncia = null) }
                 } else {
                     _estado.update { it.copy(enviando = false, respostaPerdidaDenuncia = false, mudouDepoisDeDuvidaDenuncia = false, erroDenuncia = TextosSuporte.ERRO_SEM_REDE) }
@@ -321,6 +328,7 @@ class DenunciaViewModel(
     private companion object {
         const val CHAVE_SALVA_POR_RESUMO = "denuncia_chaves_por_resumo"
         const val CHAVE_SALVA_RESUMOS_INCERTOS = "denuncia_resumos_incertos"
+        const val MAX_DUVIDAS_SALVAS = 5
     }
 }
 

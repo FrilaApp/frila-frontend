@@ -795,4 +795,72 @@ class DenunciaViewModelTest {
         val vmTerceiro = viewModel(fabrica = fabrica, motivo = null, estadoSalvo = estadoSalvo, gerarChave = geradorDeChave)
         assertFalse(vmTerceiro.estado.value.mudouDepoisDeDuvidaDenuncia)
     }
+
+    @Test
+    fun `vinte edicoes com falha sem rede nao gravam nada no estado salvo`(): Unit = runBlocking {
+        val estadoSalvo = SavedStateHandle()
+        val fabrica = Fabrica()
+        val vm = viewModel(
+            fabrica = fabrica,
+            estadoSalvo = estadoSalvo,
+            denunciar = { throw erro(CodigoErroAPI.SEM_REDE) },
+        )
+
+        repeat(20) { i ->
+            vm.editarRelato("Relato sem rede edicao numero $i com tamanho valido.")
+            vm.enviarDenuncia().join()
+        }
+
+        assertEquals(20, fabrica.corpos.size)
+        assertTrue(estadoSalvo.keys().isEmpty(), "falha sem rede não vai para o estado salvo")
+    }
+
+    @Test
+    fun `teto de 5 duvidas no estado salvo descarta a mais antiga quando entra a sexta`(): Unit = runBlocking {
+        val estadoSalvo = SavedStateHandle()
+        var seqChave = 0
+        val geradorDeChave = { "chave-${++seqChave}" }
+        val fabricaAntes = Fabrica()
+        val vmAntes = viewModel(
+            fabrica = fabricaAntes,
+            estadoSalvo = estadoSalvo,
+            gerarChave = geradorDeChave,
+            denunciar = { throw ErroDaApi(CodigoErroAPI.SEM_REDE, ErroDaApi.CODIGO_TEMPO_ESGOTADO, null, "timeout") },
+        )
+
+        val relatos = (1..6).map { "Relato em duvida numero $it com tamanho suficiente." }
+        relatos.forEach { texto ->
+            vmAntes.editarRelato(texto)
+            vmAntes.enviarDenuncia().join()
+        }
+        assertEquals(listOf("chave-1", "chave-2", "chave-3", "chave-4", "chave-5", "chave-6"), fabricaAntes.corpos.map { it.chave })
+
+        val fabricaDepois = Fabrica()
+        val vmDepois = viewModel(
+            fabrica = fabricaDepois,
+            motivo = null,
+            estadoSalvo = estadoSalvo,
+            gerarChave = geradorDeChave,
+            denunciar = { throw ErroDaApi(CodigoErroAPI.SEM_REDE, ErroDaApi.CODIGO_TEMPO_ESGOTADO, null, "timeout") },
+        )
+        vmDepois.escolherMotivo(MotivoDenuncia.ASSEDIO)
+
+        // A 2ª e a 6ª continuam preservadas no estado salvo com a mesma chave.
+        vmDepois.editarRelato(relatos[1])
+        assertTrue(vmDepois.estado.value.respostaPerdidaDenuncia)
+        vmDepois.enviarDenuncia().join()
+        assertEquals("chave-2", fabricaDepois.corpos.last().chave)
+
+        vmDepois.editarRelato(relatos[5])
+        assertTrue(vmDepois.estado.value.respostaPerdidaDenuncia)
+        vmDepois.enviarDenuncia().join()
+        assertEquals("chave-6", fabricaDepois.corpos.last().chave)
+
+        // A 1ª foi derrubada pelo teto de 5: ao voltar para ela, avisa mudança e gera chave nova (chave-7).
+        vmDepois.editarRelato(relatos[0])
+        assertFalse(vmDepois.estado.value.respostaPerdidaDenuncia)
+        assertTrue(vmDepois.estado.value.mudouDepoisDeDuvidaDenuncia)
+        vmDepois.enviarDenuncia().join()
+        assertEquals("chave-7", fabricaDepois.corpos.last().chave)
+    }
 }
