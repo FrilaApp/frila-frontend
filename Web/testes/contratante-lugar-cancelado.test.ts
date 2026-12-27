@@ -12,7 +12,16 @@ const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ pararDeProcurarLigado: () => false, apiDoUsuario: () => api, profissionaisDaCasaLigado: () => false }));
 
 const VAGA = "b027f000-0000-4000-8000-0000000000d1";
-const lugar = (estado: string, nome?: string) => ({ id: crypto.randomUUID(), estado, profissional: nome ? { nome } : null, turno_id: nome ? crypto.randomUUID() : null, verificacao: null, em_atraso: false, a_caminho_em: null });
+const lugar = (estado: string, nome?: string, cancelamento?: Record<string, unknown>) => ({
+  id: crypto.randomUUID(),
+  estado,
+  profissional: nome ? { nome } : null,
+  turno_id: nome ? crypto.randomUUID() : null,
+  verificacao: null,
+  em_atraso: false,
+  a_caminho_em: null,
+  ...(cancelamento ? { cancelamento } : {}),
+});
 
 /** O painel e a vaga, só com o texto. */
 async function telas(estado: string, posicoes: unknown[]) {
@@ -53,4 +62,31 @@ it("sem lugar nenhum para mostrar, o título 'Lugares' também some", async () =
   const { vaga } = await telas("encerrada", [lugar("cancelada")]);
   expect(vaga).toContain("Encerrada");
   expect(vaga).not.toContain('id="titulo-lugares"');
+});
+
+it("D135: lugar cancelado pelo profissional mostra 'Motivo: ...', esconde dado de saúde como o iPhone e ignora outras causas", async () => {
+  const { vaga: comMotivo } = await telas("publicada", [
+    lugar("cancelada", "Bia", { causa: "profissional", falta: false, motivo: "Conflito de horário familiar", cancelada_em: "2026-11-17T06:31:00Z" }),
+  ]);
+  expect(comMotivo).toContain("Motivo: Conflito de horário familiar");
+
+  const { vaga: saude } = await telas("publicada", [
+    lugar("cancelada", "Bia", { causa: "profissional", falta: false, motivo: "  problema de saúde: consulta médica  ", cancelada_em: "2026-11-17T06:31:00Z" }),
+  ]);
+  const secaoLugares = /<section[^>]*aria-labelledby="titulo-lugares".*?<\/section>/.exec(saude)?.[0] ?? "";
+  expect(secaoLugares).toContain("Motivo: Imprevisto pessoal");
+  expect(secaoLugares).not.toMatch(/saúde|consulta médica/i);
+
+  for (const causa of ["estabelecimento", "reabertura_por_atraso", "no_show_sem_checkin", "outro"]) {
+    const { vaga: outraCausa } = await telas("publicada", [
+      lugar("cancelada", "Bia", { causa, falta: false, motivo: "Texto interno qualquer", cancelada_em: "2026-11-17T06:31:00Z" }),
+    ]);
+    expect(outraCausa).not.toContain("Motivo:");
+  }
+
+  const { vaga: vazio } = await telas("publicada", [
+    lugar("cancelada", "Bia", { causa: "profissional", falta: false, motivo: "   ", cancelada_em: "2026-11-17T06:31:00Z" }),
+    lugar("confirmada", "Ana", { causa: "profissional", falta: false, motivo: "Não deve aparecer", cancelada_em: "2026-11-17T06:31:00Z" }),
+  ]);
+  expect(vazio).not.toContain("Motivo:");
 });

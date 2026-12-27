@@ -178,6 +178,24 @@ export function porSituacao<V extends VagaNaTela>(vagas: V[]): Array<{ situacao:
   );
 }
 
+const MOTIVO_NO_LUGAR_DE_SAUDE = "Imprevisto pessoal";
+
+/**
+ * A casa não vê dado de saúde: como no iOS (`CancelamentoDaPosicao.semDadoDeSaude`) e no Android
+ * (`motivoSemDadoDeSaude`), o motivo antigo "Problema de saúde" vira "Imprevisto pessoal", sem o detalhe.
+ */
+export function motivoSemDadoDeSaude(motivo: string | null | undefined): string | null {
+  const limpo = motivo?.trim();
+  if (!limpo) return null;
+  const comparavel = limpo.normalize("NFD").replace(/\p{Mn}+/gu, "").toLowerCase();
+  return comparavel.startsWith("problema de saude") ? MOTIVO_NO_LUGAR_DE_SAUDE : limpo;
+}
+
+function motivoDaDesistencia(posicao: VagaNoPainel["posicoes"][number]): string | null {
+  if (posicao.estado !== "cancelada" || posicao.cancelamento?.causa !== "profissional") return null;
+  return motivoSemDadoDeSaude(posicao.cancelamento.motivo);
+}
+
 export type PosicaoNaTela = {
   id: string;
   estado: VagaNoPainel["posicoes"][number]["estado"];
@@ -187,6 +205,7 @@ export type PosicaoNaTela = {
   verificacao: VagaNoPainel["posicoes"][number]["verificacao"];
   emAtraso: boolean;
   aCaminho: boolean;
+  motivoDoCancelamento: string | null;
 };
 
 export type DetalheDaVaga = VagaNaTela & {
@@ -257,6 +276,7 @@ export function detalheDaVaga(painel: Painel, vagaId: string, agora = new Date()
       verificacao: posicao.profissional ? posicao.verificacao : null,
       emAtraso: posicao.em_atraso,
       aCaminho: posicao.a_caminho_em != null,
+      motivoDoCancelamento: motivoDaDesistencia(posicao),
     })),
   };
 }
