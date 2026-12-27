@@ -58,7 +58,10 @@ fun corpoDoEmailDeSuporte(turnoId: String, pedido: PedidoDeEmailDeSuporte): Stri
     ).joinToString("\n")
 }
 
-/** Texto completo copiado para a área de transferência, no mesmo formato do iOS (`conteudoParaCopia`). */
+/**
+ * Texto autossuficiente copiado para a área de transferência: endereço de suporte, assunto e identificação do turno
+ * (mesmos dados do intent de e-mail do Android, sem alegar paridade literal com `conteudoParaCopia` do iOS).
+ */
 fun textoParaCopiarDoEmailDeSuporte(emailDeSuporte: String, turnoId: String, pedido: PedidoDeEmailDeSuporte): String =
     listOf(
         "Para: $emailDeSuporte",

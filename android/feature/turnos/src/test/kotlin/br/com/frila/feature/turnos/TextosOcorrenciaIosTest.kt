@@ -24,7 +24,7 @@ class TextosOcorrenciaIosTest {
     }
 
     @Test
-    fun `textoParaCopiarDoEmailDeSuporte segue o formato do iOS`() {
+    fun `textoParaCopiarDoEmailDeSuporte inclui endereco assunto e identificacao do turno`() {
         val pedido = PedidoDeEmailDeSuporte(
             protocoloCurto = "6F1C2A4E",
             motivo = br.com.frila.core.dominio.modelo.MotivoOcorrencia.OUTRO,
