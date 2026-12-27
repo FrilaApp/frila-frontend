@@ -4,10 +4,12 @@
  * quem o servidor deixa entrar, e não há link para ela em lugar nenhum.
  */
 import { lazy, Suspense } from "react";
-import { data, redirectDocument, replace, type ShouldRevalidateFunctionArgs } from "react-router";
+import { data, Link, redirectDocument, replace, type ShouldRevalidateFunctionArgs, useLocation } from "react-router";
 
 import { filaEmDuvida } from "../area/duvida";
 import { apagarCookieDePassado, cookieDeEncerrado, cookieDePassado, cookieDeSeparado, duvidaNoEndereco, lerAvisoDaFila } from "../servidor/area/aviso-de-passado";
+import { ErroGeral } from "../componentes/erro-de-formulario";
+import { textos } from "../textos/pt-BR";
 import { agirNaArea, carregarArea, type DadosDaArea, type RetornoDaArea } from "../servidor/area/rota";
 import type { Route } from "./+types/outras";
 
@@ -57,9 +59,28 @@ export function shouldRevalidate({ actionResult, defaultShouldRevalidate }: Shou
   return feito?.quemDenunciou || (feito?.acao && !feito.erro) ? false : defaultShouldRevalidate;
 }
 
+/**
+ * O que sai se o pedaço da área não carregar no Worker (status 500): sem isto, a página vinha em branco. O nome da área
+ * vem dos dados, para não ir ao pacote público; nada do caso entra aqui.
+ */
+function NaoAbriu({ titulo }: { titulo: string }) {
+  const { pathname, search } = useLocation();
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
+      <p className="font-titulo text-xl font-bold">{titulo}</p>
+      <ErroGeral titulo={textos.erro.paginaNaoAbriu} />
+      {/* O endereço inteiro: a dúvida de um envio vai nele. */}
+      <Link to={{ pathname, search }} reloadDocument className="inline-flex min-h-11 items-center self-start font-semibold underline underline-offset-4">
+        {textos.erro.recarregar}
+      </Link>
+    </main>
+  );
+}
+
 export default function Outras({ loaderData, actionData }: Route.ComponentProps) {
   return (
-    <Suspense fallback={null}>
+    // Só na resposta do servidor: no navegador o pedaço chega logo, e a frase piscaria na carga normal.
+    <Suspense fallback={typeof window === "undefined" ? <NaoAbriu titulo={loaderData.titulo} /> : null}>
       <Tela dados={loaderData} resposta={actionData} />
     </Suspense>
   );
