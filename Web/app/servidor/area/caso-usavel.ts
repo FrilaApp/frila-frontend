@@ -5,10 +5,10 @@
 import type { VisaoDoCaso } from "./chamar";
 
 type Campos = Record<string, unknown>;
-const objeto = (valor: unknown): valor is Campos => typeof valor === "object" && valor !== null;
-const textos = (de: Campos, ...nomes: string[]) => nomes.every((nome) => typeof de[nome] === "string");
-const instantes = (de: Campos, ...nomes: string[]) => nomes.every((nome) => typeof de[nome] === "string" && !Number.isNaN(Date.parse(de[nome])));
-const nuloOu = (valor: unknown, serve: (campos: Campos) => boolean) => valor === null || (objeto(valor) && serve(valor));
+export const objeto = (valor: unknown): valor is Campos => typeof valor === "object" && valor !== null;
+export const textos = (de: Campos, ...nomes: string[]) => nomes.every((nome) => typeof de[nome] === "string");
+export const instantes = (de: Campos, ...nomes: string[]) => nomes.every((nome) => typeof de[nome] === "string" && !Number.isNaN(Date.parse(de[nome])));
+export const nuloOu = (valor: unknown, serve: (campos: Campos) => boolean) => valor === null || (objeto(valor) && serve(valor));
 /** Texto ou nulo, em cada campo: o que a tela escreve como relato ou nome. */
 const textosOuNulos = (de: Campos, ...nomes: string[]) => nomes.every((nome) => de[nome] === null || typeof de[nome] === "string");
 const intervalo = (de: Campos) => textos(de, "funcao") && instantes(de, "inicio", "fim");

@@ -18,7 +18,7 @@ import { agirNoConteudo, type AcaoNaTela, type FeitoNaTela, INTENCOES_NO_CONTEUD
 import type { CasoEncerradoNaFila, CasoSeparado } from "./aviso-de-passado";
 import { filaNaTela, type FilaNaTela } from "./fila";
 import { agirNaResposta, type ItemNaTela, itemNaTela, lerItem, type ListaNaTela, listaNaTela, type PassoDaResposta, type RespostaNaFila, saiuDeResponder } from "./responder";
-import type { AResponder, ItemAResponder } from "./tipos-parte-3";
+import type { AResponder } from "./tipos-parte-3";
 import { foraDaArea, lerCaso, type Porta, recusaDoCaso, semResposta } from "./porta";
 
 export type DadosDaArea = { titulo: string } & (
@@ -136,8 +136,8 @@ export async function carregarArea(context: Readonly<RouterContextProvider>, cam
   if (lido.tipo === "recusa" && lido.detalhe === "precisa_codigo") return { titulo, tela: "codigo", reenviar: 0 };
   if (lido.tipo === "recusa" && lido.detalhe === "termo_pendente") return { titulo, tela: "termo", versao: entrada.termo_versao };
   if (porta.responder) {
-    if (!porta.casoId) return { titulo, tela: "responder", lista: lido.tipo === "ok" ? listaNaTela(lido.dados as AResponder, new Date()) : null };
-    if (lido.tipo === "ok") return { titulo, tela: "resposta", item: itemNaTela(lido.dados as ItemAResponder, new Date()) };
+    if (!porta.casoId) return { titulo, tela: "responder", lista: lido.tipo === "ok" ? listaNaTela(lido.dados, new Date()) : null };
+    if (lido.tipo === "ok") return { titulo, tela: "resposta", item: itemNaTela(lido.dados, new Date()) };
     return { titulo, tela: "resposta", item: lido.tipo === "recusa" && (saiuDeResponder(lido) || lido.codigo === "acao_nao_cabe") ? "saiu" : null };
   }
   if (!porta.casoId) return { titulo, tela: "fila", fila: lido.tipo === "ok" ? filaNaTela(lido.dados as Fila, new Date()) : null };

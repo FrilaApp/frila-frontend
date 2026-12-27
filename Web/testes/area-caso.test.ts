@@ -2141,3 +2141,80 @@ describe("Responder: a tela", () => {
     expect((await tela.tocarNoLink(a2.voltar)).trocouPor).toEqual(["/equipe/responder"]);
   });
 });
+
+/** O item de Responder só entra com a forma e a situação do contrato. Cada estrago é um que o servidor não deveria mandar. */
+/** O item sem um campo. */
+const semCampo = (bom: Record<string, unknown>, campo: string) => Object.fromEntries(Object.entries(bom).filter(([nome]) => nome !== campo));
+const ESTRAGOS: [string, (item: Record<string, unknown>) => unknown][] = [
+  ["corpo que não é objeto", () => "erro"],
+  ["sem protocolo", (bom) => semCampo(bom, "protocolo_curto")],
+  ["número de caso torto", (bom) => ({ ...bom, id: "../fila" })],
+  ["prazo que não é data", (bom) => ({ ...bom, responder_ate: "amanhã" })],
+  ["quem encerrou que não é texto", (bom) => ({ ...bom, encerrado_por: { nome: "Bruno" } })],
+  ["motivo desconhecido", (bom) => ({ ...bom, motivo: "crianca_adolescente" })],
+  ["situação desconhecida", (bom) => ({ ...bom, situacao: "separado" })],
+  ["marca de separação", (bom) => ({ ...bom, separado_em: "2026-12-26T14:00:00Z" })],
+  ["marca de separação com outro nome, por dentro", (bom) => ({ ...bom, andamento: { separacao: true } })],
+];
+const NAO_ABRE_SO_O_ITEM: [string, (item: Record<string, unknown>) => unknown][] = [
+  ["sem versão", (bom) => semCampo(bom, "versao")],
+  ["frase que não é texto", (bom) => ({ ...bom, frase: 7 })],
+  ["conclusão desconhecida", (bom) => ({ ...bom, conclusao: "arquivado" })],
+  ["texto travado sem o texto", (bom) => ({ ...bom, texto_travado: { assunto: "x" } })],
+  ["sem a lista de e-mails", (bom) => semCampo(bom, "emails")],
+];
+/** Um 200 com o que for, também o que o tipo dos exemplos não deixa. */
+const veio = (corpo: unknown) => ({ status: 200, corpo }) as Exemplo;
+const comItens = () => de3("responder", "com_itens").corpo as { atualizado_em: string; itens: Record<string, unknown>[] };
+const travado = () => item("automatico_nao_saiu").corpo as Record<string, unknown>;
+
+describe("Responder: item que não tem a forma do contrato", () => {
+  it.each(ESTRAGOS)("na lista (%s): a linha sai, as outras ficam, e a tela diz que há item que não abriu", async (_qual, estragar) => {
+    const lista = comItens();
+    respostas.responder = veio({ ...lista, itens: [estragar(lista.itens[0] as Record<string, unknown>), ...lista.itens.slice(1)] });
+    const dados = (await carregarResponder("equipe/responder")) as DadosDaArea & { lista: { naoAbriram: boolean; linhas: { protocolo: string }[] } };
+    expect(dados.lista.linhas.map((linha) => linha.protocolo)).toEqual(["5B8D2C10", "9A1F6E37", "D27C4A95"]);
+    expect(dados.lista.naoAbriram).toBe(true);
+    const tela = await abrirCaso(dados, LISTA);
+    expect(tela.texto()).toContain(a2.naoAbriram.titulo);
+    expect(tela.texto()).not.toContain("3E94A1B6");
+  });
+
+  it("lista em que nada abre não diz que ninguém espera resposta", async () => {
+    const lista = comItens();
+    respostas.responder = veio({ ...lista, itens: lista.itens.map((linha) => ({ ...linha, separado_em: "2026-12-26T14:00:00Z" })) });
+    const tela = await abrirCaso((await carregarResponder("equipe/responder")) as DadosDaArea, LISTA);
+    expect(tela.texto()).toContain(a2.naoAbriram.titulo);
+    expect(tela.texto()).not.toContain(a2.vazia);
+  });
+
+  it.each([{}, { itens: "x" }, { itens: [], atualizado_em: "ontem" }, "erro"])("lista inteira malformada (%j): não deu para carregar", async (corpo) => {
+    respostas.responder = veio(corpo);
+    await expect(carregarResponder("equipe/responder")).resolves.toMatchObject({ tela: "responder", lista: null });
+  });
+
+  it.each([...ESTRAGOS, ...NAO_ABRE_SO_O_ITEM])("na abertura (%s): não deu para abrir, sem frase nem texto travado", async (_qual, estragar) => {
+    respostas["responder/caso"] = veio(estragar(travado()));
+    const dados = (await carregarResponder()) as DadosDaArea;
+    expect(dados).toEqual({ titulo: textosDaArea.tituloDaAba, tela: "resposta", item: null });
+  });
+
+  it.each([...ESTRAGOS, ...NAO_ABRE_SO_O_ITEM])("na releitura (%s): o que foi escrito não volta", async (_qual, estragar) => {
+    respostas["responder/conferir"] = de3("responder/conferir", "no_prazo");
+    respostas["responder/caso"] = veio(estragar(item().corpo as Record<string, unknown>));
+    for (const intencao of ["conferir_resposta", "escrever_resposta"]) await expect(responder(intencao)).resolves.toEqual({ erro: "abrir_sem_resposta" });
+  });
+
+  it("campo novo não recusa o item, nem marca de separação vazia", async () => {
+    respostas["responder/caso"] = item("sem_conclusao", { campo_novo: { qualquer: 1 }, separado_em: null });
+    await expect(carregarResponder()).resolves.toMatchObject({ item: { protocolo: "3E94A1B6" } });
+  });
+
+  it("o item que não abre diz uma vez só, sem frase nem formulário", async () => {
+    const tela = await abrirCaso(dadosDoItem(), ITEM);
+    await tela.enviar("conferir_resposta", { erro: "abrir_sem_resposta" }, { titulo: textosDaArea.tituloDaAba, tela: "resposta", item: null });
+    // O título da caixa do envio é o começo do título da tela: contar por ele pega as duas.
+    expect(tela.texto().split(textosDaArea.acoes.naoAbriu.titulo)).toHaveLength(2);
+    expect(tela.botoes()).toEqual([textosDaArea.sairDaArea]);
+  });
+});

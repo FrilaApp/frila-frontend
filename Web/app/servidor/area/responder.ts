@@ -7,16 +7,18 @@ import { textosDaArea } from "../../area/textos";
 import { chaveDerivada } from "../chave-derivada";
 
 import { chamarArea, type Resposta } from "./chamar";
+import { itemUsavel, linhaUsavel, listaUsavel } from "./responder-usavel";
 import { hora, motivoNaTela, prazoNaTela, type PrazoNaTela, quando } from "./fila";
 import { foraDaArea, type Porta } from "./porta";
 import type { RetornoDaArea, SaiuDaTela } from "./rota";
-import type { AResponder, Conclusao, ItemAResponder, LinhaAResponder, PreviaResposta, RegistroFeito, RespostaFeita, SituacaoDeResposta } from "./tipos-parte-3";
+import type { Conclusao, ItemAResponder, LinhaAResponder, PreviaResposta, RegistroFeito, RespostaFeita, SituacaoDeResposta } from "./tipos-parte-3";
 import type { Envio } from "./tipos-parte-2";
 
 const t = textosDaArea.responder;
 
 export type LinhaNaTela = { id: string; protocolo: string; motivo: string; prazo: PrazoNaTela; situacao: SituacaoDeResposta; estado: string };
-export type ListaNaTela = { atualizadoAs: string; linhas: LinhaNaTela[] };
+/** `naoAbriram`: veio item sem a forma do contrato. A tela diz que há, sem dizer qual. */
+export type ListaNaTela = { atualizadoAs: string; naoAbriram: boolean; linhas: LinhaNaTela[] };
 export type ItemNaTela = Omit<LinhaNaTela, "estado"> & {
   encerrado: string;
   versao: string;
@@ -49,15 +51,20 @@ const cabecalho = (de: LinhaAResponder, agora: Date) => ({
   situacao: de.situacao,
 });
 
-/** Só o que a tela mostra desce para o navegador. */
-export function listaNaTela(lista: AResponder, agora: Date): ListaNaTela {
+/** Só o que a tela mostra desce para o navegador. `null`: não deu para ler a lista. */
+export function listaNaTela(lista: unknown, agora: Date): ListaNaTela | null {
+  if (!listaUsavel(lista)) return null;
+  const abrem = lista.itens.filter(linhaUsavel);
   return {
     atualizadoAs: hora.format(new Date(lista.atualizado_em)),
-    linhas: lista.itens.map((item) => ({ ...cabecalho(item, agora), estado: item.situacao === "falta" ? encerradoPor(item, agora) : t.estados[item.situacao] })),
+    naoAbriram: abrem.length < lista.itens.length,
+    linhas: abrem.map((item) => ({ ...cabecalho(item, agora), estado: item.situacao === "falta" ? encerradoPor(item, agora) : t.estados[item.situacao] })),
   };
 }
 
-export function itemNaTela(item: ItemAResponder, agora: Date): ItemNaTela {
+/** `null`: não deu para abrir, e nada do item chega à tela. */
+export function itemNaTela(item: unknown, agora: Date): ItemNaTela | null {
+  if (!itemUsavel(item)) return null;
   return {
     ...cabecalho(item, agora),
     encerrado: encerradoPor(item, agora),
@@ -87,11 +94,14 @@ function recusaDaResposta(recusa: Recusa): RetornoDaArea | null {
   return erro ? { erro } : {};
 }
 
+const NAO_ABRIU: RetornoDaArea = { erro: "abrir_sem_resposta" };
+
 /** O que foi digitado só sai do Worker dentro de `volta`, com o item ainda pendente: `semLeitura` nunca o leva. */
 async function comPendente(porta: Porta, id: string, semLeitura: RetornoDaArea, volta: RetornoDaArea): Promise<RetornoDaArea | null> {
   const agora = await lerItem(porta, id);
   if (agora.tipo === "sem_resposta") return semLeitura;
-  return agora.tipo === "recusa" ? recusaDaResposta(agora) : volta;
+  if (agora.tipo === "recusa") return recusaDaResposta(agora);
+  return itemUsavel(agora.dados) ? volta : NAO_ABRIU;
 }
 
 function errosDaRecusa(recusa: Recusa): ErrosDaResposta | null {
@@ -102,7 +112,6 @@ function errosDaRecusa(recusa: Recusa): ErrosDaResposta | null {
   return recusa.detalhe === "conclusao" || recusa.detalhe === "frase" ? { [recusa.detalhe]: "falta" } : null;
 }
 
-const NAO_ABRIU: RetornoDaArea = { erro: "abrir_sem_resposta" };
 const escrever = (porta: Porta, id: string, passo: PassoDaResposta, mais: RetornoDaArea = {}) => comPendente(porta, id, NAO_ABRIU, { ...mais, passoDaResposta: passo });
 
 /** A recusa de um passo: campo errado volta ao texto; o resto, com a frase do código, sem perder o que foi escrito. */

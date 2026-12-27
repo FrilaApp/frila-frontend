@@ -424,6 +424,7 @@ export const textosDaArea = {
     carregando: "Carregando…",
     erroTitulo: "Não deu para carregar a lista",
     erro: "Isso não quer dizer que ela está vazia. Tente de novo.",
+    naoAbriram: { titulo: "Há item que não abriu", corpo: "Isso não quer dizer que não há o que responder. Avise quem cuida do servidor." },
     encerradoPor: "Encerrado por {nome}, {quando}",
     estados: {
       automatico_nao_saiu: "O e-mail automático não saiu",

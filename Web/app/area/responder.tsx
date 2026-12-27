@@ -58,7 +58,7 @@ export function ListaDaResposta({ lista, feito }: { lista: ListaNaTela | null; f
           <p>{t.erro}</p>
           {atualizar}
         </ErroGeral>
-      ) : lista.linhas.length === 0 ? (
+      ) : lista.linhas.length === 0 && !lista.naoAbriram ? (
         <>
           <p className="text-lg font-bold">{t.vazia}</p>
           <p className="text-tinta-suave">{t.vaziaCorpo}</p>
@@ -66,6 +66,11 @@ export function ListaDaResposta({ lista, feito }: { lista: ListaNaTela | null; f
         </>
       ) : (
         <>
+          {lista.naoAbriram ? (
+            <ErroGeral titulo={t.naoAbriram.titulo}>
+              <p>{t.naoAbriram.corpo}</p>
+            </ErroGeral>
+          ) : null}
           <p>{t.intro}</p>
           <p className="text-tinta-suave">
             {textosDaArea.fila.atualizadoAs.replace("{hora}", lista.atualizadoAs)} {atualizar}
@@ -258,7 +263,8 @@ export function TelaDaResposta({ item, envio }: { item: ItemNaTela | "saiu" | nu
     return (
       <>
         {voltar}
-        {caixa ? <ErroGeral titulo={caixa.titulo}>{caixa.corpo}</ErroGeral> : null}
+        {/* O "não deu para abrir" do envio é o mesmo desta tela: uma vez só. */}
+        {caixa && envio.resposta?.erro !== "abrir_sem_resposta" ? <ErroGeral titulo={caixa.titulo}>{caixa.corpo}</ErroGeral> : null}
         <ErroGeral titulo={textosDaArea.caso.naoAbriu.titulo}>
           <p>{textosDaArea.caso.naoAbriu.corpo}</p>
           <Link to={pathname} className={link}>
