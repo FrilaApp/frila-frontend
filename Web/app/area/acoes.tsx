@@ -73,6 +73,7 @@ function Grupo({ nome, titulo, ajuda, erro, children }: { nome: CampoDaAcao; tit
 const erroDe = (acao: AcaoNaTela, campo: CampoDaAcao): string | undefined => {
   const qual = acao.erros?.[campo];
   if (!qual) return undefined;
+  if (qual === "outra_conclusao") return t.motivoApagado;
   // Encerrar tem frases próprias: quem lê é quem denunciou.
   const encerrando = acao.nome === "encerrar";
   const faltando: Partial<Record<CampoDaAcao, string>> = encerrando ? { ...t.falta, ...t.faltaAoEncerrar } : t.falta;
@@ -224,7 +225,7 @@ function Conferir({ caso, acao, previa, envio }: { caso: Aberto; acao: AcaoNaTel
         <Emails emails={previa.emails} />
       </section>
       {/* Só os botões: o que foi escrito vai escondido. */}
-      <Form method="post" action={pathname} data-sem-campos className="flex flex-col gap-3">
+      <Form method="post" action={pathname} replace data-sem-campos className="flex flex-col gap-3">
         <input type="hidden" name="versao" value={previa.versao} />
         <input type="hidden" name="confirmacao" value={previa.confirmacao} />
         <CamposEscondidos campos={acao.campos} qualVaga={acao.qualVaga} />
@@ -270,7 +271,7 @@ function ConferirReexibir({ caso, acao, previa, envio }: { caso: Aberto; acao: A
         {previa.envio === "automatico" && previa.cancelaPrimeiro ? <p>{t.cancelaPrimeiro}</p> : null}
         <Emails emails={previa.emails} />
       </section>
-      <Form method="post" action={pathname} data-sem-campos className="flex flex-col gap-3">
+      <Form method="post" action={pathname} replace data-sem-campos className="flex flex-col gap-3">
         <input type="hidden" name="versao" value={previa.versao} />
         <input type="hidden" name="confirmacao" value={previa.confirmacao} />
         {previa.oferece ? <input type="hidden" name="oferece" value="1" /> : null}
@@ -329,10 +330,22 @@ function EscreverEncerrar({ caso, acao, envio }: { caso: Aberto; acao: AcaoNaTel
     }
     marcada.current = valor;
   };
+  // O Worker recusou o motivo de outra conclusão: o que o navegador ainda mostrar no campo também sai.
+  useEffect(() => {
+    const motivo = document.getElementById("frase") as HTMLTextAreaElement | null;
+    if (acao.erros?.frase === "outra_conclusao" && motivo) motivo.value = "";
+  }, [acao]);
   const erro = (campo: CampoDaAcao) => erroDe(acao, campo);
   return (
     <Passo acao={acao}>
       <input type="hidden" name="versao" value={caso.versao} />
+      {/* Sem JavaScript o motivo não se apaga sozinho: vai junto a conclusão para a qual ele foi escrito. */}
+      {acao.campos.frase && acao.campos.conclusao ? (
+        <>
+          <input type="hidden" name="conclusao_antes" value={acao.campos.conclusao} />
+          <input type="hidden" name="frase_antes" value={acao.campos.frase} />
+        </>
+      ) : null}
       {faltaParada ? (
         <Grupo nome="falta" titulo={t.faltaTitulo} ajuda={t.faltaAjuda} erro={erro("falta")}>
           <Opcao nome="falta" valor="anular" rotulo={t.anularAFalta} marcado={acao.campos.falta === "anular"} erro={Boolean(erro("falta"))} />
@@ -374,10 +387,12 @@ function EscreverEncerrar({ caso, acao, envio }: { caso: Aberto; acao: AcaoNaTel
   );
 }
 
-function ConferirEncerrar({ acao, previa, envio }: { acao: AcaoNaTela; previa: PreviaNaTela; envio: EnvioDoCaso }) {
+function ConferirEncerrar({ caso, acao, previa, envio }: { caso: Aberto; acao: AcaoNaTela; previa: PreviaNaTela; envio: EnvioDoCaso }) {
   const resumo = previa.encerrar;
   const erro = erroDe(acao, "palavra");
   if (!resumo) return null;
+  const { pedePerigo, perigoMarcado } = caso.encerrar || { pedePerigo: false, perigoMarcado: false };
+  const perigo = perigoMarcado ? t.perigoJaMarcado : acao.campos.perigo_no_relato ? t.perigoMarcadoAgora : pedePerigo ? t.perigoNaoMarcado : null;
   const itens: (string | false)[] = [
     t.saiDaFila,
     resumo.falta === "anular" && t.faltaAnulada,
@@ -398,6 +413,12 @@ function ConferirEncerrar({ acao, previa, envio }: { acao: AcaoNaTela; previa: P
         <h2 className="text-xl font-bold">{t.suaConclusao}</h2>
         <p className="text-lg">{t.conclusoes[acao.campos.conclusao as keyof typeof t.conclusoes]}</p>
       </section>
+      {/* Sempre, e não só dentro do e-mail: sem envio automático não há e-mail, e o motivo é gravado do mesmo jeito. */}
+      <section className="flex flex-col gap-1">
+        <h2 className="text-xl font-bold">{t.seuMotivo}</h2>
+        <p className="whitespace-pre-line break-words text-lg">{acao.campos.frase}</p>
+      </section>
+      {perigo ? <p className="font-semibold">{perigo}</p> : null}
       {resumo.passou24h ? <ErroGeral titulo={t.passou24h} /> : null}
       {resumo.sugereInformacao ? <p className="font-semibold">{t.sugereInformacao}</p> : null}
       <Lista titulo={t.vaiAcontecer} frases={acontece} />
@@ -434,7 +455,7 @@ function Conteudo({ caso, acao, envio }: { caso: Aberto; acao: AcaoNaTela; envio
   const { previa, nome } = acao;
   const Escrita = { ocultar: Escrever, reexibir: EscreverReexibir, separar: EscreverSeparar, encerrar: EscreverEncerrar }[nome];
   if (!previa) return <Escrita caso={caso} acao={acao} envio={envio} />;
-  if (nome === "encerrar") return <ConferirEncerrar acao={acao} previa={previa} envio={envio} />;
+  if (nome === "encerrar") return <ConferirEncerrar caso={caso} acao={acao} previa={previa} envio={envio} />;
   if (nome === "separar") return <ConferirSeparar acao={acao} previa={previa} envio={envio} />;
   const Conferencia = nome === "ocultar" ? Conferir : ConferirReexibir;
   return <Conferencia caso={caso} acao={acao} previa={previa} envio={envio} />;

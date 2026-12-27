@@ -2,6 +2,7 @@
  * "O caso voltou para a fila", "Caso separado" e "Caso encerrado", uma vez só: em cookie curto, lido e apagado na primeira leitura da fila. No endereço,
  * recarregar a página repetia o aviso, e um link forjado o daria a quem não passou nada.
  */
+import { ACOES_COM_DUVIDA, type TelaEmDuvida } from "../../area/duvida";
 import { ehPedidoSeguro } from "../sessao";
 import type { SituacaoDoEmail } from "./tipos-parte-2";
 
@@ -18,15 +19,11 @@ export const cookieDeSeparado = (separado: CasoSeparado, request: Request): stri
 export const apagarCookieDePassado = (request: Request): string => cookie("", 0, request);
 
 export type CasoSeparado = { hora: string; oculto: boolean };
-/**
- * A dúvida do que não tem volta (separar, encerrar) vai no endereço, e não no cookie: ali o sucesso de outra aba a
- * trocaria por uma certeza. Não leva nada do caso, e um endereço forjado só mostra a dúvida.
- */
-export const FILA_COM_SEPARACAO_EM_DUVIDA = "/equipe?aviso=separar-em-duvida";
-export const FILA_COM_ENCERRAMENTO_EM_DUVIDA = "/equipe?aviso=encerrar-em-duvida";
-export function duvidaNoEndereco(request: Request): "separar_em_duvida" | "encerrar_em_duvida" | null {
+/** Qual dúvida o endereço pede, das que `area/duvida.ts` monta. */
+export function duvidaNoEndereco(request: Request): TelaEmDuvida | null {
   const aviso = new URL(request.url).searchParams.get("aviso");
-  return aviso === "separar-em-duvida" ? "separar_em_duvida" : aviso === "encerrar-em-duvida" ? "encerrar_em_duvida" : null;
+  const acao = ACOES_COM_DUVIDA.find((acao) => aviso === `${acao}-em-duvida`);
+  return acao ? `${acao}_em_duvida` : null;
 }
 
 /** O caso encerrado: a hora e como está o e-mail a quem denunciou. */

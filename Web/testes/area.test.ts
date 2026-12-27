@@ -436,6 +436,37 @@ describe("o caso encerrado", () => {
   });
 });
 
+describe("a dúvida vence o código, o termo e o sucesso de outra aba", () => {
+  const AVISOS = ["ocultar", "reexibir", "separar", "encerrar"].flatMap((acao) => ["precisa_codigo", "termo_pendente"].map((falta) => [acao, falta] as const));
+
+  const ID = "3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1";
+  const MARCA = "FraseQueNaoPodeSobrar";
+
+  it.each(AVISOS)("%s, com %s: a tela neutra primeiro, e a entrada depois", async (acao, falta) => {
+    respostas.entrada = de("entrada", falta === "precisa_codigo" ? "precisa_de_codigo" : "texto_novo");
+    const request = new Request(`https://frilabr.com/app/equipe?aviso=${acao}-em-duvida`, { headers: { Cookie: "__Host-frila-passado=2-1140" } });
+    const lida = (await outras.loader({ context: contexto(), params: { "*": "equipe" }, request } as never)) as unknown as { data: object; init: { headers: Record<string, string> } };
+    expect(lida.data).toEqual({ titulo, tela: `${acao}_em_duvida` });
+    expect(lida.init.headers["Set-Cookie"]).toContain("Max-Age=0");
+    // Dali, a fila abre na entrada.
+    await expect(carregar()).resolves.toMatchObject({ tela: falta === "precisa_codigo" ? "codigo" : "termo" });
+  });
+
+  it("sem JavaScript, o motivo de outra conclusão não chega à conferência", async () => {
+    respostas.caso = de("caso", "comigo_de_turno");
+    const motivo = `${MARCA} a vaga pede experiência, e isso é permitido`;
+    const passo = await pagina(`equipe/${ID}`, true, { intencao: "abrir_encerrar", conclusao: "nao_descumpriu", frase: motivo });
+    expect(passo.corpo).toContain('<input type="hidden" name="conclusao_antes" value="nao_descumpriu"/>');
+    expect(passo.corpo).toContain(`<input type="hidden" name="frase_antes" value="${motivo}"/>`);
+    const trocada = await pagina(`equipe/${ID}`, true, { intencao: "conferir_encerrar", versao: "8", conclusao: "nao_confirmado", frase: motivo, conclusao_antes: "nao_descumpriu", frase_antes: motivo });
+    expect(trocada.status).toBe(200);
+    expect(trocada.corpo).toContain(t.acoes.motivoApagado);
+    // Só o que vai dentro da página desenhada: os dados dela repetem o resto.
+    expect(trocada.corpo.slice(0, trocada.corpo.indexOf("<script"))).not.toContain(motivo);
+    expect(operacoes()).not.toContain("caso/encerrar/conferir");
+  });
+});
+
 describe("o caso separado", () => {
   it.each([
     ["com o conteúdo fora do ar", "2-1140", false],

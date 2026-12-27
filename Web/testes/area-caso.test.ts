@@ -1226,6 +1226,22 @@ describe("reexibir e separar: o que o Worker pede", () => {
     expect(operacoes()).toEqual(["caso/separar"]);
   });
 
+  it.each(["precisa_codigo", "termo_pendente"])("ocultar e reexibir sem resposta e a releitura diz %s: a dúvida vem antes, em tela sem o caso", async (recusa) => {
+    respostas["caso/ocultar"] = respostas["caso/reexibir"] = falha;
+    respostas.caso = de("caso", recusa);
+    const tocar = [
+      ["ocultar", () => agir({ intencao: "ocultar", versao: "8", confirmacao: "c-1", o_que: "vaga", regra: "discriminacao", frase: MARCA })],
+      ["reexibir", () => reexibir("reexibir")],
+    ] as const;
+    for (const [acao, enviar] of tocar) {
+      const volta = (await enviar().catch((erro: unknown) => erro)) as Response;
+      expect(volta.status).toBe(302);
+      expect(volta.headers.get("Location")).toBe(`/equipe?aviso=${acao}-em-duvida`);
+      expect(volta.headers.get("X-Remix-Reload-Document")).toBe("true");
+      expect(volta.headers.get("Set-Cookie")).toBeNull();
+    }
+  });
+
   const PASSOS: [string, () => Promise<RetornoDaArea>][] = [
     ["conferir o reexibir", () => reexibir("conferir_reexibir")],
     ["mudar o reexibir", () => reexibir("abrir_reexibir")],
@@ -1309,7 +1325,7 @@ describe("reexibir e separar: a tela", () => {
     for (const doCaso of [turno().corpo.relato as string, turno().corpo.protocolo_curto as string, textosDaArea.fila.motivos.assedio, MARCA]) expect(tela.texto()).not.toContain(doCaso);
     expect(tela.links()).toEqual([t.voltar]);
     // O "voltar" do navegador não pode cair no caso: a fila troca a entrada do histórico, em um documento novo.
-    expect(await tela.tocarNoLink(t.voltar)).toEqual({ impedido: true, trocouPor: ["/equipe"] });
+    expect(await tela.tocarNoLink(t.voltar)).toEqual({ impedido: true, trocouPor: ["/equipe?aviso=separar-em-duvida"] });
     expect(tela.botoes()).toEqual([textosDaArea.sairDaArea]);
     expect(tela.valor("o_que_viu")).toBeUndefined();
     expect(tela.valor("confirmacao")).toBeUndefined();
@@ -1387,6 +1403,22 @@ describe("decidir e encerrar: o que o Worker pede", () => {
     await expect(encerrar("encerrar", { palavra: "ENCERRAR" })).resolves.toMatchObject({ erro, acao: { campos: DECIDIDO } });
   });
 
+  it("o motivo escrito para outra conclusão é pedido de novo, e não é conferido", async () => {
+    const antes = { conclusao_antes: "descumpriu", frase_antes: `Uma linha\r\noutra linha ${MARCA}` };
+    const volta = await encerrar("conferir_encerrar", { ...antes, frase: `Uma linha\noutra linha ${MARCA}` });
+    expect(volta.acao).toMatchObject({ campos: { conclusao: "nao_descumpriu" }, erros: { frase: "outra_conclusao" } });
+    expect(volta.acao?.campos.frase).toBeUndefined();
+    expect(operacoes()).not.toContain("caso/encerrar/conferir");
+  });
+
+  it.each([
+    ["reescrito para a nova", { conclusao_antes: "descumpriu", frase_antes: "o texto da vaga só aceitava homens" }],
+    ["a mesma conclusão", { conclusao_antes: "nao_descumpriu", frase_antes: DECIDIDO.frase }],
+  ])("motivo %s: é conferido", async (_qual, antes) => {
+    await expect(encerrar("conferir_encerrar", antes)).resolves.toMatchObject({ acao: { previa: { confirmacao: "58e1a4f06bc9" } } });
+    expect(enviado("caso/encerrar/conferir")).toEqual([{ id: ID, versao: "8", ...DECIDIDO }]);
+  });
+
   it("a palavra é conferida no Worker: sem ela nada é encerrado", async () => {
     await expect(encerrar("encerrar", { palavra: "encerra" })).resolves.toMatchObject({ acao: { erros: { palavra: "falta" } } });
     expect(operacoes()).not.toContain("caso/encerrar");
@@ -1409,7 +1441,7 @@ describe("decidir e encerrar: o que o Worker pede", () => {
     const chave = enviado("caso/encerrar")[0]?.chave;
     respostas.caso = encerradoPorMim(chave, "falhou");
     await expect(saida()).resolves.toEqual({ para: "/equipe", cookie: "__Host-frila-passado=E-falhou-1302" });
-    for (const leitura of [encerradoPorMim("outra-chave"), encerradoPorMim(chave, "na_fila", false), turno(), falha, de("caso", "caso_nao_encontrado")]) {
+    for (const leitura of [encerradoPorMim("outra-chave"), encerradoPorMim(chave, "na_fila", false), turno(), falha, de("caso", "caso_nao_encontrado"), de("caso", "precisa_codigo"), de("caso", "termo_pendente")]) {
       respostas.caso = leitura;
       await expect(saida()).resolves.toEqual(duvida);
     }
@@ -1514,6 +1546,34 @@ describe("decidir e encerrar: a tela", () => {
     for (const doCaso of [turno().corpo.relato as string, turno().corpo.protocolo_curto as string, MARCA]) expect(tela.texto()).not.toContain(doCaso);
     expect(tela.links()).toEqual([t.voltar]);
     expect(tela.valor("frase")).toBeUndefined();
+    // Não para a fila limpa: lá o sucesso de outra aba viraria a resposta deste envio.
+    expect(await tela.tocarNoLink(t.voltar)).toEqual({ impedido: true, trocouPor: ["/equipe?aviso=encerrar-em-duvida"] });
+  });
+
+  it.each(["ocultar", "reexibir", "separar", "encerrar"] as const)("na dúvida do servidor sobre %s, o caminho é a fila", async (acao) => {
+    const tela = await abrirCaso({ titulo: textosDaArea.tituloDaAba, tela: `${acao}_em_duvida` });
+    expect(tela.links()).toEqual([t.voltar]);
+    expect((await tela.tocarNoLink(t.voltar)).trocouPor).toEqual(["/equipe"]);
+  });
+
+  it("sem envio automático, a conferência mostra o motivo que será gravado e a marca de perigo", async () => {
+    for (const previa of ["a_mao", "sem_destinatario"]) {
+      const tela = await atePalavra(previa);
+      expect(tela.texto()).toContain(a.seuMotivo);
+      expect(tela.texto()).toContain(DECIDIDO.frase);
+      expect(tela.texto()).toContain(a.conclusoes.nao_descumpriu);
+      await desmontar();
+    }
+  });
+
+  it.each([
+    ["marcado agora", { motivo: "discriminacao" }, { perigo_no_relato: "1" }, a.perigoMarcadoAgora],
+    ["não marcado", { motivo: "discriminacao" }, {}, a.perigoNaoMarcado],
+    ["já marcado no caso", { motivo: "discriminacao", perigo_no_relato: true }, {}, a.perigoJaMarcado],
+  ])("a conferência diz o perigo no relato: %s", async (_qual, doCaso, marcado, frase) => {
+    respostas["caso/encerrar/conferir"] = de3("caso/encerrar/conferir", "a_mao");
+    const tela = await abrirPasso(doCaso);
+    await tela.enviar("conferir_encerrar", await encerrar("conferir_encerrar", marcado as Record<string, string>));
+    expect(tela.texto()).toContain(frase);
   });
 });
-

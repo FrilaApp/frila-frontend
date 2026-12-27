@@ -6,6 +6,7 @@
 import { env } from "cloudflare:workers";
 import type { RouterContextProvider } from "react-router";
 
+import type { AcaoComDuvida, TelaEmDuvida } from "../../area/duvida";
 import { textosDaArea } from "../../area/textos";
 import { contextoDaSessao } from "../../contexto";
 import { ambienteDoSupabase } from "../ambiente";
@@ -25,8 +26,8 @@ export type DadosDaArea = { titulo: string } & (
   | { tela: "fila"; fila: FilaNaTela | null; passado?: true; separado?: CasoSeparado; encerrado?: CasoEncerradoNaFila }
   /** `null`: o servidor não respondeu, e não se sabe como o caso está. */
   | { tela: "caso"; caso: CasoNaTela | null }
-  /** Separar ou encerrar sem confirmação: tela sem nada do caso, que pode ter saído da área. */
-  | { tela: "separar_em_duvida" | "encerrar_em_duvida" }
+  /** Ação sem confirmação: tela sem nada do caso, que pode ter saído da área. */
+  | { tela: TelaEmDuvida }
   /** A releitura caiu no navegador. Só existe lá: o Worker nunca manda. */
   | { tela: "sem_leitura" }
 );
@@ -87,7 +88,7 @@ export type RetornoDaArea = {
 
 
 /** O que tira o caso da tela e abre a fila em documento novo. */
-export type SaiuDaTela = "separar_em_duvida" | "encerrar_em_duvida" | { separado: CasoSeparado } | { encerrado: CasoEncerradoNaFila };
+export type SaiuDaTela = { duvida: AcaoComDuvida } | { separado: CasoSeparado } | { encerrado: CasoEncerradoNaFila };
 
 /** `equipe`, a fila; `equipe/{número interno}`, um caso. Nenhum outro endereço é da área. */
 const CAMINHO = /^equipe(?:\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}))?$/;

@@ -17,7 +17,7 @@ import type { AcaoNoConteudo, EmailDaAcao, Envio, OQueOculta, PreviaOcultar, Pre
 export type NomeDaAcao = "ocultar" | "reexibir" | "separar" | "encerrar";
 export type CampoDaAcao = "vaga" | "o_que" | "regra" | "frase" | "por_que" | "o_que_viu" | "palavra" | "falta" | "conclusao" | "perigo_no_relato";
 export type Campos = Partial<Record<CampoDaAcao, string>>;
-export type ErroDoCampoDaAcao = "falta" | "curta" | "revela_denuncia" | "revela_contato" | "revela_nome" | "revela_relato" | "reexibir_antes";
+export type ErroDoCampoDaAcao = "falta" | "curta" | "revela_denuncia" | "revela_contato" | "revela_nome" | "revela_relato" | "reexibir_antes" | "outra_conclusao";
 
 export type PreviaNaTela = {
   confirmacao: string;
@@ -62,6 +62,8 @@ const CAMPOS: Record<NomeDaAcao, CampoDaAcao[]> = {
 const CONCLUSOES: Conclusao[] = ["descumpriu", "nao_descumpriu", "nao_confirmado"];
 
 const lido = (formulario: FormData, nome: string) => String(formulario.get(nome) ?? "").trim();
+/** O navegador manda a quebra de linha de um campo de um jeito ou de outro. */
+const linhas = (texto = "") => texto.replace(/\r\n?/g, "\n");
 type Recusa = Extract<Resposta<unknown>, { tipo: "recusa" }>;
 type Volta = RetornoDaArea | SaiuDaTela | null;
 
@@ -135,17 +137,19 @@ function feito(acao: AcaoNaTela, em: string, envio: Envio | null, enviados: Emai
  * Confirmar ocultar ou reexibir. A chave sai do que será gravado: o mesmo toque repetido não faz nem envia duas vezes.
  * Sem resposta, só o que está em `feito_por_mim` com a chave deste envio foi feito.
  */
-async function confirmar(porta: Porta, id: string, acao: AcaoNaTela, pedido: Record<string, unknown>, confirmacao: string, oferece: boolean): Promise<RetornoDaArea | null> {
+async function confirmar(porta: Porta, id: string, acao: AcaoNaTela, pedido: Record<string, unknown>, confirmacao: string, oferece: boolean): Promise<Volta> {
   const nome = acao.nome as "ocultar" | "reexibir";
   const chave = await chaveDerivada(porta.usuarioId, id, nome, JSON.stringify(pedido), confirmacao);
   const resposta = await chamarArea<AcaoNoConteudo>(porta.ambiente, porta.acesso, `caso/${nome}`, { ...pedido, chave, confirmacao });
   if (resposta.tipo === "ok") return feito(acao, resposta.dados.feito_em, resposta.dados.envio, resposta.dados.emails, oferece);
   if (resposta.tipo === "recusa") return recusada(porta, id, acao, resposta);
   const duvida: RetornoDaArea = { erro: `${nome}_sem_resposta` };
-  return soComigo(porta, id, duvida, (caso) => {
+  const volta = await soComigo(porta, id, duvida, (caso) => {
     const item = caso.feito_por_mim.find((feito) => feito.chave === chave);
     return item ? feito(acao, item.em, null, item.emails, oferece) : { ...duvida, rascunho: acao.campos };
   });
+  // Sem entrada em dia não há como conferir: a dúvida vem antes, em tela neutra, e o código ou o termo, depois.
+  return volta?.erro === "precisa_codigo" || volta?.erro === "termo_pendente" ? { duvida: nome } : volta;
 }
 
 async function separar(porta: Porta, id: string, intencao: string, acao: AcaoNaTela, formulario: FormData): Promise<Volta> {
@@ -168,7 +172,7 @@ async function separar(porta: Porta, id: string, intencao: string, acao: AcaoNaT
   if (resposta.tipo === "ok") return { separado: { hora: hora.format(new Date(resposta.dados.separado_em)), oculto: resposta.dados.conteudo_oculto === true } };
   if (resposta.tipo === "recusa") return recusada(porta, id, acao, resposta);
   // Sem resposta não há o que conferir: separado, o caso não abre mais. Nada dele volta para a tela.
-  return "separar_em_duvida";
+  return { duvida: "separar" };
 }
 
 /** Encerrar não tem volta: dois passos, a palavra conferida aqui e, sem resposta, só o caso diz se foi feito. */
@@ -211,7 +215,14 @@ async function encerrar(porta: Porta, id: string, intencao: string, acao: AcaoNa
       };
     });
   };
-  if (intencao === "conferir_encerrar") return conferir();
+  if (intencao === "conferir_encerrar") {
+    // Sem JavaScript o motivo não se apaga quando a conclusão muda: quem compara é o Worker, e pede de novo.
+    const antes = lido(formulario, "conclusao_antes");
+    if (antes && antes !== conclusao && linhas(lido(formulario, "frase_antes")) === linhas(frase)) {
+      return escrever(porta, id, { ...acao, campos: { ...acao.campos, frase: undefined }, erros: { frase: "outra_conclusao" } });
+    }
+    return conferir();
+  }
   if (lido(formulario, "palavra").toUpperCase() !== textosDaArea.acoes.palavraEncerrar) return conferir({ palavra: "falta" });
   const confirmacao = lido(formulario, "confirmacao");
   const chave = await chaveDerivada(porta.usuarioId, id, "encerrar", JSON.stringify(pedido), confirmacao);
@@ -221,11 +232,11 @@ async function encerrar(porta: Porta, id: string, intencao: string, acao: AcaoNa
   });
   if (resposta.tipo === "ok") return encerrado(resposta.dados.encerrado_em, resposta.dados.envio, resposta.dados.emails);
   if (resposta.tipo === "recusa") return recusar(resposta);
-  // Feito só se o caso diz que fui eu que encerrei, com a chave deste envio.
+  // Feito só se o caso diz que fui eu que encerrei, com a chave deste envio. Qualquer outra releitura é dúvida, também a
+  // que pede o código ou o termo.
   const agora = await lerCaso(porta, id);
-  if (agora.tipo === "recusa" && agora.detalhe) return recusaDoCaso(agora);
   const item = agora.tipo === "ok" && agora.dados.situacao === "encerrado" && agora.dados.encerrado_por_mim ? agora.dados.feito_por_mim?.find((feito) => feito.chave === chave) : undefined;
-  return item ? encerrado(item.em, null, item.emails) : "encerrar_em_duvida";
+  return item ? encerrado(item.em, null, item.emails) : { duvida: "encerrar" };
 }
 
 export async function agirNoConteudo(porta: Porta, id: string, intencao: string, formulario: FormData): Promise<Volta> {

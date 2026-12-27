@@ -11,11 +11,14 @@ import { ErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
 import { CANAL_DA_SESSAO } from "../pwa/sessao-nas-abas";
 import type { CasoEncerradoNaFila } from "../servidor/area/aviso-de-passado";
 import type { DadosDaArea, RetornoDaArea } from "../servidor/area/rota";
+import { ACOES_COM_DUVIDA, type AcaoComDuvida, filaEmDuvida } from "./duvida";
 import type { FilaNaTela, LinhaDaFila } from "../servidor/area/fila";
 import { avisoSemOCaso, TelaDoCaso } from "./caso";
 import { Icone } from "./icones";
 import { botao, Caixa, cartao, link, Nota } from "./pecas";
 import { textosDaArea as t } from "./textos";
+
+const DUVIDAS: Record<AcaoComDuvida, { titulo: string; corpo: string }> = { ocultar: t.acoes.ocultarDuvida, reexibir: t.acoes.reexibirDuvida, separar: t.acoes.separarDuvida, encerrar: t.acoes.encerrarDuvida };
 
 const AVISAR_APOS_MS = 25 * 60_000;
 const FECHAR_APOS_MS = 30 * 60_000;
@@ -477,23 +480,21 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
       </main>
     );
   }
-  // Separar ou encerrar sem confirmação (sem resposta, ou a conexão caiu no envio): o caso pode ter saído da área. Nada
-  // dele é desenhado de novo, nem o que foi escrito.
-  const duvida =
-    dados.tela === "separar_em_duvida" || (caiu && enviado === "separar")
-      ? t.acoes.separarDuvida
-      : dados.tela === "encerrar_em_duvida" || (caiu && enviado === "encerrar")
-        ? t.acoes.encerrarDuvida
-        : null;
-  if (duvida) {
+  // Ação sem confirmação: o Worker mandou a tela neutra, ou a conexão caiu ao separar ou encerrar, que podem ter tirado
+  // o caso da área. Nada dele é desenhado de novo, nem o que foi escrito.
+  const caiuSemVolta = caiu && (enviado === "separar" || enviado === "encerrar") ? enviado : null;
+  const naDuvida = ACOES_COM_DUVIDA.find((acao) => dados.tela === `${acao}_em_duvida`) ?? caiuSemVolta;
+  if (naDuvida) {
+    const duvida = DUVIDAS[naDuvida];
     return (
       <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
         <Topo aoSair={sair.tocar} />
         <ErroGeral titulo={duvida.titulo} focar={resposta ?? dados}>
           <p>{duvida.corpo}</p>
         </ErroGeral>
-        {/* Se a conexão caiu, o documento ainda é o do caso: a fila abre em um novo, no lugar dele no histórico. */}
-        <Link to="/equipe" reloadDocument onClick={trocarDePagina} className={botao}>
+        {/* Se a conexão caiu, o documento ainda é o do caso: a fila abre em um novo, no lugar dele no histórico, e no
+            endereço da dúvida, para o sucesso de outra aba não virar a resposta deste envio. */}
+        <Link to={caiuSemVolta ? filaEmDuvida(caiuSemVolta) : "/equipe"} reloadDocument onClick={trocarDePagina} className={botao}>
           {t.caso.voltar}
         </Link>
       </main>
