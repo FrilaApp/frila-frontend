@@ -245,10 +245,17 @@ class AppNavegacaoEstabelecimentoVagasTest {
         cadastro.editarNome("Bar da Lia")
         cadastro.editarDocumento("12345678000199")
         cadastro.escolherTipo(TipoEstabelecimento.EVENTO)
-        cadastro.editarEndereco("CLS 408, Bloco B, Loja 12")
-        cadastro.escolherRegiao("Plano Piloto")
-        cadastro.editarLatitude("-15,7942")
-        cadastro.editarLongitude("-47.8822")
+        cadastro.escolherEndereco(
+            br.com.frila.feature.estabelecimento.EnderecoEncontrado(
+                texto = "CLS 408, Bloco B, Loja 12",
+                latitude = -15.7942,
+                longitude = -47.8822,
+                regiaoAdministrativa = "Plano Piloto",
+                cidade = "Brasília",
+                area = "DF",
+                codigoDoPais = "BR",
+            ),
+        )
         montar(servicoMembros = contratanteCom("nova-1"), inicio = Rotas.CADASTRO_ESTABELECIMENTO, cadastro = cadastro)
 
         rule.onNodeWithText(TextosCadastroEstabelecimento.CADASTRAR).performClick()

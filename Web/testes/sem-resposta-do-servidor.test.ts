@@ -31,10 +31,11 @@ vi.mock("../app/servidor/deste-ambiente", () => ({
   apiDoUsuario: () => (ambiente.semConfiguracao ? null : api),
   valorParaCompararLigado: () => false,
   pararDeProcurarLigado: () => true,
-  avisoDoBloqueioLigado: () => true,
   fotoEnviarLigado: () => true,
   fotoDesteAmbiente: () => (ambiente.semConfiguracao ? null : { api }),
 }));
+// Com o recurso do bloqueio ligado, a casa pode cancelar um profissional só.
+vi.mock("../app/servidor/configuracao", async (original) => ({ ...(await original<object>()), aceiteDoBloqueioLigado: async () => true }));
 vi.mock("../app/servidor/eventos", () => ({ registrarEvento: () => {} }));
 
 const ID = "b027f000-0000-4000-8000-0000000000e1";

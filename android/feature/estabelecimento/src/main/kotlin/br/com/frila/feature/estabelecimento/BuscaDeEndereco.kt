@@ -18,6 +18,15 @@ data class EnderecoEncontrado(
     val latitude: Double,
     val longitude: Double,
     val regiaoAdministrativa: String?,
+    val cidade: String? = null,
+    val area: String? = null,
+    val codigoDoPais: String? = null,
+)
+
+/** Metadados administrativos obtidos por geocodificação reversa de uma coordenada. */
+data class MetadadosDeLocal(
+    val area: String? = null,
+    val codigoDoPais: String? = null,
 )
 
 /** A busca de endereço do cadastro (iOS `buscarEndereco`). Atrás de uma interface para o ViewModel não depender do sistema. */
@@ -27,6 +36,9 @@ interface BuscadorDeEndereco {
 
     /** Falha de serviço ou de rede é uma exceção; "nada achado" é uma lista vazia. */
     suspend fun buscar(consulta: String): List<EnderecoEncontrado>
+
+    /** Geocodificação reversa de uma coordenada para confirmar UF/país (DF vs Entorno/fora do DF). */
+    suspend fun consultarLocal(latitude: Double, longitude: Double): MetadadosDeLocal? = null
 }
 
 /**
@@ -64,6 +76,31 @@ class BuscadorDeEnderecoDoSistema(
         return enderecos.mapNotNull { paraEnderecoEncontrado(it, casarRegiao) }
     }
 
+    override suspend fun consultarLocal(latitude: Double, longitude: Double): MetadadosDeLocal? {
+        val geocoder = Geocoder(contexto, Locale.forLanguageTag("pt-BR"))
+        val enderecos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            suspendCancellableCoroutine { continuacao ->
+                geocoder.getFromLocation(
+                    latitude, longitude, 1,
+                    object : Geocoder.GeocodeListener {
+                        override fun onGeocode(addresses: MutableList<Address>) = continuacao.resume(addresses)
+                        override fun onError(errorMessage: String?) = continuacao.resumeWithException(IOException(errorMessage))
+                    },
+                )
+            }
+        } else {
+            withContext(Dispatchers.IO) {
+                @Suppress("DEPRECATION")
+                geocoder.getFromLocation(latitude, longitude, 1).orEmpty()
+            }
+        }
+        val primeiro = enderecos.firstOrNull() ?: return null
+        return MetadadosDeLocal(
+            area = primeiro.adminArea?.trim()?.takeIf(String::isNotEmpty),
+            codigoDoPais = primeiro.countryCode?.trim()?.takeIf(String::isNotEmpty),
+        )
+    }
+
     private companion object {
         const val MAXIMO = 5
 
@@ -84,5 +121,13 @@ internal fun paraEnderecoEncontrado(endereco: Address, casarRegiao: (String) -> 
             .map(String::trim).filter(String::isNotEmpty).distinct().joinToString(", ").ifEmpty { return null }
     val candidatos = listOf(endereco.subLocality, endereco.subAdminArea, linhas.joinToString(", "), endereco.featureName)
     val regiao = candidatos.firstNotNullOfOrNull { c -> c?.takeIf(String::isNotBlank)?.let(casarRegiao) }
-    return EnderecoEncontrado(texto, endereco.latitude, endereco.longitude, regiao)
+    return EnderecoEncontrado(
+        texto = texto,
+        latitude = endereco.latitude,
+        longitude = endereco.longitude,
+        regiaoAdministrativa = regiao,
+        cidade = endereco.locality?.trim()?.takeIf(String::isNotEmpty),
+        area = endereco.adminArea?.trim()?.takeIf(String::isNotEmpty),
+        codigoDoPais = endereco.countryCode?.trim()?.takeIf(String::isNotEmpty),
+    )
 }

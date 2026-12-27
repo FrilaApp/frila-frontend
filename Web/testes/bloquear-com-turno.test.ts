@@ -1,5 +1,4 @@
 /** D20: o bloqueio não mexe no turno já confirmado, e quem bloqueia lê isso antes. Dados sintéticos. */
-import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -11,8 +10,8 @@ import { textos } from "../app/textos/pt-BR";
 import { argumentos, CASA, ok, OUTRA_CASA, recusa } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-const chave = vi.hoisted(() => ({ ligada: true }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, avisoDoBloqueioLigado: () => chave.ligada }));
+const recurso = vi.hoisted(() => ({ valor: true as boolean | undefined }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api,  }));
 
 const ALVO = "5d1c2b3a-4e5f-4a6b-8c7d-000000000001";
 const horas = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
@@ -21,10 +20,10 @@ const turno = (id: string, inicio: number, mudancas: object = {}) => ({
 });
 let turnos: Record<string, unknown>;
 beforeEach(() => {
-  chave.ligada = true;
+  recurso.valor = true;
   turnos = {};
   api.GET.mockReset().mockImplementation(async (rota: string, opcoes?: { params?: { query?: { estabelecimento_id?: string } } }) =>
-    rota === "/rpc/configuracao_do_app" ? ok({ recursos: {} }) : rota === "/rpc/meus_estabelecimentos" ? ok([{ id: CASA, nome: "Bar" }, { id: OUTRA_CASA, nome: "Buffet" }]) : (turnos[opcoes?.params?.query?.estabelecimento_id ?? "meus"] ?? ok([])),
+    rota === "/rpc/configuracao_do_app" ? ok({ recursos: recurso.valor === undefined ? {} : { aceite_do_bloqueio: recurso.valor } }) : rota === "/rpc/meus_estabelecimentos" ? ok([{ id: CASA, nome: "Bar" }, { id: OUTRA_CASA, nome: "Buffet" }]) : (turnos[opcoes?.params?.query?.estabelecimento_id ?? "meus"] ?? ok([])),
   );
 });
 
@@ -144,20 +143,13 @@ describe("a casa bloqueia o profissional", () => {
   });
 });
 
-describe("a chave AVISO_BLOQUEIO_COM_TURNO", () => {
-  it("desligada: nenhum aviso e nenhuma leitura a mais, dos dois lados", async () => {
-    chave.ligada = false;
+describe("o recurso aceite_do_bloqueio", () => {
+  it.each([["desligado", false], ["ausente", undefined]])("%s: nenhum aviso e nenhuma leitura de turnos, dos dois lados", async (_estado, valor) => {
+    recurso.valor = valor;
     turnos.meus = turnos[CASA] = ok([turno("proximo", 20)]);
     for (const html of [await doProfissional(), await daCasa()]) expect(aviso(html)).toBeNull();
-    // Só se lê a configuração (a denúncia urgente e o aceite do bloqueio), dos dois lados: nenhum turno.
+    // Só se lê a configuração (a denúncia urgente e o recurso do bloqueio), dos dois lados: nenhum turno.
     expect(api.GET.mock.calls.map(([caminho]) => caminho)).toEqual(Array(4).fill("/rpc/configuracao_do_app"));
-  });
-
-  it("no wrangler.jsonc: ligada no teste e ausente em producao", () => {
-    const semComentarios = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8").replace(/^\/\*[\s\S]*?\*\//, "").replace(/^\s*\/\/.*$/gm, "");
-    const config = JSON.parse(semComentarios) as { vars: Record<string, string>; env: { producao: { vars: Record<string, string> } } };
-    expect(config.vars.AVISO_BLOQUEIO_COM_TURNO).toBe("ligado");
-    expect(config.env.producao.vars).not.toHaveProperty("AVISO_BLOQUEIO_COM_TURNO");
   });
 
   it("os textos não prometem nada sobre o código de chegada", () => {

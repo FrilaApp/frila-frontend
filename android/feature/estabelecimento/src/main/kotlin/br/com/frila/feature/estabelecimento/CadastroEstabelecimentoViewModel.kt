@@ -5,6 +5,8 @@ import java.math.RoundingMode
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
+import br.com.frila.core.dominio.regra.ClassificacaoCoberturaDF
+import br.com.frila.core.dominio.regra.CoberturaDoDF
 import br.com.frila.core.rede.CoordenadaDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.EstabelecimentoDto
@@ -30,6 +32,8 @@ enum class ErroGlobalCadastro(val mensagem: String) {
     CONTA_SUSPENSA(TextosCadastroEstabelecimento.ERRO_CONTA_SUSPENSA),
     SESSAO_EXPIRADA(TextosCadastroEstabelecimento.ERRO_SESSAO),
     LIMITE_EXCEDIDO(TextosCadastroEstabelecimento.ERRO_LIMITE_EXCEDIDO),
+    FORA_DO_DF(TextosCadastroEstabelecimento.AVISO_FORA_DO_DF),
+    COBERTURA_NAO_CONFIRMADA(TextosCadastroEstabelecimento.ERRO_COBERTURA_NAO_CONFIRMADA),
     SEM_REDE(TextosCadastroEstabelecimento.ERRO_SEM_REDE),
     GENERICO(TextosCadastroEstabelecimento.ERRO_GENERICO),
 }
@@ -49,6 +53,8 @@ data class EstadoCadastroEstabelecimento(
     val buscaDisponivel: Boolean = false,
     /** De que endereço da busca saiu o ponto. `null` sem ponto, ou com a coordenada digitada. */
     val enderecoDoPonto: String? = null,
+    /** Resultado da busca que gerou o ponto (cidade/área/país para cobertura fora do DF). */
+    val enderecoEscolhido: EnderecoEncontrado? = null,
     /** A pessoa disse que o endereço dela não aparece na busca e vai digitar a coordenada. */
     val pontoNaMao: Boolean = false,
     /** O ponto saiu porque o complemento passou do limite. Vale até escolher de novo ou ir para a coordenada à mão. */
@@ -68,9 +74,23 @@ data class EstadoCadastroEstabelecimento(
 ) {
     val concluido: Boolean get() = estabelecimentoCriado != null
     val podeEditar: Boolean get() = !enviando && !concluido
+    val podeCadastrar: Boolean get() = podeEditar && !foraDoDF
 
     /** Latitude e longitude só aparecem para quem não tem como escolher o endereço na busca. */
     val mostraCoordenadas: Boolean get() = !buscaDisponivel || pontoNaMao
+
+    /** Classificação local da cobertura do ponto atual (pode ser `INDETERMINADO` em coordenada manual dentro do retângulo). */
+    val coberturaLocal: ClassificacaoCoberturaDF?
+        get() {
+            val lat = lerGrau(latitude) ?: return null
+            val lon = lerGrau(longitude) ?: return null
+            if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return null
+            return CoberturaDoDF.classificar(lat, lon, area = enderecoEscolhido?.area, codigoDoPais = enderecoEscolhido?.codigoDoPais)
+        }
+
+    /** Endereço fora do Distrito Federal (paridade com `CadastroEstabelecimentoViewModel.foraDoDF` do iOS). */
+    val foraDoDF: Boolean
+        get() = coberturaLocal == ClassificacaoCoberturaDF.FORA_DO_DF
 }
 
 /**
@@ -121,7 +141,7 @@ class CadastroEstabelecimentoViewModel(
                 novo
             } else {
                 novo.copy(
-                    enderecoDoPonto = null, latitude = "", longitude = "", regiaoAdministrativa = "",
+                    enderecoDoPonto = null, enderecoEscolhido = null, latitude = "", longitude = "", regiaoAdministrativa = "",
                     complementoPassouDoLimite = passouDoComplemento(endereco, enderecoDoPonto),
                     complementoSemSeparar = ficouSemSeparar(endereco, enderecoDoPonto),
                 )
@@ -164,6 +184,7 @@ class CadastroEstabelecimentoViewModel(
                 // Quem tinha aberto a coordenada à mão e achou o endereço na busca não precisa mais dela.
                 pontoNaMao = false,
                 enderecoDoPonto = encontrado.texto,
+                enderecoEscolhido = encontrado,
                 complementoPassouDoLimite = false,
                 complementoSemSeparar = false,
                 regiaoAdministrativa = encontrado.regiaoAdministrativa?.takeIf { regiao -> regiao in REGIOES_ADMINISTRATIVAS_DF }.orEmpty(),
@@ -183,14 +204,18 @@ class CadastroEstabelecimentoViewModel(
     /** "Meu endereço não aparece na busca": abre latitude e longitude. O aviso de escolher na busca deixa de valer. */
     fun informarPontoNaMao() = editar(CampoCadastro.ENDERECO) { copy(pontoNaMao = true, complementoPassouDoLimite = false, complementoSemSeparar = false) }
 
-    fun editarLatitude(texto: String) = editar(CampoCadastro.LATITUDE) { copy(latitude = texto, enderecoDoPonto = null) }
+    fun editarLatitude(texto: String) = editar(CampoCadastro.LATITUDE) { copy(latitude = texto, enderecoDoPonto = null, enderecoEscolhido = null) }
 
-    fun editarLongitude(texto: String) = editar(CampoCadastro.LONGITUDE) { copy(longitude = texto, enderecoDoPonto = null) }
+    fun editarLongitude(texto: String) = editar(CampoCadastro.LONGITUDE) { copy(longitude = texto, enderecoDoPonto = null, enderecoEscolhido = null) }
 
     /** Sem efeito durante o envio ou depois de concluído: o segundo toque não cria dois estabelecimentos. */
     fun cadastrar(): Job {
         val atual = _estado.value
         if (!atual.podeEditar) return escopoDeTrabalho.launch { }
+        if (atual.foraDoDF) {
+            _estado.update { it.copy(erro = ErroGlobalCadastro.FORA_DO_DF) }
+            return escopoDeTrabalho.launch { }
+        }
 
         val erros = validar(atual)
         if (erros.isNotEmpty()) {
@@ -208,6 +233,41 @@ class CadastroEstabelecimentoViewModel(
         _estado.update { it.copy(enviando = true, errosDeCampo = emptyMap(), erro = null) }
         return escopoDeTrabalho.launch {
             try {
+                if (atual.coberturaLocal == ClassificacaoCoberturaDF.INDETERMINADO) {
+                    val lat = corpo.ponto.latitude
+                    val lon = corpo.ponto.longitude
+                    val metadados = try {
+                        buscador?.consultarLocal(lat, lon)
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) {
+                        null
+                    }
+                    when (CoberturaDoDF.classificar(lat, lon, area = metadados?.area, codigoDoPais = metadados?.codigoDoPais)) {
+                        ClassificacaoCoberturaDF.FORA_DO_DF -> {
+                            _estado.update {
+                                it.copy(
+                                    enviando = false,
+                                    erro = ErroGlobalCadastro.FORA_DO_DF,
+                                    enderecoEscolhido = EnderecoEncontrado(
+                                        texto = atual.endereco.trim(),
+                                        latitude = lat,
+                                        longitude = lon,
+                                        regiaoAdministrativa = null,
+                                        area = metadados?.area,
+                                        codigoDoPais = metadados?.codigoDoPais,
+                                    ),
+                                )
+                            }
+                            return@launch
+                        }
+                        ClassificacaoCoberturaDF.INDETERMINADO -> {
+                            _estado.update { it.copy(enviando = false, erro = ErroGlobalCadastro.COBERTURA_NAO_CONFIRMADA) }
+                            return@launch
+                        }
+                        ClassificacaoCoberturaDF.DENTRO_DO_DF -> Unit
+                    }
+                }
                 val criado = cadastrar(corpo)
                 _estado.update { it.copy(enviando = false, estabelecimentoCriado = criado) }
             } catch (erro: CancellationException) {

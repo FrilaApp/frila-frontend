@@ -5,13 +5,15 @@ import { createMemoryRouter, RouterContextProvider, RouterProvider } from "react
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao } from "../app/contexto";
+import { action as agirNoTurno, loader as carregarTurno } from "../app/rotas/contratante/turno/detalhe";
+import { action as agirNosBloqueados } from "../app/rotas/profissional/bloqueados";
 import DoProfissional, { action, loader } from "../app/rotas/profissional/denunciar";
 import { aceiteDoBloqueioLigado } from "../app/servidor/configuracao";
 import { bloquearCasa } from "../app/servidor/profissional/moderacao";
 import { aceiteDoBloqueio, VERSAO_DA_REGRA_DO_BLOQUEIO } from "../app/textos/aceite-do-bloqueio";
 
 const api = { GET: vi.fn(), POST: vi.fn() };
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, avisoDoBloqueioLigado: () => false, vagaNaDenunciaLigada: () => false }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, vagaNaDenunciaLigada: () => false, pararDeProcurarLigado: () => false }));
 
 const ALVO = "0b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
 const ok = (data: unknown) => ({ data, response: new Response(null, { status: 200 }) });
@@ -91,5 +93,38 @@ describe("o envio", () => {
     api.POST.mockResolvedValue(recusa(status, code));
     expect((await bloquearCasa(api as never, ALVO, false, "estabelecimento", VERSAO_DA_REGRA_DO_BLOQUEIO)).ok).toBe(false);
     expect(api.POST).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** O mesmo recurso liga o aviso do turno marcado e o cancelamento de um profissional só: desligar tira a promessa junto. */
+describe.each([["ligado", true, true], ["desligado", false, false], ["ausente", undefined, false]])("recurso %s: o turno marcado", (_estado, valor, ligado) => {
+  const TURNO = "44444444-4444-4444-8444-444444444444";
+  const POSICAO = "55555555-5555-4555-8555-555555555555";
+  const turno = {
+    id: TURNO, posicao_id: POSICAO, estado: "confirmada", checkin_em: null, checkout_em: null, verificacao: "pendente", valor_acordado_centavos: 15000,
+    contraparte: { id: ALVO, nome: "Outra Parte", reputacao: {} },
+    vaga: { id: "v1", funcao: "Garçom", inicio_em: new Date(Date.now() + 86_400_000).toISOString(), fim_em: new Date(Date.now() + 100_000_000).toISOString() },
+  };
+  beforeEach(() => {
+    recurso = valor;
+    api.GET.mockImplementation(async (rota: string) => {
+      if (rota === "/rpc/configuracao_do_app") return ok({ recursos: recurso === undefined ? {} : { aceite_do_bloqueio: recurso } });
+      if (rota === "/rpc/meus_estabelecimentos") return ok([{ id: ALVO, nome: "Bar", papel: "operador" }]);
+      if (rota === "/rpc/listar_bloqueios") return ok([{ alvo_tipo: "estabelecimento", alvo_id: ALVO, nome: "Bar" }]);
+      return ok([turno]);
+    });
+  });
+  const noTurno = (dados?: Record<string, string>) => ({ ...(argumentos(`/casa/turnos/${TURNO}`, dados) as object), params: { turnoId: TURNO } }) as never;
+
+  it("a tela do turno só oferece cancelar, e o envio só cancela, com ele ligado", async () => {
+    expect(await carregarTurno(noTurno())).toMatchObject({ turno: { podeCancelar: ligado } });
+    api.POST.mockResolvedValue(ok({ falta: false }));
+    await agirNoTurno(noTurno({ intencao: "cancelar", posicao_id: POSICAO, motivo: "Mudou a escala" }));
+    expect(api.POST.mock.calls.map(([rota]) => rota)).toEqual(ligado ? ["/rpc/cancelar_posicao"] : []);
+  });
+
+  it("depois de desbloquear, o aviso do turno só é lido com ele ligado", async () => {
+    await agirNosBloqueados(argumentos("/bloqueados", { alvo: ALVO, nome: "Bar", intencao: "confirmar_desbloqueio" }));
+    expect(api.GET.mock.calls.some(([rota]) => rota === "/rpc/meus_turnos")).toBe(ligado);
   });
 });

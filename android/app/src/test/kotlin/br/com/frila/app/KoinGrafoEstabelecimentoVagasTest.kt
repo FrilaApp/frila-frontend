@@ -165,10 +165,17 @@ class KoinGrafoEstabelecimentoVagasTest : KoinTest {
         viewModel.editarNome("Bar da Lia")
         viewModel.editarDocumento("12345678000199")
         viewModel.escolherTipo(TipoEstabelecimento.EVENTO)
-        viewModel.editarEndereco("CLS 408, Bloco B, Loja 12")
-        viewModel.escolherRegiao("Plano Piloto")
-        viewModel.editarLatitude("-15,7942")
-        viewModel.editarLongitude("-47.8822")
+        viewModel.escolherEndereco(
+            br.com.frila.feature.estabelecimento.EnderecoEncontrado(
+                texto = "CLS 408, Bloco B, Loja 12",
+                latitude = -15.7942,
+                longitude = -47.8822,
+                regiaoAdministrativa = "Plano Piloto",
+                cidade = "Brasília",
+                area = "DF",
+                codigoDoPais = "BR",
+            ),
+        )
 
         viewModel.cadastrar().join()
 

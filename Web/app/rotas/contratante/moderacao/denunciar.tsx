@@ -3,7 +3,7 @@ import type { Api } from "../../../servidor/api";
 import { caminhoDeVolta } from "../../../servidor/contratante/perfil-profissional";
 import { listarMinhasCasas, listarTurnosDaCasa } from "../../../servidor/contratante/turno/turnos";
 import { perguntasSobreOProfissional } from "../../../servidor/denuncia-urgente";
-import { apiDoUsuario, avisoDoBloqueioLigado } from "../../../servidor/deste-ambiente";
+import { apiDoUsuario } from "../../../servidor/deste-ambiente";
 import { exigirSessao } from "../../../servidor/guarda";
 import { enderecoDeBloquear } from "../../../servidor/volta-para-bloquear";
 import { textos } from "../../../textos/pt-BR";
@@ -44,10 +44,13 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const casa = parametros.get("casa") ?? "";
   const volta = parametros.get("volta");
   const dados = { ...carregarDenuncia(request), casa: /^[0-9a-f-]{36}$/i.test(casa) ? casa : null, volta: volta ? caminhoDeVolta(volta) : null };
+  const alvo = dados.alvo;
+  // Uma leitura só do recurso: ele liga a frase e o aviso dos turnos, que só então são lidos.
+  const ligado = alvo ? aceiteDoBloqueioLigado(api) : Promise.resolve(false);
   const [marcados, perguntas, aceite] = await Promise.all([
-    dados.alvo && avisoDoBloqueioLigado() ? semAtrasar(turnosNasCasas(api, dados.alvo)) : SEM_AVISO,
-    dados.alvo ? perguntasSobreOProfissional(api) : null,
-    dados.alvo ? aceiteDoBloqueioLigado(api) : false,
+    ligado.then((sim) => (alvo && sim ? semAtrasar(turnosNasCasas(api, alvo)) : SEM_AVISO)),
+    alvo ? perguntasSobreOProfissional(api) : null,
+    ligado,
   ]);
   return { ...dados, marcados, perguntas, aceite };
 }
