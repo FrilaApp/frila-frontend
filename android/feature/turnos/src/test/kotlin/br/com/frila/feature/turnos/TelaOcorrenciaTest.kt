@@ -273,6 +273,7 @@ class TelaOcorrenciaTest {
     fun `risco de seguranca mostra o aviso e os dois numeros de emergencia, cada um liga o seu`() {
         val numeros = montarComLigar()
         compose.onNodeWithText(TextosOcorrencia.LIGAR_190).assertDoesNotExist()
+        compose.onNodeWithText("Outros canais do Ligue 180").assertDoesNotExist()
 
         compose.onNodeWithText(MotivoOcorrencia.RISCO_SEGURANCA.descricao).performClick()
 
@@ -281,6 +282,7 @@ class TelaOcorrenciaTest {
         assertEquals(listOf("190"), numeros)
         compose.onNodeWithText(TextosOcorrencia.LIGAR_180).performScrollTo().assertHeightIsAtLeast(FrilaMetricas.alvoMinimo).performClick()
         assertEquals(listOf("190", "180"), numeros)
+        compose.onNodeWithText("Outros canais do Ligue 180").performScrollTo().assertHeightIsAtLeast(FrilaMetricas.alvoMinimo).assertIsDisplayed()
     }
 
     @Test
@@ -292,6 +294,7 @@ class TelaOcorrenciaTest {
             compose.onNodeWithText(TextosOcorrencia.EMERGENCIA).assertDoesNotExist()
             compose.onNodeWithText(TextosOcorrencia.LIGAR_190).assertDoesNotExist()
             compose.onNodeWithText(TextosOcorrencia.LIGAR_180).assertDoesNotExist()
+            compose.onNodeWithText("Outros canais do Ligue 180").assertDoesNotExist()
         }
     }
 
@@ -305,6 +308,7 @@ class TelaOcorrenciaTest {
 
         compose.onNodeWithText(TextosOcorrencia.LIGAR_190).assertDoesNotExist()
         compose.onNodeWithText(TextosOcorrencia.LIGAR_180).assertDoesNotExist()
+        compose.onNodeWithText("Outros canais do Ligue 180").assertDoesNotExist()
     }
 
     @Test

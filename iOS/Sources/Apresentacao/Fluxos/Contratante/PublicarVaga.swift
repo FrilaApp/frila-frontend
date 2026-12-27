@@ -636,6 +636,14 @@ struct CampoValorVaga: UIViewRepresentable {
         return campo
     }
 
+    /// A altura é a do texto, e cresce com a letra; o piso enche por dentro a caixa do campo. Sem isto o campo aceita toda
+    /// a altura que sobrar na tela, a caixa estica e muda de tamanho quando o que vem embaixo dela muda.
+    func sizeThatFits(_ proposta: ProposedViewSize, uiView campo: UITextField, context: Context) -> CGSize? {
+        let propria = campo.intrinsicContentSize
+        let largura = proposta.width.flatMap { $0.isFinite ? $0 : nil } ?? propria.width
+        return CGSize(width: largura, height: max(propria.height, FrilaMetrica.alturaDoCampo - 2 * FrilaEspaco.item))
+    }
+
     func updateUIView(_ campo: UITextField, context: Context) {
         context.coordinator.texto = $texto
         context.coordinator.emEdicao = emEdicao

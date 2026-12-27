@@ -133,4 +133,66 @@ final class ServicosDoProfissionalUITests: XCTestCase {
         captura.name = "servicos-ax5"; captura.lifetime = .keepAlways
         add(captura)
     }
+
+    func testOQueEstaIncluidoDigitadoNaoFicaSobOSalvar() {
+        let app = abrir()
+        let inclui = app.descendants(matching: .any).matching(identifier: "inclui-servico").firstMatch
+        let salvar = app.buttons["salvar-servicos"]
+        tocarNoVisivel(inclui, em: app, acimaDe: salvar)
+        conferirRodapePresoAoEscrever(campo: inclui, botao: salvar, em: app) {
+            app.descendants(matching: .any)["servicos-sucesso"].firstMatch.waitForExistence(timeout: Espera.aparecer)
+        }
+    }
+
+    func testSobreMimDigitadoNaoFicaSobOSalvar() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FRILA_SCENARIO", "perfil-rico-habilitado", "-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Conta"].waitForExistence(timeout: 15))
+        app.tabBars.buttons["Conta"].tap()
+        let entrada = app.buttons["perfil-apresentacao-regioes"]
+        XCTAssertTrue(entrada.waitForExistence(timeout: 10))
+        tocarNoVisivel(entrada, em: app, acimaDe: app.buttons["botao-salvar-perfil"])
+        let sobre = app.textViews.matching(identifier: "campo-sobre-mim").firstMatch
+        XCTAssertTrue(sobre.waitForExistence(timeout: Espera.aparecer))
+        let salvar = app.buttons["botao-salvar-apresentacao"]
+        tocarNoVisivel(sobre, em: app, acimaDe: salvar)
+        conferirRodapePresoAoEscrever(campo: sobre, botao: salvar, em: app) {
+            // Salvo, a tela fecha.
+            salvar.waitForNonExistence(timeout: 10)
+        }
+    }
+
+    /// O ajuste de "o teclado abriu" pode chegar só na primeira tecla: num texto maior que a tela, ele levava a folha para o
+    /// fim e a palavra escrita no meio saía de vista.
+    func testEscreverNoMeioDoTextoNaoPulaParaOFim() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FRILA_SCENARIO", "perfil-rico-habilitado", "-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Conta"].waitForExistence(timeout: 15))
+        app.tabBars.buttons["Conta"].tap()
+        let entrada = app.buttons["perfil-apresentacao-regioes"]
+        XCTAssertTrue(entrada.waitForExistence(timeout: 10))
+        tocarNoVisivel(entrada, em: app, acimaDe: app.buttons["botao-salvar-perfil"])
+        let sobre = app.textViews.matching(identifier: "campo-sobre-mim").firstMatch
+        XCTAssertTrue(sobre.waitForExistence(timeout: Espera.aparecer))
+        let salvar = app.buttons["botao-salvar-apresentacao"]
+        tocarNoVisivel(sobre, em: app, acimaDe: salvar)
+        sobre.typeText(textoQueFazOCampoCrescer)
+        XCTAssertTrue(fecharTecladoPeloOk(app))
+        esperarQuadroQuieto(sobre)
+        // Reabre tocando no alto do que se vê do campo, longe do fim do texto.
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: sobre.frame.midX, dy: max(sobre.frame.minY, app.navigationBars.firstMatch.frame.maxY) + 30))
+            .tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: Espera.aparecer))
+        esperarQuadroQuieto(sobre)
+        app.typeText("NOVO ")
+        esperarQuadroQuieto(sobre)
+        let captura = XCTAttachment(screenshot: app.screenshot())
+        captura.name = "sobre-mim-escrito-no-meio"; captura.lifetime = .keepAlways
+        add(captura)
+        XCTAssertGreaterThan(sobre.frame.maxY, salvar.frame.minY, "a folha não foi para o fim do texto")
+    }
 }

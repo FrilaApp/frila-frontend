@@ -212,4 +212,19 @@ final class PorQueReceboVagasUITests: XCTestCase {
         XCTAssertAlvoMinimo(enviar.frame.height)
         XCTAssertAlvoMinimo(cancelar.frame.height)
     }
+
+    func testPedidoDigitadoNaoFicaAtrasDoTeclado() {
+        let app = abrirFolha()
+        let contestar = app.buttons["botao-contestar-despacho"]
+        rolarAte(contestar, em: app)
+        tocarNoVisivel(contestar, em: app)
+        let relato = app.descendants(matching: .any)["campo-relato-despacho"].firstMatch
+        XCTAssertTrue(relato.waitForExistence(timeout: Espera.aparecer))
+        let enviar = app.buttons["botao-enviar-revisao"]
+        XCTAssertLessThanOrEqual(relato.frame.maxY, enviar.frame.minY, "aberto o formulário, o campo não fica sob o botão")
+        tocarNoVisivel(relato, em: app, acimaDe: enviar)
+        conferirRodapePresoAoEscrever(campo: relato, botao: app.buttons["botao-enviar-revisao"], em: app) {
+            app.descendants(matching: .any)["status-revisao-enviada"].firstMatch.waitForExistence(timeout: Espera.aparecer)
+        }
+    }
 }

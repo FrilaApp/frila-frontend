@@ -256,12 +256,14 @@ describe("tela do turno: o aviso do código e a ação principal", () => {
     expect(formulario).toMatch(/<textarea[^>]*aria-describedby="regra-da-desistencia quem-le-o-motivo sem-dado-de-saude"/);
   });
 
-  it("a casa não recebe na tela o texto do motivo, nem o de antes: só a causa", async () => {
+  it("a casa não recebe dado de saúde no motivo antigo da desistência; o texto vira 'Imprevisto pessoal'", async () => {
     const posicao = { id: "p", estado: "cancelada", profissional: { nome: "Ana" }, turno_id: null, verificacao: null, em_atraso: false, a_caminho_em: null, cancelamento: { causa: "profissional", falta: false, motivo: "Problema de saúde: detalhe sintético", cancelada_em: "2026-11-17T06:31:00Z" } };
     const vaga = { id: "v", funcao: "garçom", local: "Rua 1", regiao_administrativa: "Gama", inicio_em: "2099-11-21T21:00:00Z", fim_em: "2099-11-22T01:00:00Z", valor_centavos: 15000 };
     for (const origem of ["publicacao", "chamada_direta"]) {
       const painel = { estabelecimento_id: "c", checkins_pendentes: [], vagas: [{ vaga: { ...vaga, origem }, modo: "urgencia", estado: "publicada", oculta: false, alerta_vaga_vazia: false, candidatos_pendentes: 0, posicoes: [posicao] }] };
-      expect(JSON.stringify(detalheDaVaga(painel as never, "v"))).not.toMatch(/saúde|sintético/);
+      const json = JSON.stringify(detalheDaVaga(painel as never, "v"));
+      expect(json).not.toMatch(/saúde|sintético/);
+      expect(json).toContain("Imprevisto pessoal");
     }
   });
 
