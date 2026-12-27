@@ -69,7 +69,7 @@ public struct TelaApresentacaoERegioes: View {
             }
             .rodapeAncoradoDoPerfilSe(!viewModel.carregando) { rodape }
             .frilaSegueAEscrita(rolagem, escrevendo: campoEmFoco != nil, texto: textoEmEdicao,
-                                alvo: campoEmFoco ?? .sobreMim)
+                                alvo: campoEmFoco ?? .sobreMim, cursorSempreNoFim: campoEmFoco == .novoCurso)
             // Em todo campo da tela: a barra declarada e vazia ainda reserva a altura dela, e o rodapé subia essa altura a
             // mais, por cima do campo.
             .frilaBarraOkNoTeclado { campoEmFoco = nil }

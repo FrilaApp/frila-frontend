@@ -524,6 +524,7 @@ private struct FolhaDeChamadaDaBusca: View {
                                     .frilaFormField(id: "busca-responsavel", isFocused: campoEmFoco == .responsavel) {
                                         campoEmFoco = nil
                                     }
+                                    .frilaAlvoDaUltimaLinha(AlvoDaEscrita.responsavel)
                             }
                         }
                         campo(TextosChamadaDireta.recado) {
@@ -563,7 +564,11 @@ private struct FolhaDeChamadaDaBusca: View {
                 }
                 // Antes do seguidor da escrita: é por dentro dele que o rodapé avisa quanto subiu.
                 .rodapeAncoradoSe(!tamanhoDoTexto.isAccessibilitySize) { acaoDoEnvio }
-                .frilaSegueAEscrita(leitor, escrevendo: escrevendoORecado, texto: rascunho.recado, alvo: AlvoDaEscrita.ultimaLinha)
+                // O responsável chega preenchido: o cursor vai para o fim, então ele sobe mesmo com texto.
+                .frilaSegueAEscrita(leitor, escrevendo: escrevendoORecado || campoEmFoco == .responsavel,
+                                    texto: campoEmFoco == .responsavel ? rascunho.responsavel : rascunho.recado,
+                                    alvo: campoEmFoco == .responsavel ? AlvoDaEscrita.responsavel : .ultimaLinha,
+                                    cursorSempreNoFim: campoEmFoco == .responsavel)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(FrilaCor.fundo)
