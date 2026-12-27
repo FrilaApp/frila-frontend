@@ -387,6 +387,113 @@ describe("rota perfil/foto", () => {
   });
 });
 
+describe("pedir nova análise da foto", () => {
+  const recusada = (extra: object = {}) => midia("m5", "recusada", { motivo_recusa: "foto_inadequada", enviada_em: "2026-12-20T10:00:00Z", pode_pedir_nova_analise: true, ...extra });
+  const pedir = (mostrada = "m5") => new URLSearchParams({ intencao: "nova_analise", mostrada });
+  const pedidos = () => chamados().filter((c) => c === "pedir_nova_analise_midia").length;
+  beforeEach(() => {
+    mundo.respostas.minhas_midias = () => Response.json([aprovada, recusada()]);
+    mundo.respostas.pedir_nova_analise_midia = () => Response.json(midia("m5", "em_analise"));
+  });
+
+  /** O campo que o formulário de agora leva, lido do HTML como o navegador sem JavaScript enviaria. */
+  const mostradaNaTela = async () => /name="mostrada" value="([^"]*)"/.exec(await html())?.[1] ?? "";
+
+  it.each(["recusada", "nao_publicada"])("%s e o servidor diz que cabe: o botão aparece, com a foto que a tela mostra", async (estado) => {
+    mundo.respostas.minhas_midias = () => Response.json([recusada({ estado })]);
+    const tela = await html();
+    expect(tela).toContain(t.pedirNovaAnalise);
+    expect(tela).toContain('name="intencao" value="nova_analise"');
+    expect(tela).toContain('name="mostrada" value="m5"');
+    expect(tela).not.toContain(t.falarComSuporte);
+    expect(tela.includes(t.naoPublicadaComNovaAnalise)).toBe(estado === "nao_publicada");
+  });
+
+  it.each([
+    ["já pedida ou arquivo apagado", { pode_pedir_nova_analise: false }],
+    ["servidor sem o campo, como onde o pedido não existe", { pode_pedir_nova_analise: undefined }],
+  ])("%s: sem botão, com o caminho do suporte", async (_qual, extra) => {
+    mundo.respostas.minhas_midias = () => Response.json([recusada(extra)]);
+    const tela = await html();
+    expect(tela).not.toContain(t.pedirNovaAnalise);
+    expect(tela).toContain(t.falarComSuporte);
+    expect(await enviar(argumentos(pedir()))).toEqual({ de: "nova_analise", falha: "nao_cabe" });
+    expect(pedidos()).toBe(0);
+  });
+
+  it("foto aprovada ou em análise não tem botão nem a linha do suporte", async () => {
+    for (const lista of [[aprovada], [nova], []]) {
+      mundo.respostas.minhas_midias = () => Response.json(lista);
+      const tela = await html();
+      expect(tela).not.toContain(t.pedirNovaAnalise);
+      expect(tela).not.toContain(t.falarComSuporte);
+    }
+  });
+
+  it("recurso desligado para a web: sem botão, e o pedido não sai", async () => {
+    mundo.respostas.configuracao_do_app = () => Response.json({ recursos: { foto_de_perfil: false } });
+    expect(await html()).not.toContain(t.pedirNovaAnalise);
+    expect(await enviar(argumentos(pedir()))).toEqual({ de: "nova_analise", falha: "recurso_desligado" });
+    expect(pedidos()).toBe(0);
+  });
+
+  it.each([
+    ["outra foto enviada de outro aparelho", () => [aprovada, recusada({ id: "m6", enviada_em: "2026-12-21T10:00:00Z" }), recusada()]],
+    ["outra conta entrou no mesmo navegador", () => [recusada({ id: "outra" })]],
+    ["a foto foi removida", () => []],
+  ])("%s entre abrir a tela e pedir: nada é gasto", async (_qual, lista) => {
+    const daTelaAntiga = await mostradaNaTela();
+    expect(daTelaAntiga).toBe("m5");
+    mundo.respostas.minhas_midias = () => Response.json(lista());
+    expect(await enviar(argumentos(pedir(daTelaAntiga)))).toEqual({ de: "nova_analise", falha: "mudou" });
+    expect(pedidos()).toBe(0);
+    // A tela volta com a foto de agora, e o novo pedido é sobre ela.
+    if (lista().length > 0) expect(await mostradaNaTela()).not.toBe(daTelaAntiga);
+  });
+
+  it("formulário sem o campo, ou com um identificador inventado, não pede nada", async () => {
+    for (const corpo of [new URLSearchParams({ intencao: "nova_analise" }), pedir("inventado")]) {
+      expect(await enviar(argumentos(corpo))).toEqual({ de: "nova_analise", falha: "mudou" });
+    }
+    expect(pedidos()).toBe(0);
+  });
+
+  it("o servidor sem a operação (404 PGRST202) é indisponibilidade, e não perda do direito", async () => {
+    mundo.respostas.pedir_nova_analise_midia = recusa(404, "PGRST202");
+    expect(await enviar(argumentos(pedir()))).toEqual({ de: "nova_analise", falha: "indisponivel" });
+  });
+
+  it("o fluxo inteiro: pede a da foto mostrada, volta com o aviso e a foto em análise", async () => {
+    expect(await resultado(enviar(argumentos(pedir())))).toBe("/perfil/foto?feito=analise");
+    expect(corpoDe("pedir_nova_analise_midia")).toEqual({ midia_id: "m5" });
+    mundo.respostas.minhas_midias = () => Response.json([aprovada, recusada({ estado: "em_analise", pode_pedir_nova_analise: false })]);
+    expect(await carregar(argumentos(null, { busca: "?feito=analise" }))).toMatchObject({ aviso: t.novaAnalisePedida });
+    const tela = await html("?feito=analise");
+    expect(tela).toContain(t.estado.em_analise.titulo);
+    expect(tela).not.toContain(t.pedirNovaAnalise);
+    // Fora de análise, o aviso velho não volta.
+    mundo.respostas.minhas_midias = () => Response.json([aprovada]);
+    expect(await carregar(argumentos(null, { busca: "?feito=analise" }))).toMatchObject({ aviso: null });
+  });
+
+  it.each([
+    ["409 arquivo apagado", recusa(409, "midia_indisponivel", "expurgada"), "nao_cabe"],
+    ["404", recusa(404, "nao_encontrado"), "nao_cabe"],
+    ["403 desligado", recusa(403, "sem_permissao", "recurso_desligado"), "recurso_desligado"],
+    ["403 suspensa", recusa(403, "sem_permissao", "conta_suspensa"), "conta_suspensa"],
+  ])("%s ao pedir", async (_qual, resposta, falha) => {
+    mundo.respostas.pedir_nova_analise_midia = resposta;
+    expect(await enviar(argumentos(pedir()))).toEqual({ de: "nova_analise", falha });
+  });
+
+  it("sem resposta fica em dúvida, e 401 manda entrar", async () => {
+    mundo.respostas.pedir_nova_analise_midia = () => new Response("gateway", { status: 502 });
+    expect(await enviar(argumentos(pedir()))).toEqual({ de: "nova_analise", falha: "indisponivel", duvida: true });
+    mundo.respostas.pedir_nova_analise_midia = recusa(401, "nao_autenticado");
+    expect(await resultado(enviar(argumentos(pedir())))).toBe("/entrar");
+  });
+});
+
 describe("a chave do envio no wrangler.jsonc", () => {
   // Só o bloco do topo e as linhas de comentário: há "/*" dentro de texto nas rotas.
   const semComentarios = textoDoWrangler.replace(/^\/\*[\s\S]*?\*\//, "").replace(/^\s*\/\/.*$/gm, "");

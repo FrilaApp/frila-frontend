@@ -8,7 +8,7 @@ import { lerConfiguracaoDoApp } from "../../servidor/configuracao";
 import { fotoDesteAmbiente, fotoEnviarLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
-import { type ClienteDaFoto, enviarFoto, lerFormularioDaFoto, lerFoto, removerFotos } from "../../servidor/profissional/foto";
+import { type ClienteDaFoto, enviarFoto, lerFormularioDaFoto, lerFoto, removerFotos, pedirNovaAnalise } from "../../servidor/profissional/foto";
 import { lerMeuPerfil } from "../../servidor/profissional/perfil";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { profissionalCadastro } from "../../textos/profissional-cadastro";
@@ -47,6 +47,8 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const aviso =
     feito === "enviada" && emAnalise
       ? t.enviada
+      : feito === "analise" && emAnalise
+      ? t.novaAnalisePedida
       : feito === "removida" && atual.midia === null
       ? t.removida
       : null;
@@ -65,10 +67,10 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 type Falha = keyof typeof t.falhas;
 
 /**
- * "remover" vale sempre; "enviar" só com a chave do Worker e o recurso ligado para a web (o servidor do Frila só recusa
+ * "nova_analise" vale com o recurso ligado; "remover" vale sempre; "enviar" só com a chave do Worker e o recurso ligado para a web (o servidor do Frila só recusa
  * quando está desligado em todas as plataformas, então quem confere a plataforma é a web).
  */
-export async function action({ context, request }: Route.ActionArgs): Promise<{ de: "enviar" | "remover"; falha: Falha; duvida?: true }> {
+export async function action({ context, request }: Route.ActionArgs): Promise<{ de: "enviar" | "remover" | "nova_analise"; falha: Falha; duvida?: true }> {
   const sessao = exigirSessao(context);
   // Só o envio é multipart (remover é urlencoded): com a chave desligada, a foto é recusada sem o corpo ser lido.
   if (!fotoEnviarLigado() && request.headers.get("Content-Type")?.toLowerCase().startsWith("multipart/")) {
@@ -78,8 +80,20 @@ export async function action({ context, request }: Route.ActionArgs): Promise<{ 
   if (formulario === "grande") return { de: "enviar", falha: "grande" };
   if (formulario === "ilegivel") return { de: "enviar", falha: "indisponivel" };
   const cliente = fotoDesteAmbiente(sessao);
-  const de = formulario.get("intencao") === "remover" ? "remover" : "enviar";
+  const intencao = formulario.get("intencao");
+  const de = intencao === "remover" || intencao === "nova_analise" ? intencao : "enviar";
   if (!cliente) return { de, falha: "indisponivel" };
+
+  if (de === "nova_analise") {
+    const ligado = await recursoLigado(cliente);
+    if (ligado === null) return { de, falha: "indisponivel" };
+    if (!ligado) return { de, falha: "recurso_desligado" };
+    const envio = acompanharEnvio(cliente.api);
+    const feito = await pedirNovaAnalise({ ...cliente, api: envio.api }, String(formulario.get("mostrada") ?? ""));
+    if (feito.ok) throw redirect("/perfil/foto?feito=analise");
+    if (feito.motivo === "sem_sessao") throw redirect("/entrar");
+    return envio.comDuvida({ de, falha: feito.motivo });
+  }
 
   if (de === "remover") {
     const envio = acompanharEnvio(cliente.api);
@@ -138,6 +152,9 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
   const falhaDoServidor = actionData !== dispensada && certa?.de === "enviar" ? certa.falha : null;
   const falhaDoEnvio = ocupado ? null : (falhaLocal?.falha ?? falhaDoServidor);
   const falhaDaRemocao = !ocupado && certa?.de === "remover" ? certa.falha : null;
+  const falhaDaAnalise = !ocupado && certa?.de === "nova_analise" ? certa.falha : null;
+  const semAprovacao = ligado && (midia?.estado === "recusada" || midia?.estado === "nao_publicada");
+  const cabeAnalise = semAprovacao && midia?.novaAnalise !== undefined;
   const situacao = !midia ? null : ligado ? t.estado[midia.estado as keyof typeof t.estado] : { titulo: t.guardada, texto: t.recursoDesligadoComFoto };
 
   useEffect(() => setPronto(true), []);
@@ -209,9 +226,26 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
             <h2 id="situacao-da-foto" className="font-semibold">
               {situacao ? situacao.titulo : t.semFoto}
             </h2>
-            {situacao ? <p>{situacao.texto}</p> : null}
+            {situacao ? <p>{cabeAnalise && midia?.estado === "nao_publicada" ? t.naoPublicadaComNovaAnalise : situacao.texto}</p> : null}
             {ligado && midia?.estado === "recusada" && midia.motivo ? <p>{t.motivos[midia.motivo]}</p> : null}
             {foto && publicada && midia?.estado !== "aprovada" ? <p className="text-sm text-tinta-suave">{t.anteriorVale}</p> : null}
+            {/* Sem JavaScript funciona igual: é um formulário sem campo nenhum para a pessoa preencher. */}
+            {cabeAnalise ? (
+              <Form method="post" action="/perfil/foto" className="flex flex-col">
+                <input type="hidden" name="intencao" value="nova_analise" />
+                <input type="hidden" name="mostrada" value={midia?.novaAnalise} />
+                <button type="submit" disabled={ocupado} className={classeDoSecundario}>
+                  {indo === "nova_analise" ? t.pedindoNovaAnalise : t.pedirNovaAnalise}
+                </button>
+              </Form>
+            ) : semAprovacao ? (
+              <p>{t.falarComSuporte}</p>
+            ) : null}
+            {falhaDaAnalise ? (
+              <ErroGeral>
+                {t.falhas[falhaDaAnalise]}
+              </ErroGeral>
+            ) : null}
           </section>
 
           {podeEnviar ? (
