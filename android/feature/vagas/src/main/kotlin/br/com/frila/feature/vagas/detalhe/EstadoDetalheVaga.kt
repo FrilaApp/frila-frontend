@@ -16,6 +16,8 @@ data class EstadoDetalheVaga(
     val situacaoTurno: SituacaoTurnoDaVaga = SituacaoTurnoDaVaga.NAO,
     /** Id do turno confirmado desta conta na vaga, quando [situacaoTurno] == [SituacaoTurnoDaVaga.SIM]. */
     val turnoConfirmadoId: String? = null,
+    /** Id do turno devolvido pela resposta de aceite imediato (urgência), para abrir direto o turno em "Ver meu turno". */
+    val turnoDoAceiteId: String? = null,
     /** x74fh4Pv: id da candidatura pendente desta conta nesta vaga de seleção, quando encontrada ao reabrir ou após envio. */
     val candidaturaPendenteId: String? = null,
     /** x74fh4Pv: retirada da candidatura pendente em voo nesta tela. */

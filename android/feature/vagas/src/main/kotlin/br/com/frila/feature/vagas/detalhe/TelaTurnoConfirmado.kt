@@ -52,6 +52,8 @@ fun TelaTurnoConfirmado(
     quemRecebe: String? = null,
     /** O endereço lido depois da confirmação. Só faz falta quando a vaga chegou aqui com o endereço ainda não liberado. */
     enderecoLiberado: String? = null,
+    /** Verdadeiro quando o aceite devolveu o `turno_id` e o botão abre direto o turno recém-confirmado. */
+    temTurnoEspecifico: Boolean = false,
 ) {
     val periodo = periodoDoResultado(vaga)
 
@@ -62,7 +64,9 @@ fun TelaTurnoConfirmado(
         bottomBar = {
             RodapeAncorado {
                 BotaoPrimario(
-                    texto = stringResource(R.string.turno_confirmado_ver_turnos),
+                    texto = stringResource(
+                        if (temTurnoEspecifico) R.string.turno_confirmado_ver_turno else R.string.turno_confirmado_ver_turnos,
+                    ),
                     aoClicar = aoVerMeusTurnos,
                     modifier = Modifier
                         .fillMaxWidth()

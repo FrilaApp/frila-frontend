@@ -136,7 +136,7 @@ class ConfirmadaNavegaEPedeUmaVezTest {
                     TelaDetalheVaga(
                         viewModel = viewModel,
                         verificarPermissaoNotificacao = { contagem.consultasDePermissao++; false },
-                        aoNavegarParaConfirmada = { _ -> contagem.navegacoes++ },
+                        aoNavegarParaConfirmada = { _, _ -> contagem.navegacoes++ },
                     )
                 } else {
                     TelaDetalheVaga(
@@ -144,7 +144,7 @@ class ConfirmadaNavegaEPedeUmaVezTest {
                         verificarPermissaoNotificacao = { contagem.consultasDePermissao++; false },
                         jaPediuNaSessao = { false },
                         marcarPediuNaSessao = {},
-                        aoNavegarParaConfirmada = { _ -> contagem.navegacoes++ },
+                        aoNavegarParaConfirmada = { _, _ -> contagem.navegacoes++ },
                     )
                 }
             }
@@ -194,7 +194,7 @@ class ConfirmadaNavegaEPedeUmaVezTest {
                             verificarPermissaoNotificacao = { false },
                             jaPediuNaSessao = { false },
                             marcarPediuNaSessao = {},
-                            aoNavegarParaConfirmada = { vagaConfirmada = it },
+                            aoNavegarParaConfirmada = { vaga, _ -> vagaConfirmada = vaga },
                         )
                     } else {
                         TelaTurnoConfirmado(
