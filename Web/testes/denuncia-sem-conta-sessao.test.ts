@@ -54,7 +54,7 @@ describe.each(CASOS)("quem está %s", (_qual, cookies, preparar) => {
   beforeEach(() => void preparar());
 
   it("nas outras páginas, a sessão age (o caso é de verdade)", async () => {
-    const { resposta } = await pedir("/app/v/abc", cookies());
+    const { resposta } = await pedir("/app/vagas", cookies());
     expect(rede).toHaveBeenCalled();
     expect(resposta.status === 302 || resposta.headers.getSetCookie().length > 0).toBe(true);
   });
