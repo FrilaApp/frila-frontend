@@ -166,6 +166,39 @@
         }
       }
     },
+    "Fazer o check-out agora?": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fazer o check-out agora?"
+          }
+        }
+      }
+    },
+    "Faça só quando terminar o trabalho. Depois de registrado, não dá para desfazer.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faça só quando terminar o trabalho. Depois de registrado, não dá para desfazer."
+          }
+        }
+      }
+    },
+    "Confirmar check-out": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmar check-out"
+          }
+        }
+      }
+    },
     "Você tem um turno confirmado com esta casa: %@. Ele continua valendo e acontece normalmente, mesmo com o bloqueio.": {
       "extractionState": "manual",
       "localizations": {
