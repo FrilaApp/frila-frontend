@@ -53,7 +53,10 @@ object GeradorExtratoPdf {
     // Geometria fixa do layout, em pontos — usada tanto para desenhar quanto para calcular
     // quantas linhas cabem por página (mesma aritmética dos dois lados, nunca duplicada).
     private const val Y_INICIO_CABECALHO_COMPLETO = MARGEM + 20f + 20f + 16f + 24f // título + meta + emitido + respiro
+    private const val PADDING_CAIXA_RESUMO = 16f
+    internal const val LARGURA_INTERNA_CAIXA_RESUMO = LARGURA_UTIL - 2 * PADDING_CAIXA_RESUMO
     private const val ALTURA_CAIXA_RESUMO = 90f
+    private const val ESPACO_LINHA_EXTRA_SOMA = 18f
     private const val RESPIRO_APOS_CAIXA = 24f
     private const val Y_INICIO_TABELA_PAGINA_1 = Y_INICIO_CABECALHO_COMPLETO + ALTURA_CAIXA_RESUMO + RESPIRO_APOS_CAIXA
     private const val Y_INICIO_CABECALHO_CONTINUACAO = MARGEM + 20f + 16f + 24f // título + "continuação" + respiro
@@ -80,14 +83,17 @@ object GeradorExtratoPdf {
      * demais com [LINHAS_POR_PAGINA_CONTINUACAO]. Lista vazia devolve uma página vazia — o
      * extrato sempre tem ao menos a página de cabeçalho/resumo.
      */
-    internal fun dividirEmPaginas(turnos: List<TurnoDto>): List<List<TurnoDto>> {
+    internal fun dividirEmPaginas(
+        turnos: List<TurnoDto>,
+        linhasPrimeiraPagina: Int = LINHAS_POR_PAGINA_PRIMEIRA,
+    ): List<List<TurnoDto>> {
         if (turnos.isEmpty()) return listOf(emptyList())
 
         val paginas = mutableListOf<List<TurnoDto>>()
         var indice = 0
         var primeiraPagina = true
         while (indice < turnos.size) {
-            val tamanho = if (primeiraPagina) LINHAS_POR_PAGINA_PRIMEIRA else LINHAS_POR_PAGINA_CONTINUACAO
+            val tamanho = if (primeiraPagina) linhasPrimeiraPagina else LINHAS_POR_PAGINA_CONTINUACAO
             paginas.add(turnos.subList(indice, minOf(indice + tamanho, turnos.size)))
             indice += tamanho
             primeiraPagina = false
@@ -134,8 +140,14 @@ object GeradorExtratoPdf {
         diretorioSaida.mkdirs()
         val arquivo = File(diretorioSaida, nomeArquivoPersonalizado ?: nomeArquivo(instanteGeracao))
 
-        val ordenados = turnos.sortedByDescending { runCatching { instanteDoServidor(it.vaga.inicioEm) }.getOrNull() }
-        val paginas = dividirEmPaginas(ordenados)
+        val ordenados = ordenarTurnosParaExtrato(turnos)
+        val pincelNegrito = criarPincelNegritoResumo()
+        val linhasSoma = quebrarLinhaSoma(
+            texto = linhaSoma(resumo),
+            larguraMaxima = LARGURA_INTERNA_CAIXA_RESUMO,
+            medir = larguraDoTexto(pincelNegrito),
+        )
+        val paginas = dividirEmPaginas(ordenados, linhasParaPrimeiraPagina(linhasSoma.size))
         val totalPaginas = paginas.size
 
         val documento = PdfDocument()
@@ -148,7 +160,7 @@ object GeradorExtratoPdf {
 
             val yInicioTabela = if (numeroPagina == 1) {
                 val y = desenharCabecalho(tela, nomeProfissional, instanteGeracao)
-                desenharCaixaResumo(tela, y, resumo)
+                desenharCaixaResumo(tela, y, resumo, pincelNegrito, linhasSoma)
             } else {
                 desenharCabecalhoContinuacao(tela, numeroPagina)
             }
@@ -218,41 +230,112 @@ object GeradorExtratoPdf {
         return y + 24f
     }
 
-    private fun desenharCaixaResumo(tela: Canvas, yInicial: Float, resumo: ResumoFinanceiroPerfil): Float {
+    internal fun rotuloStatusNoPdf(turno: TurnoDto): String =
+        if (turnoCanceladoParaExtrato(turno)) "Cancelado" else (rotuloStatus[turno.estado] ?: (turno.estado ?: "—"))
+
+    internal fun linhaSoma(resumo: ResumoFinanceiroPerfil): String =
+        TextosRelatorioDosTurnos.somaComCancelados(resumo.totalGeralFormatado, resumo.turnosCanceladosQtd)
+
+    /**
+     * Quebra a linha da soma em até duas linhas quando a largura medida ultrapassa [larguraMaxima] (483 pt internos da caixa).
+     * Prefere quebrar no separador ` | ` dos cancelados para não deixar um separador solto.
+     */
+    internal fun quebrarLinhaSoma(
+        texto: String,
+        larguraMaxima: Float = LARGURA_INTERNA_CAIXA_RESUMO,
+        medir: (String) -> Float,
+    ): List<String> {
+        if (texto.isEmpty()) return emptyList()
+        if (medir(texto) <= larguraMaxima) return listOf(texto)
+
+        val separador = " | "
+        val posSeparador = texto.indexOf(separador)
+        if (posSeparador > 0) {
+            val primeira = texto.substring(0, posSeparador)
+            val segunda = texto.substring(posSeparador + separador.length)
+            if (medir(primeira) <= larguraMaxima && medir(segunda) <= larguraMaxima) {
+                return listOf(primeira, segunda)
+            }
+        }
+
+        val linhas = mutableListOf<String>()
+        val atual = StringBuilder()
+        for (palavra in texto.split(" ")) {
+            val candidata = if (atual.isEmpty()) palavra else "$atual $palavra"
+            if (medir(candidata) > larguraMaxima && atual.isNotEmpty()) {
+                linhas.add(atual.toString())
+                atual.clear()
+                atual.append(palavra)
+            } else {
+                atual.clear()
+                atual.append(candidata)
+            }
+        }
+        if (atual.isNotEmpty()) linhas.add(atual.toString())
+        return if (linhas.size <= 2) linhas else listOf(linhas.first(), linhas.drop(1).joinToString(" "))
+    }
+
+    private fun criarPincelNegritoResumo(): Paint = Paint().apply {
+        color = COR_TEXTO
+        textSize = 13f
+        isFakeBoldText = true
+        isAntiAlias = true
+    }
+
+    private fun larguraDoTexto(pincel: Paint): (String) -> Float =
+        if (pincel.measureText("M") > 0f) {
+            pincel::measureText
+        } else {
+            { texto -> texto.length * (pincel.textSize * 0.56f) }
+        }
+
+    private fun alturaCaixaResumo(qtdLinhasSoma: Int): Float =
+        ALTURA_CAIXA_RESUMO + (qtdLinhasSoma - 1).coerceAtLeast(0) * ESPACO_LINHA_EXTRA_SOMA
+
+    private fun linhasParaPrimeiraPagina(qtdLinhasSoma: Int): Int {
+        val yInicioTabela = Y_INICIO_CABECALHO_COMPLETO + alturaCaixaResumo(qtdLinhasSoma) + RESPIRO_APOS_CAIXA
+        return ((LIMITE_INFERIOR_CONTEUDO - yInicioTabela - ALTURA_CABECALHO_TABELA) / ALTURA_LINHA).toInt()
+    }
+
+    private fun desenharCaixaResumo(
+        tela: Canvas,
+        yInicial: Float,
+        resumo: ResumoFinanceiroPerfil,
+        pincelNegrito: Paint,
+        linhasSoma: List<String>,
+    ): Float {
+        val alturaCaixa = alturaCaixaResumo(linhasSoma.size)
         val pincelFundo = Paint().apply { color = COR_CAIXA_RESUMO; isAntiAlias = true }
         tela.drawRoundRect(
-            RectF(MARGEM, yInicial, MARGEM + LARGURA_UTIL, yInicial + ALTURA_CAIXA_RESUMO),
+            RectF(MARGEM, yInicial, MARGEM + LARGURA_UTIL, yInicial + alturaCaixa),
             8f,
             8f,
             pincelFundo,
         )
 
         val pincelTexto = Paint().apply { color = COR_TEXTO; textSize = 12f; isAntiAlias = true }
-        val pincelNegrito = Paint().apply {
-            color = COR_TEXTO
-            textSize = 13f
-            isFakeBoldText = true
-            isAntiAlias = true
-        }
 
         var y = yInicial + 24f
         tela.drawText(
             TextosRelatorioDosTurnos.cumpridos(resumo.totalConcluidoFormatado, resumo.turnosCumpridosQtd),
-            MARGEM + 16f,
+            MARGEM + PADDING_CAIXA_RESUMO,
             y,
             pincelTexto,
         )
         y += 22f
         tela.drawText(
             TextosRelatorioDosTurnos.agendados(resumo.totalPendenteFormatado, resumo.turnosAgendadosQtd),
-            MARGEM + 16f,
+            MARGEM + PADDING_CAIXA_RESUMO,
             y,
             pincelTexto,
         )
         y += 24f
-        tela.drawText(TextosRelatorioDosTurnos.soma(resumo.totalGeralFormatado), MARGEM + 16f, y, pincelNegrito)
+        linhasSoma.forEachIndexed { indice, linha ->
+            if (indice > 0) y += ESPACO_LINHA_EXTRA_SOMA
+            tela.drawText(linha, MARGEM + PADDING_CAIXA_RESUMO, y, pincelNegrito)
+        }
 
-        return yInicial + ALTURA_CAIXA_RESUMO + RESPIRO_APOS_CAIXA
+        return yInicial + alturaCaixa + RESPIRO_APOS_CAIXA
     }
 
     private fun desenharTabelaTurnos(tela: Canvas, yInicial: Float, turnos: List<TurnoDto>) {
@@ -289,7 +372,7 @@ object GeradorExtratoPdf {
             tela.drawText(dataFormatada, colData, y, pincelLinha)
             tela.drawText(turno.vaga.funcao, colFuncao, y, pincelLinha)
             tela.drawText(turno.contraparte.nome, colEstabelecimento, y, pincelLinha)
-            tela.drawText(rotuloStatus[turno.estado] ?: (turno.estado ?: "—"), colStatus, y, pincelLinha)
+            tela.drawText(rotuloStatusNoPdf(turno), colStatus, y, pincelLinha)
             tela.drawText(Dinheiro(turno.valorAcordadoCentavos).formatado(), colValor, y, pincelLinha)
             y += ALTURA_LINHA
         }

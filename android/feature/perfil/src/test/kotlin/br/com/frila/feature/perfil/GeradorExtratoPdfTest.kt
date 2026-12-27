@@ -1,5 +1,6 @@
 package br.com.frila.feature.perfil
 
+import br.com.frila.core.rede.CancelamentoDoTurnoDto
 import br.com.frila.core.rede.PerfilPublicoDto
 import br.com.frila.core.rede.ReputacaoDto
 import br.com.frila.core.rede.TurnoDto
@@ -136,5 +137,84 @@ class GeradorExtratoPdfTest {
         val linhas = GeradorExtratoPdf.quebrarEmLinhas("Texto curto.", maxCaracteres = 90)
 
         assertEquals(listOf("Texto curto."), linhas)
+    }
+
+    @Test
+    fun `linhaSoma sem cancelados mantem o resumo sem sufixo e com cancelados os deixa fora do valor`() {
+        val semCancelados = ResumoFinanceiroPerfil(
+            totalConcluidoCentavos = 36_000L,
+            totalPendenteCentavos = 0L,
+            turnosCumpridosQtd = 2,
+            turnosAgendadosQtd = 0,
+            turnosCanceladosQtd = 0,
+        )
+        assertEquals(
+            TextosRelatorioDosTurnos.soma(semCancelados.totalGeralFormatado),
+            GeradorExtratoPdf.linhaSoma(semCancelados),
+        )
+
+        val umCancelado = semCancelados.copy(totalConcluidoCentavos = 0L, turnosCumpridosQtd = 0, turnosCanceladosQtd = 1)
+        assertEquals(
+            "${TextosRelatorioDosTurnos.soma(umCancelado.totalGeralFormatado)} | 1 cancelado, fora do valor",
+            GeradorExtratoPdf.linhaSoma(umCancelado),
+        )
+
+        val doisCancelados = semCancelados.copy(turnosCanceladosQtd = 2)
+        assertEquals(
+            "${TextosRelatorioDosTurnos.soma(doisCancelados.totalGeralFormatado)} | 2 cancelados, fora do valor",
+            GeradorExtratoPdf.linhaSoma(doisCancelados),
+        )
+    }
+
+    @Test
+    fun `ordenarTurnosParaExtrato ordena por inicio crescente e desempata por id crescente`() {
+        val entrada = listOf(
+            turno("t3").copy(vaga = turno("t3").vaga.copy(inicioEm = "2026-11-02T21:00:00Z")),
+            turno("t2").copy(vaga = turno("t2").vaga.copy(inicioEm = "2026-11-01T21:00:00Z")),
+            turno("t1").copy(vaga = turno("t1").vaga.copy(inicioEm = "2026-11-01T21:00:00Z")),
+        )
+
+        val ordenados = ordenarTurnosParaExtrato(entrada)
+
+        assertEquals(listOf("t1", "t2", "t3"), ordenados.map { it.id })
+    }
+
+    @Test
+    fun `rotuloStatusNoPdf trata como cancelado apenas estado cancelada`() {
+        val confirmadoComCancelamento = turno("t1").copy(
+            estado = "confirmada",
+            cancelamento = CancelamentoDoTurnoDto(causa = "outro", falta = false, canceladaEm = "2026-11-01T18:00:00Z"),
+        )
+
+        assertEquals("Agendado", GeradorExtratoPdf.rotuloStatusNoPdf(confirmadoComCancelamento))
+        assertEquals("Cancelado", GeradorExtratoPdf.rotuloStatusNoPdf(confirmadoComCancelamento.copy(estado = "cancelada")))
+    }
+
+    @Test
+    fun `quebrarLinhaSoma quebra em duas linhas quando valor de seis digitos e 12 cancelados passam de 483 pt`() {
+        val resumoGrande = ResumoFinanceiroPerfil(
+            totalConcluidoCentavos = 12_345_678L,
+            totalPendenteCentavos = 0L,
+            turnosCumpridosQtd = 50,
+            turnosAgendadosQtd = 0,
+            turnosCanceladosQtd = 12,
+        )
+        val texto = GeradorExtratoPdf.linhaSoma(resumoGrande)
+        val larguraPorCaractere = 13f * 0.56f
+        val medir = { trecho: String -> trecho.length * larguraPorCaractere }
+
+        assertTrue("linha de teste deveria passar de 483 pt", medir(texto) > GeradorExtratoPdf.LARGURA_INTERNA_CAIXA_RESUMO)
+
+        val linhas = GeradorExtratoPdf.quebrarLinhaSoma(texto, GeradorExtratoPdf.LARGURA_INTERNA_CAIXA_RESUMO, medir)
+
+        assertEquals(2, linhas.size)
+        linhas.forEach { linha ->
+            assertTrue("linha estourou 483 pt: $linha", medir(linha) <= GeradorExtratoPdf.LARGURA_INTERNA_CAIXA_RESUMO)
+        }
+        assertTrue(linhas[0].contains("123456,78") || linhas[0].contains("123.456,78"))
+        assertEquals("12 cancelados, fora do valor", linhas[1])
+
+        val curto = GeradorExtratoPdf.linhaSoma(resumoGrande.copy(totalConcluidoCentavos = 36_000L, turnosCanceladosQtd = 0))
+        assertEquals(listOf(curto), GeradorExtratoPdf.quebrarLinhaSoma(curto, GeradorExtratoPdf.LARGURA_INTERNA_CAIXA_RESUMO, medir))
     }
 }

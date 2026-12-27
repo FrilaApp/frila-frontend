@@ -197,7 +197,11 @@ class HistoricoDeTurnosViewModelTest {
             assertEquals("frila-turnos-2026-10-01_2026-10-03.csv", arquivo.name)
 
             val conteudo = arquivo.readText()
-            assertTrue(conteudo.startsWith("data,funcao,checkin,checkout,valor_acordado,contraparte,verificacao\n"))
+            assertTrue(
+                conteudo.startsWith(
+                    "\uFEFFData,Função,Início Previsto,Fim Previsto,Checkin,Checkout,Valor Acordado,Contraparte,Status\r\n",
+                ),
+            )
             assertTrue(conteudo.contains("'=Garçom"))
             assertTrue(conteudo.contains("Bartender"))
             assertTrue(conteudo.contains("180,00"))
