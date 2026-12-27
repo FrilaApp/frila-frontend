@@ -63,6 +63,28 @@ describe("cadastro da casa: action", () => {
     }));
   });
 
+  it("CNPJ com letras: aceita com máscara e minúsculas, e manda em maiúsculas sem apagar letra", async () => {
+    servidor();
+    expect(await redirecionamento(action(argumentos("/casa/cadastro", { ...formulario, documento: "12.abc.345/01de-35" })))).toBe(`/painel?casa=${CASA_NOVA}`);
+    expect(api.POST).toHaveBeenCalledWith("/rpc/cadastrar_estabelecimento", expect.objectContaining({ body: expect.objectContaining({ documento: "12ABC34501DE35" }) }));
+  });
+
+  it("CPF continua só número", async () => {
+    servidor();
+    expect((await action(argumentos("/casa/cadastro", { ...formulario, documento: "111.444.777-3A" }))).erros.documento).toBe(t.documento);
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("depois de um erro, o CNPJ volta em maiúsculas e com máscara, e o campo pede teclado com letras", async () => {
+    servidor();
+    const retorno = await action(argumentos("/casa/cadastro", { ...formulario, documento: "12abc34501de35", nome: "" }));
+    const Tela = CadastroDaCasa as unknown as ComponentType<Record<string, unknown>>;
+    const rota = createMemoryRouter([{ path: "/", element: createElement(Tela, { loaderData: { perfilProfissional: false, regioes: ["Plano Piloto"] }, actionData: retorno }), action: () => null }]);
+    const campo = renderToStaticMarkup(createElement(RouterProvider, { router: rota })).match(/<input[^>]*name="documento"[^>]*>/)?.[0] ?? "";
+    expect(campo).toContain('value="12.ABC.345/01DE-35"');
+    expect(campo).not.toContain("numeric");
+  });
+
   it("negou a permissão (sem ponto): não cadastra e diz para marcar o ponto", async () => {
     servidor();
     const retorno = await action(argumentos("/casa/cadastro", { ...formulario, latitude: "", longitude: "" }));
