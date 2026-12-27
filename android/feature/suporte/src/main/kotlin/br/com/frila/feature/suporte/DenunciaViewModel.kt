@@ -24,9 +24,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -101,6 +103,8 @@ class DenunciaViewModel(
     private val estadoSalvo: SavedStateHandle = SavedStateHandle(),
     /** `recursos.denuncia_urgente` como estava na abertura da tela. */
     denunciaUrgente: Boolean = false,
+    /** A mesma chave quando a configuração chega com a tela já aberta. Acompanhar não faz pedido nenhum. */
+    private val denunciaUrgenteDepois: Flow<Boolean>? = null,
     /** A vaga do turno, quando a denúncia não veio de uma vaga. */
     private val vagaDoTurno: suspend (turnoId: String) -> String? = { null },
     /** Só com `recursos.aceite_do_bloqueio`: a confirmação mostra a frase da regra, e o bloqueio leva a versão dela. */
@@ -151,11 +155,26 @@ class DenunciaViewModel(
     )
     val estado: StateFlow<EstadoDenuncia> = _estado.asStateFlow()
 
+    /** Quem chama é a tela, no escopo dela. Sem o recurso, a tela fica como está. */
+    suspend fun acompanharRecursos() {
+        if (_estado.value.urgente == null) {
+            val depois = denunciaUrgenteDepois ?: return
+            depois.firstOrNull { it } ?: return
+            _estado.update {
+                it.copy(
+                    urgente = perguntasUrgentes(alvoTipo, vagaId?.takeIf { vaga -> vaga.isNotBlank() }, chamadaId, fotoId != null)
+                        .copy(noFim = true),
+                )
+            }
+        }
+        lerVagaDoTurno()
+    }
+
     /**
      * A vaga do turno, para oferecer o texto dela. Com o recurso desligado não há pedido nenhum. Escolhido um motivo urgente, as
      * opções que estão na tela não mudam mais.
      */
-    suspend fun lerVagaDoTurno() {
+    private suspend fun lerVagaDoTurno() {
         val perguntas = _estado.value.urgente ?: return
         val turno = turnoId?.takeIf { alvoTipo == TipoDeAlvo.ESTABELECIMENTO && perguntas.vagaId == null } ?: return
         val vaga = withTimeoutOrNull(PRAZO_DA_VAGA_MS) {
@@ -168,7 +187,7 @@ class DenunciaViewModel(
             }
         } ?: return
         _estado.update {
-            if (it.motivo?.urgente == true) it else it.copy(urgente = perguntasUrgentes(alvoTipo, vaga, chamadaId, fotoId != null))
+            if (it.motivo?.urgente == true) it else it.copy(urgente = perguntasUrgentes(alvoTipo, vaga, chamadaId, fotoId != null).copy(noFim = perguntas.noFim))
         }
     }
 

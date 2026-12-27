@@ -1,6 +1,7 @@
 package br.com.frila.feature.suporte
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -9,6 +10,7 @@ import br.com.frila.core.designsystem.tema.FrilaTheme
 import br.com.frila.core.dominio.modelo.ConteudoDenunciado
 import br.com.frila.core.dominio.modelo.MotivoDenuncia
 import br.com.frila.core.dominio.modelo.TipoDeAlvo
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -95,6 +97,15 @@ class TelaDenunciaUrgenteTest {
         rule.onNodeWithText(TextosDenunciaUrgente.FALTAM_TITULO).assertIsDisplayed()
         rule.onNodeWithTag("denuncia-sobre-a-foto").assertDoesNotExist()
         rule.onNodeWithText(TextosDenunciaUrgente.COMO_REPRESENTA).assertDoesNotExist()
+    }
+
+    @Test
+    fun motivosQueChegamDepoisEntramNoFimDaLista() {
+        montar(EstadoDenuncia(urgente = ligado.copy(noFim = true)))
+
+        fun topo(motivo: MotivoDenuncia) =
+            rule.onNodeWithText(TextosSuporte.nome(motivo)).getUnclippedBoundsInRoot().top
+        assertTrue(topo(MotivoDenuncia.CONTEUDO_INTIMO) > topo(MotivoDenuncia.OUTRO))
     }
 
     @Test

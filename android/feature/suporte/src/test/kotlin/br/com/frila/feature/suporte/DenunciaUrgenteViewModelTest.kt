@@ -12,6 +12,7 @@ import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ProtocoloDto
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
@@ -50,7 +51,7 @@ class DenunciaUrgenteViewModelTest {
             vagaDoTurno = vagaDoTurno,
             chavesIncertas = chaves,
         ).also {
-            runBlocking { it.lerVagaDoTurno() }
+            runBlocking { it.acompanharRecursos() }
             it.editarRelato("Relato com mais de dez caracteres.")
         }
     }
@@ -145,11 +146,31 @@ class DenunciaUrgenteViewModelTest {
     }
 
     @Test
+    fun `chave que chega com a tela aberta poe os motivos no fim e guarda o relato`() {
+        val vm = DenunciaViewModel(
+            alvoTipo = TipoDeAlvo.PROFISSIONAL,
+            alvoId = "a",
+            denunciar = { error("não envia") },
+            bloquear = { _, _ -> error("não bloqueia") },
+            denunciaUrgenteDepois = flowOf(false, true),
+        )
+        vm.editarRelato("Relato já escrito.")
+        vm.escolherMotivo(MotivoDenuncia.OUTRO)
+        assertNull(vm.estado.value.urgente)
+
+        runBlocking { vm.acompanharRecursos() }
+
+        assertEquals(true, vm.estado.value.urgente!!.noFim)
+        assertEquals("Relato já escrito.", vm.estado.value.relato)
+        assertEquals(MotivoDenuncia.OUTRO, vm.estado.value.motivo)
+    }
+
+    @Test
     fun `a vaga que chega depois de escolhido o motivo nao muda as opcoes`() {
         val vm = viewModel(turnoId = "t", vagaDoTurno = { null })
         vm.escolherMotivo(MotivoDenuncia.CONTEUDO_INTIMO)
         val antes = vm.estado.value.urgente
-        runBlocking { vm.lerVagaDoTurno() }
+        runBlocking { vm.acompanharRecursos() }
         assertEquals(antes, vm.estado.value.urgente)
     }
 

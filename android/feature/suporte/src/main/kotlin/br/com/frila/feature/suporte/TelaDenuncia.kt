@@ -62,7 +62,7 @@ fun TelaDenuncia(
     alvoTipo: TipoDeAlvo = TipoDeAlvo.PROFISSIONAL,
 ) {
     val estado by viewModel.estado.collectAsState()
-    LaunchedEffect(viewModel) { viewModel.lerVagaDoTurno() }
+    LaunchedEffect(viewModel) { viewModel.acompanharRecursos() }
     ConteudoDenuncia(
         estado = estado,
         associadaAoTurno = viewModel.associadaAoTurno,
@@ -238,7 +238,12 @@ private fun FormularioDenuncia(
     val motivoUrgente = estado.motivo?.takeIf { it.urgente && estado.urgente != null }
     Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.grupo)) {
         FrilaGrupoDeLinhas(titulo = TextosSuporte.SECAO_MOTIVO) {
-            val motivos = if (estado.urgente != null) MotivoDenuncia.URGENTES + MotivoDenuncia.COMUNS else MotivoDenuncia.COMUNS
+            val urgente = estado.urgente
+            val motivos = when {
+                urgente == null -> MotivoDenuncia.COMUNS
+                urgente.noFim -> MotivoDenuncia.COMUNS + MotivoDenuncia.URGENTES
+                else -> MotivoDenuncia.URGENTES + MotivoDenuncia.COMUNS
+            }
             motivos.forEach { motivo ->
                 linha {
                     FrilaLinhaDeOpcao(

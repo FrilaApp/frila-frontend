@@ -42,6 +42,7 @@ import br.com.frila.core.rede.ServicoTelemetria
 import br.com.frila.core.rede.SessaoDaExclusaoMudou
 import br.com.frila.core.rede.SituacaoDaConta
 import br.com.frila.core.rede.contaDaSessaoParaTelemetria
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.cancel
 import br.com.frila.core.rede.ClienteSupabase
 import br.com.frila.core.rede.GestorClienteKtor
@@ -626,6 +627,10 @@ internal fun moduloFeaturesCom(
             bloqueios = bloqueios,
             estadoSalvo = estadoSalvo,
             denunciaUrgente = recursosGuardados()?.denunciaUrgente == true,
+            denunciaUrgenteDepois = getOrNull<Context>()?.let { contexto ->
+                CacheDeConfiguracaoDoAppPreferencias(contexto).aoMudar("android", BuildConfig.VERSION_NAME)
+                    .map { it?.recursos?.denunciaUrgente == true }
+            },
             vagaDoTurno = { turno -> get<ServicoTurnos>().listarMeusTurnos().firstOrNull { it.id == turno }?.vaga?.id },
             bloquearComRegra = bloqueioComRegra(confianca, bloqueios),
             chavesIncertas = chavesIncertas(),

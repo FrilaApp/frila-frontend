@@ -12,7 +12,8 @@ import java.time.OffsetDateTime
 import kotlin.math.roundToLong
 
 /** O que se pergunta com o recurso ligado: só o que existe no caminho por onde a pessoa chegou. */
-data class PerguntasUrgentes(val opcoes: List<ConteudoDenunciado>, val vagaId: String?)
+/** [noFim]: chegaram com a tela aberta, e os dois motivos entram depois dos de sempre, sem mover o que a pessoa já vê. */
+data class PerguntasUrgentes(val opcoes: List<ConteudoDenunciado>, val vagaId: String?, val noFim: Boolean = false)
 
 /** [temFoto]: a foto só é oferecida quando a tela sabe qual foi mostrada. */
 fun perguntasUrgentes(alvoTipo: TipoDeAlvo, vagaId: String?, chamadaId: String?, temFoto: Boolean): PerguntasUrgentes {

@@ -1,12 +1,16 @@
 package br.com.frila.app
 
 import android.content.Context
+import android.content.SharedPreferences
 import br.com.frila.core.designsystem.componentes.TextosAtualizacaoObrigatoria
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -62,6 +66,14 @@ class CacheDeConfiguracaoDoAppPreferencias(contexto: Context) : CacheDeConfigura
         preferencias.edit()
             .putString(chave(configuracao.plataforma, versaoApp), configuracao.paraJson().toString())
             .apply()
+    }
+
+    /** O que está guardado agora e a cada gravação: é como uma tela aberta sabe da resposta que chegou depois. */
+    fun aoMudar(plataforma: String, versaoApp: String?): Flow<ConfiguracaoDoAppDto?> = callbackFlow {
+        val ouvinte = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(ler(plataforma, versaoApp)) }
+        preferencias.registerOnSharedPreferenceChangeListener(ouvinte)
+        trySend(ler(plataforma, versaoApp))
+        awaitClose { preferencias.unregisterOnSharedPreferenceChangeListener(ouvinte) }
     }
 
     private fun chave(plataforma: String, versaoApp: String?) = "$plataforma|${versaoApp.orEmpty()}"
