@@ -136,7 +136,7 @@ export default function ChamadasDaCasa({ loaderData, actionData }: Route.Compone
         {itens.map((item) => (
           <li key={item.id} className="flex flex-col gap-2 rounded-cartao border border-borda bg-superficie p-4">
             <p className="text-lg font-semibold">{item.nome}</p>
-            <p>
+            <p className="first-letter:uppercase">
               {item.funcao} · {item.periodo} · {item.valor}
             </p>
             <p className="font-semibold">{item.estado}</p>

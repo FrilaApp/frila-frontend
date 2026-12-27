@@ -54,7 +54,7 @@ export default function Candidaturas({ loaderData }: Route.ComponentProps) {
         {candidaturas.map((c) => (
           <li key={c.id}>
             <Link to={`/vagas/${c.vagaId}`} className="flex flex-col gap-1 rounded-cartao border border-borda bg-superficie p-4">
-              <span className="text-lg font-bold">
+              <span className="text-lg font-bold first-letter:uppercase">
                 {c.funcao} · {c.valor}
               </span>
               <span>{c.periodo}</span>

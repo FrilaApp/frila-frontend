@@ -63,12 +63,12 @@ export default function TurnosDaCasa({ loaderData }: Route.ComponentProps) {
               to={`/casa/turnos/${turno.id}?casa=${casa?.id ?? ""}`}
               className="flex flex-col gap-1 rounded-cartao border border-borda bg-superficie p-4"
             >
-              <span className="text-lg font-bold">
+              <span className="text-lg font-bold first-letter:uppercase">
                 {turno.funcao} · {turno.profissional}
               </span>
               <span>{turno.periodo}</span>
               {turno.estado ? <span className="font-semibold">{turno.emAndamento ? t.lista.emAndamento : t.estado[turno.estado]}</span> : null}
-              <span className="text-tinta-suave">{t.chegada[turno.chegada]}</span>
+              {turno.chegada ? <span className="text-tinta-suave">{t.chegada[turno.chegada]}</span> : null}
             </Link>
           </li>
         ))}

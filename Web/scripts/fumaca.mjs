@@ -130,9 +130,11 @@ try {
   );
   const semConexao = await fetch(`${BASE}/app/sem-conexao`);
   const htmlSemConexao = await semConexao.text();
+  const cspSemConexao = semConexao.headers.get("content-security-policy") ?? "";
   confere(
-    "a página sem conexão se basta (sem script, CSP fechada)",
-    semConexao.status === 200 && !htmlSemConexao.includes("<script") && (semConexao.headers.get("content-security-policy") ?? "").startsWith("default-src 'none'"),
+    "a página sem conexão se basta (nada de fora, CSP fechada, script só o embutido e pelo hash)",
+    semConexao.status === 200 && !/<link|<script[^>]|\ssrc=/.test(htmlSemConexao) && cspSemConexao.startsWith("default-src 'none'") &&
+      cspSemConexao.includes("script-src 'sha256-") && !cspSemConexao.includes("unsafe-"),
     String(semConexao.status),
   );
   const neutro = await fetch(`${BASE}/app/avisos/texto-neutro`);

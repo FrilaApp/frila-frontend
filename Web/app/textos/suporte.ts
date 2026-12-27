@@ -18,7 +18,8 @@ export const suporte = {
     outro: "Outro imprevisto ou dúvida",
   },
   comoFunciona: "Registramos o chamado e abrimos o seu e-mail para suporte@frilabr.com com os dados do turno. Você descreve o ocorrido no próprio e-mail.",
-  registrar: "Registrar e escrever o e-mail",
+  // O hífen U+2011 não deixa o botão partir "e-mail" no meio.
+  registrar: "Registrar e escrever o e\u2011mail",
   enviando: "Registrando…",
   protocolo: "Protocolo #{numero} gerado. Prazo de resposta até {prazo}.",
   abrirEmail: "Abrir e-mail de suporte",

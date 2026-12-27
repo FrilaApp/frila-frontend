@@ -323,3 +323,36 @@ describe("telas do profissional (loaders)", () => {
     expect(html).not.toContain('name="intencao" value="candidatar"');
   });
 });
+
+describe("quantos lugares a vaga tem (T19)", () => {
+  const html = (Componente: unknown, loaderData: unknown) => {
+    const Stub = createRoutesStub([{ path: "/", Component: () => createElement(Componente as never, { loaderData } as never) }]);
+    return renderToStaticMarkup(createElement(Stub, { initialEntries: ["/"] }));
+  };
+
+  it.each([
+    [1, "1 lugar · "],
+    [3, "3 lugares · "],
+    [0, null],
+  ])("na lista, com %i", async (abertas, texto) => {
+    api.GET.mockResolvedValueOnce({ data: [{ ...naLista, posicoes_abertas: abertas }], response: new Response(null, { status: 200 }) });
+    const pagina = html(Vagas, await carregarVagas(argumentos("https://frilabr.com/app/vagas")));
+    expect(pagina).not.toContain("lugar(es)");
+    if (texto) expect(pagina).toContain(texto);
+    else expect(pagina).not.toMatch(/\d+ lugar/);
+  });
+
+  it.each([
+    [1, " · 1 lugar<"],
+    [0, null],
+  ])("no detalhe, com %i", async (abertas, texto) => {
+    api.GET.mockImplementation(async (rota: string) => ({
+      data: rota === "/rpc/detalhe_vaga" ? { ...detalhe, posicoes_abertas: abertas } : [],
+      response: new Response(null, { status: 200 }),
+    }));
+    const pagina = html(DetalheDaVaga, await carregarVaga(argumentos(`https://frilabr.com/app/vagas/${VAGA_ID}`, true, { vagaId: VAGA_ID })));
+    expect(pagina).not.toContain("lugar(es)");
+    if (texto) expect(pagina).toContain(texto);
+    else expect(pagina).not.toMatch(/\d+ lugar/);
+  });
+});

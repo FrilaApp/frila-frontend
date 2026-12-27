@@ -129,7 +129,7 @@ export default function Suporte({ loaderData, actionData }: Route.ComponentProps
       ) : turno ? (
         <Form ref={formulario} method="post" onChange={mudanca.ler} className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
           {mudanca.incertas.length > 0 ? <input type="hidden" name="incertas" value={JSON.stringify(mudanca.incertas)} /> : null}
-          <p className="font-semibold">
+          <p className="font-semibold first-letter:uppercase">
             {turno.funcao} · {turno.outraParte}
           </p>
           <p>{turno.horario}</p>

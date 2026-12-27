@@ -120,7 +120,7 @@ export default function VagaPeloLink({ loaderData }: Route.ComponentProps) {
         <p role="alert">{t.indisponivel}</p>
       ) : (
         <>
-          <h1 className="font-titulo text-3xl font-bold">
+          <h1 className="font-titulo text-3xl font-bold first-letter:uppercase">
             {vaga.funcao} · {vaga.valor}
           </h1>
           {vaga.encerrada ? <p role="status" className="font-semibold">{t.encerrada}</p> : null}
