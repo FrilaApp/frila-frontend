@@ -4,6 +4,12 @@ import Foundation
 import FrilaDominio
 import Testing
 
+/// A publicação ou a escala que a pessoa abre enquanto a procura ainda espera.
+@MainActor
+private final class FormularioDaCasa {
+    var aberto = false
+}
+
 /// Só a primeira chamada espera na porteira; as seguintes passam.
 private actor SoAPrimeiraEspera {
     let porta = PorteiraDeLeitura()
@@ -197,7 +203,31 @@ struct TrocarDeCasaTests {
         let (modelo, turnoID, _) = try fluxoComAviso(na: cantina)
         await modelo.carregar()
 
-        #expect(await modelo.abrirACasa(do: .turno(turnoID), aviso: 1, podeTrocar: false) == .deOutraCasa(cantina))
+        #expect(await modelo.abrirACasa(do: .turno(turnoID), aviso: 1, podeTrocar: { false }) == .deOutraCasa(cantina))
+        #expect(modelo.estado == .vagas(bistro))
+    }
+
+    @Test("Escala aberta entre o pedido e a resposta: a resposta tardia não troca de casa")
+    func formularioAbertoDuranteAProcura() async throws {
+        let doContrato = try FixturesDoContrato.carregar("painel", como: ContratoAPI.PainelDTO.self).dominio()
+        let turnoID = try #require(doContrato.vagas.flatMap(\.posicoes).compactMap(\.turnoID).first)
+        let casas = [bistro, cantina]
+        let conta = conta
+        let cantinaID = cantina.id
+        let espera = SoAPrimeiraEspera()
+        let modelo = FluxoDoContratanteViewModel(meusEstabelecimentos: { casas }, minhaConta: { conta }, painelDaCasa: { id in
+            if id == cantinaID { await espera.passar() }
+            return Painel(estabelecimentoID: id, vagas: id == cantinaID ? doContrato.vagas : [], checkinsPendentes: [])
+        })
+        await modelo.carregar()
+        let formulario = FormularioDaCasa()
+
+        let procura = Task { await modelo.abrirACasa(do: .turno(turnoID), aviso: 1, podeTrocar: { !formulario.aberto }) }
+        while !(await espera.porta.chegou) { await Task.yield() }
+        formulario.aberto = true
+        await espera.porta.liberar()
+
+        #expect(await procura.value == .deOutraCasa(cantina))
         #expect(modelo.estado == .vagas(bistro))
     }
 

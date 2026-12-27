@@ -128,7 +128,7 @@ public final class FluxoDoContratanteViewModel {
     /// Procura a casa do turno ou da vaga de um aviso: primeiro na casa em uso, depois nas outras da conta, com a lista
     /// de casas lida de novo. Só troca de casa depois de achar, cada leitura tem prazo, e quem trocou de casa durante a
     /// procura fica onde escolheu. Depois de cada espera, a procura de um aviso que já não é o mais novo para.
-    public func abrirACasa(do alvo: AlvoDoAvisoDaCasa, aviso: Int, podeTrocar: Bool = true,
+    public func abrirACasa(do alvo: AlvoDoAvisoDaCasa, aviso: Int, podeTrocar: @MainActor () -> Bool = { true },
                            prazo: Duration = .seconds(20)) async -> CasaDoAviso {
         // Um "Tentar novamente" de um aviso antigo não vale depois de um mais novo.
         guard aviso >= avisosConferidos else { return .semTroca }
@@ -139,6 +139,7 @@ public final class FluxoDoContratanteViewModel {
         case .carregando, .erro, .offline: return .semTroca
         }
         avisosConferidos = aviso
+        let podiaNoComeco = podeTrocar()
         // A conta já não tem casa nenhuma (a última saiu com o app fechado): não há onde procurar.
         guard let emUso else { return .nenhumaCasa }
         let lerCasas = meusEstabelecimentos
@@ -160,7 +161,7 @@ public final class FluxoDoContratanteViewModel {
                 guard aviso == avisosConferidos else { return .semTroca }
                 guard alvo.esta(em: painel) else { continue }
                 guard casa.id != emUso.id, case let .vagas(agora) = estado, agora.id == emUso.id else { return .semTroca }
-                guard podeTrocar else { return .deOutraCasa(casa) }
+                guard podiaNoComeco else { return .deOutraCasa(casa) }
                 escolher(casa.id)
                 return .trocouPara(casa)
             } catch is CancellationError {
@@ -327,7 +328,7 @@ public struct FluxoDoContratante: View {
 
     private func abrirACasa(do alvo: AlvoDoAvisoDaCasa, aviso: Int) async {
         // Com publicação ou escala abertas, trocar de casa recriaria a tela e o que foi escrito se perderia.
-        switch await model.abrirACasa(do: alvo, aviso: aviso, podeTrocar: !publicando && !escalando) {
+        switch await model.abrirACasa(do: alvo, aviso: aviso, podeTrocar: { !publicando && !escalando }) {
         case .semTroca:
             break
         case let .trocouPara(casa):
