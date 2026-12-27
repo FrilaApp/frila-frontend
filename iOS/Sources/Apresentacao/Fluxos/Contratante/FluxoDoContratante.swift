@@ -139,7 +139,6 @@ public final class FluxoDoContratanteViewModel {
         case .carregando, .erro, .offline: return .semTroca
         }
         avisosConferidos = aviso
-        let podiaNoComeco = podeTrocar()
         // A conta já não tem casa nenhuma (a última saiu com o app fechado): não há onde procurar.
         guard let emUso else { return .nenhumaCasa }
         let lerCasas = meusEstabelecimentos
@@ -161,7 +160,9 @@ public final class FluxoDoContratanteViewModel {
                 guard aviso == avisosConferidos else { return .semTroca }
                 guard alvo.esta(em: painel) else { continue }
                 guard casa.id != emUso.id, case let .vagas(agora) = estado, agora.id == emUso.id else { return .semTroca }
-                guard podiaNoComeco else { return .deOutraCasa(casa) }
+                // Perguntado agora, depois da última espera: a publicação ou a escala podem ter sido abertas enquanto
+                // a procura esperava.
+                guard podeTrocar() else { return .deOutraCasa(casa) }
                 escolher(casa.id)
                 return .trocouPara(casa)
             } catch is CancellationError {
