@@ -14,7 +14,7 @@ object TextosCanaisDoLigue180 {
     const val ROTULO = "Outros canais do Ligue 180"
     const val ENDERECO = "https://www.gov.br/mulheres/pt-br/ligue180"
     const val SEM_NAVEGADOR =
-        "Não encontramos um navegador neste aparelho. Abra em outro navegador: $ENDERECO"
+        "Não encontramos um navegador neste aparelho. O endereço é: www.gov.br/mulheres/pt-br/ligue180"
 }
 
 /**

@@ -76,7 +76,10 @@ class CanaisDoLigue180Test {
         compose.onNodeWithText(TextosCanaisDoLigue180.ROTULO).performClick()
         compose.waitForIdle()
 
-        assertEquals(TextosCanaisDoLigue180.SEM_NAVEGADOR, ShadowToast.getTextOfLatestToast())
+        assertEquals(
+            "Não encontramos um navegador neste aparelho. O endereço é: www.gov.br/mulheres/pt-br/ligue180",
+            ShadowToast.getTextOfLatestToast(),
+        )
     }
 
     @Test
