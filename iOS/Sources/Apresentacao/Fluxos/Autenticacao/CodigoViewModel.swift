@@ -51,6 +51,8 @@ public final class CodigoViewModel {
 
     private let relogio: any Relogio
     private let esperaPadraoSegundos: Int
+    /// O tempo da resposta do reenvio na recuperação; o teste usa um menor.
+    @ObservationIgnored var tempoDeResposta = PedidoDeRecuperacao.tempoDeResposta
     /// Quando o último código foi pedido (primeiro envio ou reenvio).
     private var codigoPedidoEm: Date
     private var desafioIDAtual: String?
@@ -161,33 +163,21 @@ public final class CodigoViewModel {
 
         case .recuperacao:
             // Recuperação nunca cria usuário novo (`shouldCreateUser: false`) e não usa fallback de demo.
-            // A mensagem informativa é idêntica com e sem conta (cópia neutra da Web).
+            // A resposta é a mesma para qualquer e-mail (`PedidoDeRecuperacao`).
             let mensagemNeutraReenvio = String(
                 localized: "Se houver uma conta com este e-mail, enviamos um novo código.",
                 bundle: bundleApresentacao
             )
             do {
-                try await api.solicitarCodigoDeRecuperacao(email: email)
-                guard !Task.isCancelled else { return }
+                if let erroDoAparelho = try await PedidoDeRecuperacao.pedir(email: email, api: api, tempoDeResposta: tempoDeResposta) {
+                    erro = MensagemDoErroAPI.texto(erroDoAparelho)
+                    return
+                }
                 reenviosFeitos += 1
                 iniciarTemporizador()
                 mensagemInformativa = mensagemNeutraReenvio
-            } catch is CancellationError {
-                return
-            } catch let erroApi as ErroDaApi {
-                guard !Task.isCancelled else { return }
-                if erroApi.codigo == .naoEncontrado
-                    || erroApi.codigoOriginal == "otp_disabled"
-                    || erroApi.codigoOriginal == "user_not_found" {
-                    reenviosFeitos += 1
-                    iniciarTemporizador()
-                    mensagemInformativa = mensagemNeutraReenvio
-                    return
-                }
-                erro = MensagemDoErroAPI.texto(erroApi)
             } catch {
-                guard !Task.isCancelled else { return }
-                erro = String(localized: "Não foi possível reenviar o código. Tente novamente.", bundle: bundleApresentacao)
+                return
             }
 
         case .loginDispositivo:

@@ -45,9 +45,9 @@ class RotaDoAvisoTest {
         Caso(AvisoDoToque("checkin", vagaId = vaga, turnoId = turno), null, turnoDaCasa),
         Caso(AvisoDoToque("checkin_manual_pendente", vagaId = vaga, turnoId = turno), null, turnoDaCasa),
         // Quem tinha a posição: o payload traz a posição e a vaga, e nunca o turno.
-        Caso(AvisoDoToque("cancelamento", vagaId = vaga, posicaoId = posicao), Rotas.MEUS_TURNOS, candidatos),
+        Caso(AvisoDoToque("cancelamento", vagaId = vaga, posicaoId = posicao), Rotas.MEUS_TURNOS),
         // O candidato de uma vaga recolhida: sem posição.
-        Caso(AvisoDoToque("cancelamento", vagaId = vaga), Rotas.detalhe(vaga), candidatos),
+        Caso(AvisoDoToque("cancelamento", vagaId = vaga), Rotas.detalhe(vaga)),
         Caso(AvisoDoToque("avaliacao_disponivel", turnoId = turno), "avaliacao/$turno", turnoDaCasa),
         Caso(AvisoDoToque("suspensao"), Rotas.ABERTURA, Rotas.ABERTURA),
         Caso(AvisoDoToque("reativacao"), Rotas.ABERTURA, Rotas.ABERTURA),

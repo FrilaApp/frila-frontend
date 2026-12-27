@@ -1,7 +1,8 @@
 import type { MiddlewareFunction } from "react-router";
 
-import { contextoDaSessao, contextoDoAuth } from "../contexto";
+import { contextoDaSessao, contextoDoAuth, contextoDoEnvio } from "../contexto";
 import { destinoDocumentoPendente } from "./pendencia-documento";
+import { abreSemConta, paginaForaDaSessao } from "./fora-da-sessao";
 import { apiDoUsuario, authDesteAmbiente } from "./deste-ambiente";
 import { BASE } from "./porteiro";
 import { lerClaimsDoToken, resolverSessao, respostaJaGravaSessao } from "./sessao";
@@ -14,20 +15,25 @@ const PERMITIDOS_COM_SENHA_PENDENTE = new Set([
   `${BASE}/saude`,
   `${BASE}/sem-conexao`,
   `${BASE}/avisos/texto-neutro`,
+  `${BASE}/avisos/registro`,
 ]);
 
 /**
  * Roda uma vez por pedido, na raiz: decide a sessão pelo Auth (conferindo ou renovando, uma chamada só), deixa no contexto para loaders e
  * actions e, na volta, regrava os cookies. Se a rota já gravou a sessão (entrar, sair), não passa por cima.
  * Se o JWT validado carregar `app_metadata.precisa_definir_senha = true`, redireciona para `/app/definir-senha` até concluir.
+ * Senha e documento pendentes não barram as páginas que abrem sem conta (`fora-da-sessao.ts`).
  */
 export const middlewareDeSessao: MiddlewareFunction<Response> = async ({ request, context }, next) => {
+  if (paginaForaDaSessao(request)) return next();
   const auth = authDesteAmbiente();
   const { sessao, cookies, auth: respostaDoAuth } = await resolverSessao(request, auth);
   context.set(contextoDaSessao, sessao);
   context.set(contextoDoAuth, respostaDoAuth);
+  context.set(contextoDoEnvio, request.method === "POST");
 
-  if (sessao && lerClaimsDoToken(sessao.acesso).precisaDefinirSenha) {
+  const livre = abreSemConta(request);
+  if (sessao && !livre && lerClaimsDoToken(sessao.acesso).precisaDefinirSenha) {
     const url = new URL(request.url);
     if (!PERMITIDOS_COM_SENHA_PENDENTE.has(url.pathname)) {
       const destino = new URL(`${BASE}/definir-senha?origem=pendente`, url.origin);
@@ -42,7 +48,7 @@ export const middlewareDeSessao: MiddlewareFunction<Response> = async ({ request
     for (const cookie of cookies) headers.append("Set-Cookie", cookie);
     return new Response(null, { status: 302, headers });
   };
-  if (sessao && auth?.documentoLigado === true) {
+  if (sessao && !livre && auth?.documentoLigado === true) {
     const destino = await destinoDocumentoPendente(apiDoUsuario(sessao), new URL(request.url).pathname);
     if (destino) return redirecionarDocumento(destino);
   }

@@ -69,8 +69,12 @@ describe("conta: excluir", () => {
       if (!(resposta instanceof Response)) throw resposta;
       expect(resposta.headers.get("Location")).toBe("/entrar");
       const cookies = resposta.headers.getSetCookie();
-      expect(cookies).toHaveLength(3);
-      for (const linha of cookies) expect(linha).toMatch(/Max-Age=0/);
+      // Só dois ficam: o aviso de conta excluída e quantos turnos caíram.
+      expect(cookies.filter((linha) => !/Max-Age=0/.test(linha))).toEqual([
+        expect.stringMatching(/^(__Host-)?frila-excluida=1; Path=\/; Max-Age=120;/),
+        expect.stringMatching(/^(__Host-)?frila-excluida-turnos=1; Path=\/; Max-Age=120;/),
+      ]);
+      expect(cookies).toHaveLength(5);
     }
     expect(funcoes.POST).toHaveBeenCalledWith("/excluir-conta", expect.objectContaining({ body: { confirmar: true } }));
   });

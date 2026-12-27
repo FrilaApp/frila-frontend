@@ -1,3 +1,5 @@
+import { TEXTO_RECUSADO_ENVIAR, TEXTO_RECUSADO_PUBLICAR } from "./texto-recusado";
+
 /** Textos da busca de profissionais do lado da casa (3.8). As frases seguem as do app (TextosBuscaDeProfissionais). */
 export const contratanteBusca = {
   tituloDaAba: "Encontrar profissional · Frila",
@@ -43,6 +45,11 @@ export const contratanteBusca = {
   chamada: {
     titulo: "Termos da chamada",
     explicacao: "Os mesmos termos vão para quem você chamar. Cada chamada cria um trabalho para uma pessoa, no endereço da casa.",
+    // Chamar mais alguém para uma vaga que já existe: os termos são os dela, e só o recado vai junto.
+    paraAVaga: "Você está chamando para esta vaga: {vaga}. O horário, o valor e as condições são os dela, e nenhuma vaga nova é criada.",
+    vagaSemLer: "Não deu para abrir a vaga agora, e chamar por aqui criaria outra vaga. Tente de novo em instantes.",
+    vagaNaoAceita: "A vaga que você abriu não aceita mais chamadas. Se você chamar alguém por aqui, uma vaga nova é criada.",
+    tentarDeNovo: "Tentar de novo",
     valor: "Valor total (R$)",
     ajudaDoValor: "O total fechado que o profissional recebe pelo trabalho. Por exemplo: 150 ou 150,50.",
     total: "Confirmo que este é o valor total fechado que o profissional recebe pelo trabalho.",
@@ -54,9 +61,11 @@ export const contratanteBusca = {
     chamar: "Chamar {nome}",
     enviando: "Enviando…",
     enviada: "Chamada enviada. Aguarde a resposta do profissional.",
-    vagaAberta: "Já existe uma chamada aberta para este trabalho (mesma função e horário). Esta chamada vai com os termos da vaga já aberta: {termos}.",
+    vagaAberta: "Já existe uma chamada aberta para este trabalho (mesma função e horário). O botão abaixo chama com os termos da vaga já aberta: {termos}.",
     vagaAbertaSemTermos: "Já existe uma chamada aberta para este trabalho. Não deu para ler os termos dela agora: tente de novo em instantes, ou cancele as chamadas abertas no app para mudar os termos.",
     usarVaga: "Chamar {nome} com estes termos",
+    vagaDoAviso: "A confirmação vai com os termos da vaga já aberta: {termos}.",
+    incertoPelaVaga: "O envio ficou incerto e a chamada pode já ter sido criada. Para concluir, toque de novo no botão com os termos da vaga.",
     j7Titulo: "Confirme antes de chamar novamente",
     j7Mensagem: "Esta é a terceira chamada à mesma pessoa em sete dias por uma casa de pessoa física. A contratação frequente pode caracterizar vínculo de emprego. O Frila não substitui as obrigações trabalhistas. Confirme que leu este aviso para continuar.",
     j7Confirmar: "Li o aviso e confirmo a chamada",
@@ -69,11 +78,15 @@ export const contratanteBusca = {
       dia: "Informe o dia, o início e o término do trabalho.",
       valor: "Informe o valor total em reais, como 150 ou 150,50.",
       responsavel_local: "Para enviar, informe o responsável no local.",
-      responsavel: "Em Responsável no local, escreva só o nome, sem telefone, e-mail, link, @ ou Pix.",
-      recado: "O recado deve ter até 300 caracteres, sem contato nem termos que não podem ser publicados.",
+      responsavel: TEXTO_RECUSADO_PUBLICAR,
+      recado: TEXTO_RECUSADO_ENVIAR,
+      recadoLongo: "O recado deve ter até 300 caracteres.",
       total: "Para enviar, confirme que este é o valor total.",
-      ja_aberta: "Você já tem uma chamada aberta para este profissional.",
+      // O servidor responde igual nos dois casos, e quem saiu da vaga não é chamado de novo para ela.
+      ja_aberta: "Este profissional já foi chamado para esta vaga ou tem uma chamada sua em aberto, que segue como estava. Veja em Chamadas ou escolha outra pessoa.",
       recorrencia: "Falta confirmar o aviso da chamada recorrente.",
+      recusada: "A chamada não foi enviada. Tente de novo em instantes.",
+      casa_sem_endereco: "O cadastro desta casa está sem o endereço, então a chamada não foi enviada. Peça ao suporte para completar o endereço.",
       indisponivel_para_chamada: "Este profissional não está disponível para esta chamada.",
       antecedencia: "Para enviar, o início precisa ser daqui a 2 horas ou mais (ou a antecedência que o profissional pede).",
       limite: "Você atingiu o limite de chamadas. Aguarde antes de tentar novamente.",
@@ -84,10 +97,11 @@ export const contratanteBusca = {
       nao_encontrado: "Este perfil não está mais disponível.",
       vaga_encerrada: "Este trabalho já foi preenchido ou encerrado. Busque e chame de novo com outros termos.",
       horario: "O trabalho precisa ser no futuro, com o término depois do início.",
-      incerto: "O envio ficou incerto e a chamada pode já ter sido criada. Toque em Chamar de novo para concluir.",
-      formularioVelho: "A página ficou velha. Busque de novo.",
+      incerto: "O envio ficou incerto e a chamada pode já ter sido criada. Para concluir, toque em Chamar de novo sem mudar os termos. Se for mudar, veja antes em Chamadas se a primeira chegou.",
+      formularioVelho: "A página ficou velha. Recarregue e busque de novo.",
       cadastroDaCasa: "Não deu para ler o endereço da casa agora. Tente de novo.",
     },
+    outroDia: "Os termos da chamada são do dia {termos}, e a busca é do dia {busca}.",
   },
   erros: {
     funcao_id: "Escolha um serviço da lista.",

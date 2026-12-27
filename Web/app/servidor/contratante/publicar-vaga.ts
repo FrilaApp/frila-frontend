@@ -1,5 +1,6 @@
 import type { components } from "../../contrato/tipos.gerado";
 import type { Api } from "../api";
+import { chaveDerivada } from "../chave-derivada";
 import type { CadastroDaCasa } from "./casa";
 import { prazo } from "./casa";
 
@@ -9,7 +10,7 @@ type Modo = NovaVaga["modo"];
 /** Os campos que a pessoa preenche. Local, região e ponto vêm do cadastro da casa, no servidor. */
 export const CAMPOS_DA_VAGA = ["funcao_id", "dia", "inicio", "fim", "valor", "posicoes", "modo", "responsavel_local", "traje", "observacoes"] as const;
 export type CampoDaVaga = (typeof CAMPOS_DA_VAGA)[number];
-export type ProblemaDoCampo = "obrigatorio" | "invalido";
+export type ProblemaDoCampo = "obrigatorio" | "invalido" | "alem_do_limite";
 
 export type ValoresDaVaga = Record<CampoDaVaga, string> & {
   inclui_refeicao: boolean;
@@ -62,6 +63,26 @@ export function faixaDeAvisoDoValor(centavos: number | null): AvisoDeFaixaDoValo
 /** O DF fica em UTC−3 o ano todo (sem horário de verão desde 2019). */
 const FUSO_DO_DF = "-03:00";
 
+/** Janela máxima da data de início da vaga (paridade com o Estúdio iOS: hoje..hoje+60 em America/Sao_Paulo, 60 incluso). */
+export const LIMITE_DIAS_DATA_INICIO_VAGA = 60;
+
+/** Data civil ("YYYY-MM-DD") de `agora` no fuso America/Sao_Paulo (UTC-3). */
+export function dataNoDf(agora: Date = new Date()): string {
+  return new Date(agora.getTime() - 3 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/** Último dia civil aceito para o início da vaga (hoje + 60 dias, incluso) em America/Sao_Paulo. */
+export function dataMaximaInicioVaga(agora: Date = new Date()): string {
+  const [ano = 0, mes = 1, dia = 1] = dataNoDf(agora).split("-").map(Number);
+  return new Date(Date.UTC(ano, mes - 1, dia + LIMITE_DIAS_DATA_INICIO_VAGA)).toISOString().slice(0, 10);
+}
+
+/** Confere se o dia civil ("YYYY-MM-DD") de início da vaga está até 60 dias de `agora` em America/Sao_Paulo (dia 60 incluso). */
+export function dataInicioDentroDoLimite(dia: string, agora: Date = new Date()): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return false;
+  return dia <= dataMaximaInicioVaga(agora);
+}
+
 /**
  * Dia e horas do DF em instantes UTC. Fim igual ou antes do início é o turno que vira a noite: termina no dia
  * seguinte. Se a regra recusar (turno no passado, longo demais), quem diz é o servidor.
@@ -75,12 +96,24 @@ export function horarioEmUtc(dia: string, inicio: string, fim: string): { inicio
   return { inicio_em: comeco.toISOString(), fim_em: termino.toISOString() };
 }
 
+/** O caminho de volta: o instante UTC como os campos de dia e de hora do formulário esperam. */
+export function diaEHoraDoFormulario(instante: string): { dia: string; hora: string } {
+  const noDf = new Date(Date.parse(instante) - 3 * 3_600_000).toISOString();
+  return { dia: noDf.slice(0, 10), hora: noDf.slice(11, 16) };
+}
+
 export type LeituraDoFormulario =
   | { ok: true; vaga: VagaLida }
   | { ok: false; erros: Partial<Record<CampoDaVaga, ProblemaDoCampo>> };
 
-/** Só confere se dá para montar o pedido. A regra (antecedência, termo bloqueado, limites) é do servidor. */
-export function lerFormularioDaVaga(valores: ValoresDaVaga): LeituraDoFormulario {
+/**
+ * Só confere se dá para montar o pedido (e, quando `limitarDataInicioEm` é passado, o teto de 60 dias na data de início).
+ * O resto da regra (antecedência, termo bloqueado, turno no passado) é do servidor.
+ */
+export function lerFormularioDaVaga(
+  valores: ValoresDaVaga,
+  opcoes?: { limitarDataInicioEm?: Date },
+): LeituraDoFormulario {
   const erros: Partial<Record<CampoDaVaga, ProblemaDoCampo>> = {};
   const obrigatorio = (campo: CampoDaVaga) => {
     if (!valores[campo]) erros[campo] = "obrigatorio";
@@ -91,6 +124,9 @@ export function lerFormularioDaVaga(valores: ValoresDaVaga): LeituraDoFormulario
   const horarioCompleto = [obrigatorio("dia"), obrigatorio("inicio"), obrigatorio("fim")].every(Boolean);
   const horario = horarioCompleto ? horarioEmUtc(valores.dia, valores.inicio, valores.fim) : null;
   if (horarioCompleto && !horario) erros.dia = "invalido";
+  else if (horario && opcoes?.limitarDataInicioEm && !dataInicioDentroDoLimite(valores.dia, opcoes.limitarDataInicioEm)) {
+    erros.dia = "alem_do_limite";
+  }
   const centavos = obrigatorio("valor") ? valorEmCentavos(valores.valor) : null;
   if (valores.valor && centavos === null) erros.valor = "invalido";
   const posicoes = obrigatorio("posicoes") ? Number(valores.posicoes) : NaN;
@@ -164,10 +200,10 @@ export type ResultadoDaPublicacao =
     };
 
 /** Publica. A mesma `chave` devolve a mesma vaga: reenviar o formulário não cria outra. */
-export async function publicarVaga(api: Api | null, vaga: NovaVaga): Promise<ResultadoDaPublicacao> {
+export async function publicarVaga(api: Api | null, vaga: NovaVaga, identidade: string): Promise<ResultadoDaPublicacao> {
   if (!api) return { ok: false, motivo: "indisponivel" };
   try {
-    const { data, error, response } = await api.POST("/rpc/publicar_vaga", { body: vaga, signal: prazo() });
+    const { data, error, response } = await api.POST("/rpc/publicar_vaga", { body: { ...vaga, chave: await chaveDerivada(vaga.chave.toLowerCase(), identidade) }, signal: prazo() });
     if (data) return { ok: true, vagaId: data.vaga_id };
     if (response.status === 401) return { ok: false, motivo: "sem_sessao" };
     if (response.status === 403) return { ok: false, motivo: error?.details === "conta_suspensa" ? "conta_suspensa" : "sem_permissao" };

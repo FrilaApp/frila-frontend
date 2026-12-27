@@ -11,6 +11,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import java.net.UnknownHostException
+import javax.net.ssl.SSLHandshakeException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -341,6 +342,45 @@ class ClienteSupabaseTest {
     }
 
     @Test
+    fun `conexao que cai no meio pode ter entregado o pedido, e a que nem abriu nao`() = runTest {
+        val casos = listOf(
+            java.io.IOException("unexpected end of stream") to true,
+            HttpRequestTimeoutException("https://frila.supabase.co", 15_000) to true,
+            java.net.ConnectException("recusada") to false,
+            UnknownHostException("frila.supabase.co") to false,
+        )
+        casos.forEach { (causa, podeTerChegado) ->
+            val cliente = clienteCom(MockEngine { throw causa })
+            val erro = runCatching { cliente.http.post(cliente.urlFunction("excluir-conta")) }.exceptionOrNull() as? ErroDaApi
+            assertEquals(CodigoErroAPI.SEM_REDE, erro?.codigo, "$causa")
+            assertEquals(podeTerChegado, erro?.podeTerChegado, "$causa")
+        }
+    }
+
+    @Test
+    fun `conferirConta so diz apagada quando o Auth nao acha a pessoa`() = runTest {
+        val casos = listOf(
+            Triple(HttpStatusCode.OK, """{"id":"11111111-1111-4111-8111-111111111111"}""", SituacaoDaConta.ATIVA),
+            Triple(HttpStatusCode.Forbidden, """{"code":403,"error_code":"user_not_found","msg":"x"}""", SituacaoDaConta.APAGADA),
+            Triple(HttpStatusCode.Forbidden, """{"code":403,"error_code":"session_not_found","msg":"x"}""", SituacaoDaConta.DESCONHECIDA),
+            Triple(HttpStatusCode.Forbidden, """{"code":403,"error_code":"bad_jwt","msg":"x"}""", SituacaoDaConta.DESCONHECIDA),
+            Triple(HttpStatusCode.InternalServerError, "<html>", SituacaoDaConta.DESCONHECIDA),
+        )
+        casos.forEach { (status, corpo, esperada) ->
+            var autorizacao: String? = null
+            val cliente = clienteCom(
+                MockEngine { pedido ->
+                    autorizacao = pedido.headers[HttpHeaders.Authorization]
+                    respond(corpo, status, headersOf(HttpHeaders.ContentType, "application/json"))
+                },
+            )
+            assertEquals(esperada, cliente.conferirConta("token-do-envio"), corpo)
+            assertEquals("Bearer token-do-envio", autorizacao)
+        }
+        assertEquals(SituacaoDaConta.DESCONHECIDA, clienteCom(MockEngine { throw UnknownHostException("x") }).conferirConta("t"))
+    }
+
+    @Test
     fun `falha de conectividade tambem e retentada em GET - esgota as tentativas e converte em SEM_REDE`() = runTest {
         val tentativas = AtomicInteger(0)
         val engine = MockEngine {
@@ -473,5 +513,47 @@ class ClienteSupabaseTest {
         // Chamada idempotente adicional não lança exceção
         cliente.close()
         assertTrue(cliente.estaFechado)
+    }
+
+    @Test
+    fun `foiRespostaPerdida segue a regra da web entre duvida, recusa e pedido que nem saiu`() = runTest {
+        val status502Html = clienteCom(MockEngine { respond("<html>502</html>", HttpStatusCode.BadGateway) })
+        val erro502SemCodigo = runCatching {
+            status502Html.corpoOuErro<String>(status502Html.http.post(status502Html.urlRpc("denunciar")))
+        }.exceptionOrNull() as ErroDaApi
+        assertTrue(erro502SemCodigo.foiRespostaPerdida)
+        assertTrue(erro502SemCodigo.foiRespostaPerdida())
+
+        val status500ComCodigoNovo = clienteCom(
+            MockEngine {
+                respond("""{"code":"erro_novo_do_servidor"}""", HttpStatusCode.InternalServerError, headersOf(HttpHeaders.ContentType, "application/json"))
+            },
+        )
+        val recusa500ComCodigo = runCatching {
+            status500ComCodigoNovo.corpoOuErro<String>(status500ComCodigoNovo.http.post(status500ComCodigoNovo.urlRpc("denunciar")))
+        }.exceptionOrNull() as ErroDaApi
+        org.junit.jupiter.api.Assertions.assertFalse(recusa500ComCodigo.foiRespostaPerdida)
+        org.junit.jupiter.api.Assertions.assertFalse(recusa500ComCodigo.foiRespostaPerdida())
+
+        val status404Html = clienteCom(MockEngine { respond("<html>404</html>", HttpStatusCode.NotFound) })
+        val recusa404SemCodigo = runCatching {
+            status404Html.corpoOuErro<String>(status404Html.http.post(status404Html.urlRpc("denunciar")))
+        }.exceptionOrNull() as ErroDaApi
+        org.junit.jupiter.api.Assertions.assertFalse(recusa404SemCodigo.foiRespostaPerdida)
+
+        val offline = clienteCom(MockEngine { respond("{}", HttpStatusCode.OK) }, MonitorDeConectividadeFalso(StatusConectividade.SEM_CONEXAO))
+        val nemSaiu = runCatching { offline.http.post(offline.urlRpc("denunciar")) }.exceptionOrNull() as ErroDaApi
+        org.junit.jupiter.api.Assertions.assertFalse(nemSaiu.foiRespostaPerdida)
+    }
+
+    @Test
+    fun `falha de handshake TLS antes de enviar nao vira duvida`() = runTest {
+        val tls = clienteCom(MockEngine { throw SSLHandshakeException("handshake falhou") })
+        val erroTls = runCatching { tls.http.post(tls.urlRpc("denunciar")) }.exceptionOrNull() as ErroDaApi
+
+        assertEquals(CodigoErroAPI.SEM_REDE, erroTls.codigo)
+        assertEquals("sem_rede", erroTls.codigoOriginal)
+        org.junit.jupiter.api.Assertions.assertFalse(erroTls.foiRespostaPerdida)
+        org.junit.jupiter.api.Assertions.assertFalse(SSLHandshakeException("handshake").foiRespostaPerdida())
     }
 }

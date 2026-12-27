@@ -1,5 +1,10 @@
 package br.com.frila.app
 
+import br.com.frila.core.rede.ValorParaCompararDto
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithText
+import android.content.Intent
 import android.app.Application
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -41,6 +46,8 @@ import org.koin.androidx.viewmodel.dsl.viewModel
 import org.koin.compose.KoinApplication
 import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** Item 249: publicar a vaga de verdade, pela rota do app, leva a casa à explicação das notificações (iOS `FluxoDoContratante.swift:370-376`). */
@@ -96,6 +103,9 @@ class AppNavegacaoPublicarPedePermissaoTest {
                                 buscarFuncoes = { listOf(FuncaoDto("f1", "Garçom", "Salão")) },
                                 enviarVaga = { VagaPublicadaDto("v1", listOf("p1")) },
                                 escopo = CoroutineScope(Dispatchers.Unconfined),
+                                lerValoresParaComparar = {
+                                    listOf(ValorParaCompararDto("f1", "Para comparar: garçom em serviço de bufê no DF", 17_800, 25_200, 7, FONTE, "2099-04-30"))
+                                },
                             ).also { publicacaoViewModel = it }
                         }
                     },
@@ -134,5 +144,24 @@ class AppNavegacaoPublicarPedePermissaoTest {
 
         assertEquals("v1", vm.estado.value.publicada?.vagaId)
         rule.waitUntil(5_000) { dialogos() == 1 }
+    }
+
+    @Test
+    fun `Ver a fonte abre a convencao no navegador e o formulario fica como estava`() {
+        montar()
+        val vm = publicacaoViewModel!!
+        rule.runOnIdle { vm.escolherFuncao("f1"); vm.editarValor("150") }
+
+        rule.onNodeWithText("Ver a fonte").performScrollTo().performClick()
+        rule.waitForIdle()
+
+        val aberta = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
+        assertEquals(Intent.ACTION_VIEW, aberta.action)
+        assertEquals(FONTE, aberta.dataString)
+        assertEquals("150", vm.estado.value.valor)
+    }
+
+    private companion object {
+        const val FONTE = "https://exemplo.invalid/convencao.pdf"
     }
 }

@@ -29,8 +29,8 @@ extension RascunhoDaChamadaDaBusca {
 }
 
 extension FrilaJobCreationDraft {
-    /// Só no valor por turno, o único que o app publica: o valor por hora não é a diária. O Estúdio guarda reais inteiros.
+    /// Só no valor por turno, o único que o app publica: o valor por hora não é a diária.
     var avisoDoValor: String? {
-        paymentMode == .perShift ? AvisoDoValorDaDiaria.texto(centavos: payPerPosition * 100) : nil
+        paymentMode == .perShift ? AvisoDoValorDaDiaria.texto(centavos: payPerPositionCents) : nil
     }
 }

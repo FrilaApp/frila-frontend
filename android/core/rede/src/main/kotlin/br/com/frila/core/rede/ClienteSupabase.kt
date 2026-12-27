@@ -25,6 +25,7 @@ import io.ktor.client.plugins.logging.LogLevel
 import io.ktor.client.plugins.logging.Logging
 import io.ktor.client.plugins.plugin
 import io.ktor.client.request.HttpSendPipeline
+import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -40,12 +41,17 @@ import io.ktor.serialization.kotlinx.json.json
 import io.ktor.util.AttributeKey
 import java.io.Closeable
 import java.io.IOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
 import java.net.UnknownHostException
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 
 /** Erro de API com o código fechado de domínio e os dados crus da resposta. */
 class ErroDaApi(
@@ -53,6 +59,7 @@ class ErroDaApi(
     val codigoOriginal: String,
     val detalhes: String?,
     val mensagemCrua: String,
+    val statusHttp: Int? = null,
 ) : Exception("ErroDaApi(codigo=$codigo, codigoOriginal=$codigoOriginal)") {
     /**
      * `SEM_REDE` por tempo esgotado depois de a requisição ter saído (o servidor pode ter recebido e feito): quem tem uma ação de uso único
@@ -60,7 +67,20 @@ class ErroDaApi(
      */
     val foiTempoEsgotado: Boolean get() = codigo == CodigoErroAPI.SEM_REDE && codigoOriginal == CODIGO_TEMPO_ESGOTADO
 
+    /** Sem resposta, mas o pedido pode ter chegado: o prazo venceu ou a conexão caiu no meio. Quem não chegou a conectar não entra. */
+    val podeTerChegado: Boolean get() = foiTempoEsgotado || (codigo == CodigoErroAPI.SEM_REDE && codigoOriginal == CODIGO_CONEXAO_INTERROMPIDA)
+
+    /**
+     * Sem resposta conclusiva do servidor (prazo, conexão interrompida no meio ou 5xx sem código):
+     * resposta com código do servidor (conhecido ou não), 4xx e pedido que nem saiu não entram.
+     */
+    val foiRespostaPerdida: Boolean
+        get() = podeTerChegado || (statusHttp != null && statusHttp >= 500 && codigoOriginal.isBlank())
+
     companion object {
+        /** O `codigoOriginal` de um `SEM_REDE` em que a conexão caiu depois de aberta, antes de a resposta chegar. */
+        const val CODIGO_CONEXAO_INTERROMPIDA = "conexao_interrompida"
+
         /** O `codigoOriginal` de um `SEM_REDE` por tempo esgotado da requisição ou do socket (a conexão não falhou antes de enviar). */
         const val CODIGO_TEMPO_ESGOTADO = "tempo_esgotado"
     }
@@ -92,6 +112,9 @@ class SessaoDaExclusaoMudou : Exception("a sessão do aparelho não é mais a da
  * a conferência é feita em cada envio, sobre o `Authorization` que vai mesmo para a rede.
  */
 internal val CONTA_DO_PEDIDO = AttributeKey<String>("ContaDoPedido")
+
+/** O que o Auth diz de uma conta. Token vencido ou sessão encerrada não provam que ela foi apagada: ficam em [DESCONHECIDA]. */
+enum class SituacaoDaConta { ATIVA, APAGADA, DESCONHECIDA }
 
 /** Fornece o token de acesso atual para cada requisição (nulo quando não há sessão). */
 fun interface ProvedorDeToken {
@@ -262,10 +285,17 @@ class ClienteSupabase(
                         codigo = CodigoErroAPI.SEM_REDE,
                         // Timeout da requisição ou do socket: a requisição já saiu, e o servidor pode ter feito o que se pediu. Falha ao conectar
                         // (ConnectTimeout, host, sem rota) nunca chegou lá: segue "sem_rede".
-                        codigoOriginal = if (causa is HttpRequestTimeoutException || causa is SocketTimeoutException) {
-                            ErroDaApi.CODIGO_TEMPO_ESGOTADO
-                        } else {
-                            "sem_rede"
+                        // A conexão que caiu depois de aberta também pode ter entregado o pedido.
+                        codigoOriginal = when (causa) {
+                            is HttpRequestTimeoutException, is SocketTimeoutException -> ErroDaApi.CODIGO_TEMPO_ESGOTADO
+                            is ConnectTimeoutException,
+                            is ConnectException,
+                            is NoRouteToHostException,
+                            is UnknownHostException,
+                            is SSLHandshakeException,
+                            is SSLPeerUnverifiedException,
+                            -> "sem_rede"
+                            else -> ErroDaApi.CODIGO_CONEXAO_INTERROMPIDA
                         },
                         detalhes = null,
                         mensagemCrua = causa.message ?: "Falha de conectividade",
@@ -335,6 +365,26 @@ class ClienteSupabase(
             header(HttpHeaders.Authorization, "Bearer $tokenDeAcesso")
         }.status
 
+    /**
+     * Pergunta ao Auth (`GET /auth/v1/user`) o que houve com a conta dona de [tokenDeAcesso]. Sem Auth automático: a conferência não
+     * renova nem encerra a sessão guardada. Nunca lança por falha de rede ou de resposta: sem certeza, [SituacaoDaConta.DESCONHECIDA].
+     */
+    suspend fun conferirConta(tokenDeAcesso: String): SituacaoDaConta = try {
+        val resposta = httpSemCredenciais.get(urlCompleta("/auth/v1/user")) {
+            header("apikey", apiKey)
+            header(HttpHeaders.Authorization, "Bearer $tokenDeAcesso")
+        }
+        when {
+            resposta.status.isSuccess() -> SituacaoDaConta.ATIVA
+            erroDaResposta(resposta).codigoOriginal == "user_not_found" -> SituacaoDaConta.APAGADA
+            else -> SituacaoDaConta.DESCONHECIDA
+        }
+    } catch (erro: CancellationException) {
+        throw erro
+    } catch (_: Exception) {
+        SituacaoDaConta.DESCONHECIDA
+    }
+
     /** Monta a URL de uma RPC do Supabase: `/rest/v1/rpc/<nome>` (POST escreve, GET lê). */
     fun urlRpc(nome: String): String = urlCompleta("/rest/v1/rpc/$nome")
 
@@ -376,6 +426,7 @@ class ClienteSupabase(
             codigoOriginal = envelope.errorCode ?: codigoCru,
             detalhes = envelope.details,
             mensagemCrua = envelope.message ?: envelope.msg ?: "",
+            statusHttp = resposta.status.value,
         )
         avisarTelemetria(erro, resposta)
         return erro
@@ -493,6 +544,25 @@ private fun Throwable.isFalhaTransitoriaDeRede(): Boolean = when (this) {
     is IOException,
     -> true
     else -> false
+}
+
+/**
+ * Classifica dúvida no envio seguindo a regra da web: prazo, conexão interrompida, 5xx sem código
+ * e sucesso sem corpo (ou resposta ilegível) são dúvida; recusa com código do servidor (conhecido ou
+ * não), 4xx e pedido que nem chegou a sair do aparelho (`sem_rede` antes do envio, erro de conexão/DNS) não.
+ */
+fun Throwable.foiRespostaPerdida(): Boolean = when (this) {
+    is TimeoutCancellationException -> true
+    is ErroDaApi -> foiRespostaPerdida
+    is ConnectTimeoutException,
+    is ConnectException,
+    is NoRouteToHostException,
+    is UnknownHostException,
+    is SSLHandshakeException,
+    is SSLPeerUnverifiedException,
+    -> false
+    is CancellationException -> false
+    else -> true
 }
 
 private fun SessaoDto.paraSessao(vinculoId: String?): Sessao = Sessao(

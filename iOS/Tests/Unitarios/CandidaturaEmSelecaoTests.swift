@@ -523,6 +523,34 @@ struct CandidaturaEmSelecaoTests {
 
     // MARK: Vaga indisponível: candidatura antes do turno
 
+    @Test("Quem já tem o turno da vaga não se candidata de novo; turno cancelado ou de outra vaga não conta")
+    func jaConfirmado() async throws {
+        let api = ApiClienteEmMemoria(cenario: .escolhidaComVagaAberta)
+        let naLista = try #require(try await api.vagasAbertas(.todas).first, "com outra posição aberta, a vaga segue na lista")
+        let vaga = try await api.detalheDaVaga(id: naLista.id)
+        let turno = try #require(try await api.meusTurnos().first)
+
+        let vm = CandidaturaViewModel(vaga: vaga, api: api)
+        await vm.conferirCandidatura()
+        #expect(vm.turnoConfirmado == turno.id)
+        #expect(vm.candidaturaPendente == nil)
+        #expect(!vm.conferindo)
+
+        let cancelado = Turno(id: turno.id, posicaoID: turno.posicaoID, vaga: turno.vaga, contraparte: turno.contraparte,
+                              verificacao: .pendente, valorAcordado: turno.valorAcordado, podeAvaliar: false, estado: .cancelada)
+        let deOutraVaga = Turno(id: turno.id, posicaoID: turno.posicaoID,
+                                vaga: VagaResumo(id: UUID(), funcao: turno.vaga.funcao, local: turno.vaga.local,
+                                                 regiaoAdministrativa: turno.vaga.regiaoAdministrativa, periodo: turno.vaga.periodo,
+                                                 valor: turno.vaga.valor),
+                                contraparte: turno.contraparte, verificacao: .pendente, valorAcordado: turno.valorAcordado, podeAvaliar: false)
+        for turnos in [[], [cancelado], [deOutraVaga]] {
+            let outra = CandidaturaViewModel(vaga: vaga, candidatar: { try await api.candidatar(vagaID: $0) }, minhasPendentes: { [] },
+                                             meusTurnos: { turnos })
+            await outra.conferirCandidatura()
+            #expect(outra.turnoConfirmado == nil)
+        }
+    }
+
     @Test("A candidatura recusada ou expirada vem antes do turno: um turno antigo da conta na mesma vaga não toma o lugar da explicação", arguments: [
         EstadoCandidatura.recusada, .expirada,
     ])

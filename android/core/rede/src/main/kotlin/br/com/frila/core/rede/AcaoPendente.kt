@@ -33,7 +33,7 @@ data class AcaoPendente(
     val motivo: String? = null,
 )
 
-/** Registro mínimo da recusa: sem formulário, sem localização e sem os detalhes do servidor. */
+/** Registro mínimo da recusa: sem formulário, sem localização e sem os detalhes do servidor (só [antesDoInicio], que muda o que dizer). */
 @Serializable
 data class AcaoRecusada(
     val id: String,
@@ -44,10 +44,14 @@ data class AcaoRecusada(
     val vagaId: String? = null,
     val estabelecimentoId: String? = null,
     val avisoReconhecido: Boolean = false,
+    /** Check-out recusado por ter sido tocado antes do início do turno (`fora_da_janela`, `antes_do_inicio`). */
+    val antesDoInicio: Boolean = false,
+    /** Cancelamento recusado porque a presença já foi confirmada, ou a saída já foi registrada (`presenca_confirmada`). */
+    val presencaConfirmada: Boolean = false,
 ) {
-    constructor(acao: AcaoPendente, codigo: CodigoErroAPI) : this(
+    constructor(acao: AcaoPendente, codigo: CodigoErroAPI, antesDoInicio: Boolean = false, presencaConfirmada: Boolean = false) : this(
         id = acao.id, tipo = acao.tipo, contaId = acao.contaId, codigo = codigo, turnoId = acao.turnoId,
         vagaId = if (acao.tipo == TipoAcaoPendente.CANCELAMENTO_VAGA) acao.alvoId else acao.republicacao?.vagaId,
-        estabelecimentoId = acao.publicacao?.estabelecimentoId,
+        estabelecimentoId = acao.publicacao?.estabelecimentoId, antesDoInicio = antesDoInicio, presencaConfirmada = presencaConfirmada,
     )
 }

@@ -144,7 +144,7 @@ describe("enviar a foto (servidor)", () => {
     ["403 recurso desligado", recusa(403, "sem_permissao", "recurso_desligado"), "recurso_desligado"],
     ["403 conta suspensa", recusa(403, "sem_permissao", "conta_suspensa"), "conta_suspensa"],
     ["422", recusa(422, "midia_invalida", "tamanho"), "recusada_pelo_servidor"],
-    ["rede fora", falhaDeRede, "indisponivel"],
+    ["rede fora", falhaDeRede, "nao_gravada"],
   ])("%s ao pedir a URL: nada é enviado", async (_nome, resposta, motivo) => {
     mundo.respostas.solicitar_upload_midia_v2 = resposta;
     expect(await enviarFoto(cliente(), jpeg())).toEqual({ ok: false, motivo });
@@ -152,27 +152,29 @@ describe("enviar a foto (servidor)", () => {
   });
 
   it.each([
-    ["PUT recusado", "enviar-midia", () => new Response(null, { status: 401 }), "indisponivel"],
-    ["PUT sem rede", "enviar-midia", falhaDeRede, "indisponivel"],
-    ["PUT redirecionado", "enviar-midia", () => new Response(null, { status: 302, headers: { Location: "https://outro.example" } }), "indisponivel"],
+    // O PUT que falha, de qualquer jeito, não grava foto: a confirmação nem sai.
+    ["PUT recusado", "enviar-midia", () => Response.json({ code: "token_invalido" }, { status: 401 }), "nao_gravada"],
+    ["PUT sem rede", "enviar-midia", falhaDeRede, "nao_gravada"],
+    ["PUT redirecionado", "enviar-midia", () => new Response(null, { status: 302, headers: { Location: "https://outro.example" } }), "nao_gravada"],
     ["422 ao confirmar", "confirmar_upload_midia", recusa(422, "midia_invalida", "metadados"), "recusada_pelo_servidor"],
     ["rede fora ao confirmar", "confirmar_upload_midia", falhaDeRede, "indisponivel"],
-  ])("%s: tira a mídia sem arquivo do caminho", async (_nome, caminho, resposta, motivo) => {
+  ])("%s: tira a mídia sem arquivo do caminho", async (nome, caminho, resposta, motivo) => {
     mundo.respostas[caminho] = resposta;
-    expect(await enviarFoto(cliente(), jpeg())).toEqual({ ok: false, motivo });
+    // Só a confirmação sem resposta pode ter gravado.
+    expect(await enviarFoto(cliente(), jpeg())).toEqual({ ok: false, motivo, ...(nome === "rede fora ao confirmar" ? { semResposta: true } : {}) });
     expect(chamados().at(-1)).toBe("remover_midia");
     expect(corpoDe("remover_midia")).toEqual({ midia_id: "m2" });
   });
 
   it("upload_url com token na query (formato da v1) não recebe a foto", async () => {
     mundo.respostas.solicitar_upload_midia_v2 = () => Response.json({ midia_id: "m2", upload_url: `${URL_DE_ENVIO}&token=${TOKEN_DO_ENVIO}`, upload_token: TOKEN_DO_ENVIO, expira_em: "2026-12-19T10:15:00Z" });
-    expect(await enviarFoto(cliente(), jpeg())).toEqual({ ok: false, motivo: "indisponivel" });
+    expect(await enviarFoto(cliente(), jpeg())).toEqual({ ok: false, motivo: "nao_gravada" });
     expect(chamados()).toEqual(["solicitar_upload_midia_v2", "remover_midia"]);
   });
 
   it("upload_url de outro endereço não recebe a foto", async () => {
     mundo.respostas.solicitar_upload_midia_v2 = () => Response.json({ midia_id: "m2", upload_url: "https://outro.example/functions/v1/enviar-midia?token=x", expira_em: "2026-12-19T10:15:00Z" });
-    expect(await enviarFoto(cliente(), jpeg())).toEqual({ ok: false, motivo: "indisponivel" });
+    expect(await enviarFoto(cliente(), jpeg())).toEqual({ ok: false, motivo: "nao_gravada" });
     expect(chamados()).toEqual(["solicitar_upload_midia_v2", "remover_midia"]);
   });
 });
@@ -314,8 +316,21 @@ describe("rota perfil/foto", () => {
   it("falha no envio volta só o motivo", async () => {
     mundo.respostas["enviar-midia"] = falhaDeRede;
     const falha = await resultado(enviar(argumentos(formularioComFoto())));
-    expect(falha).toEqual({ de: "enviar", falha: "indisponivel" });
+    expect(falha).toEqual({ de: "enviar", falha: "nao_gravada" });
     semSegredo(JSON.stringify(falha));
+  });
+
+  it("o envio do arquivo recusado (401 token_invalido): a foto não foi gravada, e a confirmação nem sai", async () => {
+    mundo.respostas["enviar-midia"] = recusa(401, "token_invalido");
+    expect(await resultado(enviar(argumentos(formularioComFoto())))).toEqual({ de: "enviar", falha: "nao_gravada" });
+    expect(chamados()).not.toContain("confirmar_upload_midia");
+  });
+
+  it("a confirmação sem resposta deixa em dúvida; a recusada com código, não", async () => {
+    mundo.respostas.confirmar_upload_midia = () => new Response("gateway", { status: 502 });
+    expect(await resultado(enviar(argumentos(formularioComFoto())))).toEqual({ de: "enviar", falha: "indisponivel", duvida: true });
+    mundo.respostas.confirmar_upload_midia = recusa(409, "codigo_que_a_tela_nao_conhece");
+    expect(await resultado(enviar(argumentos(formularioComFoto())))).toEqual({ de: "enviar", falha: "indisponivel" });
   });
 
   it("corpo grande demais nem é lido; sem arquivo não chama o envio", async () => {

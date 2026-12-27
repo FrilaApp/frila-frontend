@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { act, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, RouterContextProvider, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +8,7 @@ import Preferencias, { action as salvar, loader as carregar } from "../app/rotas
 import { criarApi } from "../app/servidor/api";
 import { salvarPreferencias, VERSAO_DO_TEXTO_DA_BUSCA } from "../app/servidor/profissional/preferencias";
 import { textos } from "../app/textos/pt-BR";
+import { criarJanela } from "./dom-minimo";
 
 const ambiente = { url: "https://exemplo.supabase.co", chavePublicavel: "sb_publishable_teste" };
 
@@ -44,8 +45,8 @@ describe("preferências (servidor)", () => {
     await salvarPreferencias(desligar.api, { aceitaDeQuemJaTrabalhou: false, antecedenciaMinimaH: 6, pausadoAte: "2026-11-30", aceitaChamadas: false });
     expect(await desligar.pedidos[0]?.json()).toEqual({ aceita_de_quem_ja_trabalhou: false, antecedencia_minima_h: 6, pausado_ate: "2026-11-30", aceita_chamadas: false });
     const intacta = apiQueResponde(() => Response.json(em));
-    await salvarPreferencias(intacta.api, { aceitaDeQuemJaTrabalhou: true, antecedenciaMinimaH: 6, pausadoAte: null, aceitaChamadas: null });
-    expect(Object.keys((await intacta.pedidos[0]?.json()) as object).sort()).toEqual(["aceita_de_quem_ja_trabalhou", "antecedencia_minima_h", "pausado_ate"]);
+    await salvarPreferencias(intacta.api, { aceitaDeQuemJaTrabalhou: true, antecedenciaMinimaH: 6, aceitaChamadas: null });
+    expect(Object.keys((await intacta.pedidos[0]?.json()) as object).sort()).toEqual(["aceita_de_quem_ja_trabalhou", "antecedencia_minima_h"]);
   });
 
   it("pausa no passado e recurso desligado viram aviso", async () => {
@@ -81,14 +82,97 @@ describe("tela de preferências", () => {
 
   it("sem preferência gravada, valem os padrões do contrato", async () => {
     api.GET.mockResolvedValue({ data: { funcoes: [], reputacao: {}, regioes: [], atende_todo_df: true, cursos: [], idiomas: [], servicos: [] }, response: new Response() });
-    expect((await carregar(argumentos(null))).preferencias).toEqual({ aceitaChamadas: false, deQuemJaTrabalhou: true, antecedencia: 6, pausadoAte: null, semAparelho: false });
+    expect((await carregar(argumentos(null))).preferencias).toEqual({ aceitaChamadas: false, deQuemJaTrabalhou: true, antecedencia: 6, pausadoAte: null, semAparelho: false, semServicoComPreco: false, semRegiao: false });
   });
 
   it("só manda a chave quando ela mudou; ligar leva a versão", async () => {
-    await salvar(argumentos({ aceita_chamadas_antes: "nao", aceita_chamadas: "sim", de_quem_ja_trabalhou: "sim", antecedencia: "48" }));
+    await salvar(argumentos({ pausa_antes: "", aceita_chamadas_antes: "nao", aceita_chamadas: "sim", de_quem_ja_trabalhou: "sim", antecedencia: "48" }));
     expect(api.POST.mock.calls[0]?.[1].body).toMatchObject({ aceita_chamadas: true, versao_texto_busca: "busca-1", antecedencia_minima_h: 48 });
-    await salvar(argumentos({ aceita_chamadas_antes: "sim", aceita_chamadas: "sim", antecedencia: "999" }));
-    expect(api.POST.mock.calls[1]?.[1].body).toEqual({ aceita_de_quem_ja_trabalhou: false, antecedencia_minima_h: 6, pausado_ate: null });
+    await salvar(argumentos({ pausa_antes: "", aceita_chamadas_antes: "sim", aceita_chamadas: "sim", antecedencia: "999" }));
+    expect(api.POST.mock.calls[1]?.[1].body).toEqual({ aceita_de_quem_ja_trabalhou: false, antecedencia_minima_h: 6 });
+  });
+
+  // `null` tira a pausa no servidor: uma aba velha, salva por outro motivo, não pode tirar a que foi posta no telefone.
+  it.each<[string, Record<string, string>, string | null | undefined]>([
+    ["sem pausa na tela e sem marcar", { pausa_antes: "" }, undefined],
+    ["data digitada sem marcar a caixa", { pausa_antes: "", pausado_ate: "2030-01-10" }, undefined],
+    ["pausa que já estava, sem mexer", { pausa_antes: "2030-01-10", pausar: "sim", pausado_ate: "2030-01-10" }, undefined],
+    ["marcar a pausa", { pausa_antes: "", pausar: "sim", pausado_ate: "2030-01-10" }, "2030-01-10"],
+    ["mudar o dia", { pausa_antes: "2030-01-10", pausar: "sim", pausado_ate: "2030-02-01" }, "2030-02-01"],
+    ["desmarcar a pausa", { pausa_antes: "2030-01-10", pausado_ate: "2030-01-10" }, null],
+  ])("pausa: %s", async (_caso, campos, enviado) => {
+    await salvar(argumentos({ antecedencia: "6", ...campos }));
+    const corpo = api.POST.mock.calls[0]?.[1].body as Record<string, unknown>;
+    expect("pausado_ate" in corpo).toBe(enviado !== undefined);
+    expect(corpo.pausado_ate).toBe(enviado);
+  });
+
+  it.each<[string, Record<string, string>]>([
+    ["com pausa na tela, mudando só a antecedência", { pausar: "sim", pausado_ate: "2030-01-10", antecedencia: "48" }],
+    ["desmarcando a pausa", { pausado_ate: "2030-01-10", antecedencia: "6" }],
+    ["sem nada de pausa", { antecedencia: "6", aceita_chamadas: "sim", aceita_chamadas_antes: "nao" }],
+  ])("tela aberta antes desta versão, %s: não grava, e a página é carregada de novo", async (_caso, campos) => {
+    const volta = (await salvar(argumentos(campos)).then(
+      () => null,
+      (lancado: unknown) => lancado,
+    )) as Response | null;
+    expect(volta?.status).toBe(302);
+    expect(volta?.headers.get("Location")).toBe("https://frilabr.com/app/preferencias?velha=1");
+    expect(volta?.headers.get("X-Remix-Reload-Document")).toBe("true");
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("a página recarregada diz que ficou velha e não diz que salvou", async () => {
+    const t = textos.profissional.preferencias;
+    api.GET.mockResolvedValue({ data: { funcoes: [], reputacao: {}, regioes: [], atende_todo_df: true, cursos: [], idiomas: [], servicos: [], preferencia_chamadas: em }, response: new Response() });
+    const loaderData = await carregar({ ...(argumentos(null) as object), request: new Request("https://frilabr.com/app/preferencias?velha=1") } as never);
+    const router = createMemoryRouter([{ path: "/", element: createElement(Preferencias as never, { loaderData }) }]);
+    const pagina = renderToStaticMarkup(createElement(RouterProvider, { router }));
+    expect(pagina).toContain(t.paginaVelha);
+    expect(t.paginaVelha).toContain("A página ficou velha");
+    expect(pagina).not.toContain(t.salvas);
+    expect((await carregar(argumentos(null))).velha).toBe(false);
+  });
+
+  // Sem isso, salvar e recarregar voltaria a dizer "nada foi salvo", com o dado novo na tela.
+  it("o aviso de página velha sai do endereço ao ser mostrado, e o formulário envia sem a consulta", async () => {
+    const preferencias = { aceitaChamadas: false, deQuemJaTrabalhou: true, antecedencia: 6, pausadoAte: null, semAparelho: false, semServicoComPreco: false, semRegiao: false };
+    for (const velha of [true, false]) {
+      const { janela, documento, corpo } = criarJanela("https://frilabr.com/app/preferencias?velha=1", () => {});
+      const replaceState = vi.fn();
+      Object.assign(janela, { history: { state: { idx: 3 }, replaceState } });
+      Object.assign(documento, { oninput: null });
+      vi.stubGlobal("window", janela);
+      vi.stubGlobal("document", documento);
+      vi.stubGlobal("HTMLIFrameElement", janela.HTMLIFrameElement);
+      vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+      const router = createMemoryRouter([{ path: "/preferencias", element: createElement(Preferencias as never, { loaderData: { estado: "ok", velha, preferencias } }) }], { initialEntries: ["/preferencias?velha=1"] });
+      const { createRoot } = await import("react-dom/client");
+      const raiz = createRoot(corpo as unknown as Element);
+      await act(async () => raiz.render(createElement(RouterProvider, { router })));
+      expect(replaceState.mock.calls).toEqual(velha ? [[{ idx: 3 }, "", "/app/preferencias"]] : []);
+      // O aviso continua na tela: quem sai é só o pedaço do endereço.
+      expect(corpo.textContent.includes(textos.profissional.preferencias.paginaVelha)).toBe(velha);
+      await act(async () => raiz.unmount());
+      router.dispose();
+      vi.unstubAllGlobals();
+      const pagina = renderToStaticMarkup(createElement(RouterProvider, { router: createMemoryRouter([{ path: "/preferencias", element: createElement(Preferencias as never, { loaderData: { estado: "ok", velha, preferencias } }) }], { initialEntries: ["/preferencias?velha=1"] }) }));
+      expect(pagina).toContain('action="/preferencias"');
+    }
+  });
+
+  it("marcar a pausa sem escolher o dia segue avisando, sem gravar", async () => {
+    expect(await salvar(argumentos({ antecedencia: "6", pausa_antes: "", pausar: "sim", pausado_ate: "" }))).toMatchObject({ erro: "pausa_no_passado" });
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("a tela diz qual pausa mostrou, e a pausa vencida conta como nenhuma", async () => {
+    for (const [pausado_ate, mostrada] of [["2030-01-10", "2030-01-10"], ["2020-01-01", ""], [null, ""]] as const) {
+      api.GET.mockResolvedValue({ data: { funcoes: [], reputacao: {}, regioes: [], atende_todo_df: true, cursos: [], idiomas: [], servicos: [], preferencia_chamadas: { ...em, pausado_ate } }, response: new Response() });
+      const loaderData = await carregar(argumentos(null));
+      const router = createMemoryRouter([{ path: "/", element: createElement(Preferencias as never, { loaderData }) }]);
+      expect(renderToStaticMarkup(createElement(RouterProvider, { router }))).toContain(`name="pausa_antes" value="${mostrada}"`);
+    }
   });
 });
 
@@ -113,4 +197,20 @@ describe("aparecer na busca", () => {
   it("quem já aparece, quem tem outra pendência e quem não ligou as chamadas não leem o aviso", async () => {
     for (const preferencia of [ligada([]), ligada(["pausado", "sem_regiao"]), ligada(), undefined]) expect(await tela(preferencia)).not.toContain(aviso);
   });
+});
+
+it.each([
+  [["sem_aparelho_atualizado", "sem_servico_com_preco"], true, true, false],
+  [["sem_servico_com_preco"], false, true, false],
+  [["sem_aparelho_atualizado"], true, false, false],
+  [["sem_servico_com_preco", "sem_regiao"], false, true, true],
+  [[], false, false, false],
+])("o que falta para aparecer na busca (%j): a tela diz cada pendência que a pessoa tem", async (pendencias_para_busca, aparelho, servico, regiao) => {
+  api.GET.mockResolvedValue({ data: { funcoes: [], preferencia_chamadas: { ...em, aceita_chamadas: true, pendencias_para_busca } }, response: new Response() });
+  const roteador = createMemoryRouter([{ path: "/", element: createElement(Preferencias as never, { loaderData: await carregar(argumentos(null)) } as never) }]);
+  const html = renderToStaticMarkup(createElement(RouterProvider, { router: roteador }));
+  roteador.dispose();
+  expect(html.includes(textos.profissional.preferencias.semAparelho)).toBe(aparelho);
+  expect(html.includes(textos.profissional.preferencias.semServicoComPreco)).toBe(servico);
+  expect(html.includes("falta marcar as regiões onde você atende")).toBe(regiao);
 });

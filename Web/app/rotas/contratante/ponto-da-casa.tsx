@@ -5,10 +5,11 @@
  */
 import { useState } from "react";
 
+import { ErroDoCampo } from "../../componentes/erro-de-formulario";
 import { dentroDoBrasil, dentroDoDF, PRECISAO_MAXIMA_M, type Ponto } from "../../servidor/contratante/cadastro-casa";
-import { textos } from "../../textos/pt-BR";
+import { contratanteCadastro } from "../../textos/contratante-cadastro";
 
-const t = textos.contratanteCadastro.ponto;
+const t = contratanteCadastro.ponto;
 const PRAZO_MS = 15_000;
 
 export type EstadoDoPonto = "vazio" | "lendo" | "marcado" | "negado" | "sem_sinal" | "impreciso" | "fora_do_brasil" | "sem_suporte";
@@ -49,7 +50,7 @@ export function PontoDaCasa({ inicial, erro }: { inicial: Ponto | null; erro?: s
 
   const aviso = estado === "marcado" || estado === "vazio" || estado === "lendo" ? null : t.avisos[estado];
   return (
-    <fieldset className="flex flex-col gap-3 rounded-cartao border border-borda p-4" aria-describedby="ajuda-ponto">
+    <fieldset className={`flex flex-col gap-3 rounded-cartao p-4 ${aviso || erro ? "border-2 border-erro" : "border border-borda"}`} aria-describedby={erro ? "erro-ponto ajuda-ponto" : "ajuda-ponto"}>
       <legend className="px-1 font-semibold">{t.titulo}</legend>
       <p id="ajuda-ponto" className="text-sm text-tinta-suave">
         {t.ajuda}
@@ -65,16 +66,8 @@ export function PontoDaCasa({ inicial, erro }: { inicial: Ponto | null; erro?: s
             {dentroDoDF(ponto) ? t.marcado : t.marcadoForaDoDF}
           </p>
         ) : null}
-        {aviso ? (
-          <p role="alert" className="font-semibold">
-            {aviso}
-          </p>
-        ) : null}
-        {!aviso && erro ? (
-          <p role="alert" className="font-semibold">
-            {erro}
-          </p>
-        ) : null}
+        {/* O aviso da leitura é novidade no toque, e a região viva o anuncia; o erro do envio já é dito pela caixa. */}
+        <ErroDoCampo id="erro-ponto">{aviso ?? erro}</ErroDoCampo>
       </div>
     </fieldset>
   );

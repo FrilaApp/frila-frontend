@@ -55,14 +55,14 @@ class TelasContaTest {
     }
 
     @Test
-    fun exclusaoTemTituloComoCabecalhoEExplicaOPrazoDe15DiasDaLgpd() {
+    fun exclusaoTemTituloComoCabecalhoEExplicaOQueSaiEQuando() {
         montarExclusao()
 
         rule.onNodeWithText(TextosExclusaoDeConta.TITULO)
             .assertIsDisplayed()
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
-        rule.onNodeWithText(TextosExclusaoDeConta.CONSEQUENCIA_PRAZO, substring = true).assertIsDisplayed()
-        rule.onNodeWithText("15 dias", substring = true).assertIsDisplayed()
+        rule.onNodeWithText(TextosExclusaoDeConta.CONSEQUENCIA_ANONIMIZACAO, substring = true).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(TextosExclusaoDeConta.CONSEQUENCIA_PRAZO, substring = true).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("30 dias", substring = true).assertDoesNotExist()
     }
 
@@ -148,7 +148,8 @@ class TelasContaTest {
 
         rule.onNodeWithText(TextosExclusaoDeConta.CONCLUIDA_TITULO).assertIsDisplayed()
         rule.onNodeWithText("Turnos cancelados: 2", substring = true).assertIsDisplayed()
-        rule.onNodeWithText("2026-11-25", substring = true).assertIsDisplayed()
+        // A data do servidor não aparece: nem tudo sai nela.
+        rule.onNodeWithText("2026-11-25", substring = true).assertDoesNotExist()
         rule.onNodeWithText(TextosExclusaoDeConta.BOTAO_EXCLUIR).assertDoesNotExist()
     }
 
@@ -324,12 +325,38 @@ class TelasContaTest {
     }
 
     @Test
+    fun tentarNovamenteReleOsTurnosSemExcluirNemPerderAConfirmacao() {
+        var leituras = 0
+        var exclusoes = 0
+        val viewModel = ExclusaoDeContaViewModel(
+            excluir = { exclusoes++; error("A consulta não deve excluir a conta") },
+            consultarTurnos = {
+                leituras++
+                if (leituras == 1) throw java.io.IOException("Sem conexão")
+                ConsultaDeTurnosDaExclusao(emptyList())
+            },
+            escopo = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+        )
+        rule.setContent { FrilaTheme { TelaExclusaoDeConta(viewModel = viewModel, aoVoltar = {}) } }
+
+        rule.onNodeWithText(TextosExclusaoDeConta.LISTA_TURNOS_INDISPONIVEL).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(TextosExclusaoDeConta.CONFIRMACAO_CHECK).performScrollTo().performClick()
+        rule.onNodeWithText("Tentar novamente").performScrollTo().assertIsEnabled().performClick()
+
+        rule.onNodeWithText(TextosExclusaoDeConta.SEM_TURNOS_FUTUROS).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Tentar novamente").assertDoesNotExist()
+        rule.onNodeWithText(TextosExclusaoDeConta.BOTAO_EXCLUIR).performScrollTo().assertIsEnabled()
+        assertEquals(2, leituras)
+        assertEquals(0, exclusoes)
+    }
+
+    @Test
     fun semConsultaATelaNaoMostraASecaoDeTurnos() {
         montarExclusao()
 
         rule.onNodeWithText(TextosExclusaoDeConta.TITULO_TURNOS_FUTUROS).assertDoesNotExist()
         rule.onNodeWithText(TextosExclusaoDeConta.SEM_TURNOS_FUTUROS).assertDoesNotExist()
-        rule.onNodeWithText(TextosExclusaoDeConta.CONSEQUENCIA_TURNOS, substring = true).assertIsDisplayed()
+        rule.onNodeWithText(TextosExclusaoDeConta.CONSEQUENCIA_TURNOS, substring = true).performScrollTo().assertIsDisplayed()
     }
 
     @Test

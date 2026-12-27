@@ -70,7 +70,10 @@ object TextosPublicarVaga {
     }
     const val RATEIO = "Participa do rateio dos 10%"
     const val OBSERVACOES = "Observações"
-    const val OBSERVACOES_AJUDA = "Diga como chegar: a entrada, a portaria ou um ponto de referência."
+    /** Texto exato aprovado pelo Jurídico (pedido 20). */
+    const val OBSERVACOES_AVISO = "Não escreva endereço, nome ou telefone aqui. Todo profissional que abrir a vaga vê este texto."
+    /** Texto exato aprovado pelo Jurídico (pedido 22). */
+    const val OBSERVACOES_AJUDA = "Ex.: o que levar e como é o serviço."
     const val PUBLICAR = "Publicar vaga"
     const val PUBLICANDO = "Publicando…"
     const val TENTAR_NOVAMENTE = "Tentar novamente"
@@ -88,6 +91,7 @@ object TextosPublicarVaga {
     const val VALOR_CAMPO = "Informe um valor maior que zero."
     const val POSICOES_CAMPO = "Informe de 1 a 200 posições."
     const val HORARIO_INICIO_CAMPO = "O início precisa estar no futuro."
+    const val HORARIO_INICIO_LIMITE_DIAS_CAMPO = "Escolha uma data em até 60 dias."
     const val HORARIO_FIM_CAMPO = "O fim precisa ser depois do início."
     const val SELECAO_SEM_ANTECEDENCIA_CAMPO = "A seleção exige início a mais de 24 horas."
     const val RESPONSAVEL_CAMPO = "Informe quem recebe o profissional no local."

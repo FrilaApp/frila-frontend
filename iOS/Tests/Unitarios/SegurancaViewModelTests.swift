@@ -331,17 +331,14 @@ struct SegurancaViewModelTests {
     func limiteDoRelatoExigeDezCaracteres() async throws {
         let api = ApiDeSeguranca()
         let model = SegurancaViewModel(perfil: try await perfil(api), api: api, bloqueios: BloqueiosDaSessao())
-        model.motivo = .assedio
         model.relato = ""
         #expect(!model.relatoValido)
         model.relato = "123456789"
         #expect(!model.relatoValido)
-        model.motivo = .assedio
         model.relato = "  123456789  "
         #expect(!model.relatoValido)
         model.relato = "1234567890"
         #expect(model.relatoValido)
-        model.motivo = .assedio
         model.relato = "  1234567890  "
         #expect(model.relatoValido)
     }

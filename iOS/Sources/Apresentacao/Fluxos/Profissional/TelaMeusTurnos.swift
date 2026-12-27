@@ -48,7 +48,7 @@ public struct CartaoMeuTurno: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: FrilaEspaco.item) {
-                FrilaLinhaDeDado(icone: "clock") { Text(verbatim: formatador.intervalo(turno.vaga.periodo)) }
+                LinhaDeQuandoDaVaga(periodo: turno.vaga.periodo)
                 FrilaLinhaDeDado(icone: "mappin") { Text(verbatim: turno.vaga.local) }
             }
             FrilaPriceTag(texto: formatador.dinheiro(turno.valorAcordado),

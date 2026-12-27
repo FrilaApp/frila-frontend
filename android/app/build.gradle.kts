@@ -57,6 +57,12 @@ val loginDocumentoAtivo: Boolean = (
     project.findProperty("frila.loginDocumento") as? String ?: System.getenv("FRILA_LOGIN_DOCUMENTO")
 )?.trim()?.equals("true", ignoreCase = true) == true
 
+// Envio de vaga_id ao denunciar a partir de uma vaga: só no debug (OFF por padrão); release não lê variável nem propriedade.
+val vagaIdNaDenunciaAtivo: Boolean = (
+    project.findProperty("frila.vagaIdNaDenuncia") as? String
+        ?: System.getenv("FRILA_VAGA_ID_NA_DENUNCIA")
+)?.trim()?.equals("true", ignoreCase = true) == true
+
 // Coleta de relatórios de falha (Crashlytics + tela de consentimento) desligada por padrão até a Política 1.8.
 val crashlyticsAtivo: Boolean = (
     project.findProperty("frila.crashlyticsAtivo") as? String ?: System.getenv("FRILA_CRASHLYTICS_ATIVO")
@@ -174,14 +180,14 @@ tasks.matching { it.name == "bundleRelease" || it.name == "assembleRelease" }
 
 android {
     namespace = "br.com.frila.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "br.com.frila.app"
         minSdk = 28
-        targetSdk = 35
-        versionCode = 2
-        versionName = "1.2.0"
+        targetSdk = 36
+        versionCode = 3
+        versionName = "1.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -235,7 +241,11 @@ android {
             buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", literalJava(supabaseProdChave))
             buildConfigField("boolean", "LOGIN_SOCIAL_RELEASE_ATIVO", loginSocialReleaseAtivo.toString())
             buildConfigField("boolean", "LOGIN_DOCUMENTO_ATIVO", loginDocumentoAtivo.toString())
+            // "Parar de procurar" (contrato 0.2.138): só funciona com a operação no servidor que esta versão usa.
+            buildConfigField("boolean", "PARAR_DE_PROCURAR", "true")
             buildConfigField("boolean", "CRASHLYTICS_ATIVO", crashlyticsAtivo.toString())
+            // A chave da loja só muda por PR: release nunca lê variável de ambiente nem propriedade do build.
+            buildConfigField("boolean", "VAGA_ID_NA_DENUNCIA_ATIVO", "false")
         }
         debug {
             isMinifyEnabled = false
@@ -243,7 +253,9 @@ android {
             buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", literalJava(supabaseDevChave))
             buildConfigField("boolean", "LOGIN_SOCIAL_RELEASE_ATIVO", "false")
             buildConfigField("boolean", "LOGIN_DOCUMENTO_ATIVO", loginDocumentoAtivo.toString())
+            buildConfigField("boolean", "PARAR_DE_PROCURAR", "true")
             buildConfigField("boolean", "CRASHLYTICS_ATIVO", crashlyticsAtivo.toString())
+            buildConfigField("boolean", "VAGA_ID_NA_DENUNCIA_ATIVO", vagaIdNaDenunciaAtivo.toString())
         }
     }
 
@@ -278,9 +290,9 @@ android {
 
 configurations.all {
     resolutionStrategy {
-        // AGP 8.5.2 (compileSdk 35) não suporta várias versões mais novas puxadas
-        // transitivamente por navigation-compose / koin-androidx-compose. Força a linha
-        // compatível em vez de brigar com o catálogo de versões.
+        // Fixação herdada da linha AGP 8.5.2/compileSdk 35 para não puxar versões mais novas
+        // transitivamente por navigation-compose / koin-androidx-compose fora de um PR dedicado.
+        // Mantida na subida mínima para compileSdk/targetSdk 36 (AGP 8.10.1).
         force(
             "androidx.activity:activity:1.9.3",
             "androidx.activity:activity-ktx:1.9.3",

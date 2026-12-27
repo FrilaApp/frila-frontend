@@ -513,6 +513,8 @@ struct CatalogoStringsTests {
         let (chaves, _) = try Self.carregarCatalogo()
         #expect(!chaves.contains("Taxa de Serviço da Plataforma (5%):"))
         #expect(!chaves.contains("Tenho 18 anos ou mais"))
+        // O pagamento é entre as partes (Termos, seção 6): a chamada recebida não diz que ele passa pelo app.
+        #expect(!chaves.contains("Nenhum pagamento é feito por fora. O valor combinado é o valor pago no aplicativo."))
     }
 
     @Test("Chaves dos novos componentes do Lote 1 (SearchCapsule e ProposalBar) estão cadastradas no catálogo pt-BR")

@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,10 +35,10 @@ data class EstadoRecuperacaoSenha(
  *
  * Regras de segurança:
  * - Nunca cria usuário novo (`solicitarOtpRecuperacao` envia `create_user: false`).
- * - Anti-enumeração: e-mail com conta (200) e e-mail sem conta ou social-only (`otp_disabled` /
- *   `user_not_found`) produzem o MESMO resultado visível: avançam para a tela do código, que traz o texto
- *   neutro "Se houver uma conta com este e-mail, enviamos um código". Nunca cria conta nem avança para cadastro.
- * - Nunca mascara 429 (`LIMITE_EXCEDIDO`) nem falta de rede (`SEM_REDE`): esses erros não dizem nada sobre a conta.
+ * - A resposta é a mesma para qualquer e-mail: avança para a tela do código, que traz o texto neutro "Se houver uma
+ *   conta com este e-mail, enviamos um código". Nunca cria conta nem avança para cadastro.
+ * - Responde sempre em [TEMPO_DA_RESPOSTA_MS]. Só vira aviso o que não chegou ao Auth (sem rede, servidor fora) e o limite geral de
+ *   pedidos, e só se chegou até esse tempo.
  * - Sem fallback de demonstração.
  * - Protegido contra retorno tardio/cancelamento via [tentativaAtual].
  */
@@ -46,6 +47,7 @@ class RecuperacaoSenhaViewModel(
     escopo: CoroutineScope? = null,
     private val permitirDominioDeTeste: Boolean = false,
     emailInicial: String = "",
+    private val aguardarResposta: suspend (Job) -> Unit = { delay(TEMPO_DA_RESPOSTA_MS) },
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -91,44 +93,19 @@ class RecuperacaoSenhaViewModel(
 
         return escopoDeTrabalho.launch {
             try {
-                servicoAutenticacao.solicitarOtpRecuperacao(email)
+                val falha = escopoDeTrabalho.falhaNoTempoDaResposta(aguardarResposta) { servicoAutenticacao.solicitarOtpRecuperacao(email) }
                 if (tentativaAtual != idTentativa) return@launch
-                _estado.update { it.copy(carregando = false, avancarParaCodigo = true) }
+                _estado.update { it.copy(carregando = false, erro = falha?.let(::mensagemDeErro), avancarParaCodigo = falha == null) }
             } catch (cancelado: CancellationException) {
                 if (tentativaAtual == idTentativa) {
                     _estado.update { it.copy(carregando = false) }
                 }
                 throw cancelado
-            } catch (erro: ErroDaApi) {
-                if (tentativaAtual != idTentativa) return@launch
-                if (indicaIdentidadeInexistenteOuSocialOnly(erro)) {
-                    // Mesmo resultado do envio com sucesso: quem não tem conta não se distingue de quem tem.
-                    _estado.update { it.copy(carregando = false, erro = null, avancarParaCodigo = true) }
-                } else {
-                    _estado.update { it.copy(carregando = false, erro = mensagemDeErro(erro)) }
-                }
-            } catch (_: Exception) {
-                if (tentativaAtual != idTentativa) return@launch
-                _estado.update {
-                    it.copy(
-                        carregando = false,
-                        erro = "Não foi possível enviar o código. Tente de novo em instantes.",
-                    )
-                }
             }
         }.also { pedido = it }
     }
 
-    private fun indicaIdentidadeInexistenteOuSocialOnly(erro: ErroDaApi): Boolean {
-        if (erro.codigo == CodigoErroAPI.LIMITE_EXCEDIDO || erro.codigo == CodigoErroAPI.SEM_REDE) {
-            return false
-        }
-        return erro.codigo == CodigoErroAPI.NAO_ENCONTRADO ||
-            erro.codigoOriginal == "otp_disabled" ||
-            erro.codigoOriginal == "user_not_found"
-    }
-
-    private fun mensagemDeErro(erro: ErroDaApi): String = when (erro.codigo) {
+    private fun mensagemDeErro(erro: Exception): String = when ((erro as? ErroDaApi)?.codigo) {
         CodigoErroAPI.SEM_REDE -> "Sem conexão. Verifique sua internet e tente de novo."
         CodigoErroAPI.LIMITE_EXCEDIDO -> MENSAGEM_LIMITE_DE_CODIGOS
         else -> "Não foi possível enviar o código. Tente de novo em instantes."

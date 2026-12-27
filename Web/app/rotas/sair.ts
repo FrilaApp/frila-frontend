@@ -1,10 +1,12 @@
 import { redirect } from "react-router";
 
 import { contextoDaSessao, contextoDoAuth } from "../contexto";
+import { CAMPO_SEM_ASSINATURA } from "../pwa/avisos";
 import { apagarPedidoDaExclusao } from "../servidor/conta/apple";
 import { apiDoUsuario, authDesteAmbiente } from "../servidor/deste-ambiente";
-import { cookieDoAparelho, lerTokenDoAparelho, removerAparelho } from "../servidor/push";
+import { apagarAparelhos, lerAparelhos, marcaDaConta, removerAparelho } from "../servidor/push";
 import { cookiesDeSaida, ehPedidoSeguro } from "../servidor/sessao";
+import { voltarAoInicio } from "../servidor/volta-ao-inicio";
 import type { Route } from "./+types/sair";
 
 /**
@@ -15,21 +17,24 @@ import type { Route } from "./+types/sair";
 export async function action({ request, context }: Route.ActionArgs) {
   const sessao = context.get(contextoDaSessao);
   const respostaDoAuth = context.get(contextoDoAuth);
-  // Push na web (RN15): antes de encerrar, o token deste navegador deixa de ser da conta. Se isso falhar, o Sair falha
-  // como na falha do Auth (achado A4 do Juiz): não diz que saiu com o aparelho ainda registrado para a conta.
-  const tokenDoAparelho = lerTokenDoAparelho(request);
-  if (sessao && tokenDoAparelho && !(await removerAparelho(apiDoUsuario(sessao), tokenDoAparelho))) {
-    throw redirect("/?sair=falhou");
+  // Push na web (RN15): antes de encerrar, os aparelhos deste navegador deixam de ser da conta. Se isso falhar, o Sair
+  // falha como na falha do Auth (achado A4 do Juiz): não diz que saiu com o aparelho ainda registrado. A exceção é o
+  // navegador que já cancelou a assinatura e conferiu: ali nada chega, e a remoção é pedida sem segurar a saída.
+  const aparelhos = lerAparelhos(request, sessao?.usuarioId ? await marcaDaConta(sessao.usuarioId) : undefined);
+  if (sessao && aparelhos.length > 0) {
+    const semAssinatura = (await request.formData().catch(() => null))?.get(CAMPO_SEM_ASSINATURA) === "sim";
+    const removidos = await Promise.all(aparelhos.map(({ token }) => removerAparelho(apiDoUsuario(sessao), token)));
+    if (!semAssinatura && removidos.includes(null)) throw voltarAoInicio(request, "sair=falhou");
   }
   const encerrada = sessao
     ? (await authDesteAmbiente()?.encerrar(sessao.acesso))?.ok === true
     : respostaDoAuth === "recusou" || respostaDoAuth === "sem_cookie";
   if (!encerrada) {
-    throw redirect("/?sair=falhou");
+    throw voltarAoInicio(request, "sair=falhou");
   }
   const cabecalhos = new Headers();
   for (const linha of cookiesDeSaida(ehPedidoSeguro(request))) cabecalhos.append("Set-Cookie", linha);
-  if (tokenDoAparelho) cabecalhos.append("Set-Cookie", cookieDoAparelho(null, ehPedidoSeguro(request)));
+  for (const linha of apagarAparelhos(aparelhos, ehPedidoSeguro(request))) cabecalhos.append("Set-Cookie", linha);
   throw redirect("/entrar", { headers: apagarPedidoDaExclusao(request, cabecalhos) });
 }
 

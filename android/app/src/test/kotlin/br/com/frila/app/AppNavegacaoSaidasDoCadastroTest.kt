@@ -147,6 +147,13 @@ class AppNavegacaoSaidasDoCadastroTest {
         rule.waitForIdle()
     }
 
+    /** A exclusão termina em "Conta excluída", e é a pessoa quem volta para a entrada. */
+    private fun voltarDaContaExcluida() {
+        rule.waitUntil(5_000) { rota() == Rotas.CONTA_EXCLUIDA }
+        rule.onNodeWithText(TextosExclusaoDeConta.CONCLUIDA_VOLTAR).performClick()
+        rule.waitForIdle()
+    }
+
     private fun conferirNaEntradaSemPilha() {
         rule.waitUntil(5_000) { rota() == Rotas.ENTRADA }
         assertFalse(sessao.estaAutenticado())
@@ -160,6 +167,7 @@ class AppNavegacaoSaidasDoCadastroTest {
         rule.onNodeWithTag(TextosConfirmarSaida.TAG_EXCLUIR_CONTA).performScrollTo().performClick()
         assertEquals(Rotas.EXCLUSAO_DE_CONTA, rota())
         confirmarAExclusao()
+        voltarDaContaExcluida()
 
         conferirNaEntradaSemPilha()
         assertEquals(1, pedidos)
@@ -212,6 +220,7 @@ class AppNavegacaoSaidasDoCadastroTest {
         rule.onNodeWithTag(TextosConfirmarSaida.TAG_EXCLUIR_CONTA).performClick()
         rule.waitForIdle()
         confirmarAExclusao()
+        voltarDaContaExcluida()
 
         conferirNaEntradaSemPilha()
     }
@@ -253,6 +262,7 @@ class AppNavegacaoSaidasDoCadastroTest {
         rule.onNodeWithTag("conta-suspensa-excluir-conta").performScrollTo().performClick()
         assertEquals(Rotas.EXCLUSAO_DE_CONTA, rota())
         confirmarAExclusao()
+        voltarDaContaExcluida()
 
         conferirNaEntradaSemPilha()
     }

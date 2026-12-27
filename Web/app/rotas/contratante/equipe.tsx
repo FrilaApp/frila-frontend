@@ -1,14 +1,21 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
+import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { type FalhaNaEquipe, lerEquipe, mudarEquipe } from "../../servidor/contratante/equipe";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { acompanharEnvio } from "../../servidor/sem-resposta";
+import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/equipe";
 import { enviandoEste, preencher } from "./comum";
 
 const t = textos.contratanteEquipe;
+
+/** O aviso de sucesso vem do endereço: o envio que cai depois dele abre a dúvida e o tira (ver `pwa/sem-internet.tsx`). */
+export const handle = { duvidaSemResposta: true };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -41,15 +48,16 @@ export async function loader({ request, context }: Route.LoaderArgs) {
  */
 export async function action({ request, context }: Route.ActionArgs): Promise<{ falha: Exclude<FalhaNaEquipe, "sem_sessao"> }> {
   const sessao = exigirSessao(context);
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
   const formulario = await request.formData();
   const intencao = String(formulario.get("intencao") ?? "");
   const casaId = String(formulario.get("casa") ?? "");
   const profissionalId = String(formulario.get("profissional_id") ?? "");
   if (intencao !== "incluir" && intencao !== "remover") return { falha: "indisponivel" };
-  const feito = await mudarEquipe(apiDoUsuario(sessao), intencao, casaId, profissionalId);
+  const feito = await mudarEquipe(envio.api, intencao, casaId, profissionalId);
   if (feito.ok) throw redirect(`/casa/equipe?casa=${casaId}&${intencao === "incluir" ? "incluido" : "removido"}=1`);
   if (feito.motivo === "sem_sessao") throw redirect("/entrar");
-  return { falha: feito.motivo };
+  return envio.comDuvida({ falha: feito.motivo });
 }
 
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
@@ -59,21 +67,22 @@ const classeDoSecundario = "min-h-11 self-start rounded-controle border border-b
 export default function EquipeDaCasa({ loaderData, actionData }: Route.ComponentProps) {
   const navegacao = useNavigation();
   const { casa, membros } = loaderData;
-  const falha = actionData?.falha;
+  const falha = semDuvida(actionData)?.falha;
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{casa.nome}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       <p>{t.explicacao}</p>
-      {loaderData.aviso && !falha ? (
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaCasa.equipe} para="tela" avisos={["incluido", "removido"]} casa={casa.id} />
+      {loaderData.aviso && semDuvida(actionData) === actionData && !falha ? (
         <p role="status" className="font-semibold">
           {loaderData.aviso}
         </p>
       ) : null}
       {falha ? (
-        <p role="alert" className="font-semibold">
+        <ErroGeral focar={actionData}>
           {t.erros[falha]}
-        </p>
+        </ErroGeral>
       ) : null}
       {!casa.administrador ? <p>{t.soAdministradorAltera}</p> : null}
 

@@ -32,7 +32,6 @@ import br.com.frila.feature.entrada.codigo.CodigoViewModel
 import br.com.frila.feature.entrada.entrada.EntradaViewModel
 import br.com.frila.core.localizacao.ProvedorDeLocalizacao
 import br.com.frila.feature.perfil.PerfilViewModel
-import br.com.frila.feature.perfil.VerificacaoIdentidadeViewModel
 import br.com.frila.feature.turnos.CheckinViewModel
 import br.com.frila.feature.turnos.MeusTurnosViewModel
 import br.com.frila.feature.vagas.detalhe.DetalheVagaViewModel
@@ -123,7 +122,6 @@ class KoinGrafoTest : KoinTest {
         propriedadeCache.isAccessible = true
         assertInstanceOf(RepositorioVagas::class.java, propriedadeCache.get(feed))
         assertNotNull(get<PerfilViewModel>())
-        assertNotNull(get<VerificacaoIdentidadeViewModel>())
         assertNotNull(get<MeusTurnosViewModel>())
         assertNotNull(get<CodigoViewModel> { parametersOf("profissional@exemplo.com") })
         assertNotNull(get<DetalheVagaViewModel> { parametersOf(vagaDeTeste) })

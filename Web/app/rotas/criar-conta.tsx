@@ -1,6 +1,8 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { ehErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
 import { contextoDaSessao } from "../contexto";
+import { PRIVACIDADE, TERMOS } from "../paginas-publicas";
 import { authDesteAmbiente, emailsDeDemonstracao, lerEsperaOtpDiretoDesteAmbiente } from "../servidor/deste-ambiente";
 import { cookieDoDispositivo, cookiesDaSessao, ehPedidoSeguro, visitanteDoPedido } from "../servidor/sessao";
 import { textos } from "../textos/pt-BR";
@@ -13,8 +15,6 @@ type Passo =
   | { passo: "codigo"; email: string; reenviado?: boolean; reenviarEmSegundos?: number; erro?: Erro; tentativaId?: string };
 
 const FORMATO_DO_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const TERMOS = "https://frilabr.com/termos";
-const PRIVACIDADE = "https://frilabr.com/privacidade";
 
 export function meta() {
   return [{ title: textos.criarConta.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -58,6 +58,8 @@ export async function action({ request }: Route.ActionArgs): Promise<Passo> {
 
   if (intencao === "pedir") {
     const pedido = await auth.pedirCodigo(email, { criarUsuario: true });
+    // O navegador mandou o pedido duas vezes (ou a pessoa voltou e pediu de novo): o código já está a caminho.
+    if (!pedido.ok && pedido.jaEnviado !== undefined && !ehReenvio) return passoCodigo({ reenviarEmSegundos: pedido.jaEnviado });
     if (!pedido.ok) {
       return ehReenvio
         ? passoCodigo({ erro: pedido.motivo })
@@ -119,15 +121,15 @@ export default function CriarConta({ actionData }: Route.ComponentProps) {
               spellCheck={false}
               required
               defaultValue={estado.email}
-              aria-invalid={erro ? true : undefined}
+              aria-invalid={ehErroDoCampo(estado.erro) ? true : undefined}
               aria-describedby={erro ? "erro" : undefined}
               className={classeDoCampo}
             />
           </label>
           {erro ? (
-            <p id="erro" role="alert" className="font-semibold">
+            <ErroGeral id="erro">
               {erro}
-            </p>
+            </ErroGeral>
           ) : null}
           <button type="submit" name="intencao" value="pedir" disabled={enviando} className={classeDoBotao}>
             {enviando ? textos.criarConta.enviando : textos.criarConta.pedirCodigo}
@@ -155,6 +157,7 @@ export default function CriarConta({ actionData }: Route.ComponentProps) {
           intencaoReenviar="pedir"
           enviando={enviando}
           erro={erro}
+          campoErrado={ehErroDoCampo(estado.erro)}
           reenviado={estado.reenviado}
           reenviarEmSegundos={estado.reenviarEmSegundos}
           tentativaId={estado.tentativaId}

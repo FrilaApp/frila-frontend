@@ -1,5 +1,7 @@
 import { data, Form, redirect, useNavigation } from "react-router";
 
+import { EnvioEmDuvida, semDuvida } from "../componentes/envio-em-duvida";
+import { ehErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
 import { CampoDeSenha } from "../componentes/campo-de-senha";
 import { lerMinhaConta } from "../servidor/conta";
 import { apiDoUsuario, authDesteAmbiente, emailsDeDemonstracao } from "../servidor/deste-ambiente";
@@ -15,12 +17,16 @@ import {
   lerCookiesDaSessao,
   sessaoAtualDe,
 } from "../servidor/sessao";
+import { duvidaNaConta } from "../textos/envio-em-duvida-pessoa";
 import { textos } from "../textos/pt-BR";
 import type { Route } from "./+types/definir-senha";
 
 type Erro = keyof typeof textos.definirSenha.erros;
 type Origem = "cadastro" | "recuperacao" | "pendente" | "alteracao";
-type Estado = { erro?: Erro; origem?: Origem };
+type Estado = { erro?: Erro; origem?: Origem; duvida?: true };
+
+/** A senha nova pode ter sido gravada sem a resposta chegar: a antiga já não valeria. */
+export const handle = { duvidaSemResposta: true };
 
 function lerOrigem(url: URL): Origem {
   const valor = url.searchParams.get("origem");
@@ -124,7 +130,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Es
       for (const linha of cookiesDeSaida(seguro)) cabecalhos.append("Set-Cookie", linha);
       throw redirect("/entrar", { headers: cabecalhos });
     }
-    return { erro: resultado.motivo, origem };
+    return { erro: resultado.motivo, origem, ...(resultado.incerto ? { duvida: true as const } : {}) };
   }
 
   const sessaoAtualizada = sessaoNova
@@ -154,11 +160,14 @@ export default function DefinirSenha({ loaderData, actionData }: Route.Component
   const enviando = navegacao.state !== "idle";
   const origem: Origem = actionData?.origem ?? loaderData?.origem ?? "alteracao";
   const textosDaTela = textoPorOrigem(origem);
-  const erro = actionData?.erro ? textos.definirSenha.erros[actionData.erro] : null;
+  const codigoDoErro = semDuvida(actionData)?.erro;
+  const erro = codigoDoErro ? textos.definirSenha.erros[codigoDoErro] : null;
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
+      {/* Fora do formulário: a caixa tem o seu, para sair. */}
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.senha} para="sair" />
 
       <Form
         method="post"
@@ -181,7 +190,7 @@ export default function DefinirSenha({ loaderData, actionData }: Route.Component
             autoComplete="new-password"
             required
             minLength={8}
-            ariaInvalid={Boolean(erro)}
+            ariaInvalid={ehErroDoCampo(codigoDoErro)}
             ariaDescribedBy={erro ? "erro" : "ajuda-senha"}
             className={classeDoCampo}
             ocultarAoEnviar={enviando}
@@ -201,7 +210,7 @@ export default function DefinirSenha({ loaderData, actionData }: Route.Component
             autoComplete="new-password"
             required
             minLength={8}
-            ariaInvalid={Boolean(erro)}
+            ariaInvalid={ehErroDoCampo(codigoDoErro)}
             ariaDescribedBy={erro ? "erro" : undefined}
             className={classeDoCampo}
             ocultarAoEnviar={enviando}
@@ -211,9 +220,9 @@ export default function DefinirSenha({ loaderData, actionData }: Route.Component
         </label>
 
         {erro ? (
-          <p id="erro" role="alert" className="font-semibold">
+          <ErroGeral id="erro">
             {erro}
-          </p>
+          </ErroGeral>
         ) : null}
 
         <button type="submit" disabled={enviando} className={classeDoBotao}>

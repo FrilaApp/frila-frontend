@@ -232,7 +232,7 @@ export async function definirRegioes(api: Api | null, regioes: RegioesAtendidas)
 export type ResultadoDosServicos =
   | { ok: true }
   /** O servidor recusou um campo (faixa de valor, filtro de contato no texto do pacote...). */
-  | { ok: false; motivo: "campo"; campo: CampoDoServico | "outro" }
+  | { ok: false; motivo: "campo"; campo: CampoDoServico | "pacoteRecusado" | "outro" }
   | { ok: false; motivo: "recurso_desligado" | "sem_sessao" | "indisponivel" };
 
 const CAMPO_DO_SERVIDOR: Record<string, CampoDoServico> = { valor_centavos: "valor", horas_incluidas: "horas", minimo_pessoas: "pessoas", descricao_pacote: "pacote" };
@@ -244,7 +244,12 @@ export async function definirServicos(api: Api | null, servicos: Servico[]): Pro
     if (data) return { ok: true };
     if (response.status === 401) return { ok: false, motivo: "sem_sessao" };
     if (response.status === 403 && error?.details === "recurso_desligado") return { ok: false, motivo: "recurso_desligado" };
-    if (response.status === 422) return { ok: false, motivo: "campo", campo: CAMPO_DO_SERVIDOR[error?.details ?? ""] ?? "outro" };
+    if (response.status === 422) {
+      if (error?.code === "campo_invalido" && error?.details === "descricao_pacote") {
+        return { ok: false, motivo: "campo", campo: "pacoteRecusado" };
+      }
+      return { ok: false, motivo: "campo", campo: CAMPO_DO_SERVIDOR[error?.details ?? ""] ?? "outro" };
+    }
     return { ok: false, motivo: "indisponivel" };
   } catch {
     return { ok: false, motivo: "indisponivel" };

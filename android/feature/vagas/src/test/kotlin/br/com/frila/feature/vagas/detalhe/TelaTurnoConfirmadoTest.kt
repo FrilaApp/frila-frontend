@@ -77,6 +77,40 @@ class TelaTurnoConfirmadoTest {
     }
 
     @Test
+    fun comTurnoEspecificoExibeBotaoVerMeuTurno() {
+        compose.setContent {
+            FrilaTheme {
+                TelaTurnoConfirmado(
+                    vaga = vagaDeExemplo,
+                    temTurnoEspecifico = true,
+                    aoVerMeusTurnos = {},
+                    aoVoltarAoFeed = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Ver meu turno").assertIsDisplayed()
+        compose.onNodeWithText("Ver meus turnos").assertDoesNotExist()
+    }
+
+    @Test
+    fun semTurnoEspecificoExibeBotaoVerMeusTurnos() {
+        compose.setContent {
+            FrilaTheme {
+                TelaTurnoConfirmado(
+                    vaga = vagaDeExemplo,
+                    temTurnoEspecifico = false,
+                    aoVerMeusTurnos = {},
+                    aoVoltarAoFeed = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Ver meus turnos").assertIsDisplayed()
+        compose.onNodeWithText("Ver meu turno").assertDoesNotExist()
+    }
+
+    @Test
     fun fallbackDeQuemRecebeUsaNomeDoEstabelecimento() {
         compose.setContent {
             FrilaTheme {
@@ -90,5 +124,31 @@ class TelaTurnoConfirmadoTest {
         }
 
         compose.onNodeWithText("Quem recebe: Restaurante Panelinha").assertIsDisplayed()
+    }
+
+    private fun mostrarSemEndereco(enderecoLido: String?) = compose.setContent {
+        FrilaTheme {
+            TelaTurnoConfirmado(
+                vaga = vagaDeExemplo.copy(local = "Endereço após a confirmação", enderecoLiberado = false),
+                aoVerMeusTurnos = {},
+                aoVoltarAoFeed = {},
+                enderecoLiberado = enderecoLido,
+            )
+        }
+    }
+
+    @Test
+    fun enderecoQueChegaDepoisDaConfirmacaoApareceNoResumo() {
+        mostrarSemEndereco("CLN 402 Bloco B")
+
+        compose.onNodeWithText("CLN 402 Bloco B, Asa Norte").assertIsDisplayed()
+    }
+
+    @Test
+    fun semLerOEnderecoATelaDizOndeEleEstaENaoFalaEmConfirmar() {
+        mostrarSemEndereco(null)
+
+        compose.onNodeWithText("Veja o endereço em Meus turnos · Asa Norte").assertIsDisplayed()
+        compose.onNodeWithText("Endereço após a confirmação", substring = true).assertDoesNotExist()
     }
 }

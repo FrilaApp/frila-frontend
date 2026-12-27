@@ -70,4 +70,44 @@ class ItemExportarDadosTest {
             assertEquals(EstadoExportarDados(), vm.estado.value)
         }
     }
+
+    @Test
+    fun `titulo e explicacao tem a margem das outras linhas do cartao (T53)`() {
+        compose.setContent {
+            br.com.frila.core.designsystem.tema.FrilaTheme {
+                androidx.compose.foundation.layout.Column {
+                    br.com.frila.core.designsystem.componentes.FrilaLinhaDeNavegacao("Ajuda", {})
+                    ConteudoItemExportarDados(EstadoExportarDados()) {}
+                }
+            }
+        }
+        fun esquerda(texto: String) =
+            compose.onNodeWithText(texto, substring = true, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.left
+        assertEquals(esquerda("Ajuda"), esquerda("Exportar meus dados"))
+        assertEquals(esquerda("Ajuda"), esquerda("Gera um arquivo"))
+    }
+
+    @Test
+    fun `enquanto gera o arquivo o titulo fica apagado`() {
+        val estado = mutableStateOf(EstadoExportarDados())
+        var tinta = androidx.compose.ui.graphics.Color.Unspecified
+        var suave = androidx.compose.ui.graphics.Color.Unspecified
+        compose.setContent {
+            br.com.frila.core.designsystem.tema.FrilaTheme {
+                tinta = br.com.frila.core.designsystem.tema.FrilaTema.cores.tinta
+                suave = br.com.frila.core.designsystem.tema.FrilaTema.cores.tintaSuave
+                ConteudoItemExportarDados(estado.value) {}
+            }
+        }
+        fun corDoTitulo(): androidx.compose.ui.graphics.Color {
+            val leituras = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            compose.onNodeWithText("Exportar meus dados", useUnmergedTree = true).fetchSemanticsNode()
+                .config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(leituras)
+            return leituras.single().layoutInput.style.color
+        }
+        assertEquals(tinta, corDoTitulo())
+        compose.runOnIdle { estado.value = EstadoExportarDados(carregando = true) }
+        compose.waitForIdle()
+        assertEquals(suave, corDoTitulo())
+    }
 }

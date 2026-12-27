@@ -1,11 +1,16 @@
 import { env } from "cloudflare:workers";
 import { Form, Link } from "react-router";
 
+import { ErroGeral } from "../componentes/erro-de-formulario";
+import { FormDeSair } from "../componentes/form-de-sair";
 import { contextoDaSessao } from "../contexto";
+import { PRIVACIDADE, TERMOS } from "../paginas-publicas";
 import { lerConfiguracaoDesteAmbiente, lerLinkDaAppStore } from "../servidor/abertura";
 import { lerMinhaConta } from "../servidor/conta";
 import { apiDoUsuario } from "../servidor/deste-ambiente";
 import { condicoesPublicas } from "../servidor/publico";
+import { publico } from "../textos/publico";
+import { contaDados } from "../textos/conta-dados";
 import { textos } from "../textos/pt-BR";
 import { VERSAO_DOS_TERMOS } from "../versao";
 import type { Route } from "./+types/inicio";
@@ -48,7 +53,7 @@ export function meta({ loaderData }: Route.MetaArgs) {
     return [{ title: textos.emBreve.tituloDaAba }, { name: "description", content: textos.emBreve.descricao }];
   }
   if (!loaderData.entrou) {
-    return [{ title: textos.publico.inicio.tituloDaAba }, { name: "description", content: textos.publico.inicio.descricao }];
+    return [{ title: publico.inicio.tituloDaAba }, { name: "description", content: publico.inicio.descricao }];
   }
   return [{ title: textos.inicio.tituloDaAba }, { name: "robots", content: "noindex" }];
 }
@@ -73,15 +78,15 @@ export default function Inicio({ loaderData }: Route.ComponentProps) {
 
       {loaderData.webLigada && loaderData.sairFalhou ? (
         <div className="flex flex-col gap-3">
-          <p role="alert" className="font-semibold">
+          <ErroGeral>
             {textos.conta.sairFalhou}
-          </p>
+          </ErroGeral>
           {entrou ? null : (
-            <Form method="post" action="/sair">
+            <FormDeSair>
               <button type="submit" className={classeDoBotao}>
                 {textos.conta.sair}
               </button>
-            </Form>
+            </FormDeSair>
           )}
         </div>
       ) : null}
@@ -110,6 +115,9 @@ export default function Inicio({ loaderData }: Route.ComponentProps) {
               </Link>{" "}
               <Link to="/chamadas" className="inline-flex min-h-12 items-center px-4 text-lg font-bold underline underline-offset-4">
                 {textos.profissional.chamadas.titulo}
+              </Link>{" "}
+              <Link to="/bloqueados" className="inline-flex min-h-12 items-center px-4 text-lg font-bold underline underline-offset-4">
+                {textos.profissional.moderacao.bloqueados}
               </Link>
             </p>
           ) : null}
@@ -132,23 +140,23 @@ export default function Inicio({ loaderData }: Route.ComponentProps) {
               <input type="hidden" name="termos_versao" value={loaderData.termosVersao} />
               <p>{textos.conta.termosMudaram}</p>
               <p className="text-sm text-tinta-suave">
-                <a href="https://frilabr.com/termos" target="_blank" rel="noreferrer" className="underline underline-offset-4">
+                <a href={TERMOS} target="_blank" rel="noreferrer" className="underline underline-offset-4">
                   {textos.entrar.linkDosTermos}
                 </a>{" "}
                 ·{" "}
-                <a href="https://frilabr.com/privacidade" target="_blank" rel="noreferrer" className="underline underline-offset-4">
+                <a href={PRIVACIDADE} target="_blank" rel="noreferrer" className="underline underline-offset-4">
                   {textos.entrar.linkDaPrivacidade}
                 </a>
               </p>
-              {loaderData.aceiteFalhou ? <p role="alert">{textos.conta.aceiteFalhou}</p> : null}
-              {loaderData.termosMudaramNaTela ? <p role="alert">{textos.conta.termosMudaramNaTela}</p> : null}
+              {loaderData.aceiteFalhou ? <ErroGeral>{textos.conta.aceiteFalhou}</ErroGeral> : null}
+              {loaderData.termosMudaramNaTela ? <ErroGeral>{textos.conta.termosMudaramNaTela}</ErroGeral> : null}
               <button type="submit" className={classeDoBotao}>
                 {textos.conta.aceitarTermos}
               </button>
             </Form>
           ) : null}
           <Link to="/conta" className="inline-flex min-h-12 items-center text-lg font-bold underline underline-offset-4">
-            {textos.contaDados.abrir}
+            {contaDados.abrir}
           </Link>
           <p>
             <Link to="/instalar" className="inline-flex min-h-12 items-center font-semibold underline underline-offset-4">
@@ -158,11 +166,11 @@ export default function Inicio({ loaderData }: Route.ComponentProps) {
               {textos.pwa.avisos.link}
             </Link>
           </p>
-          <Form method="post" action="/sair">
+          <FormDeSair>
             <button type="submit" className={classeDoBotao}>
               {textos.conta.sair}
             </button>
-          </Form>
+          </FormDeSair>
         </section>
       ) : loaderData.webLigada ? (
         <p>

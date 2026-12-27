@@ -24,10 +24,10 @@ import br.com.frila.core.designsystem.componentes.BotaoPrimario
 import br.com.frila.core.designsystem.componentes.BotaoSecundario
 import br.com.frila.core.designsystem.componentes.CartaoFrila
 import br.com.frila.core.designsystem.componentes.EscopoDoGrupoDeLinhas
+import br.com.frila.core.designsystem.componentes.EstadoCarregando
 import br.com.frila.core.designsystem.componentes.EstadoErro
 import br.com.frila.core.designsystem.componentes.EstadoVazio
 import br.com.frila.core.designsystem.componentes.FrilaGrupoDeLinhas
-import br.com.frila.core.designsystem.componentes.IndicadorCarregando
 import br.com.frila.core.designsystem.componentes.RodapeAncorado
 import br.com.frila.core.designsystem.componentes.RotuloDeGrupo
 import br.com.frila.core.designsystem.componentes.TituloDaTela
@@ -106,7 +106,7 @@ fun ConteudoPorQueReceboVagas(
 
             when (estado) {
                 is EstadoPorQueReceboVagas.Carregando -> {
-                    IndicadorCarregando(
+                    EstadoCarregando(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = FrilaEspacamento.bloco)

@@ -4,4 +4,6 @@
     <string name="abertura_nome_da_marca" translatable="false">Frila</string>
     <!-- Ação do leitor de tela na abertura animada: ir direto para o app. -->
     <string name="abertura_pular">Pular abertura</string>
+    <!-- Fechar uma folha pelo leitor de tela, no lugar do texto em inglês do Compose. -->
+    <string name="close_sheet">Fechar</string>
 </resources>

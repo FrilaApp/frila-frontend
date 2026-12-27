@@ -32,7 +32,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 
   const parametros = new URL(request.url).searchParams;
   const state = await stateDoPedido(request, sessao);
-  if (!state || parametros.get("state") !== state) return voltar("falhou");
+  // Sem o pedido deste navegador (volta repetida ou vencida), nada prova que uma volta anterior não excluiu a conta.
+  if (!state || parametros.get("state") !== state) return voltar("nao_confirmada");
 
   const erro = parametros.get("error");
   if (erro) return voltar(erro === "user_cancelled_authorize" ? "cancelada" : "falhou");
@@ -41,5 +42,5 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 
   const exclusao = await excluirContaDaSessao(funcoesDoUsuario(sessao.acesso), authDesteAmbiente(), sessao.acesso, codigo);
   if (!exclusao.ok) return voltar(exclusao.motivo);
-  return ir("/entrar", cabecalhosDaContaExcluida(request));
+  return ir("/entrar", cabecalhosDaContaExcluida(request, exclusao.turnosCancelados));
 }

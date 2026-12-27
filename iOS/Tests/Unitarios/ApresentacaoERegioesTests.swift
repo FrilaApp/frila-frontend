@@ -90,7 +90,7 @@ struct ApresentacaoERegioesTests {
         let sucesso = await vm.salvar()
         #expect(!sucesso)
         #expect(!vm.sucesso)
-        #expect(vm.erroSobreMim == TextosApresentacaoERegioes.erroAntiContato)
+        #expect(vm.erroSobreMim == TextosDeRecusa.publicar)
 
         // Verificação crucial: o rascunho continua intacto para correção
         #expect(vm.sobreMim == sobreComContato)
@@ -112,7 +112,7 @@ struct ApresentacaoERegioesTests {
 
         let sucesso = await vm.salvar()
         #expect(!sucesso)
-        #expect(vm.erroOndeTrabalhei == TextosApresentacaoERegioes.erroAntiContato)
+        #expect(vm.erroOndeTrabalhei == TextosDeRecusa.publicar)
         #expect(vm.sobreMim == "Profissional pontual e dedicado.")
         #expect(vm.ondeTrabalhei == "Fale com o gerente pelo telefone 61999998888")
     }
@@ -128,7 +128,7 @@ struct ApresentacaoERegioesTests {
         vm.sobreMim = "Texto limpo sem dados de contato"
         let sucesso = await vm.salvar()
         #expect(!sucesso)
-        #expect(vm.erroSobreMim == TextosApresentacaoERegioes.erroAntiContato)
+        #expect(vm.erroSobreMim == TextosDeRecusa.publicar)
         #expect(vm.sobreMim == "Texto limpo sem dados de contato")
     }
 

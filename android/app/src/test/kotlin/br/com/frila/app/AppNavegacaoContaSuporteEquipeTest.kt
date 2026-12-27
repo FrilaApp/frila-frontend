@@ -316,8 +316,14 @@ class AppNavegacaoContaSuporteEquipeTest {
         rule.runOnIdle {
             assertEquals(1, exclusoes)
             verify(exactly = 1) { sessao.limparSessao() }
-            assertEquals(Rotas.ENTRADA, rotaAtual())
+            assertEquals(Rotas.CONTA_EXCLUIDA, rotaAtual())
             assertNull("a exclusão não deixa tela autenticada para voltar", nav.previousBackStackEntry)
+        }
+        rule.onNodeWithText(TextosExclusaoDeConta.concluidaResumo(0)).assertExists()
+        rule.onNodeWithText(TextosExclusaoDeConta.CONCLUIDA_VOLTAR).performClick()
+        rule.runOnIdle {
+            assertEquals(Rotas.ENTRADA, rotaAtual())
+            assertNull(nav.previousBackStackEntry)
         }
     }
 
@@ -498,6 +504,7 @@ class AppNavegacaoContaSuporteEquipeTest {
         assertEquals("denuncia/estabelecimento/e1?turnoId=t1&chamadaId=c1", Rotas.denuncia(TipoDeAlvo.ESTABELECIMENTO, "e1", "t1", "c1"))
         assertEquals("denuncia/profissional/p1?chamadaId=c1", Rotas.denuncia(TipoDeAlvo.PROFISSIONAL, "p1", chamadaId = "c1"))
         assertEquals("denuncia/profissional/p1?fotoId=f%2F1", Rotas.denuncia(TipoDeAlvo.PROFISSIONAL, "p1", fotoId = "f/1"))
+        assertEquals("denuncia/estabelecimento/e1?vagaId=v%2F1", Rotas.denuncia(TipoDeAlvo.ESTABELECIMENTO, "e1", vagaId = "v/1"))
         assertEquals("equipe/casa-1", Rotas.equipe("casa-1"))
         assertTrue(Rotas.EXCLUSAO_DE_CONTA.isNotEmpty())
     }

@@ -47,7 +47,7 @@ public final class FeedVagasViewModel {
     private var estadoRecebido: EstadoDaLista = .ociosa
     public private(set) var estado: EstadoDaLista {
         get {
-            if case let .carregada(vagas) = estadoRecebido { return .carregada(bloqueios.filtrar(vagas)) }
+            if case let .carregada(vagas) = estadoRecebido { return .carregada(bloqueios.filtrar(vagas).filter { retiradas[$0.id] == nil }) }
             return estadoRecebido
         }
         set { estadoRecebido = newValue }
@@ -64,6 +64,11 @@ public final class FeedVagasViewModel {
     private let tamanhoDaPagina: Int
     private let telemetria: RegistradorDeTelemetria?
     private var vagasVistasNaSessao: Set<UUID> = []
+    /// Vagas que o servidor acabou de recusar com `vaga_encerrada`, e até quando ficam fora da lista. O agendador fecha
+    /// a vaga em até um minuto: nesse intervalo `vagas_abertas` ainda pode trazê-la. Depois do prazo vale o servidor,
+    /// porque uma posição pode reabrir em urgência.
+    private var retiradas: [UUID: Date] = [:]
+    static let prazoForaDaLista: TimeInterval = 2 * 60
     /// Cada carga ganha um número; resposta de uma carga antiga (filtro trocado no meio) é descartada.
     private var geracao = 0
     private var carregandoMais = false
@@ -108,6 +113,11 @@ public final class FeedVagasViewModel {
         guard !vagasVistasNaSessao.contains(id) else { return }
         vagasVistasNaSessao.insert(id)
         await telemetria?.registrar(.vagaVista, vagaID: id)
+    }
+
+    /// A candidatura voltou `409 vaga_encerrada`: a vaga sai da lista já, sem esperar a próxima leitura.
+    public func retirarEncerrada(id: UUID) {
+        retiradas[id] = relogio.agora.addingTimeInterval(Self.prazoForaDaLista)
     }
 
     /// O filtro que vai para `vagas_abertas`. Sem referência: o servidor usa o ponto base do perfil.
@@ -254,6 +264,8 @@ public final class FeedVagasViewModel {
             let vagas = try await buscarVagas(filtro())
             guard minha == geracao, !Task.isCancelled else { return }
             aguardandoPrimeiraPagina = false
+            let agora = relogio.agora
+            retiradas = retiradas.filter { agora < $0.value }
             estado = .carregada(vagas)
             haMaisPaginas = vagas.count == tamanhoDaPagina
             if let epoca { cache?.guardar(lista: vagas, chave: chave, epoca: epoca) }

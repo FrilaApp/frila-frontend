@@ -2,6 +2,7 @@
 <resources>
     <!-- Tela Turno Confirmado (Item #6 da Paridade) -->
     <string name="turno_confirmado_titulo">Turno confirmado!</string>
+    <string name="turno_confirmado_ver_turno">Ver meu turno</string>
     <string name="turno_confirmado_ver_turnos">Ver meus turnos</string>
     <string name="turno_confirmado_ver_outras_vagas">Ver outras vagas</string>
     <string name="turno_confirmado_quem_recebe">Quem recebe: %s</string>

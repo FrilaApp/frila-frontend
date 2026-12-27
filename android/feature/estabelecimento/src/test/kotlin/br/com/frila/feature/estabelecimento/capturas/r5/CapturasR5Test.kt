@@ -7,6 +7,7 @@ import androidx.compose.ui.test.performScrollTo
 import br.com.frila.core.designsystem.tema.FrilaTheme
 import br.com.frila.feature.estabelecimento.CampoCadastro
 import br.com.frila.feature.estabelecimento.ConteudoCadastroEstabelecimento
+import br.com.frila.feature.estabelecimento.EnderecoEncontrado
 import br.com.frila.feature.estabelecimento.EstadoCadastroEstabelecimento
 import br.com.frila.feature.estabelecimento.ErroGlobalCadastro
 import br.com.frila.feature.estabelecimento.TextosCadastroEstabelecimento
@@ -115,5 +116,27 @@ class CapturasR5Test {
     fun `cadastro com fonte do sistema em 200 por cento`() {
         montar(preenchido)
         compose.capturar("cadastro-07-fonte-200-claro")
+    }
+
+    private val asaSul = EnderecoEncontrado("SCLS 408, Asa Sul, Brasília - DF", -15.8150, -47.9150, "Plano Piloto")
+    private val comBusca = preenchido.copy(buscaDisponivel = true, endereco = "CLS 408", regiaoAdministrativa = "", latitude = "", longitude = "")
+
+    @Test
+    fun `cadastro com a busca, resultados na tela - claro`() {
+        montar(comBusca.copy(resultadosDaBusca = listOf(asaSul, asaSul.copy(texto = "SCLS 408 Bloco B, Asa Sul, Brasília - DF"))))
+        compose.onNodeWithText(TextosCadastroEstabelecimento.ENDERECO_FORA_DA_BUSCA).performScrollTo()
+        compose.capturar("cadastro-08-busca-resultados-claro")
+    }
+
+    @Test
+    fun `cadastro com a busca, ponto marcado e complemento - claro`() {
+        montar(
+            comBusca.copy(
+                endereco = asaSul.texto + ", loja 12", enderecoDoPonto = asaSul.texto, regiaoAdministrativa = "Plano Piloto",
+                latitude = "-15.815", longitude = "-47.915",
+            ),
+        )
+        compose.onNodeWithText("Ponto marcado em: ${asaSul.texto}").performScrollTo()
+        compose.capturar("cadastro-09-ponto-marcado-claro")
     }
 }

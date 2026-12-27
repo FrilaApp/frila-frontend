@@ -1,11 +1,18 @@
 import { Fragment, useEffect, useRef } from "react";
 import { Form, Link, redirect, type ShouldRevalidateFunctionArgs, useNavigation } from "react-router";
 
+import { emDuvida, EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
+import { AvisoDeMudanca, useMudouDepoisDaDuvida } from "../../componentes/mudou-depois-da-duvida";
+import { incertasDoFormulario } from "../../identidade-do-envio";
+import { ErroGeral } from "../../componentes/erro-de-formulario";
+import { focarNoPrimeiroErro } from "../../componentes/foco-no-erro";
+
 import { lerMinhaConta } from "../../servidor/conta";
 import { lerRegioes } from "../../servidor/contratante/busca";
 import { lerFuncoes, porCategoria } from "../../servidor/contratante/catalogo";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { acompanharEnvio } from "../../servidor/sem-resposta";
 import {
   adicionarHorario,
   criarPerfil,
@@ -29,10 +36,11 @@ import {
   VAZIO,
 } from "../../servidor/profissional/cadastro";
 import { centroDaRegiao, type Coordenada } from "../../servidor/profissional/cadastro-centros";
-import { textos } from "../../textos/pt-BR";
+import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
+import { profissionalCadastro } from "../../textos/profissional-cadastro";
 import type { Route } from "./+types/cadastro";
 
-const t = textos.profissionalCadastro;
+const t = profissionalCadastro;
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -54,7 +62,7 @@ export async function loader({ context }: Route.LoaderArgs) {
   };
 }
 
-type Retorno = { passo: Passo; erro: string | null; valores: Valores };
+type Retorno = { passo: Passo; erro: string | null; valores: Valores; campo?: "pacote"; incertas?: string[] };
 type Lido = { funcoes: string[]; pontoBase: Coordenada | null; atendidas: RegioesAtendidas | null; servicos: Servico[] };
 type Conferencia = { ok: true; lido: Lido } | { ok: false; passo: Passo; erro: string };
 
@@ -94,15 +102,29 @@ async function conferir(api: ReturnType<typeof apiDoUsuario>, passos: readonly P
   return { ok: true, lido };
 }
 
+/** Só o último passo grava, e só ao avançar: "Continuar", "Voltar" e "Adicionar horário" não deixam dúvida. */
+const grava = (envio: FormData) => envio.get("passo") === "servicos" && envio.get("ir") !== "voltar" && !envio.get("remover");
+
+/**
+ * Na queda, a resposta de antes não se repete em passo nenhum. A caixa é só do envio que grava: `semCaixa` marca o passo
+ * que só anda.
+ */
+export const handle = { duvidaSemResposta: true, marcaDaQueda: (envio: FormData | undefined) => ({ semCaixa: (envio !== undefined && !grava(envio)) || undefined }) };
+
+/** O que o primeiro envio que chega deixa valendo: depois, o servidor responde que o perfil já existe e fica como está. */
+const identidadeDoPerfil = ({ funcoes, ponto_regiao, janelas }: Valores) => JSON.stringify([[...funcoes].sort(), ponto_regiao, [...janelas].sort()]);
+
 const AVISO_DO_HORARIO = { sem_dia: t.erros.horarioSemDia, invalido: t.erros.horarioInvalido, igual: t.erros.horarioIgual } as const;
 
 export async function action({ context, request }: Route.ActionArgs): Promise<Retorno> {
   const sessao = exigirSessao(context);
-  const api = apiDoUsuario(sessao);
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
+  const { api } = envio;
   const formulario = await request.formData();
   const passo = passoDoFormulario(formulario);
   let valores = valoresDoFormulario(formulario);
-  const fica = (onde: Passo, erro: string | null): Retorno => ({ passo: onde, erro, valores });
+  const incertas = incertasDoFormulario(formulario);
+  const fica = (onde: Passo, erro: string | null, campo?: "pacote"): Retorno => ({ passo: onde, erro, valores, ...(campo ? { campo } : {}), ...(incertas.length > 0 ? { incertas } : {}) });
   const posicao = PASSOS.indexOf(passo);
   const ir = formulario.get("ir");
 
@@ -135,21 +157,23 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
     if (criado.motivo === "sem_sessao") throw redirect("/entrar");
     if (criado.motivo === "funcoes") return fica("funcoes", t.erros.funcoes);
     if (criado.motivo === "ponto_base") return fica("ponto", t.erros.pontoBase);
-    return fica(passo, t.erros[criado.motivo]);
+    return envio.comDuvida(fica(passo, t.erros[criado.motivo]));
   }
 
   // Com as regiões ou os serviços desligados no servidor (chave do perfil rico), não há o que a pessoa refazer:
   // o perfil já vale, e ela segue.
   const gravadas = await definirRegioes(api, atendidas);
   if (!gravadas.ok && gravadas.motivo === "sem_sessao") throw redirect("/entrar");
-  if (!gravadas.ok && gravadas.motivo !== "recurso_desligado") return fica(passo, t.erros.regioesNaoSalvas);
+  if (!gravadas.ok && gravadas.motivo !== "recurso_desligado") return envio.comDuvida(fica(passo, t.erros.regioesNaoSalvas));
 
   // Sem serviço oferecido, nada é enviado: mandar a lista vazia apagaria os serviços de um perfil que já existia.
   if (servicos.length > 0) {
     const salvos = await definirServicos(api, servicos);
     if (!salvos.ok && salvos.motivo === "sem_sessao") throw redirect("/entrar");
-    if (!salvos.ok && salvos.motivo === "campo") return fica(passo, `${t.erros.servicosNaoSalvos} ${t.erros.servico[salvos.campo]}`);
-    if (!salvos.ok && salvos.motivo === "indisponivel") return fica(passo, `${t.erros.servicosNaoSalvos} ${t.erros.tenteDeNovo}`);
+    if (!salvos.ok && salvos.motivo === "campo") {
+      return fica(passo, `${t.erros.servicosNaoSalvos} ${t.erros.servico[salvos.campo]}`, salvos.campo === "pacoteRecusado" ? "pacote" : undefined);
+    }
+    if (!salvos.ok && salvos.motivo === "indisponivel") return envio.comDuvida(fica(passo, `${t.erros.servicosNaoSalvos} ${t.erros.tenteDeNovo}`));
   }
   throw redirect("/vagas");
 }
@@ -253,7 +277,7 @@ function PassoDosHorarios({ valores, enviando }: { valores: Valores; enviando: b
   );
 }
 
-function PassoDosServicos({ funcoes, servicos }: { funcoes: Array<{ id: string; nome: string }>; servicos: Valores["servicos"] }) {
+function PassoDosServicos({ funcoes, servicos, pacoteRecusado }: { funcoes: Array<{ id: string; nome: string }>; servicos: Valores["servicos"]; pacoteRecusado?: boolean }) {
   const s = t.servicos;
   return (
     <div className="flex flex-col gap-4">
@@ -290,7 +314,14 @@ function PassoDosServicos({ funcoes, servicos }: { funcoes: Array<{ id: string; 
             </label>
             <label className={`${classeDoRotulo} ${SO_NO_PACOTE}`}>
               {s.pacote}
-              <input type="text" maxLength={120} name={`pacote:${id}`} defaultValue={servico?.pacote ?? ""} className={classeDoCampo} />
+              <input
+                type="text"
+                maxLength={120}
+                name={`pacote:${id}`}
+                defaultValue={servico?.pacote ?? ""}
+                aria-invalid={pacoteRecusado && servico?.unidade === "pacote" && Boolean(servico.pacote.trim()) ? true : undefined}
+                className={classeDoCampo}
+              />
             </label>
           </fieldset>
         );
@@ -305,13 +336,33 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
   const enviando = useNavigation().state !== "idle";
   const passo = actionData?.passo ?? "funcoes";
   const valores = actionData?.valores ?? VAZIO;
-  const erro = actionData?.erro ?? null;
+  // O passo, o que foi preenchido e a chave da grade vêm da resposta; o aviso e o pacote recusado só valem sem dúvida.
+  const certa = semDuvida(actionData);
+  const erro = certa?.erro ?? null;
   const tituloDoPasso = useRef<HTMLHeadingElement>(null);
+  const avisoDosPacotes = useRef<HTMLDivElement>(null);
+  const formulario = useRef<HTMLFormElement>(null);
 
-  // A cada resposta (passo novo ou aviso), o foco vai ao título do passo: quem usa teclado ou leitor de tela
-  // recomeça do começo do passo, e a página rola até ele.
+  const caiuGravando = emDuvida(actionData) && !(actionData as { semCaixa?: boolean }).semCaixa;
+  const { incertas, mudou } = useMudouDepoisDaDuvida(
+    formulario,
+    actionData,
+    caiuGravando ? identidadeDoPerfil(valores) : undefined,
+    (atual, incerta) => identidadeDoPerfil(valoresDoFormulario(atual)) !== incerta,
+  );
+
+  // A cada resposta (passo novo ou aviso), o foco vai ao título do passo — ou ao campo/aviso dos pacotes recusados.
   useEffect(() => {
-    if (actionData) tituloDoPasso.current?.focus();
+    // Em dúvida, o foco é da caixa.
+    if (!actionData || emDuvida(actionData)) return;
+    if (actionData.campo === "pacote") {
+      if (avisoDosPacotes.current) {
+        avisoDosPacotes.current.focus();
+        return;
+      }
+      if (focarNoPrimeiroErro(formulario.current)) return;
+    }
+    tituloDoPasso.current?.focus();
   }, [actionData]);
 
   // Depois de um envio, a tela é a do passo (o perfil pode ter sido criado e faltar só salvar regiões ou serviços).
@@ -334,16 +385,24 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
 
   const semCatalogo = loaderData.funcoes.length === 0 || loaderData.regioes.length === 0;
   const funcoesMarcadas = loaderData.funcoes.flatMap((grupo) => grupo.funcoes).filter((funcao) => valores.funcoes.includes(funcao.id));
+  const pacotesPreenchidos = funcoesMarcadas.filter(({ id }) => {
+    const servico = valores.servicos[id];
+    return servico?.unidade === "pacote" && Boolean(servico.pacote.trim());
+  }).length;
+  const umPacoteRecusado = certa?.campo === "pacote" && pacotesPreenchidos === 1;
+  const variosPacotesRecusados = certa?.campo === "pacote" && pacotesPreenchidos >= 2;
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 p-6">
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       {semCatalogo ? <p role="alert">{t.erros.catalogo}</p> : null}
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.cadastroDoProfissional} para="tela" />
 
-      <Form method="post" className="flex flex-col gap-5" noValidate>
+      <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate>
         {/* A tecla Enter aciona o primeiro botão de envio do formulário. Nos horários ele seria um "Remover":
             este, fora da vista e do teclado, faz o Enter adicionar o horário. */}
         {passo === "horarios" ? <button type="submit" name="ir" value="adicionar_horario" tabIndex={-1} aria-hidden="true" className="sr-only" /> : null}
         <input type="hidden" name="passo" value={passo} />
+        {incertas.length > 0 ? <input type="hidden" name="incertas" value={JSON.stringify(incertas)} /> : null}
         {passo === "funcoes" ? null : <Escondidos nome="funcoes" valores={valores.funcoes} />}
         {passo === "ponto" ? null : <input type="hidden" name="ponto_regiao" value={valores.ponto_regiao} />}
         {passo === "horarios" ? null : <Escondidos nome="janelas" valores={valores.janelas} />}
@@ -361,10 +420,10 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
             {t[passo].titulo}
           </h2>
         </div>
-        {erro ? (
-          <p role="alert" className="font-semibold">
+        {erro && !variosPacotesRecusados ? (
+          <ErroGeral id={certa?.campo === "pacote" ? "erro-geral" : undefined}>
             {erro}
-          </p>
+          </ErroGeral>
         ) : null}
         <p id="ajuda-do-passo">{t[passo].ajuda}</p>
 
@@ -402,7 +461,7 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
         ) : null}
 
         {/* A chave muda com a grade: depois de adicionar ou remover, o formulário do horário novo recomeça. */}
-        {passo === "horarios" ? <PassoDosHorarios key={`horarios-${valores.janelas.join()}-${erro ?? ""}`} valores={valores} enviando={enviando} /> : null}
+        {passo === "horarios" ? <PassoDosHorarios key={`horarios-${valores.janelas.join()}-${actionData?.erro ?? ""}`} valores={valores} enviando={enviando} /> : null}
 
         {passo === "regioes" ? (
           <div key="regioes" className="flex flex-col gap-4">
@@ -422,9 +481,17 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
           </div>
         ) : null}
 
-        {passo === "servicos" ? <PassoDosServicos key="servicos" funcoes={funcoesMarcadas} servicos={valores.servicos} /> : null}
+        {variosPacotesRecusados && erro ? (
+          <ErroGeral id="erro-geral" ref={avisoDosPacotes} tabIndex={-1}>
+            <p>
+              {t.erros.servico.variosPacotes} {erro}
+            </p>
+          </ErroGeral>
+        ) : null}
+        {passo === "servicos" ? <PassoDosServicos key="servicos" funcoes={funcoesMarcadas} servicos={valores.servicos} pacoteRecusado={umPacoteRecusado} /> : null}
 
         {/* O botão de seguir vem antes do de voltar: fora dos horários, é ele que a tecla Enter aciona. */}
+        {passo === "servicos" && mudou ? <AvisoDeMudanca texto={t.mudouDepoisDaDuvida} para="/perfil" rotulo={t.avisos.verPerfil} /> : null}
         <button type="submit" name="ir" value="avancar" disabled={enviando} className={classeDoBotao}>
           {enviando ? t.enviando : passo === "servicos" ? t.criar : t.continuar}
         </button>

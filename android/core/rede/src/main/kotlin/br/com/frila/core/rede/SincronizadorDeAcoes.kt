@@ -70,10 +70,12 @@ class SincronizadorDeAcoes(
                     acao.tipo == TipoAcaoPendente.CHECKOUT && erro.codigo == FORA_DA_JANELA -> when (saidaGravada(acao)) {
                         ConferenciaSaida.SEM_REDE -> return@withLock
                         ConferenciaSaida.GRAVADA -> { guardando { fila.resolverRecusas(acao) }; guardando { fila.remover(acao.id) } }
-                        ConferenciaSaida.NAO_GRAVADA -> guardando { fila.recusar(acao, erro.codigo) }
+                        ConferenciaSaida.NAO_GRAVADA ->
+                            guardando { fila.recusar(acao, erro.codigo, antesDoInicio = erro.detalhes == "antes_do_inicio") }
                         ConferenciaSaida.FALHA_TRANSITORIA -> Unit
                     }
-                    recusaDefinitiva(erro.codigo, acao) -> guardando { fila.recusar(acao, erro.codigo) }
+                    recusaDefinitiva(erro.codigo, acao) ->
+                        guardando { fila.recusar(acao, erro.codigo, presencaConfirmada = erro.detalhes == "presenca_confirmada") }
                 }
             } catch (erro: Exception) {
                 if (erro is CancellationException) throw erro

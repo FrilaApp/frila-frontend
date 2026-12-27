@@ -21,8 +21,13 @@ export default [
   route("sem-conexao", "rotas/sem-conexao.ts"),
   route("avisos", "rotas/avisos.tsx"),
   route("avisos/texto-neutro", "rotas/avisos-texto-neutro.ts"),
+  route("avisos/registro", "rotas/avisos-registro.ts"),
+  // O toque num aviso: escolhe a tela pelo papel de quem está na sessão
+  route("aviso", "rotas/aviso.ts"),
   // A vaga pelo link, sem login (para compartilhar)
   route("v/:vagaId", "rotas/publico/vaga.tsx"),
+  // Denunciar imagem íntima sem ter conta. Só com DENUNCIA_SEM_CONTA = "ligado"; sem ela, 404.
+  route("denunciar-imagem-intima", "rotas/denunciar-imagem-intima.tsx"),
 
   // Conta suspensa, contestação e suporte (os dois lados)
   route("conta/suspensa", "rotas/conta/suspensa.tsx"),
@@ -93,4 +98,7 @@ export default [
 
   // Equipe de confiança da casa (3.9)
   route("casa/equipe", "rotas/contratante/equipe.tsx"),
+
+  // Sempre por último: o que não casa com nada acima.
+  route("*", "rotas/outras.tsx"),
 ] satisfies RouteConfig;

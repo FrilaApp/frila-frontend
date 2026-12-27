@@ -65,6 +65,9 @@ export class No extends EventTarget {
     return this.atributos.get(nome) ?? null;
   }
   focus() {}
+  scrollIntoView() {}
+  /** O `reset` de um formulário (a tela da foto o chama ao mostrar o aviso). */
+  reset() {}
   /** O que o React lê de um `<select>`. */
   get options(): No[] {
     return this.todos("OPTION");
@@ -103,12 +106,13 @@ export function criarJanela(endereco: string, assign: (destino: string) => void)
     createElementNS: (_espaco: string, nome: string) => criar(nome),
     createTextNode: (texto: string) => new No(documento, 3, "#text", texto),
     hasFocus: () => aba.comFoco,
+    getElementById: (id: string) => corpo.querySelector(`[id="${id}"]`),
   });
   Object.defineProperty(documento, "visibilityState", { get: () => (aba.visivel ? "visible" : "hidden") });
   const url = new URL(endereco);
   const janela = Object.assign(new EventTarget(), {
     document: documento,
-    location: { href: url.href, origin: url.origin, pathname: url.pathname, assign },
+    location: { href: url.href, origin: url.origin, pathname: url.pathname, hash: url.hash, assign },
     HTMLIFrameElement: class extends No {},
     getSelection: () => null,
   });
@@ -118,4 +122,18 @@ export function criarJanela(endereco: string, assign: (destino: string) => void)
     janela.dispatchEvent(new Event(tem ? "focus" : "blur"));
   };
   return { janela, documento, corpo, aba, focar };
+}
+
+/** O `FormData` de um formulário do DOM mínimo, nos `input`: para a tela que lê o próprio formulário. */
+export class FormDoDom extends FormData {
+  constructor(formulario?: unknown) {
+    super();
+    if (!(formulario instanceof No)) return;
+    for (const no of formulario.todos("INPUT")) {
+      const campo = no as No & { value?: string; checked?: boolean; name?: string; type?: string };
+      const nome = no.getAttribute("name") ?? campo.name;
+      const tipo = no.getAttribute("type") ?? campo.type;
+      if (nome && !((tipo === "radio" || tipo === "checkbox") && !campo.checked)) this.append(nome, String(campo.value ?? ""));
+    }
+  }
 }

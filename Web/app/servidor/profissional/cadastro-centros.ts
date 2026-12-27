@@ -44,6 +44,8 @@ export const CENTRO_DA_REGIAO: Readonly<Record<number, Coordenada>> = {
   33: { latitude: -15.866667, longitude: -48.016667 }, // Arniqueira
   34: { latitude: -15.63, longitude: -47.69 }, // Arapoanga
   35: { latitude: -16.0, longitude: -48.166667 }, // Água Quente
+  36: { latitude: -15.801599, longitude: -48.030065 }, // 26 de Setembro
+  37: { latitude: -16.007747, longitude: -48.068407 }, // Ponte Alta
 };
 
 export function centroDaRegiao(id: number): Coordenada | null {

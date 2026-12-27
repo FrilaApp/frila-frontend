@@ -64,11 +64,6 @@ data class EstadoPerfil(
     val resumoFinanceiro: ResumoFinanceiroPerfil? = null,
     /** RF16/RNF10: turnos usados para montar o extrato em PDF (mesma lista de [resumoFinanceiro]). */
     val turnosExtrato: List<TurnoDto> = emptyList(),
-    val bio: String = "",
-    val bioEmEdicao: String = "",
-    val estaEditandoBio: Boolean = false,
-    val especialidadesDisponiveis: List<String> = ESPECIALIDADES_PADRAO,
-    val especialidadesSelecionadas: Set<String> = emptySet(),
     /** RF03/RNF04: caminho absoluto do avatar já comprimido e persistido em `filesDir`. */
     val fotoLocalPath: String? = null,
     val statusFoto: StatusFotoPerfil = StatusFotoPerfil.OCIOSO,
@@ -80,9 +75,6 @@ data class EstadoPerfil(
     val notificacaoTurnosAtivada: Boolean = true,
     val notificacaoSistemaAtivada: Boolean = true,
 ) {
-    val caracteresRestantesBio: Int
-        get() = LIMITE_MAXIMO_BIO - bioEmEdicao.length
-
     /** Conta de casa (contratante): o perfil mostra a conta e os atalhos da casa, nunca o perfil profissional. */
     val ehContratante: Boolean
         get() = conta?.perfil == PERFIL_CONTRATANTE
@@ -92,23 +84,8 @@ data class EstadoPerfil(
         get() = conta?.perfil == PERFIL_PROFISSIONAL
 
     companion object {
-        const val LIMITE_MAXIMO_BIO = 280
-
         /** Valor de `perfil` em `minha_conta` para a conta de casa (o mesmo que `DestinoDaConta` lê). */
         const val PERFIL_CONTRATANTE = "contratante"
         const val PERFIL_PROFISSIONAL = "profissional"
-
-        val ESPECIALIDADES_PADRAO: List<String> = listOf(
-            "Coquetelaria clássica",
-            "Barista e cafés especiais",
-            "Vinhos e sommellerie",
-            "Parrilla e churrasco",
-            "Eventos corporativos",
-            "Casamentos e celebrações",
-            "Buffet volante",
-            "Confeitaria e sobremesas",
-            "Cozinha quente",
-            "Cozinha internacional",
-        )
     }
 }

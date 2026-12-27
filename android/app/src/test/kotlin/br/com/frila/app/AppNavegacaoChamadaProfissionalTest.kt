@@ -13,6 +13,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.rede.ChamadaDetalheDto
+import br.com.frila.core.rede.ChamadaResumoDto
 import br.com.frila.core.rede.BloqueioDto
 import br.com.frila.core.dominio.modelo.TipoDeAlvo
 import br.com.frila.core.rede.ClienteSupabase
@@ -20,9 +21,11 @@ import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.EstabelecimentoDaContaDto
 import br.com.frila.core.rede.MonitorDeConectividadeFalso
 import br.com.frila.core.rede.PerfilProfissionalDetalhadoDto
+import br.com.frila.core.rede.PaginaDeChamadasDto
 import br.com.frila.core.rede.ServicoMembros
 import br.com.frila.core.seguranca.ArmazenamentoDeSessao
 import br.com.frila.feature.chamadas.profissional.ChamadaRecebidaViewModel
+import br.com.frila.feature.chamadas.profissional.ChamadasRecebidasViewModel
 import br.com.frila.feature.chamadas.profissional.EditarServicosViewModel
 import br.com.frila.feature.chamadas.profissional.PreferenciasChamadaViewModel
 import br.com.frila.feature.chamadas.profissional.TextosChamadaProfissional
@@ -64,6 +67,7 @@ class AppNavegacaoChamadaProfissionalTest {
 
     private lateinit var nav: NavHostController
     private val chamadasPedidas = mutableListOf<String>()
+    private var estadoNaLista = "aberta"
     private val sessao = mockk<ArmazenamentoDeSessao>(relaxed = true) {
         every { estaAutenticado() } returns false
         every { isBiometriaAtivada() } returns false
@@ -75,6 +79,10 @@ class AppNavegacaoChamadaProfissionalTest {
 
     private fun detalhe(id: String): ChamadaDetalheDto = ClienteSupabase.jsonFrila.decodeFromString(
         """{"id":"$id","vaga_id":"v","profissional_id":"p","estabelecimento_id":"c","estado":"aberta","expira_em":"2099-01-01T12:00:00Z","criada_em":"2026-11-16T20:00:00Z","funcao":{"id":"f","nome":"Garçom","categoria":"salao"},"inicio_em":"2099-01-02T22:00:00Z","fim_em":"2099-01-03T02:00:00Z","valor_centavos":18000,"outra_parte":{"id":"c","tipo":"estabelecimento","nome":"Bistrô Aurora","reputacao":{"positivas":1,"total":1,"turnos_considerados":1,"turnos_realizados":1}},"regiao_administrativa":"Plano Piloto","inclui_refeicao":false,"inclui_transporte":false,"exige_material_proprio":false}""",
+    )
+
+    private fun resumo(id: String, estado: String): ChamadaResumoDto = ClienteSupabase.jsonFrila.decodeFromString(
+        """{"id":"$id","vaga_id":"v","profissional_id":"p","estabelecimento_id":"c","estado":"$estado","expira_em":"2099-01-01T12:00:00Z","criada_em":"2026-11-16T20:00:00Z","funcao":{"id":"f","nome":"Garçom","categoria":"salao"},"inicio_em":"2099-01-02T22:00:00Z","fim_em":"2099-01-03T02:00:00Z","valor_centavos":18000,"outra_parte":{"id":"c","tipo":"estabelecimento","nome":"Bistrô Aurora","reputacao":{"positivas":1,"total":1,"turnos_considerados":1,"turnos_realizados":1}}}""",
     )
 
     private fun montar(
@@ -119,6 +127,14 @@ class AppNavegacaoChamadaProfissionalTest {
                                 escopo = CoroutineScope(Dispatchers.Unconfined),
                             )
                         }
+                        viewModel {
+                            ChamadasRecebidasViewModel(
+                                listar = { estado, _, _ ->
+                                    PaginaDeChamadasDto(itens = listOf(resumo("ch-9", estadoNaLista)).filter { estado == null || it.estado == estado })
+                                },
+                                escopo = CoroutineScope(Dispatchers.Unconfined),
+                            )
+                        }
                         viewModel { (chamadaId: String) ->
                             ChamadaRecebidaViewModel(
                                 chamadaId = chamadaId,
@@ -157,6 +173,26 @@ class AppNavegacaoChamadaProfissionalTest {
     }
 
     @Test
+    fun semAvisoNenhumAPessoaAchaAChamadaNaContaEAVoltaDoDetalheRele() {
+        montar(chamadaDireta = true, inicio = Rotas.PERFIL)
+
+        rule.onNodeWithTag("perfil-chamadas-recebidas").performScrollTo().performClick()
+        rule.runOnIdle { assertEquals(RotasChamadaProfissional.RECEBIDAS, rotaAtual()) }
+        rule.onNodeWithText("Aguardando resposta").assertExists()
+
+        rule.onNodeWithTag("chamada-recebida-ch-9").performClick()
+        rule.runOnIdle {
+            assertEquals(RotasChamadaProfissional.RECEBIDA, rotaAtual())
+            assertEquals(listOf("ch-9"), chamadasPedidas)
+        }
+
+        estadoNaLista = "aceita"
+        rule.runOnIdle { nav.popBackStack() }
+        rule.onNodeWithText("Aceita").assertExists()
+        rule.onNodeWithText("Aguardando resposta").assertDoesNotExist()
+    }
+
+    @Test
     fun contratanteComCasaENaChaveLigadaNaoVeOAtalhoDasPreferenciasDeChamada() {
         val membros = mockk<ServicoMembros> {
             coEvery { listarMeusEstabelecimentos() } returns
@@ -165,6 +201,7 @@ class AppNavegacaoChamadaProfissionalTest {
         montar(chamadaDireta = true, inicio = Rotas.PERFIL, servicoMembros = membros)
         rule.waitForIdle()
         rule.onAllNodesWithTag("perfil-chamadas-diretas").assertCountEquals(0)
+        rule.onAllNodesWithTag("perfil-chamadas-recebidas").assertCountEquals(0)
     }
 
     @Test
@@ -175,6 +212,7 @@ class AppNavegacaoChamadaProfissionalTest {
         montar(chamadaDireta = true, inicio = Rotas.PERFIL, servicoMembros = membros)
         rule.waitForIdle()
         rule.onAllNodesWithTag("perfil-chamadas-diretas").assertCountEquals(0)
+        rule.onAllNodesWithTag("perfil-chamadas-recebidas").assertCountEquals(0)
     }
 
     @Test
@@ -193,6 +231,7 @@ class AppNavegacaoChamadaProfissionalTest {
         montar(chamadaDireta = false, inicio = Rotas.PERFIL)
         rule.waitForIdle()
         rule.onAllNodesWithTag("perfil-chamadas-diretas").assertCountEquals(0)
+        rule.onAllNodesWithTag("perfil-chamadas-recebidas").assertCountEquals(0)
     }
 
     @Test

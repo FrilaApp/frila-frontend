@@ -10,6 +10,7 @@ import type { AmbienteDoSupabase } from "../ambiente";
 import type { Api } from "../api";
 import { baixarMiniatura, lerAteOLimite, linkDaFuncao } from "../contratante/foto-do-perfil";
 import { type ChavesDoIp, criarApiDoUsuario, type OrigemDaSaida, restDoUsuario } from "../saida-rest";
+import { semConclusao } from "../sem-resposta";
 
 export type Midia = components["schemas"]["Midia"];
 /** O corpo do formulário é o JPEG mais as bordas do multipart. */
@@ -98,8 +99,9 @@ export async function temFoto(api: Api | null): Promise<boolean> {
   }
 }
 
-export type FalhaNoEnvio = ProblemaDoJpeg | "recusada_pelo_servidor" | "recurso_desligado" | RecusaDaFoto;
-export type Envio = { ok: true } | { ok: false; motivo: FalhaNoEnvio };
+export type FalhaNoEnvio = ProblemaDoJpeg | "nao_gravada" | "recusada_pelo_servidor" | "recurso_desligado" | RecusaDaFoto;
+/** `semResposta`: a confirmação saiu e ficou sem conclusão. Antes dela, nada é gravado, e a falha é certa. */
+export type Envio = { ok: true } | { ok: false; motivo: FalhaNoEnvio; semResposta?: true };
 
 function recusaDoEnvio(status: number, erro: { code?: string; details?: unknown } | undefined): FalhaNoEnvio {
   if (status === 403 && erro?.details === "recurso_desligado") return "recurso_desligado";
@@ -120,9 +122,10 @@ export async function enviarFoto(cliente: ClienteDaFoto, jpeg: Uint8Array<ArrayB
   const problema = conferirJpeg(jpeg);
   if (problema) return { ok: false, motivo: problema };
   let midiaId: string | null = null;
-  const falhar = async (motivo: FalhaNoEnvio): Promise<Envio> => {
+  let confirmando = false;
+  const falhar = async (motivo: FalhaNoEnvio, semResposta?: true): Promise<Envio> => {
     if (midiaId) await desfazer(cliente.api, midiaId);
-    return { ok: false, motivo };
+    return { ok: false, motivo, ...(semResposta ? { semResposta } : {}) };
   };
   try {
     const pedido = await cliente.api.POST("/rpc/solicitar_upload_midia_v2", {
@@ -133,7 +136,7 @@ export async function enviarFoto(cliente: ClienteDaFoto, jpeg: Uint8Array<ArrayB
     midiaId = pedido.data.midia_id;
     const destino = linkDaFuncao(cliente.ambiente, pedido.data.upload_url, "enviar-midia");
     // URL com token na query é a da v1: não sai, porque o token iria para o log do Supabase.
-    if (!destino || destino.searchParams.has("token")) return await falhar("indisponivel");
+    if (!destino || destino.searchParams.has("token")) return await falhar("nao_gravada");
     // Sem o token da sessão: quem autoriza é o token de envio. Redirecionamento não é seguido.
     const gravado = await cliente.buscar(destino, {
       method: "PUT",
@@ -143,12 +146,13 @@ export async function enviarFoto(cliente: ClienteDaFoto, jpeg: Uint8Array<ArrayB
       signal: AbortSignal.timeout(20_000),
     });
     await gravado.body?.cancel();
-    if (!gravado.ok) return await falhar("indisponivel");
+    if (!gravado.ok) return await falhar("nao_gravada");
+    confirmando = true;
     const feito = await cliente.api.POST("/rpc/confirmar_upload_midia", { body: { midia_id: midiaId }, signal: AbortSignal.timeout(8000) });
-    if (!feito.data) return await falhar(recusaDoEnvio(feito.response.status, feito.error));
+    if (!feito.data) return await falhar(recusaDoEnvio(feito.response.status, feito.error), semConclusao(feito.response, feito.data, feito.error) ? true : undefined);
     return { ok: true };
   } catch {
-    return await falhar("indisponivel");
+    return await (confirmando ? falhar("indisponivel", true) : falhar("nao_gravada"));
   }
 }
 

@@ -105,7 +105,8 @@ if (html.includes("Encerrar o turno")) {
   diz("encerrar o turno: saída registrada", saida.includes("Saída registrada"));
 }
 const fim = await tela();
-diz("o turno mostra a saída registrada", fim.includes("Saída registrada"));
+if (fim.includes("O turno ainda não começou.")) console.log("     a saída ainda não abriu (abre no início do turno)");
+else diz("o turno mostra a saída registrada", fim.includes("Saída registrada"));
 // A avaliação só abre depois do fim previsto (o servidor diz em pode_avaliar): rode de novo depois do fim.
 if (fim.includes("Você trabalharia nesse local de novo?")) {
   const avaliou = await (await envio(`/app/turnos/${turnoId}`, { intencao: "avaliar", turno_id: turnoId, resposta: "sim" })).text();

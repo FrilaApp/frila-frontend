@@ -2,15 +2,16 @@ package br.com.frila.core.designsystem.componentes
 
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
-import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -78,7 +79,10 @@ class FrilaBottomSheetTest {
             }
         }
 
-        compose.onNodeWithContentDescription("Fechar")
+        // O scrim do ModalBottomSheet também usa "Fechar" (`R.string.close_sheet`); o botão X tem `Role.Button`.
+        compose.onNode(
+            hasContentDescription("Fechar") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button),
+        )
             .assertHasClickAction()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
@@ -97,7 +101,9 @@ class FrilaBottomSheetTest {
             }
         }
 
-        compose.onNodeWithContentDescription("Fechar").assertDoesNotExist()
+        compose.onNode(
+            hasContentDescription("Fechar") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button),
+        ).assertDoesNotExist()
     }
 
     @Test

@@ -80,7 +80,7 @@ describe("A4: o Sair não diz que saiu com o aparelho ainda registrado", () => {
   it("remover_dispositivo falhou: o Sair falha (sessão e cookies ficam) e a pessoa tenta de novo", async () => {
     simulado.removerResponde = 503;
     const r = await resposta(sair({ request: pedidoDeSair(), context: contextoComSessao() } as never));
-    expect(r.headers.get("Location")).toBe("/?sair=falhou");
+    expect(r.headers.get("Location")).toMatch(/\/app\/\?sair=falhou$/);
     expect(r.headers.getSetCookie()).toEqual([]);
     expect(simulado.encerrar).not.toHaveBeenCalled();
   });
@@ -100,6 +100,6 @@ describe("A7: excluir a conta apaga também o cookie do aparelho", () => {
     expect(r.headers.get("Location")).toBe("/entrar");
     const cookies = r.headers.getSetCookie();
     expect(cookies.some((linha) => linha.startsWith("frila_aparelho=;") && linha.includes("Max-Age=0"))).toBe(true);
-    for (const linha of cookies) expect(linha).toMatch(/Max-Age=0/);
+    for (const linha of cookies.filter((cookie) => !cookie.includes("frila-excluida="))) expect(linha).toMatch(/Max-Age=0/);
   });
 });

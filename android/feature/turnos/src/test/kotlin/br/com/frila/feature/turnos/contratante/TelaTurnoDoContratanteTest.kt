@@ -437,6 +437,16 @@ class TelaTurnoDoContratanteTest {
     }
 
     @Test
+    fun `a folha da casa pede para nao escrever dados de saude, logo acima do campo livre`() {
+        rule.setContent { FrilaTheme { ConteudoTurnoDoContratante(estadoComFolha(motivo = null), AcoesTurnoDoContratante()) } }
+
+        val aviso = rule.onNodeWithText("Não escreva dados de saúde.").performScrollTo().assertIsDisplayed()
+        val campo = rule.onNodeWithText("Quer explicar melhor? (opcional)").performScrollTo().assertIsDisplayed()
+        assertTrue(aviso.getUnclippedBoundsInRoot().bottom <= campo.getUnclippedBoundsInRoot().top)
+        assertEquals(0, contar("A casa vê o motivo que você escolher e o que você escrever."))
+    }
+
+    @Test
     fun `de ponta a ponta com o ViewModel real - escolher o motivo na folha e confirmar manda o texto do motivo`() {
         val enviados = mutableListOf<Pair<String, String>>()
         val viewModel = AcompanhamentoContratanteViewModel(
@@ -599,4 +609,38 @@ class TelaTurnoDoContratanteTest {
 
     @Test
     fun `posicao cancelada depois do fim nao oferece a avaliacao`() = verificarCancelada(fimDoTurno.plusSeconds(60))
+
+    // ---- mLr9rcAE (F7): link Ver perfil público do profissional confirmado ----
+
+    @Test
+    fun `profissional confirmado mostra link Ver perfil publico e dispara aoVerPerfil com o id dele (mLr9rcAE)`() {
+        val abertos = mutableListOf<String>()
+        rule.setContent {
+            FrilaTheme {
+                ConteudoTurnoDoContratante(
+                    estado = verificadoComRelogio { fimDoTurno },
+                    acoes = AcoesTurnoDoContratante(aoVerPerfil = { abertos += it }),
+                )
+            }
+        }
+
+        rule.onNodeWithTag("perfil-publico-turno-t1").performClick()
+
+        assertEquals(listOf("p1"), abertos)
+    }
+
+    @Test
+    fun `profissional bloqueado esconde o link Ver perfil publico (mLr9rcAE)`() {
+        rule.setContent {
+            FrilaTheme {
+                ConteudoTurnoDoContratante(
+                    estado = verificadoComRelogio { fimDoTurno },
+                    acoes = AcoesTurnoDoContratante(aoVerPerfil = {}),
+                    profissionalBloqueado = true,
+                )
+            }
+        }
+
+        assertEquals(0, rule.onAllNodesWithTag("perfil-publico-turno-t1").fetchSemanticsNodes().size)
+    }
 }

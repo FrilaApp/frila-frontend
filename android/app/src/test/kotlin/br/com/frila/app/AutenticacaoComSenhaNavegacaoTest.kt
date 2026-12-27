@@ -161,7 +161,7 @@ class AutenticacaoComSenhaNavegacaoTest {
                             single { servicoVagas }
                             viewModel { EntradaComSenhaViewModel(servicoAuth, sessao, escopo = escopo, mostrarLoginSocial = loginSocial) }
                             viewModel { params -> CriarContaViewModel(servicoAuth, escopo = escopo, emailInicial = params.getOrNull<String>().orEmpty()) }
-                            viewModel { params -> RecuperacaoSenhaViewModel(servicoAuth, escopo = escopo, emailInicial = params.getOrNull<String>().orEmpty()) }
+                            viewModel { params -> RecuperacaoSenhaViewModel(servicoAuth, escopo = escopo, emailInicial = params.getOrNull<String>().orEmpty(), aguardarResposta = { it.join() }) }
                             viewModel { params ->
                                 DefinirSenhaViewModel(
                                     servicoAutenticacao = servicoAuth,

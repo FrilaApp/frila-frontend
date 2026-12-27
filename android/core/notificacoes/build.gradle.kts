@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "br.com.frila.core.notificacoes"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 28

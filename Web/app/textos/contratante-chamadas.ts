@@ -1,4 +1,6 @@
 /** Textos das chamadas da casa (3.8: acompanhar, cancelar, publicar para todos). As frases seguem as do app. */
+import { SEM_ENDERECO_OU_RESPONSAVEL } from "./vaga-sem-endereco";
+
 export const contratanteChamadas = {
   tituloDaAba: "Chamadas enviadas · Frila",
   titulo: "Chamadas enviadas",
@@ -24,6 +26,8 @@ export const contratanteChamadas = {
   publicando: "Publicando…",
   publicada: "Vaga aberta para todos os profissionais da região.",
   chamarOutra: "Chamar outra pessoa",
+  // Nome do link para o leitor de tela: há um por vaga.
+  chamarOutraPara: "Chamar outra pessoa para {vaga}",
   verMais: "Ver mais chamadas",
   voltar: "Voltar ao painel",
   erros: {
@@ -35,6 +39,7 @@ export const contratanteChamadas = {
     sem_permissao: "Você não faz mais parte desta casa.",
     nao_encontrada: "Esta chamada não está mais disponível.",
     indisponivel: "Não foi possível concluir esta ação. Tente novamente.",
+    sem_endereco_ou_responsavel: SEM_ENDERECO_OU_RESPONSAVEL,
     carregar: "Não deu para carregar as chamadas agora. Tente de novo em instantes.",
   },
 } as const;

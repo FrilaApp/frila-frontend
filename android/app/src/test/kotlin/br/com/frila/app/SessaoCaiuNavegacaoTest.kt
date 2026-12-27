@@ -12,6 +12,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
+import br.com.frila.core.dominio.modelo.CodigoErroAPI
+import br.com.frila.core.rede.ErroDaApi
+import br.com.frila.feature.conta.TextosExclusaoDeConta
 import br.com.frila.core.designsystem.componentes.TextosConfirmarSaida
 import br.com.frila.core.rede.ClienteSupabase
 import br.com.frila.core.rede.ExclusaoDeContaDto
@@ -95,9 +98,13 @@ class SessaoCaiuNavegacaoTest {
     }
 
     /** Como no grafo de produção: a exclusão aceita pelo servidor limpa a sessão em `aoConcluir`. */
+    private var respostaDaExclusao: () -> ExclusaoDeContaDto = {
+        ExclusaoDeContaDto(perfilRemovidoEm = "2026-11-16T12:00:00Z", dadosApagadosAte = "2026-12-16T12:00:00Z", turnosCancelados = 3)
+    }
     private val exclusao = ExclusaoDeContaViewModel(
-        excluir = { ExclusaoDeContaDto(perfilRemovidoEm = "2026-11-16T12:00:00Z", dadosApagadosAte = "2026-12-16T12:00:00Z", turnosCancelados = 0) },
+        excluir = { respostaDaExclusao() },
         aoConcluir = { sessao.limparSessao() },
+        esperar = { },
         escopo = CoroutineScope(Dispatchers.Unconfined),
     )
 
@@ -221,22 +228,58 @@ class SessaoCaiuNavegacaoTest {
     }
 
     @Test
-    fun `controle - exclusao aceita pelo servidor chega a Entrada uma vez so`() {
+    fun `exclusao aceita fica em Conta excluida ate a pessoa voltar, e chega a Entrada uma vez so`() {
         montar()
         entrarNaConta()
         rule.runOnIdle { nav.navigate(Rotas.EXCLUSAO_DE_CONTA) }
         rule.waitForIdle()
         val chegadas = contarChegadasNaEntrada()
 
-        // A tela navega quando vê o resultado, e a sessão some no mesmo instante, em `aoConcluir`.
+        // A tela navega quando vê o resultado, e a sessão some no mesmo instante, em `aoConcluir`: quem vigia a sessão não pode
+        // levar à entrada antes de a pessoa ler o que aconteceu.
         rule.runOnIdle {
             exclusao.alterarConfirmacao(true)
             exclusao.confirmarExclusao()
         }
         rule.waitForIdle()
 
+        assertEquals(Rotas.CONTA_EXCLUIDA, rotaAtual())
+        assertNull("nada da conta excluída fica embaixo", rotaAbaixo())
+        assertEquals(0, chegadas.get())
+        rule.onNodeWithText(TextosExclusaoDeConta.concluidaResumo(3)).assertExists()
+
+        rule.onNodeWithText(TextosExclusaoDeConta.CONCLUIDA_VOLTAR).performScrollTo().performClick()
+        rule.waitForIdle()
+
         assertEquals(Rotas.ENTRADA, rotaAtual())
         assertNull(rotaAbaixo())
         assertEquals("a exclusão navegou mais de uma vez para a entrada", 1, chegadas.get())
+    }
+
+    @Test
+    fun `pedido de exclusao que derruba a sessao deixa o recado na tela, e voltar leva a Entrada`() {
+        montar()
+        entrarNaConta()
+        rule.runOnIdle { nav.navigate(Rotas.EXCLUSAO_DE_CONTA) }
+        rule.waitForIdle()
+        // O 401 de uma conta talvez já excluída: o Auth recusa a renovação e a sessão sai com o pedido ainda no ar.
+        respostaDaExclusao = {
+            sessao.limparSessao()
+            throw ErroDaApi(CodigoErroAPI.SEM_REDE, ErroDaApi.CODIGO_TEMPO_ESGOTADO, null, "sintético")
+        }
+
+        rule.runOnIdle {
+            exclusao.alterarConfirmacao(true)
+            exclusao.confirmarExclusao()
+        }
+        rule.waitForIdle()
+
+        assertEquals(Rotas.EXCLUSAO_DE_CONTA, rotaAtual())
+        rule.onNodeWithText(TextosExclusaoDeConta.NAO_CONFIRMADA).performScrollTo().assertExists()
+
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        assertEquals("sem sessão, voltar não abre tela de dentro", Rotas.ENTRADA, rotaAtual())
+        assertNull(rotaAbaixo())
     }
 }

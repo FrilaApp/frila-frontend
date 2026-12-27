@@ -91,7 +91,9 @@ class CalculadorContagemRegressivaTest {
 
     @Test
     fun `formata duracoes em dias horas minutos e segundos`() {
-        assertEquals("2d 4h", CalculadorContagemRegressiva.formatarTempoRestante(Duration.ofHours(52)))
+        assertEquals("2 dias e 4 h", CalculadorContagemRegressiva.formatarTempoRestante(Duration.ofHours(52)))
+        assertEquals("1 dia e 1 h", CalculadorContagemRegressiva.formatarTempoRestante(Duration.ofHours(25)))
+        assertEquals("3 dias", CalculadorContagemRegressiva.formatarTempoRestante(Duration.ofHours(72)))
         assertEquals("3h 15min", CalculadorContagemRegressiva.formatarTempoRestante(Duration.ofMinutes(195)))
         assertEquals("4min 20s", CalculadorContagemRegressiva.formatarTempoRestante(Duration.ofSeconds(260)))
         assertEquals("45s", CalculadorContagemRegressiva.formatarTempoRestante(Duration.ofSeconds(45)))

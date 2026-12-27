@@ -207,7 +207,7 @@ class EditarServicosViewModelTest {
             Triple(HttpStatusCode.Forbidden, Fixtures.erro("sem_permissao", "recurso_desligado"), TextosChamadaProfissional.DESLIGADO),
             Triple(HttpStatusCode.Forbidden, Fixtures.erro("conta_suspensa"), TextosChamadaProfissional.CONTA_SUSPENSA),
             Triple(HttpStatusCode.UnprocessableEntity, Fixtures.erro("perfil_incompativel"), TextosChamadaProfissional.SO_PROFISSIONAL),
-            Triple(HttpStatusCode.BadGateway, "<html>502</html>", TextosChamadaProfissional.ERRO),
+            Triple(HttpStatusCode.BadGateway, "<html>502</html>", TextosChamadaProfissional.SERVICOS_ERRO_AO_SALVAR),
         )
         for ((status, corpo, esperado) in casos) {
             val rede = rede()
@@ -229,6 +229,18 @@ class EditarServicosViewModelTest {
         vm.editar(Fixtures.FUNCAO) { it.copy(habilitado = true) }
         vm.salvar().join()
         assertEquals("inclui", vm.estado.value.campoComErro)
+    }
+
+    @Test
+    fun `falha ao abrir diz o que nao carregou, e nao fala em chamada (T54)`() = runBlocking {
+        val rede = rede()
+        rede.recusa("/rpc/meu_perfil_detalhado", HttpStatusCode.BadGateway, "<html>502</html>")
+        val vm = viewModelCom(rede)
+
+        vm.carregar().join()
+
+        assertEquals(TextosChamadaProfissional.SERVICOS_ERRO_AO_CARREGAR, vm.estado.value.erro)
+        assertFalse(vm.estado.value.carregou)
     }
 
     @Test

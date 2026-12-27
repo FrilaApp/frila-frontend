@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
+import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { avisandoIdaAApple, envioDaConta, vigiarIdaAApple } from "../../componentes/ida-a-apple";
+import { FormDeSair } from "../../componentes/form-de-sair";
 import {
   apagarPedidoDaExclusao,
   cookieDaExclusao,
@@ -10,20 +13,35 @@ import {
   urlDaAutorizacao,
   valorDoPedido,
 } from "../../servidor/conta/apple";
+import { PRIVACIDADE, SUPORTE, TERMOS } from "../../paginas-publicas";
 import { cabecalhosDaContaExcluida, excluirContaDaSessao } from "../../servidor/conta/dados";
 import { assinar, confere } from "../../servidor/conta/prova";
 import { appleServicesId, authDesteAmbiente, funcoesDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
-import { cookieDoAparelho } from "../../servidor/push";
+import { esquecerAparelhos } from "../../servidor/push";
 import { cookieDoDispositivo, cookiesDeSaida, ehPedidoSeguro } from "../../servidor/sessao";
+import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
+import { publico } from "../../textos/publico";
+import { contaDados } from "../../textos/conta-dados";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/dados";
 
-const t = textos.contaDados;
+const t = contaDados;
+const DOCUMENTOS = [
+  { rotulo: publico.rodape.suporte, endereco: SUPORTE },
+  { rotulo: publico.rodape.termos, endereco: TERMOS },
+  { rotulo: publico.rodape.privacidade, endereco: PRIVACIDADE },
+];
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
 }
+
+/** Qual dos dois envios ficou sem resposta: cada um tem a sua frase. */
+const acaoDoEnvio = (envio: FormData | undefined) => (envio?.get("intencao") === "revogar_dispositivos" ? ("acessos" as const) : ("exclusao" as const));
+
+/** A exclusão ou o encerramento dos acessos pode ter valido sem a resposta chegar. */
+export const handle = { duvidaSemResposta: true, marcaDaQueda: (envio: FormData | undefined) => ({ acao: acaoDoEnvio(envio) }) };
 
 export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
@@ -31,10 +49,10 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const exportar = parametros.get("exportar");
   const servicesId = appleServicesId();
   // Pedido em aberto ao chegar aqui (botão Voltar, tela de erro da Apple, outra aba): ele morre agora. O aviso vai no
-  // endereço, e só para quem fez o pedido.
+  // endereço, e só para quem fez o pedido. A volta pode estar em andamento, por isso não afirma que a conta continua.
   if (servicesId && temPedidoDaExclusao(request)) {
     const daSessao = (await stateDoPedido(request, sessao)) !== null;
-    throw redirect(daSessao ? "/conta?apple=falhou#excluir" : "/conta", { headers: apagarPedidoDaExclusao(request, new Headers()) });
+    throw redirect(daSessao ? "/conta?apple=nao_confirmada#excluir" : "/conta", { headers: apagarPedidoDaExclusao(request, new Headers()) });
   }
   const apple = servicesId ? parametros.get("apple") : null;
   return {
@@ -57,9 +75,9 @@ export async function loader({ context, request }: Route.LoaderArgs) {
  * Quem tem "Entrar com a Apple" passa antes pela Apple (`apple-exclusao`); `apple=pular` exclui sem ela.
  */
 export async function action({ context, request }: Route.ActionArgs) {
-  const sessao = exigirSessao(context);
   const formulario = await request.formData();
   const intencao = String(formulario.get("intencao") ?? "");
+  const sessao = exigirSessao(context, intencao === "revogar_dispositivos" ? "envio" : "exclusao");
   const seguro = ehPedidoSeguro(request);
 
   if (intencao === "revogar_dispositivos") {
@@ -67,12 +85,12 @@ export async function action({ context, request }: Route.ActionArgs) {
     if (!auth) return { falhaDispositivos: "indisponivel" as const };
     const revogacao = await auth.revogarDispositivos({ acesso: sessao.acesso, visitante: sessao.visitante });
     if (!revogacao.ok && revogacao.motivo !== "sessao_invalida") {
-      return { falhaDispositivos: revogacao.motivo };
+      return { falhaDispositivos: revogacao.motivo, ...(revogacao.incerto ? { duvida: true as const, acao: "acessos" as const } : {}) };
     }
     const cabecalhos = new Headers();
     for (const linha of cookiesDeSaida(seguro)) cabecalhos.append("Set-Cookie", linha);
     cabecalhos.append("Set-Cookie", cookieDoDispositivo(null, seguro));
-    cabecalhos.append("Set-Cookie", cookieDoAparelho(null, seguro));
+    for (const linha of esquecerAparelhos(request, seguro)) cabecalhos.append("Set-Cookie", linha);
     throw redirect("/entrar", { headers: apagarPedidoDaExclusao(request, cabecalhos) });
   }
 
@@ -99,7 +117,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 
   const exclusao = await excluirContaDaSessao(funcoesDoUsuario(sessao.acesso), authDesteAmbiente(), sessao.acesso);
   if (!exclusao.ok) return falhou(exclusao.motivo);
-  throw redirect("/entrar", { headers: cabecalhosDaContaExcluida(request) });
+  throw redirect("/entrar", { headers: cabecalhosDaContaExcluida(request, exclusao.turnosCancelados) });
 }
 
 /** Só com JavaScript: o envio é o mesmo, e a tela fica sabendo quando o servidor mandou a pessoa à Apple. */
@@ -109,6 +127,21 @@ export function clientAction({ serverAction }: Route.ClientActionArgs) {
 
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
 const classeDoSecundario = "min-h-12 w-full rounded-controle border border-borda px-4 text-lg font-semibold disabled:opacity-60";
+
+/** O texto como está, com o nome da Política virando link: quem é mandado à seção 6 precisa chegar nela. */
+function ComLinkDaPolitica({ texto }: { texto: string }) {
+  const nome = publico.rodape.privacidade;
+  const [antes, ...depois] = texto.split(nome);
+  return depois.length === 0 ? texto : (
+    <>
+      {antes}
+      <a href={PRIVACIDADE} target="_blank" rel="noreferrer" aria-label={`${nome} (${t.abreEmOutraAba})`} className="font-semibold underline underline-offset-4">
+        {nome}
+      </a>
+      {depois.join(nome)}
+    </>
+  );
+}
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function MinhaConta({ loaderData, actionData }: Route.ComponentProps) {
@@ -133,15 +166,19 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
   // O administrador único não exclui nem sem a Apple: aí fica só o erro, com o botão de sempre.
   // Se a página só ficou aqui (janela da Apple fechada), "mesmo assim" espera a segunda vez: na primeira pode ser engano.
   const semApple = vezesParado >= 2 || (Boolean(voltaDaApple) && voltaDaApple !== "administrador_unico");
-  const falha = !ficouNaPagina && actionData && "falha" in actionData ? actionData.falha : null;
-  const aviso = ficouNaPagina
+  const certa = semDuvida(actionData);
+  const falha = !ficouNaPagina && certa && "falha" in certa ? certa.falha : null;
+  // Em dúvida, o aviso que veio no endereço (volta da Apple, sessão que mudou) também não vale mais.
+  const aviso = certa !== actionData
+    ? null
+    : ficouNaPagina
     ? t.excluir.janelaDaAppleFechou
     : sessaoMudou
       ? t.excluir.sessaoMudou
       : voltaDaApple
         ? t.excluir.voltaDaApple[voltaDaApple]
         : null;
-  const paragrafoDoAviso = useRef<HTMLParagraphElement>(null);
+  const paragrafoDoAviso = useRef<HTMLDivElement>(null);
   useEffect(() => {
     paragrafoDoAviso.current?.focus();
   }, [aviso, tela]);
@@ -149,6 +186,8 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-6 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
+
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta[(actionData as { acao?: "acessos" | "exclusao" } | undefined)?.acao ?? "exclusao"]} para="sair" />
 
       <Link to="/conta/aparencia" className={classeDoLink}>
         {textos.aparencia.titulo}
@@ -163,7 +202,7 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
           {t.exportar.titulo}
         </h2>
         <p>{t.exportar.corpo}</p>
-        {loaderData.exportar ? <p role="alert" className="font-semibold">{loaderData.exportar}</p> : null}
+        <ErroGeral>{loaderData.exportar}</ErroGeral>
         {/* Recarrega a página de propósito: o navegador baixa o arquivo que a resposta traz. */}
         <Form method="post" action="/conta/meus-dados" reloadDocument>
           <button type="submit" className={classeDoSecundario}>
@@ -176,6 +215,17 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
         {textos.relatorioTurnos.abrir}
       </Link>
 
+      <section className="flex flex-col gap-1" aria-labelledby="titulo-ajuda">
+        <h2 id="titulo-ajuda" className="font-titulo text-xl font-bold">
+          {t.ajuda}
+        </h2>
+        {DOCUMENTOS.map(({ rotulo, endereco }) => (
+          <a key={endereco} href={endereco} target="_blank" rel="noreferrer" aria-label={`${rotulo} (${t.abreEmOutraAba})`} className={`${classeDoLink} self-start`}>
+            {rotulo}
+          </a>
+        ))}
+      </section>
+
       <section id="excluir" className="flex flex-col gap-3 rounded-cartao border border-borda p-4" aria-labelledby="titulo-excluir">
         <h2 id="titulo-excluir" className="font-titulo text-xl font-bold">
           {t.excluir.titulo}
@@ -183,20 +233,22 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
         <p className="font-semibold">{t.excluir.aviso}</p>
         <p>{t.excluir.oQueAcontece}</p>
         <ul className="list-disc pl-6">
-          <li>{t.excluir.anonimizacao}</li>
+          <li>
+            <ComLinkDaPolitica texto={t.excluir.anonimizacao} />
+          </li>
           <li>{t.excluir.turnos}</li>
           <li>{t.excluir.prazo}</li>
         </ul>
         {aviso && !falha ? (
-          <p ref={paragrafoDoAviso} tabIndex={-1} role="alert" className="font-semibold">
+          <ErroGeral ref={paragrafoDoAviso} tabIndex={-1}>
             {aviso}
-          </p>
+          </ErroGeral>
         ) : null}
         {semApple ? <p>{t.excluir.semApple}</p> : null}
         {falha ? (
-          <p role="alert" className="font-semibold">
+          <ErroGeral focar={actionData}>
             {t.excluir.erros[falha]}
-          </p>
+          </ErroGeral>
         ) : null}
         {/* A chave desmarca a caixa quando a tela passa a ser de outra conta ou sessão. */}
         <Form key={tela} method="post" className="flex flex-col gap-3">
@@ -224,10 +276,10 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
           {t.dispositivos.titulo}
         </h2>
         <p>{t.dispositivos.corpo}</p>
-        {actionData && "falhaDispositivos" in actionData && actionData.falhaDispositivos ? (
-          <p role="alert" className="font-semibold">
-            {t.dispositivos.erros[actionData.falhaDispositivos]}
-          </p>
+        {certa && "falhaDispositivos" in certa && certa.falhaDispositivos ? (
+          <ErroGeral focar={certa}>
+            {t.dispositivos.erros[certa.falhaDispositivos]}
+          </ErroGeral>
         ) : null}
         <Form method="post">
           <input type="hidden" name="intencao" value="revogar_dispositivos" />
@@ -238,11 +290,11 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
       </section>
 
       {/* O mesmo Sair do início: se falhar, o /sair leva a /?sair=falhou, que mostra o aviso e oferece tentar de novo. */}
-      <Form method="post" action="/sair">
+      <FormDeSair>
         <button type="submit" className={classeDoSecundario}>
           {textos.conta.sair}
         </button>
-      </Form>
+      </FormDeSair>
 
       <Link to="/" className={classeDoLink}>
         {t.voltar}

@@ -7,6 +7,10 @@ import java.time.format.DateTimeFormatter
 /** Textos do check-out e da confirmação por código do profissional (tela provisória; o iOS ainda espera o desenho). */
 object TextosCheckoutECodigo {
     const val BOTAO_CHECKOUT = "Fazer check-out"
+    const val CONFIRMAR_CHECKOUT_TITULO = "Fazer o check-out agora?"
+    const val CONFIRMAR_CHECKOUT_MENSAGEM = "Faça só quando terminar o trabalho. Depois de registrado, não dá para desfazer."
+    const val CONFIRMAR_CHECKOUT = "Confirmar check-out"
+    const val CONFIRMAR_CHECKOUT_VOLTAR = "Voltar"
     const val CHECKOUT_REGISTRANDO = "Registrando o check-out…"
     /** Quando ainda não se sabe a hora do check-out (feito agora neste aparelho, antes de a lista voltar do servidor). */
     const val CHECKOUT_FEITO = "Check-out registrado"
@@ -20,8 +24,22 @@ object TextosCheckoutECodigo {
         return if (metros == null) CHECKOUT_REGISTRADO_ASSIM.format(hora) else CHECKOUT_REGISTRADO_COM_DISTANCIA.format(hora, metros)
     }
     const val BOTAO_CHECKOUT_TENTAR_DE_NOVO = "Tentar o check-out de novo"
+    // PPauT5Ll: diálogo de saída sem localização (paridade iOS TextosDaPresenca.swift:40-54).
+    const val CHECKOUT_SEM_GPS_TITULO = "Localização não confirmada"
+    const val CHECKOUT_SEM_GPS_PERMISSAO =
+        "O Frila está sem permissão para usar a localização. Você pode liberar nas configurações e tentar de novo, ou registrar a saída sem a localização."
+    const val CHECKOUT_SEM_GPS_DESLIGADO =
+        "A localização do seu aparelho está desativada. Ative-a e tente de novo, ou registre a saída sem a localização."
+    const val CHECKOUT_SEM_GPS_SEM_SINAL =
+        "O GPS não respondeu em 10 segundos. Você pode tentar de novo ou registrar a saída sem a localização."
+    const val CHECKOUT_SEM_GPS_IMPRECISA =
+        "O sinal do GPS está fraco demais para confirmar sua localização. Você pode tentar de novo ou registrar a saída sem a localização."
+    const val BOTAO_CHECKOUT_TENTAR_GPS_DE_NOVO = "Tentar de novo"
+    const val BOTAO_CHECKOUT_SEM_LOCALIZACAO = "Registrar saída sem localização"
     const val CHECKOUT_ERRO_PADRAO = "Não foi possível registrar o check-out. Tente de novo."
     const val CHECKOUT_FORA_DA_JANELA = "Fora do horário permitido para o check-out deste turno."
+    /** `fora_da_janela` com `antes_do_inicio` (a mesma ideia da web, `saida_antes_do_inicio`). */
+    const val CHECKOUT_ANTES_DO_INICIO = "O turno ainda não começou. Você pode fazer o check-out a partir do horário de início."
     const val CHECKOUT_SEM_CHECKIN = "Faça o check-in antes do check-out."
     const val CHECKOUT_HORARIO_ERRADO = "O horário do aparelho está incorreto. Ajuste e tente de novo."
     const val CHECKOUT_SEM_REDE = "Sem conexão. Verifique sua internet e tente de novo."

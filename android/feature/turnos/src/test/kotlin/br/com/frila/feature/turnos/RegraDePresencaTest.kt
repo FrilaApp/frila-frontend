@@ -41,23 +41,31 @@ class RegraDePresencaTest {
         }
     }
 
+    private val inicio = Instant.parse("2026-11-01T21:00:00Z")
     private val fim = Instant.parse("2026-11-02T03:00:00Z")
 
     @Test
+    fun `check-out so vale do inicio previsto em diante`() {
+        assertFalse(RegraDePresenca.podeFazerCheckout(true, false, inicio, fim, inicio.minusSeconds(1)))
+        assertFalse(RegraDePresenca.podeFazerCheckout(true, false, inicio, null, inicio.minusSeconds(1)))
+        assertTrue(RegraDePresenca.podeFazerCheckout(true, false, inicio, fim, inicio))
+    }
+
+    @Test
     fun `check-out so com check-in feito e check-out ainda nao feito`() {
-        assertTrue(RegraDePresenca.podeFazerCheckout(checkinFeito = true, checkoutFeito = false, fim = fim, agora = fim.minusSeconds(3600)))
-        assertFalse(RegraDePresenca.podeFazerCheckout(checkinFeito = false, checkoutFeito = false, fim = fim, agora = fim))
-        assertFalse(RegraDePresenca.podeFazerCheckout(checkinFeito = true, checkoutFeito = true, fim = fim, agora = fim))
+        assertTrue(RegraDePresenca.podeFazerCheckout(checkinFeito = true, checkoutFeito = false, inicio = inicio, fim = fim, agora = fim.minusSeconds(3600)))
+        assertFalse(RegraDePresenca.podeFazerCheckout(checkinFeito = false, checkoutFeito = false, inicio = inicio, fim = fim, agora = fim))
+        assertFalse(RegraDePresenca.podeFazerCheckout(checkinFeito = true, checkoutFeito = true, inicio = inicio, fim = fim, agora = fim))
     }
 
     @Test
     fun `check-out vale ate 60 minutos depois do fim, sem tolerancia`() {
-        assertTrue(RegraDePresenca.podeFazerCheckout(true, false, fim, fim.plusSeconds(60 * 60)))
-        assertFalse(RegraDePresenca.podeFazerCheckout(true, false, fim, fim.plusSeconds(60 * 60 + 1)))
+        assertTrue(RegraDePresenca.podeFazerCheckout(true, false, inicio, fim, fim.plusSeconds(60 * 60)))
+        assertFalse(RegraDePresenca.podeFazerCheckout(true, false, inicio, fim, fim.plusSeconds(60 * 60 + 1)))
     }
 
     @Test
     fun `sem o fim do turno o servidor decide e o botao fica`() {
-        assertTrue(RegraDePresenca.podeFazerCheckout(true, false, null, fim))
+        assertTrue(RegraDePresenca.podeFazerCheckout(true, false, inicio, null, fim))
     }
 }

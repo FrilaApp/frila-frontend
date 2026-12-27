@@ -7,11 +7,12 @@ import Cadastro from "../app/rotas/profissional/cadastro";
 import Perfil from "../app/rotas/profissional/perfil";
 import Preferencias from "../app/rotas/profissional/preferencias";
 import { VAZIO } from "../app/servidor/profissional/cadastro";
+import { profissionalCadastro } from "../app/textos/profissional-cadastro";
 import { textos } from "../app/textos/pt-BR";
 
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => null }));
 
-const t = textos.profissionalCadastro;
+const t = profissionalCadastro;
 const GARCOM = "365ace5a-c202-4969-ad70-7f3f4dfa57a3";
 const COZINHEIRO = "365ace5a-c202-4969-ad70-7f3f4dfa57a4";
 const dados = {
@@ -126,7 +127,7 @@ describe("cadastro do profissional: a tela de cada passo", () => {
   });
 
   it("o aviso do passo aparece como alerta", () => {
-    expect(noPasso("ponto", { funcoes: [GARCOM] }, t.erros.semPontoBase)).toContain(`<p role="alert" class="font-semibold">${t.erros.semPontoBase}</p>`);
+    expect(noPasso("ponto", { funcoes: [GARCOM] }, t.erros.semPontoBase)).toMatch(new RegExp(`role="alert"[^>]*><svg.*</svg><div[^>]*><p>${t.erros.semPontoBase}</p></div></div>`));
   });
 
   it("quem já tem perfil vê o aviso e o caminho do perfil; depois de um envio, vê o passo (falta salvar as regiões)", () => {

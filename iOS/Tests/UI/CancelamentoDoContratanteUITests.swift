@@ -74,7 +74,8 @@ final class CancelamentoDoContratanteUITests: XCTestCase {
         XCTAssertFalse(app.buttons["cancelar-posicao-\(posicaoID)"].exists)
         tocar(app.navigationBars.buttons.firstMatch)
         XCTAssertTrue(cartao.waitForExistence(timeout: 10))
-        let semConfirmadas = NSPredicate(format: "label CONTAINS %@", "0 de 3 confirmadas")
+        // O lugar cancelado sai do total (decisão da CPO, 24/12): 1 cancelado e 2 abertos dão "0 de 2".
+        let semConfirmadas = NSPredicate(format: "label CONTAINS %@", "0 de 2 confirmadas")
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: semConfirmadas, object: cartao)], timeout: 10), .completed, cartao.label)
     }
 

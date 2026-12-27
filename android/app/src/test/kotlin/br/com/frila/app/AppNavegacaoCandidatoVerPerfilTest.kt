@@ -160,9 +160,16 @@ class AppNavegacaoCandidatoVerPerfilTest {
     }
 
     @Test
-    fun `com a chave chamada_direta desligada o link Ver perfil publico nao aparece`() {
+    fun `com a chave chamada_direta desligada o link Ver perfil publico do candidato continua abrindo sem Chamar (mLr9rcAE)`() {
         montar(estabelecimentoId = "casa-1", chamadaDiretaHabilitada = false)
 
-        rule.onAllNodesWithTag("perfil-do-candidato-c1").assertCountEquals(0)
+        abrirPerfilDaAna()
+
+        rule.runOnIdle {
+            assertEquals(RotasChamadaCasa.PERFIL_PUBLICO, nav.currentDestination?.route)
+            assertEquals(false, nav.currentBackStackEntry?.arguments?.getBoolean("comChamar", true))
+        }
+        assertEquals(listOf("p-c1"), perfisLidos)
+        rule.onAllNodesWithText(TextosChamadaCasa.TITULO_DA_FOLHA).assertCountEquals(0)
     }
 }

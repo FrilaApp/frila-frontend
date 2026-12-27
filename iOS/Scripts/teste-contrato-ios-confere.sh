@@ -230,15 +230,91 @@ open(caminho, 'w').write(texto)
 
 esperar_aprovacao --contrato "$TMPDIR_TESTE/Contrato/openapi-schema-pendente.yaml" --sources "$TMPDIR_TESTE/Sources"
 
-# 17. Código de erro estável novo registrado como pendente de adoção é tolerado
+# 17. Código de erro estável novo registrado como pendente de adoção é tolerado. A lista de pendentes de erro está
+# vazia, então os dois casos dela (17 e 21) rodam uma cópia do conferidor com uma entrada de mentira.
+com_erro_pendente() {
+  python3 - "$SCRIPT_DIR/conferir-contrato-ios.py" "$TMPDIR_TESTE/conferir-$1.py" "$1" <<'PY'
+import sys
+origem, destino, codigo = sys.argv[1:4]
+texto = open(origem).read()
+marca = 'CODIGOS_ERRO_NAO_CONSUMIDOS_PELO_APP: dict[str, str] = {}'
+assert texto.count(marca) == 1
+open(destino, 'w').write(texto.replace(marca, marca[:-2] + '{"%s": "Pendente de mentira."}' % codigo))
+PY
+}
+
 cp "$TMPDIR_TESTE/Contrato/openapi.yaml" "$TMPDIR_TESTE/Contrato/openapi-erro-pendente.yaml"
 python3 -c "
 caminho = '$TMPDIR_TESTE/Contrato/openapi-erro-pendente.yaml'
-texto = open(caminho).read().replace('    | 429 | \`limite_excedido\` |', '    | 409 | \`verificacao_indisponivel\` | Verificacao |\n    | 429 | \`limite_excedido\` |')
+texto = open(caminho).read()
+marca = '    | 429 | \`limite_excedido\` |'
+assert marca in texto
+open(caminho, 'w').write(texto.replace(marca, '    | 409 | \`codigo_de_amanha\` | Amanha |\n' + marca, 1))
+"
+
+esperar_reprovacao "código de erro novo sem adoção nem pendência" \
+  "codigo_de_amanha" \
+  --contrato "$TMPDIR_TESTE/Contrato/openapi-erro-pendente.yaml" \
+  --sources "$TMPDIR_TESTE/Sources"
+
+com_erro_pendente codigo_de_amanha
+saida="$(python3 "$TMPDIR_TESTE/conferir-codigo_de_amanha.py" --contrato "$TMPDIR_TESTE/Contrato/openapi-erro-pendente.yaml" \
+  --sources "$TMPDIR_TESTE/Sources" 2>&1)" || { echo "FALHA: erro pendente deveria ser tolerado: $saida" >&2; exit 1; }
+
+# 18. Pendente que o app passou a usar derruba, para a lista não envelhecer
+cp -R "$TMPDIR_TESTE/Sources" "$TMPDIR_TESTE/Sources-pendente-usada"
+python3 -c "
+caminho = '$TMPDIR_TESTE/Sources-pendente-usada/Dados/SupabaseApiCliente.swift'
+texto = open(caminho).read().replace('rpc(\"minha_conta\")', 'rpc(\"minha_conta\"); _ = try await rpc(\"notificar_conteudo\")')
 open(caminho, 'w').write(texto)
 "
 
-esperar_aprovacao --contrato "$TMPDIR_TESTE/Contrato/openapi-erro-pendente.yaml" --sources "$TMPDIR_TESTE/Sources"
+esperar_reprovacao "RPC pendente já usada" \
+  "RPC 'notificar_conteudo' está na lista de pendentes e o app já a chama" \
+  --contrato "$CONTRATO_OFICIAL" \
+  --sources "$TMPDIR_TESTE/Sources-pendente-usada"
 
-echo "OK: autoteste de contrato-ios-confere.sh (17 verificações completas com aprovação e reprovação controlada)."
+# 19. Caso de enum pendente já declarado no app derruba
+cp -R "$TMPDIR_TESTE/Sources" "$TMPDIR_TESTE/Sources-caso-usado"
+python3 -c "
+import re
+caminho = '$TMPDIR_TESTE/Sources-caso-usado/Dominio/Modelos.swift'
+texto = open(caminho).read()
+novo, n = re.subn(r'(public enum MotivoDenuncia: String[^{]*\{)', r'\1\n    case violenciaMulher = \"violencia_mulher\"', texto, count=1)
+assert n == 1
+open(caminho, 'w').write(novo)
+"
+
+esperar_reprovacao "caso de enum pendente já usado" \
+  "o caso 'violencia_mulher' está na lista de pendentes e o app já o tem" \
+  --contrato "$CONTRATO_OFICIAL" \
+  --sources "$TMPDIR_TESTE/Sources-caso-usado"
+
+# 20. Campo novo num schema com pendentes continua derrubando: a exceção vale só para o nome declarado
+cp "$TMPDIR_TESTE/Contrato/openapi.yaml" "$TMPDIR_TESTE/Contrato/openapi-campo-novo.yaml"
+python3 -c "
+caminho = '$TMPDIR_TESTE/Contrato/openapi-campo-novo.yaml'
+texto = open(caminho).read()
+marca = '        denuncia_urgente:\n'
+assert texto.count(marca) == 1
+open(caminho, 'w').write(texto.replace(marca, '        campo_de_amanha:\n          type: boolean\n' + marca))
+"
+
+esperar_reprovacao "campo novo em schema com pendentes" \
+  "campo opcional 'campo_de_amanha' não mapeado" \
+  --contrato "$TMPDIR_TESTE/Contrato/openapi-campo-novo.yaml" \
+  --sources "$TMPDIR_TESTE/Sources"
+
+# 21. Código de erro pendente que o app já declara derruba
+com_erro_pendente nao_encontrado
+if saida="$(python3 "$TMPDIR_TESTE/conferir-nao_encontrado.py" --contrato "$CONTRATO_OFICIAL" --sources "$SOURCES_OFICIAL" 2>&1)"; then
+  echo "FALHA: código de erro pendente já adotado deveria reprovar: $saida" >&2
+  exit 1
+fi
+[[ "$saida" == *"Código de erro 'nao_encontrado' está na lista de pendentes e o app já o tem"* ]] || {
+  echo "FALHA: código de erro pendente já adotado reprovou pelo motivo errado: $saida" >&2
+  exit 1
+}
+
+echo "OK: autoteste de contrato-ios-confere.sh (21 verificações completas com aprovação e reprovação controlada)."
 

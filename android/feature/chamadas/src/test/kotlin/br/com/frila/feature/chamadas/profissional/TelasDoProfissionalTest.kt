@@ -395,6 +395,7 @@ class TelasDoProfissionalTest {
     fun recebidaFolhaDeRecusaListaOsMotivosDoContratoEConfirma() {
         val r = montarRecebida(recebida { copy(mostrarRecusa = true) })
 
+        rule.onNodeWithText("A casa vê o motivo que você escolher.").assertIsDisplayed()
         rule.onNodeWithTag("motivos-recusa").assertIsDisplayed()
         listOf(
             TextosChamadaProfissional.MOTIVO_NENHUM,

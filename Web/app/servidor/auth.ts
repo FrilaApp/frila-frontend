@@ -55,11 +55,13 @@ export type ResultadoReenviarDispositivo =
 
 export type ResultadoDefinirSenha =
   | { ok: true; sessao: Sessao | null }
-  | { ok: false; motivo: FalhaAtualizarSenha };
+  /** `incerto`: o pedido saiu e não voltou uma resposta que prove a recusa; a senha pode ter sido gravada. */
+  | { ok: false; motivo: FalhaAtualizarSenha; incerto?: true };
 
 export type ResultadoRevogarDispositivos =
   | { ok: true }
-  | { ok: false; motivo: "sessao_invalida" | "limite" | "indisponivel" };
+  /** `incerto`: o pedido saiu e não voltou uma resposta que prove a recusa; os acessos podem ter sido encerrados. */
+  | { ok: false; motivo: "sessao_invalida" | "limite" | "indisponivel"; incerto?: true };
 
 export type FalhaTrocaPkce =
   | "conflito_identidade"
@@ -89,6 +91,17 @@ function ehSessaoValida(valor: unknown): valor is Sessao {
     Number.isFinite(obj.expires_in) &&
     obj.expires_in > 0
   );
+}
+
+/**
+ * O 429 do Auth serve a limites diferentes. Só o de 1 código por minuto prova que este e-mail acabou de receber um, e só a
+ * frase o distingue do limite geral de e-mails: os dois têm o mesmo `error_code`. Devolve quantos segundos faltam.
+ */
+function esperaDoCodigoJaEnviado(erro: unknown): number | undefined {
+  const { error_code, msg } = (erro && typeof erro === "object" ? erro : {}) as { error_code?: unknown; msg?: unknown };
+  if (error_code !== "over_email_send_rate_limit" || typeof msg !== "string") return undefined;
+  const segundos = /only request this after (\d{1,4}) seconds?/i.exec(msg)?.[1];
+  return segundos === undefined ? undefined : Math.max(1, Number(segundos));
 }
 
 export function criarAuth(
@@ -130,17 +143,12 @@ export function criarAuth(
         await resposta.body?.cancel();
         return { ok: true, enviado: true };
       }
-      if (resposta.status === 429) {
-        await resposta.body?.cancel();
-        return { ok: false, motivo: "limite" };
-      }
-      // 422 (Signups not allowed for otp) ou 400/403/404: o usuário não existe ou é social-only
-      if (resposta.status >= 400 && resposta.status < 500) {
-        await resposta.body?.cancel();
-        return { ok: true, enviado: false };
-      }
-      await resposta.body?.cancel();
-      return { ok: false, motivo: "indisponivel" };
+      const corpo = (await resposta.json().catch(() => null)) as { error_code?: unknown } | null;
+      // Sem código do Auth no corpo, quem respondeu foi uma barreira antes dele.
+      const antesDoAuth = corpo?.error_code === undefined;
+      if (corpo?.error_code === "over_request_rate_limit" || (antesDoAuth && resposta.status === 429)) return { ok: false, motivo: "limite" };
+      if (antesDoAuth && resposta.status >= 500) return { ok: false, motivo: "indisponivel" };
+      return { ok: true, enviado: false };
     } catch {
       return { ok: false, motivo: "indisponivel" };
     }
@@ -195,23 +203,28 @@ export function criarAuth(
 
   return {
     documentoLigado: opcoes.documentoLigado === true,
-    /** Pede o código por e-mail. Por padrão permite criar o usuário (cadastro com OTP). */
+    /**
+     * Pede o código por e-mail. Por padrão permite criar o usuário (cadastro com OTP). `jaEnviado`: o limite veio porque
+     * este e-mail recebeu um código há menos de 1 minuto; o número é quanto falta para poder pedir outro.
+     */
     async pedirCodigo(
       email: string,
       opcoesCodigo: { criarUsuario?: boolean } = {},
-    ): Promise<{ ok: true } | { ok: false; motivo: "limite" | "indisponivel" }> {
+    ): Promise<{ ok: true } | { ok: false; motivo: "limite" | "indisponivel"; jaEnviado?: number }> {
       try {
         if (opcoesCodigo.criarUsuario === false) {
           const recuperacao = await pedirCodigoRecuperacao(email);
           if (recuperacao.ok) return { ok: true };
           return { ok: false, motivo: recuperacao.motivo };
         }
-        const { response } = await auth.POST("/otp", {
+        const { response, error } = await auth.POST("/otp", {
           body: { email, create_user: opcoesCodigo.criarUsuario ?? true } as { email: string },
           signal: prazo(),
         });
         if (response.ok) return { ok: true };
-        return { ok: false, motivo: response.status === 429 ? "limite" : "indisponivel" };
+        if (response.status !== 429) return { ok: false, motivo: "indisponivel" };
+        const jaEnviado = esperaDoCodigoJaEnviado(error);
+        return { ok: false, motivo: "limite", ...(jaEnviado !== undefined ? { jaEnviado } : {}) };
       } catch {
         return { ok: false, motivo: "indisponivel" };
       }
@@ -221,7 +234,7 @@ export function criarAuth(
      * Solicitação de OTP exclusiva para recuperação/migração de conta existente (create_user: false).
      * Nunca cria usuário novo no Supabase Auth.
      * Retorna { ok: true, enviado: true } se a conta existe e o código foi enviado.
-     * Retorna { ok: true, enviado: false } se a identidade não existe ou é social-only (resposta neutra anti-enumeração).
+     * Retorna { ok: true, enviado: false } nas demais recusas (resposta neutra).
      */
     pedirCodigoRecuperacao,
 
@@ -430,8 +443,10 @@ export function criarAuth(
       refreshToken?: string | null;
       visitante?: string | null;
     }): Promise<ResultadoDefinirSenha> {
+      // O preparo fica à parte: se ele falha, o pedido nem saiu, e a falha é certa.
+      let headers: Record<string, string>;
       try {
-        const headers = await cabecalhosComIp(
+        headers = await cabecalhosComIp(
           {
             apikey: ambiente.chavePublicavel,
             Authorization: `Bearer ${params.acesso}`,
@@ -439,6 +454,10 @@ export function criarAuth(
           },
           { visitante: params.visitante, acesso: params.acesso },
         );
+      } catch {
+        return { ok: false, motivo: "indisponivel" };
+      }
+      try {
         const resposta = await buscar(`${ambiente.url}/functions/v1/definir-senha`, {
           method: "POST",
           headers,
@@ -453,10 +472,10 @@ export function criarAuth(
         if (resposta.ok) {
           const dados = (await resposta.json().catch(() => null)) as Record<string, unknown> | null;
           if (!dados || dados.ok !== true) {
-            return { ok: false, motivo: "indisponivel" };
+            return { ok: false, motivo: "indisponivel", incerto: true };
           }
           if (dados.sessao !== null && dados.sessao !== undefined) {
-            if (!ehSessaoValida(dados.sessao)) return { ok: false, motivo: "indisponivel" };
+            if (!ehSessaoValida(dados.sessao)) return { ok: false, motivo: "indisponivel", incerto: true };
             return { ok: true, sessao: dados.sessao };
           }
           return { ok: true, sessao: null };
@@ -474,9 +493,11 @@ export function criarAuth(
           if (code === "senha_igual" || code === "same_password") return { ok: false, motivo: "senha_igual" };
           if (code === "senha_fraca" || code === "weak_password") return { ok: false, motivo: "senha_fraca" };
         }
-        return { ok: false, motivo: "indisponivel" };
+        // Todo 5xx é dúvida, com código ou sem: a função responde 503 "indisponivel" também depois de o Auth já ter
+        // gravado a senha e só a conclusão falhar. Recusa certa é a que o código dela prova ser de antes de gravar.
+        return { ok: false, motivo: "indisponivel", ...(resposta.status >= 500 ? { incerto: true as const } : {}) };
       } catch {
-        return { ok: false, motivo: "indisponivel" };
+        return { ok: false, motivo: "indisponivel", incerto: true };
       }
     },
 
@@ -487,8 +508,10 @@ export function criarAuth(
       acesso: string;
       visitante?: string | null;
     }): Promise<ResultadoRevogarDispositivos> {
+      // Como na senha: se o preparo falha, o pedido nem saiu.
+      let headers: Record<string, string>;
       try {
-        const headers = await cabecalhosComIp(
+        headers = await cabecalhosComIp(
           {
             apikey: ambiente.chavePublicavel,
             Authorization: `Bearer ${params.acesso}`,
@@ -496,6 +519,10 @@ export function criarAuth(
           },
           { visitante: params.visitante, acesso: params.acesso },
         );
+      } catch {
+        return { ok: false, motivo: "indisponivel" };
+      }
+      try {
         const resposta = await buscar(`${ambiente.url}/functions/v1/revogar-dispositivos`, {
           method: "POST",
           headers,
@@ -506,9 +533,9 @@ export function criarAuth(
         if (resposta.ok) return { ok: true };
         if (resposta.status === 429) return { ok: false, motivo: "limite" };
         if (resposta.status === 401 || resposta.status === 403) return { ok: false, motivo: "sessao_invalida" };
-        return { ok: false, motivo: "indisponivel" };
+        return { ok: false, motivo: "indisponivel", ...(resposta.status >= 500 ? { incerto: true as const } : {}) };
       } catch {
-        return { ok: false, motivo: "indisponivel" };
+        return { ok: false, motivo: "indisponivel", incerto: true };
       }
     },
 

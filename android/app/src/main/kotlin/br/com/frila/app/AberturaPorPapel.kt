@@ -11,10 +11,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import br.com.frila.core.designsystem.componentes.EstadoCarregando
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import br.com.frila.core.designsystem.componentes.EstadoErro
-import br.com.frila.core.designsystem.componentes.IndicadorCarregando
 import org.koin.core.module.Module
 import org.koin.dsl.module
 
@@ -57,7 +57,7 @@ internal fun RotaDeAbertura(
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         when (resultado) {
-            null, is ResultadoDaAbertura.Destino, ResultadoDaAbertura.SessaoVencida -> IndicadorCarregando()
+            null, is ResultadoDaAbertura.Destino, ResultadoDaAbertura.SessaoVencida -> EstadoCarregando()
             ResultadoDaAbertura.SemConexao -> EstadoErro(
                 titulo = TextosAbertura.TITULO_SEM_CONEXAO,
                 mensagem = TextosAbertura.SEM_CONEXAO,

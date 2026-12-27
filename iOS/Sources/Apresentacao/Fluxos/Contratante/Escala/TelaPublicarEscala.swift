@@ -66,6 +66,7 @@ public struct TelaPublicarEscala: View {
             }
         }
         .task { await modelo.carregarFuncoes() }
+        .task { await modelo.paraComparar?.carregar() }
         .accessibilityIdentifier("tela-publicar-escala")
     }
 
@@ -254,6 +255,14 @@ public struct TelaPublicarEscala: View {
                     .disabled(modelo.camposBloqueados)
             }
 
+            // Cada vaga tem o seu, com a sua função e a sua duração. O cartão é estreito: cresce até AX4.
+            if let linha = modelo.paraComparar?.linha(da: vaga.funcaoID),
+               let texto = TextoParaComparar(linha, inicio: vaga.inicio, fim: vaga.fim) {
+                BlocoParaCompararView(texto: texto, venceEm: linha.venceEm, estilo: .escala)
+                    .id(linha.funcaoID)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility4)
+            }
+
             campo(rotulo: nil, erro: erros[.pessoas], id: "escala-erro-pessoas-\(indice)") {
                 seletorDePessoas(vaga, indice: indice)
             }
@@ -358,6 +367,7 @@ public struct TelaPublicarEscala: View {
         } else {
             DatePicker(TextosDaEscala.data, selection: $modelo.data, displayedComponents: .date)
                 .labelsHidden()
+                .environment(\.locale, FormatadorFrila.locale)
                 .environment(\.timeZone, FormatadorFrila.fuso)
                 .accessibilityIdentifier("escala-dia")
         }
@@ -423,6 +433,7 @@ public struct TelaPublicarEscala: View {
             linhaDeSeletor(titulo) {
                 DatePicker(titulo, selection: data, displayedComponents: [.date, .hourAndMinute])
                     .labelsHidden()
+                    .environment(\.locale, FormatadorFrila.locale)
                     .environment(\.timeZone, FormatadorFrila.fuso)
                     .disabled(modelo.camposBloqueados)
                     .accessibilityIdentifier(id)
@@ -634,12 +645,14 @@ public struct TelaPublicarEscala: View {
                 DatePicker(titulo, selection: data, displayedComponents: .date)
                     .labelsHidden()
                     .datePickerStyle(.wheel)
+                    .environment(\.locale, FormatadorFrila.locale)
                     .environment(\.timeZone, FormatadorFrila.fuso)
                     .accessibilityIdentifier("escala-seletor-data")
                 if comHora {
                     DatePicker(titulo, selection: data, displayedComponents: .hourAndMinute)
                         .labelsHidden()
                         .datePickerStyle(.wheel)
+                        .environment(\.locale, FormatadorFrila.locale)
                         .environment(\.timeZone, FormatadorFrila.fuso)
                         .accessibilityIdentifier("escala-seletor-hora")
                 }

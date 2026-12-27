@@ -3,7 +3,7 @@
  * atual". Aqui o porteiro da sessão e a action rodam de verdade; só o Auth e a conta são de mentira. Dados sintéticos.
  */
 import { RouterContextProvider } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { action } from "../app/rotas/definir-senha";
 import { middlewareDeSessao } from "../app/servidor/middleware-de-sessao";
@@ -42,10 +42,14 @@ const salvar = (acesso: string, origem = "cadastro") => pedir(`/definir-senha?or
 const acessoGravado = (gravados: string[]) => gravados.find((c) => c.startsWith("__Host-frila-acesso="))?.split(";")[0]?.split("=")[1] ?? "";
 
 beforeEach(() => {
+  // Só o relógio, parado: dois tokens iguais montados na virada do segundo saíam diferentes. Os prazos seguem de verdade.
+  vi.useFakeTimers({ toFake: ["Date"] });
   vi.resetAllMocks();
   auth.conferir.mockResolvedValue({ ok: true });
   conta.lerMinhaConta.mockResolvedValue({ estado: "sem_conta" });
 });
+
+afterEach(() => void vi.useRealTimers());
 
 describe("senha gravada sem sessão nova na resposta", () => {
   it("renova a sessão e a pessoa segue para o cadastro, sem voltar à tela da senha", async () => {

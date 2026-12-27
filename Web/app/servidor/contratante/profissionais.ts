@@ -15,8 +15,8 @@ export type ProfissionalDaCasa = {
   /** As do perfil e as que a pessoa já fez nesta casa, sem repetir. */
   funcoes: string[];
   /**
-   * Turnos que acabaram com a presença verificada: a mesma regra do `turnos_realizados` do perfil. Os números podem
-   * diferir, porque o perfil soma todas as casas e já conta o turno verificado que ainda está acontecendo.
+   * Turnos com a presença verificada que acabaram ou foram cancelados depois dela: a regra do `turnos_realizados` do
+   * perfil. Os números podem diferir, porque o perfil soma todas as casas e já conta o turno que ainda está acontecendo.
    */
   cumpridos: number;
   /** Acabaram e a presença ainda pode ser confirmada (o servidor dá 24 h). */
@@ -28,8 +28,8 @@ export type ProfissionalDaCasa = {
   faltas: number;
   /** A resposta mais recente da casa a "Chamaria de novo?", e a soma de todas. */
   chamaria: { resposta: boolean; positivas: number; total: number } | null;
-  /** O período do turno que está acontecendo agora. */
-  emAndamento: string | null;
+  /** O turno que está acontecendo agora. `chegou`: a chegada foi registrada; sem isso, só se sabe que o horário começou. */
+  emAndamento: { periodo: string; chegou: boolean } | null;
   /** Os confirmados que ainda não começaram. */
   proximos: { total: number; periodo: string } | null;
   /** `null`: a equipe não carregou, e a tela não afirma nem que sim nem que não. */
@@ -41,7 +41,7 @@ const diaCompleto = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Pa
 const instante = (texto: string) => Date.parse(texto);
 
 /**
- * Entra quem tem turno de pé (confirmado ou cumprido) ou falta. Quem só teve turno cancelado sem falta não trabalhou
+ * Entra quem tem turno de pé (confirmado ou cumprido), presença verificada ou falta. Quem só teve turno cancelado sem falta não trabalhou
  * aqui e fica de fora. `equipe` ou `bloqueados` nulos: a leitura falhou; sem os bloqueios, ninguém ganha link.
  */
 export function somarPorProfissional(
@@ -64,12 +64,13 @@ export function somarPorProfissional(
   for (const [id, dela] of porPessoa) {
     const faltas = dela.filter((turno) => turno.cancelamento?.falta === true).length;
     const dePe = dela.filter((turno) => turno.estado !== "cancelada");
-    if (dePe.length === 0 && faltas === 0) continue;
+    const canceladosComPresenca = dela.filter((turno) => turno.estado === "cancelada" && turno.verificacao === "verificado");
+    if (dePe.length === 0 && canceladosComPresenca.length === 0 && faltas === 0) continue;
 
     // `cumprida` quer dizer só que o turno passou do fim, com ou sem presença confirmada: quem diz se conta é a verificação.
     const acabados = dela.filter((turno) => acabou(turno, agora));
     const comPresenca = (verificacao: TurnoDaCasa["verificacao"]) => acabados.filter((turno) => turno.verificacao === verificacao);
-    const cumpridos = comPresenca("verificado").sort((a, b) => instante(b.vaga.inicio_em) - instante(a.vaga.inicio_em));
+    const cumpridos = [...comPresenca("verificado"), ...canceladosComPresenca].sort((a, b) => instante(b.vaga.inicio_em) - instante(a.vaga.inicio_em));
     const proximos = dela
       .filter((turno) => turno.estado === "confirmada" && instante(turno.vaga.inicio_em) > agora.getTime())
       .sort((a, b) => instante(a.vaga.inicio_em) - instante(b.vaga.inicio_em));
@@ -83,14 +84,14 @@ export function somarPorProfissional(
     linhas.push({
       id,
       nome: pessoa.nome,
-      funcoes: [...new Set([...(pessoa.funcoes ?? []), ...dePe.map((turno) => turno.vaga.funcao)])].sort((a, b) => a.localeCompare(b, "pt-BR")),
+      funcoes: [...new Set([...(pessoa.funcoes ?? []), ...[...dePe, ...canceladosComPresenca].map((turno) => turno.vaga.funcao)])].sort((a, b) => a.localeCompare(b, "pt-BR")),
       cumpridos: cumpridos.length,
       aguardando: comPresenca("pendente").length,
       semPresenca: comPresenca("nao_verificado").length,
       ultimo: ultimo ? { em: ultimo.vaga.inicio_em, dia: diaCompleto.format(new Date(ultimo.vaga.inicio_em)), funcao: ultimo.vaga.funcao } : null,
       faltas,
       chamaria: resposta ? { resposta: resposta.resposta, positivas: respostas.filter((r) => r.resposta).length, total: respostas.length } : null,
-      emAndamento: agoraMesmo ? formatarPeriodo(agoraMesmo.vaga.inicio_em, agoraMesmo.vaga.fim_em) : null,
+      emAndamento: agoraMesmo ? { periodo: formatarPeriodo(agoraMesmo.vaga.inicio_em, agoraMesmo.vaga.fim_em), chegou: agoraMesmo.checkin_em !== null } : null,
       proximos: proximo ? { total: proximos.length, periodo: formatarPeriodo(proximo.vaga.inicio_em, proximo.vaga.fim_em) } : null,
       naEquipe: equipe ? equipe.has(id) : null,
       temPerfil: bloqueados !== null && !bloqueados.has(id) && pessoa.nome !== NOME_DE_CONTA_ENCERRADA,

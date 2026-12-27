@@ -82,6 +82,8 @@ class GuardaBiometrico(sessaoDesbloqueadaInicial: Boolean) {
             Rotas.CADASTRO,
             Rotas.DESBLOQUEIO,
             Rotas.CONSENTIMENTO_FALHAS,
+            // A sessão já acabou: não há o que proteger, e pedir a biometria de uma conta excluída não faz sentido.
+            Rotas.CONTA_EXCLUIDA,
         )
     }
 }

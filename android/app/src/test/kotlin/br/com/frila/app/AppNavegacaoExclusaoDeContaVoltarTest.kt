@@ -117,6 +117,9 @@ class AppNavegacaoExclusaoDeContaVoltarTest {
         assertFalse("o pedido não pode ser cancelado no meio", pedidoCancelado)
 
         respostaDoServidor.complete(ExclusaoDeContaDto("2026-11-10T12:00:00Z", "2026-11-25", 0))
+        rule.waitUntil(5_000) { rotaAtual() == Rotas.CONTA_EXCLUIDA }
+        // Na tela final, o voltar do sistema faz o mesmo que "Voltar para a entrada".
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.waitUntil(5_000) { rotaAtual() == Rotas.ENTRADA }
 
         assertFalse(pedidoCancelado)

@@ -29,6 +29,7 @@ import { action as recuperarSenhaAction, loader as recuperarSenhaLoader } from "
 import { action as sairAction } from "../app/rotas/sair";
 import { lerEsperaOtpDiretoSegundos, type LeituraDaConfiguracao } from "../app/servidor/configuracao";
 import { middlewareDeSessao } from "../app/servidor/middleware-de-sessao";
+import { textos } from "../app/textos/pt-BR";
 import { argumentos } from "./contratante-apoio";
 
 async function capturaRedirect(chamada: () => unknown | Promise<unknown>): Promise<Response> {
@@ -86,6 +87,8 @@ vi.mock("../app/servidor/deste-ambiente", () => ({
   lerEsperaOtpDiretoDesteAmbiente: () => aberturaMock.lerEsperaOtpDiretoDesteAmbiente(),
 }));
 
+// O tempo fixo da resposta tem teste próprio (recuperar-senha-resposta-unica).
+vi.mock("../app/servidor/tempo-fixo", () => ({ emTempoFixo: (trabalho: Promise<unknown>) => trabalho }));
 vi.mock("../app/servidor/conta", () => ({
   lerMinhaConta: (...args: unknown[]) => contaMock.lerMinhaConta(...args),
 }));
@@ -605,6 +608,11 @@ describe("Regras OTP Web: fallback conservador 60s, teto 3 UI, Confirmar inativo
 
   it("processarConclusaoTentativaOtp bloqueia mesmo código só em erro de código inválido e libera em erro de conexão", () => {
     expect(erroBloqueiaMesmoCodigo("Código errado ou vencido. Confira ou peça outro.")).toBe(true);
+    // O navegador pode repetir o envio que já deu certo: a recusa do segundo não pode dizer que o código estava errado.
+    for (const { erros } of [textos.criarConta, textos.recuperarSenha]) {
+      expect(erros.codigo_invalido).toBe("Código errado, vencido ou já usado. Confira ou peça outro.");
+      expect(erroBloqueiaMesmoCodigo(erros.codigo_invalido)).toBe(true);
+    }
     expect(erroBloqueiaMesmoCodigo("Não deu para falar com o servidor. Tente de novo em instantes.")).toBe(false);
     expect(
       processarConclusaoTentativaOtp({

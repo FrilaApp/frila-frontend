@@ -45,6 +45,7 @@ export const contratanteMembros = {
   },
   convite: {
     tituloDaAba: "Convite · Frila",
+    abrirPainel: "Abrir o Painel",
     titulo: "Convite para uma casa no Frila",
     corpo: "Você recebeu um convite para usar o Frila por uma casa. Confira o código e aceite.",
     entrarAntes: "Para aceitar, entre primeiro com o e-mail que recebeu o convite. Depois, abra o link do convite de novo.",
@@ -54,7 +55,7 @@ export const contratanteMembros = {
     aceitar: "Aceitar convite",
     aceitando: "Aceitando…",
     erros: {
-      convite_invalido: "Este convite não vale mais: já foi usado, venceu ou o código está errado. Peça um novo a quem convidou.",
+      convite_invalido: "Este convite não vale mais: já foi usado, venceu ou o código está errado. Veja no Painel se a casa já aparece; se não aparecer, peça um novo a quem convidou.",
       convite_de_outro_email: "Este convite foi feito para outro e-mail. Entre com o e-mail que recebeu o convite.",
       perfil_incompativel: "Convites de casa são para contas de quem contrata. A sua conta é de profissional.",
       indisponivel: "Não foi possível aceitar agora. Tente novamente.",

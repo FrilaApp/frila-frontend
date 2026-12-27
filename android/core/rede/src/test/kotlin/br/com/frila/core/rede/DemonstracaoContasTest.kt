@@ -34,4 +34,22 @@ class DemonstracaoContasTest {
     fun `debug nao inclui dominios parecidos nem contas comuns`(email: String) {
         assertFalse(DemonstracaoContas.ehContaDeDemonstracao(email, permitirDominioDeTeste = true))
     }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            "revisao-profissional@frilabr.com", "revisao-contratante@frilabr.com",
+            "revisao-profissional@frila.app", "revisao-contratante@frila.app",
+            "  Revisao-Contratante@FRILABR.COM  ",
+        ],
+    )
+    fun `release aceita a lista fechada`(email: String) {
+        assertTrue(DemonstracaoContas.ehContaDeDemonstracao(email))
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["revisao-outro@frilabr.com", "qualquer@frilabr.com", "revisao-profissional@frilabr.com.br"])
+    fun `release nao libera o dominio inteiro`(email: String) {
+        assertFalse(DemonstracaoContas.ehContaDeDemonstracao(email))
+    }
 }

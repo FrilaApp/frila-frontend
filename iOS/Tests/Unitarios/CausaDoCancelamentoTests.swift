@@ -102,4 +102,19 @@ struct CausaDoCancelamentoTests {
         #expect(cancelamento.motivo == nil)
         #expect(cancelamento.canceladaEm == Date(timeIntervalSince1970: 1_790_000_000))
     }
+
+    @Test("A casa não vê motivo de saúde: vira Imprevisto pessoal, sem o detalhe", arguments: [
+        ("Problema de saúde", "Imprevisto pessoal"),
+        ("Problema de saúde: Febre desde ontem", "Imprevisto pessoal"),
+        ("  problema de saude : gripe", "Imprevisto pessoal"),
+        ("Imprevisto pessoal: Viagem", "Imprevisto pessoal: Viagem"),
+        ("Não consigo chegar ao local", "Não consigo chegar ao local"),
+    ])
+    func motivoDeSaudeNaoChegaACasa(recebido: String, mostrado: String) throws {
+        let quando = Date(timeIntervalSince1970: 1_790_000_000)
+        #expect(CancelamentoDaPosicao(causa: .profissional, falta: false, motivo: recebido, canceladaEm: quando).motivo == mostrado)
+        // O painel guardado no aparelho antes da mudança também.
+        let guardado = try JSONSerialization.data(withJSONObject: ["causa": "profissional", "falta": false, "motivo": recebido, "canceladaEm": 0])
+        #expect(try JSONDecoder().decode(CancelamentoDaPosicao.self, from: guardado).motivo == mostrado)
+    }
 }

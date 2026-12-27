@@ -205,7 +205,7 @@ public final class PresencaDoTurnoViewModel {
     }
 
     public var podeFazerCheckin: Bool {
-        (checkin == .naoFeito && dentroDaJanelaDoCheckin) || podeRenovarChegada
+        (checkin == .naoFeito && (isentoDaJanela || dentroDaJanelaDoCheckin)) || podeRenovarChegada
     }
 
     private var dentroDaJanelaDoCheckin: Bool {
@@ -215,9 +215,9 @@ public final class PresencaDoTurnoViewModel {
     }
 
     /// O check-in abre 60 minutos antes do início previsto do turno. Antes disso o botão fica
-    /// desabilitado e a tela exibe aviso informativo (LOJA-M2).
+    /// desabilitado e a tela exibe aviso informativo (LOJA-M2). A conta de demonstração não espera, como no servidor.
     public var checkinAntecipadoDemais: Bool {
-        checkin == .naoFeito && relogio.agora < turno.vaga.periodo.inicio.addingTimeInterval(-60 * 60)
+        checkin == .naoFeito && !isentoDaJanela && relogio.agora < turno.vaga.periodo.inicio.addingTimeInterval(-60 * 60)
     }
 
     /// O servidor aceita o check-out até 60 minutos depois do fim previsto (`fora_da_janela` depois disso).

@@ -51,6 +51,7 @@ import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
 import br.com.frila.core.dominio.modelo.ComprovanteCheckin
 import br.com.frila.core.dominio.modelo.TipoVerificacaoCheckin
+import br.com.frila.core.dominio.regra.enderecoNaTela
 
 // Componentes do redesign que só o turno usa e que ainda não existem no design system (R3).
 // Para subir ao sistema depois: CartaoDeStatusDoTurno, EscolhaBinaria e MensagemDeAcao.
@@ -110,11 +111,22 @@ internal fun CartaoDeStatusDoTurno(
             // Item 242: o endereço da vaga logo abaixo do horário, como o iOS (TelaMeusTurnos.swift:52). O contrato manda `local` sempre;
             // só o `ponto` (o "Ver no mapa") depende do turno confirmado.
             turno.local?.takeIf { it.isNotBlank() }?.let {
-                Text(text = it, style = FrilaTipo.corpo, color = cores.tinta, modifier = Modifier.testTag("local-do-turno-${turno.turnoId}"))
+                Text(text = enderecoNaTela(it), style = FrilaTipo.corpo, color = cores.tinta, modifier = Modifier.testTag("local-do-turno-${turno.turnoId}"))
             }
             turno.quemRecebeNaTela?.let { Text(text = stringResource(R.string.turno_quem_recebe, it), style = FrilaTipo.corpo, color = cores.tinta) }
             turno.observacoesNaTela?.let { Text(text = stringResource(R.string.turno_observacoes, it), style = FrilaTipo.corpo, color = cores.tinta) }
             Text(text = turno.valorFormatado, style = FrilaTipo.rotuloSecundario, color = cores.tinta)
+            val causaCancelamento = turno.causaDoCancelamentoNaTela
+            val faltaCancelamento = turno.faltaNoCancelamentoNaTela
+            if (causaCancelamento != null || faltaCancelamento != null) {
+                Column(
+                    modifier = Modifier.testTag("cancelamento-do-turno-${turno.turnoId}"),
+                    verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.junto),
+                ) {
+                    causaCancelamento?.let { Text(text = it, style = FrilaTipo.corpo, color = cores.tinta) }
+                    faltaCancelamento?.let { Text(text = it, style = FrilaTipo.apoio, color = cores.tintaSuave) }
+                }
+            }
             if (selo.etapa != null) {
                 Spacer(modifier = Modifier.height(FrilaEspacamento.item))
                 LinhaDeEtapas(etapas = EtapasDoTurno, atual = selo.etapa)

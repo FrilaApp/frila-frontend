@@ -68,6 +68,7 @@ import br.com.frila.feature.vagas.painel.RepublicarPosicoesRestantesViewModel
 import br.com.frila.feature.vagas.painel.RepublicarVagaViewModel
 import br.com.frila.feature.vagas.painel.SecaoMinhasVagas
 import br.com.frila.feature.vagas.painel.TextosCancelarVaga
+import br.com.frila.feature.vagas.painel.TextosPararDeProcurar
 import br.com.frila.feature.vagas.painel.TextosRepublicarPosicoesRestantes
 import br.com.frila.feature.vagas.painel.TextosRepublicarVaga
 import io.mockk.coEvery
@@ -159,6 +160,8 @@ class AppNavegacaoLote2Test {
     )
 
     private var itensDeMinhasVagas = listOf(itemDaVaga())
+    private lateinit var minhasVagas: MinhasVagasViewModel
+    private var recusaDeCancelar: Exception? = null
 
     private fun candidatura(estado: String = "pendente") = CandidaturaDto(
         id = "c1", vaga = VagaResumoDto("v7", "Barman", "SQN 108", "Asa Norte", "2026-12-01T21:00:00Z", "2026-12-02T03:00:00Z", 16_000),
@@ -200,7 +203,7 @@ class AppNavegacaoLote2Test {
             every { estado } returns MutableStateFlow(EstadoPerfil(status = StatusPerfil.SUCESSO))
         }
         val feed = mockk<FeedVagasViewModel>(relaxed = true) { every { estado } returns MutableStateFlow(EstadoFeed(status = StatusFeed.SUCESSO)) }
-        val minhasVagas = mockk<MinhasVagasViewModel>(relaxed = true) {
+        minhasVagas = mockk<MinhasVagasViewModel>(relaxed = true) {
             every { estado } returns MutableStateFlow(EstadoMinhasVagas(lista = ListaMinhasVagas.Sucesso(itensDeMinhasVagas)))
             every { nomeEstabelecimento } returns "Bar est-1"
         }
@@ -220,7 +223,7 @@ class AppNavegacaoLote2Test {
                         viewModel { (_: String, _: String?, _: String?) -> minhasVagas }
                         viewModel { (vagaId: String, inicioDaVaga: Instant?) ->
                             canceladas += vagaId to inicioDaVaga
-                            CancelarVagaViewModel(vagaId, inicioDaVaga, cancelar = { _, _ -> error("o teste não cancela") }, escopo = escopo)
+                            CancelarVagaViewModel(vagaId, inicioDaVaga, cancelar = { _, _ -> throw recusaDeCancelar ?: IllegalStateException("o teste não cancela") }, escopo = escopo)
                         }
                         viewModel { (vagaId: String, selecao: Boolean, duracao: Duration) ->
                             republicadas += Triple(vagaId, selecao, duracao)
@@ -234,6 +237,7 @@ class AppNavegacaoLote2Test {
                             aberturas += vagaId
                             AberturaDeVagaViewModel(vagaId, buscarDetalhe = { detalheDoServidor() }, escopo = escopo)
                         }
+                        bloqueioDeAlvoDeTeste()
                         viewModel { params ->
                             val vaga = params.get<VagaAbertaDto>()
                             val detalhe = params.getOrNull<VagaDto>()
@@ -355,6 +359,28 @@ class AppNavegacaoLote2Test {
             assertEquals("v1", canceladas.single().first)
             assertEquals(itensDeMinhasVagas.single().inicio, canceladas.single().second)
         }
+    }
+
+    @Test
+    fun `a recusa de cancelar a vaga leva a pergunta de parar de procurar, em Minhas vagas`() {
+        itensDeMinhasVagas = listOf(itemDaVaga(podeCancelar = true).copy(podePararDeProcurar = true))
+        recusaDeCancelar = br.com.frila.core.rede.ErroDaApi(
+            br.com.frila.core.dominio.modelo.CodigoErroAPI.POSICAO_NAO_CANCELAVEL, "posicao_nao_cancelavel", "presenca_confirmada", "x",
+        )
+        montar(Rotas.minhasVagas("est-1", "Bar est-1"))
+        esperarTexto(TextosCancelarVaga.TITULO)
+        rule.onAllNodesWithText(TextosCancelarVaga.TITULO)[0].performScrollTo().performClick()
+        esperarTexto(TextosCancelarVaga.MOTIVO_MOVIMENTO_MENOR)
+        rule.onAllNodesWithText(TextosPararDeProcurar.PODE_PARAR).assertCountEquals(0)
+
+        rule.onNodeWithText(TextosCancelarVaga.MOTIVO_MOVIMENTO_MENOR).performClick()
+        rule.onNodeWithText(TextosCancelarVaga.CONFIRMAR).performClick()
+        esperarTexto(TextosPararDeProcurar.PODE_PARAR)
+        rule.onNodeWithText(TextosPararDeProcurar.BOTAO).performClick()
+
+        rule.waitForIdle()
+        rule.runOnIdle { assertEquals(Rotas.MINHAS_VAGAS, rotaAtual()) }
+        verify(exactly = 1) { minhasVagas.perguntarSeParaDeProcurar("v1") }
     }
 
     @Test
@@ -498,7 +524,7 @@ class AppNavegacaoLote2Test {
         esperarTag(ENTRADA_BLOQUEIOS)
         rule.onNodeWithTag(ENTRADA_BLOQUEIOS).performClick()
 
-        esperarTexto(TextosBloqueios.EXPLICACAO)
+        esperarTexto(TextosBloqueios.VAZIO_TITULO)
         rule.runOnIdle {
             assertEquals(Rotas.BLOQUEIOS, rotaAtual())
             assertTrue(bloqueiosLidos >= 1)

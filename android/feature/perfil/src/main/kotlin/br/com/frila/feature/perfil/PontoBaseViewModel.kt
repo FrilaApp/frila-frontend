@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 
 /** Uma opção de ponto base: o nome que a pessoa lê e o ponto que vai ao servidor. */
@@ -39,6 +40,14 @@ data class EstadoPontoBase(
     val funcoesEscolhidas: Set<String> = emptySet(),
     /** O ponto base salvo ao abrir fica fora do DF (gravado por outro app, como o iOS, que aceita e avisa: decisão A6 da PO). */
     val pontoSalvoForaDoDF: Boolean = false,
+    /** Busca de endereço com sugestões (mesma base do cadastro de estabelecimento). */
+    val buscaEnderecoDisponivel: Boolean = false,
+    val consultaEndereco: String = "",
+    val buscandoEndereco: Boolean = false,
+    val sugestoesEndereco: List<OpcaoDePontoBase> = emptyList(),
+    val erroBuscaEndereco: String? = null,
+    val buscaEnderecoRealizada: Boolean = false,
+    internal val versaoBuscaEndereco: Long = 0,
 ) {
     /**
      * Aviso informativo, nunca bloqueante: o ponto que vale agora (o escolhido ou, sem escolha, o salvo) fica fora do DF.
@@ -64,11 +73,18 @@ class PontoBaseViewModel(
     private val criarPerfil: suspend (DadosDoPerfilProfissionalDto) -> PerfilProfissionalDto,
     private val atualizarPerfil: suspend (AlteracaoDoPerfilProfissionalDto) -> PerfilProfissionalDto,
     escopo: CoroutineScope? = null,
+    private val buscarEnderecos: (suspend (String) -> List<OpcaoDePontoBase>)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
+    private var buscaJob: Job? = null
 
-    private val _estado = MutableStateFlow(EstadoPontoBase(opcoes = opcoes))
+    private val _estado = MutableStateFlow(
+        EstadoPontoBase(
+            opcoes = opcoes,
+            buscaEnderecoDisponivel = buscarEnderecos != null,
+        ),
+    )
     val estado: StateFlow<EstadoPontoBase> = _estado.asStateFlow()
 
     fun carregar(): Job {
@@ -98,7 +114,69 @@ class PontoBaseViewModel(
         }
     }
 
-    fun escolher(opcao: OpcaoDePontoBase) = _estado.update { it.copy(escolhida = opcao, erro = null) }
+    fun escolher(opcao: OpcaoDePontoBase) = _estado.update {
+        if (opcao !in it.opcoes && opcao !in it.sugestoesEndereco) return@update it
+        it.copy(escolhida = opcao, erro = null, erroBuscaEndereco = null)
+    }
+
+    fun aoMudarConsultaEndereco(consulta: String) {
+        if (consulta == _estado.value.consultaEndereco) return
+        buscaJob?.cancel()
+        _estado.update {
+            it.copy(
+                consultaEndereco = consulta,
+                buscandoEndereco = false,
+                sugestoesEndereco = emptyList(),
+                escolhida = it.escolhida?.takeIf { opcao -> opcao in it.opcoes },
+                erroBuscaEndereco = null,
+                buscaEnderecoRealizada = false,
+                versaoBuscaEndereco = it.versaoBuscaEndereco + 1,
+            )
+        }
+    }
+
+    /** Busca sugestões de endereço usando o geocodificador injetado, cancelando busca anterior. */
+    fun buscarEndereco(): Job {
+        val buscador = buscarEnderecos ?: return escopoDeTrabalho.launch { }
+        buscaJob?.cancel()
+        val inicio = _estado.updateAndGet {
+            it.copy(
+                buscandoEndereco = it.consultaEndereco.isNotBlank(),
+                sugestoesEndereco = emptyList(),
+                escolhida = it.escolhida?.takeIf { opcao -> opcao in it.opcoes },
+                erroBuscaEndereco = null,
+                buscaEnderecoRealizada = false,
+                versaoBuscaEndereco = it.versaoBuscaEndereco + 1,
+            )
+        }
+        val consulta = inicio.consultaEndereco.trim()
+        if (consulta.isEmpty()) return escopoDeTrabalho.launch { }
+
+        val novoJob = escopoDeTrabalho.launch {
+            var mensagem: String? = null
+            val encontradas = try {
+                buscador(consulta)
+            } catch (erro: CancellationException) {
+                throw erro
+            } catch (erro: Exception) {
+                mensagem = mensagemDe(erro, TextosPontoBase.ERRO_BUSCA_ENDERECO)
+                emptyList()
+            }
+            _estado.update {
+                if (it.versaoBuscaEndereco != inicio.versaoBuscaEndereco ||
+                    it.consultaEndereco != inicio.consultaEndereco
+                ) return@update it
+                it.copy(
+                    buscandoEndereco = false,
+                    sugestoesEndereco = encontradas,
+                    erroBuscaEndereco = mensagem,
+                    buscaEnderecoRealizada = true,
+                )
+            }
+        }
+        buscaJob = novoJob
+        return novoJob
+    }
 
     fun alternarFuncao(id: String) = _estado.update {
         it.copy(funcoesEscolhidas = if (id in it.funcoesEscolhidas) it.funcoesEscolhidas - id else it.funcoesEscolhidas + id, erro = null)

@@ -254,6 +254,15 @@ class TelaPublicarVagaTest {
         rule.onNodeWithText(TextosPublicarVaga.TRAJE).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(TextosPublicarVaga.RATEIO).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(TextosPublicarVaga.OBSERVACOES).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Não escreva endereço, nome ou telefone aqui. Todo profissional que abrir a vaga vê este texto.")
+            .performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `o aviso das observacoes continua a vista quando o campo tem erro`() {
+        montar(estado { copy(errosDeCampo = mapOf(CampoPublicacao.OBSERVACOES to TextosPublicarVaga.CAMPO_INVALIDO)) })
+
+        rule.onNodeWithText(TextosPublicarVaga.OBSERVACOES_AVISO).performScrollTo().assertIsDisplayed()
     }
 
     @Test

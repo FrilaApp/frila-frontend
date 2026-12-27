@@ -211,9 +211,9 @@ class EditarServicosViewModel(
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: ErroDaApi) {
-                _estado.update { it.copy(carregando = false, erro = mensagemDeErro(erro)) }
+                _estado.update { it.copy(carregando = false, erro = mensagemDeErro(erro, TextosChamadaProfissional.SERVICOS_ERRO_AO_CARREGAR)) }
             } catch (_: Exception) {
-                _estado.update { it.copy(carregando = false, erro = TextosChamadaProfissional.ERRO) }
+                _estado.update { it.copy(carregando = false, erro = TextosChamadaProfissional.SERVICOS_ERRO_AO_CARREGAR) }
             } finally {
                 carregandoAgora = false
             }
@@ -262,9 +262,9 @@ class EditarServicosViewModel(
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: ErroDaApi) {
-                _estado.update { it.copy(salvando = false, erro = mensagemDeErro(erro), campoComErro = campoDoErro(erro)) }
+                _estado.update { it.copy(salvando = false, erro = mensagemDeErro(erro, TextosChamadaProfissional.SERVICOS_ERRO_AO_SALVAR), campoComErro = campoDoErro(erro)) }
             } catch (_: Exception) {
-                _estado.update { it.copy(salvando = false, erro = TextosChamadaProfissional.ERRO) }
+                _estado.update { it.copy(salvando = false, erro = TextosChamadaProfissional.SERVICOS_ERRO_AO_SALVAR) }
             }
         }
     }
@@ -272,12 +272,12 @@ class EditarServicosViewModel(
     private fun campoDoErro(erro: ErroDaApi): String? =
         erro.detalhes.takeIf { erro.codigo == CodigoErroAPI.CAMPO_INVALIDO }
 
-    private fun mensagemDeErro(erro: ErroDaApi): String = when {
+    private fun mensagemDeErro(erro: ErroDaApi, generica: String): String = when {
         erro.recursoDesligado -> TextosChamadaProfissional.DESLIGADO
         erro.contaSuspensa -> TextosChamadaProfissional.CONTA_SUSPENSA
         erro.codigo == CodigoErroAPI.PERFIL_INCOMPATIVEL -> TextosChamadaProfissional.SO_PROFISSIONAL
         erro.codigo == CodigoErroAPI.FUNCAO_NAO_MARCADA -> TextosChamadaProfissional.SERVICOS_FUNCAO_NAO_MARCADA
         erro.codigo == CodigoErroAPI.CAMPO_INVALIDO -> TextosChamadaProfissional.campo(erro.detalhes)
-        else -> TextosChamadaProfissional.ERRO
+        else -> generica
     }
 }

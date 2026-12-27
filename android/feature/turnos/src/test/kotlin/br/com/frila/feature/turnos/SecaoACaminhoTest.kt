@@ -1,5 +1,6 @@
 package br.com.frila.feature.turnos
 
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -116,24 +117,28 @@ class SecaoACaminhoTest {
         )
     }
 
+    private var checkin: CheckinViewModel? = null
+    private val checkinJson = """{"turno_id":"t1","registrado_em":"2026-11-01T20:50:00Z","tipo":"manual","verificacao":"pendente"}"""
+
     private fun montarTela(vm: MeusTurnosViewModel, aoAvisarACaminho: ((ItemTurno) -> Unit)?) {
         compose.setContent {
             FrilaTheme {
                 TelaMeusTurnos(
                     viewModel = vm,
                     criarCheckinViewModel = { t ->
-                        CheckinViewModel(
+                        remember(t.turnoId) { CheckinViewModel(
                             turnoId = t.turnoId,
                             coordenadaDaVaga = null,
                             servicoTurnos = ServicoTurnos(
-                                ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine { respond("") }),
+                                ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine { respond(checkinJson, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json")) }),
                             ),
                             provedorDeLocalizacao = object : ProvedorDeLocalizacao {
                                 override suspend fun obterCoordenadaAtual(): Coordenada? = null
                                 override fun temPermissaoDeLocalizacao(): Boolean = false
                                 override fun isGpsAtivado(): Boolean = false
                             },
-                        )
+                            escopo = CoroutineScope(Dispatchers.Unconfined),
+                        ).also { checkin = it } }
                     },
                     relogio = { naJanela },
                     aoAvisarACaminho = aoAvisarACaminho,
@@ -153,6 +158,22 @@ class SecaoACaminhoTest {
 
             compose.onNodeWithText(TextosACaminho.BOTAO).performScrollTo().performClick()
             assertEquals(listOf("t1"), avisados)
+        }
+    }
+
+    @Test
+    fun `depois do check-in o botao some sem esperar a lista ser relida`() {
+        runBlocking {
+            val vm = viewModel()
+            vm.carregar().join()
+            montarTela(vm) { }
+            compose.onNodeWithText(TextosACaminho.BOTAO).assertExists()
+
+            checkin!!.prosseguirCheckinManual().join()
+            compose.waitForIdle()
+
+            compose.onNodeWithText("Check-in manual, aguardando confirmação do contratante").assertExists()
+            compose.onAllNodesWithText(TextosACaminho.BOTAO).assertCountEquals(0)
         }
     }
 

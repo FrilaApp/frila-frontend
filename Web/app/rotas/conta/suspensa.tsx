@@ -1,9 +1,13 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
+import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { contestarSuspensao, lerSituacaoDaConta, RELATO_MINIMO } from "../../servidor/conta/suspensao";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { dataCivil, dataDoInstante, protocoloCurto } from "../../servidor/protocolo";
+import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/suspensa";
 
@@ -31,13 +35,16 @@ export async function loader({ context }: Route.LoaderArgs) {
   };
 }
 
+export const handle = { duvidaSemResposta: true };
+
 /** Não devolve o relato: depois de enviada (ou no reenvio, 409), a tela relê a situação e mostra o protocolo. */
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
   const formulario = await request.formData();
-  const resultado = await contestarSuspensao(apiDoUsuario(sessao), String(formulario.get("relato") ?? ""));
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
+  const resultado = await contestarSuspensao(envio.api, String(formulario.get("relato") ?? ""));
   if (!resultado.ok && resultado.motivo === "sem_sessao") throw redirect("/entrar");
-  return { resultado: resultado.ok ? ("enviada" as const) : resultado.motivo === "sem_sessao" ? ("indisponivel" as const) : resultado.motivo };
+  return envio.comDuvida({ resultado: resultado.ok ? ("enviada" as const) : resultado.motivo === "sem_sessao" ? ("indisponivel" as const) : resultado.motivo });
 }
 
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
@@ -46,14 +53,18 @@ const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-6 text-xl fon
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function ContaSuspensa({ loaderData, actionData }: Route.ComponentProps) {
   const enviando = useNavigation().state !== "idle";
+  const certa = semDuvida(actionData);
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
-      {actionData?.resultado ? (
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.contestacao} para="tela" />
+      {certa?.resultado === "enviada" ? (
         <p role="status" className="font-semibold">
-          {t.resultado[actionData.resultado]}
+          {t.resultado[certa.resultado]}
         </p>
+      ) : certa ? (
+        <ErroGeral focar={certa}>{t.resultado[certa.resultado]}</ErroGeral>
       ) : null}
       {loaderData.estado === "indisponivel" ? <p role="alert">{t.indisponivel}</p> : null}
       {loaderData.estado === "ativa" ? <p>{t.ativa}</p> : null}

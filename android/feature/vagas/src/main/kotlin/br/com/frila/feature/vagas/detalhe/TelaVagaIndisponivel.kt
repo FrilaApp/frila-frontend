@@ -19,6 +19,9 @@ enum class MotivoIndisponibilidadeVaga {
     PREENCHIDA,
     ENCERRADA,
     NAO_ENCONTRADA,
+
+    /** O profissional bloqueou a casa com a vaga aberta, ou abriu a vaga de uma casa que já bloqueou nesta sessão. */
+    CASA_BLOQUEADA,
 }
 
 /**
@@ -58,6 +61,10 @@ object TextosVagaIndisponivel {
     const val NAO_ENCONTRADA_MENSAGEM =
         "Esta vaga não está mais disponível. Volte para a lista e escolha outra."
 
+    const val CASA_BLOQUEADA_TITULO = "Você bloqueou este estabelecimento"
+    const val CASA_BLOQUEADA_MENSAGEM =
+        "As vagas dele não aparecem mais para você. Para desfazer, abra Conta e toque em \"Pessoas e locais bloqueados\"."
+
     /**
      * Resolve o par (título, mensagem) de acordo com o motivo e o contexto da candidatura
      * (paridade exata com `TelaVagaIndisponivel.textos(...)` em `DestinosDoAviso.swift:182-197`).
@@ -70,6 +77,9 @@ object TextosVagaIndisponivel {
         candidaturaExpirada: Boolean = false,
     ): Pair<String, String> {
         return when {
+            motivo == MotivoIndisponibilidadeVaga.CASA_BLOQUEADA -> {
+                Pair(CASA_BLOQUEADA_TITULO, CASA_BLOQUEADA_MENSAGEM)
+            }
             candidatura == EstadoCandidatura.RECUSADA -> {
                 Pair(RECUSADA_TITULO, RECUSADA_MENSAGEM)
             }

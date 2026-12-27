@@ -50,7 +50,7 @@ class CancelamentosNaFilaTest {
         fun tela(comFila: Boolean = true): Tela {
             val registrar: (EventoDeTelemetria, String?, String?) -> Unit = { e, v, t -> eventos += Triple(e, v, t) }
             if (casa) {
-                val vm = CancelarVagaViewModel("vaga", toque, vagas::cancelarVaga, relogio = { toque }, escopo = escopo,
+                val vm = CancelarVagaViewModel("vaga", toque.plusSeconds(3600), vagas::cancelarVaga, relogio = { toque }, escopo = escopo,
                     filaDeAcoes = if (comFila) fila else null, contaAtual = { conta }, registrarEvento = registrar)
                 return Tela(vm::confirmar, { vm.escolherMotivo(MotivoDeCancelamentoDaVaga.OUTRO); vm.mudarDetalhes(it) },
                     { vm.estado.value.naFila }, { vm.estado.value.erro }, { vm.estado.value.concluida })

@@ -1,5 +1,7 @@
 package br.com.frila.feature.vagas.painel
 
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -349,5 +351,13 @@ class TelaMinhasVagasTest {
         montar(sucesso(item("v1")))
 
         assertEquals(0, rule.onAllNodesWithText("Acompanhar turno", substring = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `sem lugar que reste o cartao diz o estado e nao conta posicoes`() {
+        montar(sucesso(item("v1", secao = SecaoMinhasVagas.ENCERRADAS).copy(totalPosicoes = null, estadoSemLugar = "Vaga cancelada", confirmadas = 0)))
+
+        rule.onNodeWithText("Vaga cancelada", substring = true).performScrollTo().assertIsDisplayed()
+        rule.onAllNodesWithText("posiç", substring = true).assertCountEquals(0)
     }
 }

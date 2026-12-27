@@ -28,11 +28,10 @@ const val TERMOS_VERSAO_ANTERIOR = "2026-11-13"
 private const val MENSAGEM_CADASTRO_INDISPONIVEL = "Não foi possível concluir o cadastro. Tente de novo em instantes."
 
 /**
- * Tela de cadastro: o perfil (profissional ou contratante, fixo na conta: RN25), Nome, CPF, Data de Nascimento e
- * aceite de termos.
- * Validação de maioridade (RN20), e dígitos verificadores de CPF.
- * Com login por documento ativo, envia CPF do profissional em `criar_conta` (contrato 0.2.124).
- * Com a flag desligada, preserva a validação e o payload legados.
+ * Tela de cadastro: o perfil (profissional ou contratante, fixo na conta: RN25), Nome, Data de Nascimento e
+ * aceite de termos. Validação de maioridade (RN20).
+ * Com login por documento ativo, pede o CPF do profissional, confere os dígitos e o envia em `criar_conta` (contrato 0.2.124).
+ * Com a flag desligada, não há CPF: nem campo, nem exigência, nem envio.
  *
  * `escopo` é nulo em produção (usa `viewModelScope`); testes injetam um escopo dedicado.
  * [concluirCadastro] devolve o [Job] do envio (ou `null` quando a validação recusa antes da rede).
@@ -58,11 +57,8 @@ class CadastroViewModel(
     }
 
     fun aoMudarCpf(novoCpf: String) {
-        val digitos = if (loginDocumentoAtivo) {
-            DocumentoLogin.normalizar(novoCpf).filter { it in '0'..'9' }.take(11)
-        } else {
-            novoCpf.filter { it.isDigit() }.take(11)
-        }
+        if (!loginDocumentoAtivo) return
+        val digitos = DocumentoLogin.normalizar(novoCpf).filter { it in '0'..'9' }.take(11)
         val valido = digitos.length < 11 || ValidadorCpf.ehValido(digitos)
         _estado.update {
             it.copy(
@@ -172,11 +168,11 @@ class CadastroViewModel(
 
         val exigirCpf = atual.exigeCpf
         if (exigirCpf && atual.cpf.isBlank()) {
-            _estado.update { it.copy(erro = "Informe seu CPF.") }
+            _estado.update { it.copy(erro = MENSAGEM_CPF_OBRIGATORIO) }
             return null
         }
 
-        if (exigirCpf && ((loginDocumentoAtivo && !DocumentoLogin.formatoValido(atual.cpf, somenteCpf = true)) || !ValidadorCpf.ehValido(atual.cpf))) {
+        if (exigirCpf && (!DocumentoLogin.formatoValido(atual.cpf, somenteCpf = true) || !ValidadorCpf.ehValido(atual.cpf))) {
             _estado.update { it.copy(erro = MENSAGEM_CPF_INVALIDO) }
             return null
         }

@@ -19,6 +19,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTheme
 import br.com.frila.core.localizacao.ProvedorDeLocalizacao
@@ -56,10 +60,11 @@ class TelaCheckoutECodigoTest {
 
     private val semLocalizacao = object : ProvedorDeLocalizacao {
         override suspend fun obterCoordenadaAtual(): Coordenada? = null
-        override fun temPermissaoDeLocalizacao(): Boolean = false
+        override fun temPermissaoDeLocalizacao(): Boolean = true
         override fun isGpsAtivado(): Boolean = false
     }
 
+    private val antesDoInicio = Instant.parse("2026-11-01T20:30:00Z")
     private val noMeioDoTurno = Instant.parse("2026-11-01T23:00:00Z")
     private val logoDepoisDoFim = Instant.parse("2026-11-02T03:30:00Z")
     private val passouDaJanelaDoCheckout = Instant.parse("2026-11-02T04:10:00Z")
@@ -108,6 +113,9 @@ class TelaCheckoutECodigoTest {
         statusDoCheckout: HttpStatusCode = HttpStatusCode.OK,
         corpoDoCheckout: String = registroJson,
         validacao: ValidacaoDoCodigoViewModel? = null,
+        relogio: () -> Instant = { agora },
+        esperar: suspend (Long) -> Unit = { kotlinx.coroutines.awaitCancellation() },
+        dono: LifecycleOwner? = null,
     ): Rede {
         val meusTurnos = MeusTurnosViewModel(
             servicoTurnos = ServicoTurnos(
@@ -122,7 +130,10 @@ class TelaCheckoutECodigoTest {
         val criador: (@Composable (turno: ItemTurno) -> ValidacaoDoCodigoViewModel)? = validacao?.let { vm -> { _ -> vm } }
         compose.setContent {
             FrilaTheme {
-                CompositionLocalProvider(LocalCriarValidacaoDoCodigo provides criador) {
+                CompositionLocalProvider(
+                    LocalCriarValidacaoDoCodigo provides criador,
+                    LocalLifecycleOwner provides (dono ?: LocalLifecycleOwner.current),
+                ) {
                     TelaMeusTurnos(
                         viewModel = meusTurnos,
                         criarCheckinViewModel = { item ->
@@ -137,7 +148,8 @@ class TelaCheckoutECodigoTest {
                                 )
                             }
                         },
-                        relogio = { agora },
+                        relogio = relogio,
+                        esperar = esperar,
                     )
                 }
             }
@@ -156,9 +168,64 @@ class TelaCheckoutECodigoTest {
         compose.onNodeWithText(TextosCheckoutECodigo.BOTAO_CHECKOUT).performScrollTo()
             .assertHeightIsAtLeast(FrilaMetricas.alvoMinimo).performClick()
 
+        compose.onNodeWithText(TextosCheckoutECodigo.CONFIRMAR_CHECKOUT_MENSAGEM).assertIsDisplayed()
+        assertEquals("o toque sozinho não registra nada", emptyList<String>(), rede.caminhos)
+        compose.onNodeWithText(TextosCheckoutECodigo.CONFIRMAR_CHECKOUT).performClick()
+
         compose.waitUntil(5_000) { contar(TextosCheckoutECodigo.CHECKOUT_FEITO) > 0 }
         assertEquals(listOf("/rest/v1/rpc/fazer_checkout"), rede.caminhos)
         assertEquals(0, contar(TextosCheckoutECodigo.BOTAO_CHECKOUT))
+    }
+
+    @Test
+    fun `voltar na confirmacao nao registra nada e o botao continua`() {
+        val rede = montar(turnoJson(), noMeioDoTurno)
+
+        compose.onNodeWithText(TextosCheckoutECodigo.BOTAO_CHECKOUT).performScrollTo().performClick()
+        compose.onNodeWithText(TextosCheckoutECodigo.CONFIRMAR_CHECKOUT_VOLTAR).performClick()
+
+        assertEquals(0, contar(TextosCheckoutECodigo.CONFIRMAR_CHECKOUT))
+        assertEquals(emptyList<String>(), rede.caminhos)
+        compose.onNodeWithText(TextosCheckoutECodigo.BOTAO_CHECKOUT).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `antes do inicio nao ha check-out e ele aparece sozinho na hora, com a tela aberta`() {
+        var hora = antesDoInicio
+        val pedidas = java.util.concurrent.CopyOnWriteArrayList<Long>()
+        val chegouAHora = kotlinx.coroutines.CompletableDeferred<Unit>()
+        montar(
+            turnoJson(checkinEm = "2026-11-01T20:20:00Z"), antesDoInicio,
+            relogio = { hora },
+            esperar = { ms -> pedidas += ms; chegouAHora.await() },
+        )
+
+        assertEquals(0, contar(TextosCheckoutECodigo.BOTAO_CHECKOUT))
+        assertEquals("a espera vai em passos curtos", listOf(30_000L), pedidas)
+
+        hora = Instant.parse("2026-11-01T21:00:00Z")
+        chegouAHora.complete(Unit)
+
+        compose.waitUntil(5_000) { contar(TextosCheckoutECodigo.BOTAO_CHECKOUT) > 0 }
+    }
+
+    /** O celular dormiu com a tela aberta: a espera ficou parada e só a volta à tela diz que a hora passou. */
+    @Test
+    fun `quem volta a tela depois do inicio ve o check-out mesmo com a espera parada`() {
+        val dono = object : LifecycleOwner {
+            val registro = LifecycleRegistry.createUnsafe(this)
+            override val lifecycle: Lifecycle get() = registro
+        }
+        compose.runOnUiThread { dono.registro.currentState = Lifecycle.State.RESUMED }
+        var hora = antesDoInicio
+        montar(turnoJson(checkinEm = "2026-11-01T20:20:00Z"), antesDoInicio, relogio = { hora }, dono = dono)
+        assertEquals(0, contar(TextosCheckoutECodigo.BOTAO_CHECKOUT))
+
+        compose.runOnUiThread { dono.registro.currentState = Lifecycle.State.CREATED }
+        hora = Instant.parse("2026-11-01T21:05:00Z")
+        compose.runOnUiThread { dono.registro.currentState = Lifecycle.State.RESUMED }
+
+        compose.waitUntil(5_000) { contar(TextosCheckoutECodigo.BOTAO_CHECKOUT) > 0 }
     }
 
     @Test
@@ -206,6 +273,7 @@ class TelaCheckoutECodigoTest {
         )
 
         compose.onNodeWithText(TextosCheckoutECodigo.BOTAO_CHECKOUT).performScrollTo().performClick()
+        compose.onNodeWithText(TextosCheckoutECodigo.CONFIRMAR_CHECKOUT).performClick()
 
         compose.waitUntil(5_000) { contar(TextosCheckoutECodigo.CHECKOUT_FORA_DA_JANELA) > 0 }
         compose.onNodeWithText(TextosCheckoutECodigo.BOTAO_CHECKOUT_TENTAR_DE_NOVO).performScrollTo()
@@ -313,8 +381,37 @@ class TelaCheckoutECodigoTest {
     }
 
     @Test
+    fun `com o check-in pendente da para registrar a chegada de novo, e sem localizacao nada e enviado (D22)`() {
+        val rede = montar(manualPendente, noMeioDoTurno, validacao = validacao(Envios()))
+        compose.onNodeWithText(TextosCheckin.NOVA_CHEGADA_AJUDA).performScrollTo().assertIsDisplayed()
+
+        compose.onNodeWithText(TextosCheckin.BOTAO_NOVA_CHEGADA).performScrollTo()
+            .assertHeightIsAtLeast(FrilaMetricas.alvoMinimo).performClick()
+
+        compose.waitUntil(5_000) { contar(TextosCheckin.NOVA_CHEGADA_SEM_LOCALIZACAO) > 0 }
+        assertEquals(emptyList<String>(), rede.caminhos)
+        compose.onNodeWithText(TextosCheckin.BOTAO_NOVA_CHEGADA).performScrollTo().assertIsEnabled()
+    }
+
+    @Test
+    fun `depois do check-out nao ha nova chegada`() {
+        val saiu = turnoJson(checkinTipo = "manual", verificacao = "pendente", checkoutEm = "2026-11-01T22:50:00Z")
+        montar(saiu, noMeioDoTurno, validacao = validacao(Envios()))
+
+        assertEquals(0, contar(TextosCheckin.BOTAO_NOVA_CHEGADA))
+    }
+
+    @Test
+    fun `depois do fim do turno nao ha nova chegada, que o servidor recusaria`() {
+        montar(manualPendente, logoDepoisDoFim, validacao = validacao(Envios()))
+
+        assertEquals(0, contar(TextosCheckin.BOTAO_NOVA_CHEGADA))
+    }
+
+    @Test
     fun `sem a confirmacao por codigo ligada a tela e a de antes, sem campo`() {
         montar(manualPendente, noMeioDoTurno, validacao = null)
+        assertEquals(0, contar(TextosCheckin.BOTAO_NOVA_CHEGADA))
 
         assertEquals(0, contar(TextosCheckoutECodigo.BOTAO_CONFIRMAR_CODIGO))
         assertEquals(0, compose.onAllNodesWithTag("campo-do-codigo").fetchSemanticsNodes().size)

@@ -15,18 +15,26 @@ public final class AcompanharChamadasViewModel {
     /// publicar. Calculada no `carregar()`, nunca no toque, para o botão nem aparecer.
     public private(set) var vagaEncerrada = false
 
+    /// A vaga como o painel a trouxe: diz se quem aceitou saiu. `nil` quando a tela abre só com o id (resumo do envio).
+    public private(set) var vaga: VagaNoPainel?
+    let estabelecimentoID: UUID?
     private let api: any ApiCliente
     private let formatador = FormatadorFrila()
     private let agora: @Sendable () -> Date
     private let novaChave: @Sendable () -> UUID
     private var encerradaPeloServidor = false
+    /// A chamada de quem saiu pode ter ficado fora da página lida: com a leitura feita, o painel basta para publicar.
+    private var leuAsChamadas = false
     /// A chave de "publicar para todos" nasce uma vez: se a resposta se perde, tocar de novo reenvia a mesma chave e o
     /// servidor devolve a mesma vaga, nunca uma segunda. Só uma recusa definitiva a solta (paridade com o Android).
     private var chaveDaPublicacao: UUID?
 
-    public init(vagaID: UUID, api: any ApiCliente, agora: @escaping @Sendable () -> Date = Date.init,
+    public init(vagaID: UUID, vaga: VagaNoPainel? = nil, estabelecimentoID: UUID? = nil, api: any ApiCliente,
+                agora: @escaping @Sendable () -> Date = Date.init,
                 novaChave: @escaping @Sendable () -> UUID = UUID.init) {
         self.vagaID = vagaID
+        self.vaga = vaga
+        self.estabelecimentoID = estabelecimentoID
         self.api = api
         self.agora = agora
         self.novaChave = novaChave
@@ -36,10 +44,35 @@ public final class AcompanharChamadasViewModel {
         chamadas.contains { $0.estado == .aceita }
     }
 
+    public var temChamadaAberta: Bool { chamadas.contains { $0.estado == .aberta } }
+
+    /// Alguém ocupou a vaga e saiu: a posição reabriu sem ser oferecida a ninguém (RN12), e a chamada continua `aceita`.
+    public var posicaoReaberta: Bool { vaga?.soPorChamada == true && vaga?.causaDaUltimaSaida != nil }
+
+    var quemAceitouSaiu: Bool {
+        posicaoReaberta && [.profissional, .outro].contains(vaga?.causaDaUltimaSaida)
+    }
+
+    /// As mesmas 2 h do servidor: com menos, só "Publicar para todos".
+    public var podeChamarOutraPessoa: Bool {
+        guard let vaga, vaga.soPorChamada, estabelecimentoID != nil else { return false }
+        return podePublicarParaTodos
+            && vaga.vaga.periodo.inicio.timeIntervalSince(agora()) >= ChamadaDiretaViewModel.antecedenciaMinima
+    }
+
+    func atualizar(vaga: VagaNoPainel) { self.vaga = vaga }
+
+    /// A chamada nova saiu por "Chamar outra pessoa": relê a lista para a vaga passar a esperar a resposta.
+    func chamadaEnviada() async {
+        await carregar()
+        if erro == nil { sucessoMensagem = TextosChamadaDireta.sucesso }
+    }
+
     public var podePublicarParaTodos: Bool {
-        guard !chamadas.isEmpty, !temChamadaAceita, vagaPublicadaNovaID == nil, !acaoEmVoo, !vagaEncerrada else { return false }
-        // Se todas as chamadas foram recusadas, expiradas ou canceladas
-        return chamadas.allSatisfy { $0.estado == .recusada || $0.estado == .expirada || $0.estado == .cancelada || $0.estado == .encerrada }
+        guard !chamadas.isEmpty || (posicaoReaberta && leuAsChamadas), !temChamadaAceita || posicaoReaberta,
+              vagaPublicadaNovaID == nil, !acaoEmVoo, !vagaEncerrada else { return false }
+        // Nenhuma chamada espera resposta: recusadas, expiradas, canceladas ou de quem saiu.
+        return !temChamadaAberta
     }
 
     public func carregar() async {
@@ -51,7 +84,8 @@ public final class AcompanharChamadasViewModel {
         do {
             let todas = try await api.minhasChamadas(estado: nil, cursor: nil, limite: 20)
             chamadas = todas.filter { $0.vagaID == vagaID }
-            vagaEncerrada = encerradaPeloServidor || Self.vagaJaEncerrada(chamadas, agora: agora())
+            leuAsChamadas = true
+            vagaEncerrada = encerradaPeloServidor || Self.vagaJaEncerrada(chamadas, limite: limiteParaPublicar, agora: agora())
         } catch let apiErro as ErroDaApi {
             if apiErro.recursoDesligado {
                 erro = TextosChamadaDireta.desligado
@@ -61,6 +95,13 @@ public final class AcompanharChamadasViewModel {
         } catch {
             erro = TextosChamadaDireta.erro
         }
+    }
+
+    /// Publica-se até o início; a posição reaberta por atraso, até 1 h antes do fim (contrato 0.2.56).
+    private var limiteParaPublicar: Date? {
+        guard let vaga else { return nil }
+        return posicaoReaberta && vaga.causaDaUltimaSaida == .reaberturaPorAtraso
+            ? vaga.vaga.periodo.fim.addingTimeInterval(-3600) : vaga.vaga.periodo.inicio
     }
 
     public func cancelar(chamadaID: UUID) async {
@@ -125,8 +166,9 @@ public final class AcompanharChamadasViewModel {
     /// `409 vaga_encerrada`: o turno já começou, ou (sem nenhuma chamada aberta) a última chamada a fechar expirou
     /// (`expirar_chamadas` encerra a vaga direta quando a última chamada aberta expira; recusa e cancelamento não a
     /// encerram). Sem `respondidaEm`, não dá para saber, e o botão fica. Paridade com o Android (#1106).
-    nonisolated static func vagaJaEncerrada(_ chamadas: [ChamadaResumo], agora: Date) -> Bool {
-        if chamadas.contains(where: { $0.inicioEm <= agora }) { return true }
+    /// `limite` é o prazo que o painel dá; sem ele, vale o início que veio na chamada.
+    nonisolated static func vagaJaEncerrada(_ chamadas: [ChamadaResumo], limite: Date? = nil, agora: Date) -> Bool {
+        if limite.map({ $0 <= agora }) ?? chamadas.contains(where: { $0.inicioEm <= agora }) { return true }
         if chamadas.contains(where: { $0.estado == .aberta }) { return false }
         let ultima = chamadas.max { ($0.respondidaEm ?? .distantPast) < ($1.respondidaEm ?? .distantPast) }
         guard let ultima, ultima.respondidaEm != nil else { return false }

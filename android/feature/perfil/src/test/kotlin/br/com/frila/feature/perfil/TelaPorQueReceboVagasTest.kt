@@ -194,4 +194,18 @@ class TelaPorQueReceboVagasTest {
             assertEquals(cru, 0, rule.onAllNodesWithText(cru, substring = true).fetchSemanticsNodes().size)
         }
     }
+
+    /** T55: com as animações do aparelho desligadas o anel fica parado e quase some; a tela parecia vazia. */
+    @Test
+    fun `com as animacoes desligadas, o carregando aparece escrito`() {
+        val resolver = org.robolectric.RuntimeEnvironment.getApplication().contentResolver
+        android.provider.Settings.Global.putFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        try {
+            montar(estado = EstadoPorQueReceboVagas.Carregando)
+
+            rule.onNodeWithText("Carregando…").assertIsDisplayed()
+        } finally {
+            android.provider.Settings.Global.putFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }
+    }
 }
