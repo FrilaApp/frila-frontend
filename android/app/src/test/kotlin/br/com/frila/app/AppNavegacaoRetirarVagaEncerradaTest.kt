@@ -1,6 +1,7 @@
 package br.com.frila.app
 
 import android.app.Application
+import android.os.Looper
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -32,8 +33,11 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.builtins.ListSerializer
 import org.junit.After
@@ -48,6 +52,7 @@ import org.koin.compose.KoinApplication
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -71,6 +76,7 @@ class AppNavegacaoRetirarVagaEncerradaTest {
         every { estaAutenticado() } returns true
         every { isBiometriaAtivada() } returns false
     }
+    private val escoposDoTeste = mutableListOf<CoroutineScope>()
 
     @Before
     fun limparAntes() {
@@ -80,25 +86,35 @@ class AppNavegacaoRetirarVagaEncerradaTest {
 
     @After
     fun limparDepois() {
+        escoposDoTeste.forEach { it.cancel() }
+        escoposDoTeste.clear()
+        shadowOf(Looper.getMainLooper()).idle()
+        encerrarOsClientesDoTeste()
         runCatching { stopKoin() }
     }
 
-    private fun criarServico(erroCandidatar: () -> Pair<HttpStatusCode, String>): ServicoVagas {
+    private fun criarServico(
+        erroCandidatar: () -> Pair<HttpStatusCode, String>,
+        antesDeResponderFeed: (suspend () -> Unit)? = null,
+    ): ServicoVagas {
         val jsonLista = ClienteSupabase.jsonFrila.encodeToString(
             ListSerializer(VagaAbertaDto.serializer()),
             listOf(VAGA_ENCERRADA, VAGA_ABERTA),
         )
-        val cliente = ClienteSupabase(
+        val cliente = clienteSupabaseDeTeste(
             baseUrl = "https://frila.supabase.co",
             apiKey = "chave-teste",
             engine = MockEngine { request ->
                 val path = request.url.encodedPath
                 when {
-                    path.endsWith("/rpc/vagas_abertas") -> respond(
-                        content = jsonLista,
-                        status = HttpStatusCode.OK,
-                        headers = headersOf(HttpHeaders.ContentType, "application/json"),
-                    )
+                    path.endsWith("/rpc/vagas_abertas") -> {
+                        antesDeResponderFeed?.invoke()
+                        respond(
+                            content = jsonLista,
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                        )
+                    }
                     path.endsWith("/rpc/candidatar") -> {
                         val (status, corpo) = erroCandidatar()
                         respond(
@@ -118,13 +134,19 @@ class AppNavegacaoRetirarVagaEncerradaTest {
         return ServicoVagas(cliente)
     }
 
-    private fun montarFeedReal(erroCandidatar: () -> Pair<HttpStatusCode, String>): NavHostController {
+    private fun montarFeedReal(
+        antesDeResponderFeed: (suspend () -> Unit)? = null,
+        aguardarListaInicial: Boolean = true,
+        erroCandidatar: () -> Pair<HttpStatusCode, String>,
+    ): NavHostController {
         lateinit var nav: NavHostController
         val entrada = mockk<EntradaViewModel>(relaxed = true) {
             every { estado } returns MutableStateFlow(EstadoEntrada())
         }
-        val servico = criarServico(erroCandidatar)
-        val escopo = CoroutineScope(Dispatchers.Unconfined)
+        val servico = criarServico(erroCandidatar, antesDeResponderFeed = antesDeResponderFeed)
+        // Dispatchers.Main.immediate (igual ao viewModelScope em produção): impede que a retomada do Ktor MockEngine
+        // em thread de fundo (como ocorria com Dispatchers.Unconfined) mude o estado do feed no meio da medição da LazyColumn.
+        val escopo = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also { escoposDoTeste += it }
         val modulo = module {
             single<ArmazenamentoDeSessao> { sessao }
             viewModel { entrada }
@@ -154,10 +176,19 @@ class AppNavegacaoRetirarVagaEncerradaTest {
                 )
             }
         }
-        rule.waitUntil(5_000) {
-            rule.onAllNodesWithText(VAGA_ENCERRADA.estabelecimento.nome, substring = true).fetchSemanticsNodes().isNotEmpty()
+        if (aguardarListaInicial) {
+            rule.waitUntil(5_000) {
+                rule.onAllNodesWithText(VAGA_ENCERRADA.estabelecimento.nome, substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
         }
         return nav
+    }
+
+    private fun esperarRota(nav: NavHostController, rota: String) {
+        rule.waitUntil(5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            nav.currentDestination?.route == rota
+        }
     }
 
     private fun candidatarNaVaga(nomeEstabelecimento: String) {
@@ -174,10 +205,10 @@ class AppNavegacaoRetirarVagaEncerradaTest {
         val nav = montarFeedReal { HttpStatusCode.Conflict to ERRO_ENCERRADA }
 
         candidatarNaVaga(VAGA_ENCERRADA.estabelecimento.nome)
-        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.VAGA_ENCERRADA }
+        esperarRota(nav, Rotas.VAGA_ENCERRADA)
 
         rule.onNodeWithTag("voltar-para-lista").performClick()
-        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.FEED }
+        esperarRota(nav, Rotas.FEED)
         rule.waitForIdle()
 
         assertEquals(Rotas.FEED, nav.currentDestination?.route)
@@ -190,10 +221,10 @@ class AppNavegacaoRetirarVagaEncerradaTest {
         val nav = montarFeedReal { HttpStatusCode.Conflict to ERRO_ENCERRADA }
 
         candidatarNaVaga(VAGA_ENCERRADA.estabelecimento.nome)
-        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.VAGA_ENCERRADA }
+        esperarRota(nav, Rotas.VAGA_ENCERRADA)
 
         rule.onNodeWithContentDescription("Voltar").performClick()
-        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.FEED }
+        esperarRota(nav, Rotas.FEED)
         rule.waitForIdle()
 
         assertEquals(Rotas.FEED, nav.currentDestination?.route)
@@ -212,17 +243,17 @@ class AppNavegacaoRetirarVagaEncerradaTest {
 
         // 1ª candidatura: vaga encerrada sai da lista
         candidatarNaVaga(VAGA_ENCERRADA.estabelecimento.nome)
-        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.VAGA_ENCERRADA }
+        esperarRota(nav, Rotas.VAGA_ENCERRADA)
         rule.onNodeWithTag("voltar-para-lista").performClick()
-        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.FEED }
+        esperarRota(nav, Rotas.FEED)
         rule.waitForIdle()
         rule.onAllNodesWithText(VAGA_ENCERRADA.estabelecimento.nome, substring = true).assertCountEquals(0)
 
         // 2ª candidatura: outra vaga volta preenchida; clicar no botão principal não pode recriar o feed e trazer a 1ª de volta
         candidatarNaVaga(VAGA_ABERTA.estabelecimento.nome)
-        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.VAGA_PREENCHIDA }
+        esperarRota(nav, Rotas.VAGA_PREENCHIDA)
         rule.onNodeWithTag("voltar-para-lista").performClick()
-        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.FEED }
+        esperarRota(nav, Rotas.FEED)
         rule.waitForIdle()
 
         rule.onAllNodesWithText(VAGA_ENCERRADA.estabelecimento.nome, substring = true).assertCountEquals(0)
@@ -243,10 +274,10 @@ class AppNavegacaoRetirarVagaEncerradaTest {
             rule.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().isNotEmpty()
         }
         rule.onNodeWithText("Candidatar-se").performClick()
-        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.VAGA_ENCERRADA }
+        esperarRota(nav, Rotas.VAGA_ENCERRADA)
 
         rule.onNodeWithTag("voltar-para-lista").performClick()
-        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.FEED }
+        esperarRota(nav, Rotas.FEED)
         rule.waitForIdle()
 
         rule.runOnIdle {
@@ -255,6 +286,28 @@ class AppNavegacaoRetirarVagaEncerradaTest {
             assertTrue("VAGA_ENCERRADA não pode ficar embaixo do feed: $rotas", Rotas.VAGA_ENCERRADA !in rotas)
             assertTrue("DETALHE não pode ficar embaixo do feed: $rotas", Rotas.DETALHE !in rotas)
         }
+    }
+
+    @Test
+    fun `transicao deterministica de carregamento para lista preenchida mede LazyColumn na thread principal sem corrida`() {
+        val liberarFeed = CompletableDeferred<Unit>()
+        val nav = montarFeedReal(
+            erroCandidatar = { HttpStatusCode.Conflict to ERRO_ENCERRADA },
+            antesDeResponderFeed = { liberarFeed.await() },
+            aguardarListaInicial = false,
+        )
+
+        // Garante que a LazyColumn mediu o estado de carregamento antes da chegada da resposta do MockEngine.
+        rule.waitForIdle()
+        liberarFeed.complete(Unit)
+
+        rule.waitUntil(5_000) {
+            rule.onAllNodesWithText(VAGA_ENCERRADA.estabelecimento.nome, substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.waitForIdle()
+        assertEquals(Rotas.FEED, nav.currentDestination?.route)
+        rule.onNodeWithText(VAGA_ENCERRADA.estabelecimento.nome, substring = true).assertExists()
+        rule.onNodeWithText(VAGA_ABERTA.estabelecimento.nome, substring = true).assertExists()
     }
 
     private companion object {
