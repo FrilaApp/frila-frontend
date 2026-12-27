@@ -22,7 +22,8 @@ export const IDADES = ["sim", "nao", "nao_sei"] as const satisfies readonly comp
 export type Conteudo = (typeof CONTEUDOS)[number];
 
 export type DetalhesDaUrgente = {
-  conteudo: Conteudo;
+  /** Sem ele o envio não sai (`faltaNaDenuncia`). */
+  conteudo: Conteudo | null;
   /** Só vão com o conteúdo que apontam. */
   vagaId: string | null;
   chamadaId: string | null;
@@ -40,6 +41,81 @@ const prazo = () => AbortSignal.timeout(8000);
 /** O protocolo que a pessoa vê e cita: os 8 primeiros hexadecimais do id da ocorrência, em maiúsculas (contrato). */
 export function protocoloCurto(ocorrenciaId: string): string {
   return ocorrenciaId.replace(/-/g, "").slice(0, 8).toUpperCase();
+}
+
+export type DadosDaDenuncia = { alvoId: string; turnoId: string | null; vagaId?: string | null; motivo: MotivoDaDenuncia; relato: string; alvoTipo?: TipoDeAlvo; urgente?: DetalhesDaUrgente | null };
+
+export const ehUrgente = (motivo: string) => (MOTIVOS_URGENTES as readonly string[]).includes(motivo);
+const umDe = <Valor extends string>(valores: readonly Valor[], lido: unknown): Valor | null => valores.find((valor) => valor === lido) ?? null;
+/** A vaga só vale sozinha: repetida no endereço ou no formulário, não se sabe qual é, e a denúncia vai sem vaga. */
+export const aVaga = (valores: readonly unknown[]) => (valores.length === 1 ? String(valores[0]) : "");
+
+/**
+ * O que o formulário diz. Cada motivo urgente tem o seu "quem é", e só o dele vale; a representação, só a de quem
+ * representa; num motivo comum, nenhuma resposta. `mandarVaga`: o Worker sabe dizer ao servidor de qual vaga é a denúncia.
+ */
+export function dadosDoFormulario(formulario: Pick<FormData, "get" | "getAll">, alvoTipo: TipoDeAlvo, mandarVaga: boolean): DadosDaDenuncia {
+  const texto = (campo: string) => String(formulario.get(campo) ?? "");
+  const motivo = umDe([...MOTIVOS_DA_DENUNCIA, ...MOTIVOS_URGENTES], texto("motivo")) ?? "outro";
+  const de = motivo === "conteudo_intimo" ? "intimo" : "violencia";
+  const papel = umDe(PAPEIS, texto(`papel_${de}`));
+  return {
+    alvoId: texto("alvo"),
+    alvoTipo,
+    turnoId: texto("turno") || null,
+    vagaId: mandarVaga ? aVaga(formulario.getAll("vaga")) || null : null,
+    motivo,
+    relato: texto("relato"),
+    urgente: ehUrgente(motivo)
+      ? {
+          conteudo: umDe(CONTEUDOS, texto("conteudo")),
+          vagaId: texto("vaga_do_conteudo") || null,
+          chamadaId: texto("chamada") || null,
+          papel,
+          representacao: papel === "representante" ? umDe(REPRESENTACOES, texto(`representacao_${de}`)) : null,
+          pareceMenor: umDe(IDADES, texto("parece_menor")),
+        }
+      : null,
+  };
+}
+
+/** As perguntas obrigatórias sem resposta: com alguma, nada é enviado. */
+export function faltaNaDenuncia({ motivo, urgente }: DadosDaDenuncia): ("conteudo" | "papel" | "representacao")[] {
+  if (!urgente) return [];
+  return [
+    ...(urgente.conteudo ? [] : ["conteudo" as const]),
+    ...(motivo === "conteudo_intimo" && !urgente.papel ? ["papel" as const] : []),
+    ...(urgente.papel === "representante" && !urgente.representacao ? ["representacao" as const] : []),
+  ];
+}
+
+/**
+ * O que vai ao servidor, sem a chave. É a única montagem: o envio usa este corpo, e a tela calcula a chave com ele, para os
+ * dois nunca divergirem.
+ */
+export function corpoDaDenuncia(dados: DadosDaDenuncia) {
+  const urgente = dados.urgente ?? null;
+  // No texto da vaga, a vaga é o que se denuncia; fora dele, é só o vínculo de sempre.
+  const daVaga = urgente?.conteudo === "texto_vaga" ? urgente.vagaId : dados.vagaId;
+  const chamada = urgente?.conteudo === "recado_chamada" && urgente.chamadaId && ehUuid(urgente.chamadaId) ? urgente.chamadaId : null;
+  return {
+    alvo_tipo: dados.alvoTipo ?? "estabelecimento",
+    alvo_id: dados.alvoId,
+    turno_id: dados.turnoId && ehUuid(dados.turnoId) ? dados.turnoId : null,
+    // Só com vaga: sem ela o campo nem vai no corpo, e o pedido é o de sempre.
+    ...(daVaga && ehUuid(daVaga) ? { vaga_id: daVaga } : {}),
+    ...(urgente
+      ? {
+          ...(urgente.conteudo ? { conteudo: urgente.conteudo } : {}),
+          ...(chamada ? { chamada_id: chamada } : {}),
+          ...(urgente.papel ? { papel: urgente.papel } : {}),
+          ...(urgente.representacao ? { representacao: urgente.representacao } : {}),
+          ...(urgente.pareceMenor ? { parece_menor: urgente.pareceMenor } : {}),
+        }
+      : {}),
+    motivo: dados.motivo,
+    relato: dados.relato.replace(/\r\n?/g, "\n").trim(),
+  };
 }
 
 export type Falha = "relato_curto" | "nao_encontrado" | "sem_sessao" | "conta_suspensa" | "indisponivel";
@@ -77,42 +153,13 @@ function depoisDaUrgente(data: { criada_em?: string; decidir_ate?: string; conte
   return comPrazo || menor ? { oculto: data.conteudo_oculto, horas: comPrazo ? horas : 0, menor } : undefined;
 }
 
-export async function denunciarCasa(
-  api: Api | null,
-  dados: { alvoId: string; turnoId: string | null; vagaId?: string | null; motivo: MotivoDaDenuncia; relato: string; chave: string; alvoTipo?: TipoDeAlvo; urgente?: DetalhesDaUrgente | null },
-): Promise<ResultadoDaDenuncia> {
-  const relato = dados.relato.trim();
+export async function denunciarCasa(api: Api | null, dados: DadosDaDenuncia & { chave: string }): Promise<ResultadoDaDenuncia> {
+  const { vaga_id: vaga = null, ...corpo } = corpoDaDenuncia(dados);
   if (!ehUuid(dados.alvoId) || !ehUuid(dados.chave)) return { ok: false, motivo: "nao_encontrado" };
-  if (relato.length < MINIMO_DO_RELATO) return { ok: false, motivo: "relato_curto" };
+  if (corpo.relato.length < MINIMO_DO_RELATO) return { ok: false, motivo: "relato_curto" };
   if (!api) return { ok: false, motivo: "indisponivel" };
   const urgente = dados.urgente ?? null;
-  // No texto da vaga, a vaga é o que se denuncia; fora dele, é só o vínculo de sempre.
-  const daVaga = urgente?.conteudo === "texto_vaga" ? urgente.vagaId : dados.vagaId;
-  const vaga = daVaga && ehUuid(daVaga) ? daVaga : null;
-  const chamada = urgente?.conteudo === "recado_chamada" && urgente.chamadaId && ehUuid(urgente.chamadaId) ? urgente.chamadaId : null;
-  const pedir = (vagaId: string | null) =>
-    api.POST("/rpc/denunciar", {
-      body: {
-        alvo_tipo: dados.alvoTipo ?? "estabelecimento",
-        alvo_id: dados.alvoId,
-        turno_id: dados.turnoId && ehUuid(dados.turnoId) ? dados.turnoId : null,
-        // Só com vaga: sem ela o campo nem vai no corpo, e o pedido é o de sempre.
-        ...(vagaId ? { vaga_id: vagaId } : {}),
-        ...(urgente
-          ? {
-              conteudo: urgente.conteudo,
-              ...(chamada ? { chamada_id: chamada } : {}),
-              ...(urgente.papel ? { papel: urgente.papel } : {}),
-              ...(urgente.representacao ? { representacao: urgente.representacao } : {}),
-              ...(urgente.pareceMenor ? { parece_menor: urgente.pareceMenor } : {}),
-            }
-          : {}),
-        motivo: dados.motivo,
-        relato,
-        chave: dados.chave,
-      },
-      signal: prazo(),
-    });
+  const pedir = (vagaId: string | null) => api.POST("/rpc/denunciar", { body: { ...corpo, ...(vagaId ? { vaga_id: vagaId } : {}), chave: dados.chave }, signal: prazo() });
   try {
     let pedido = await pedir(vaga);
     // A denúncia vale mais que o vínculo: recusada só a vaga (não existe, ou não é desta casa), ela vai sem a vaga, com a

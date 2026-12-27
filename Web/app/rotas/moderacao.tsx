@@ -10,23 +10,23 @@ import type { Api } from "../servidor/api";
 import type { PerguntasDaUrgente } from "../servidor/denuncia-urgente";
 import { formatarPeriodo } from "../servidor/profissional/formato";
 import {
+  aVaga,
   bloquearCasa,
   type Conteudo,
   CONTEUDOS,
+  corpoDaDenuncia,
+  dadosDoFormulario,
   denunciarCasa,
   type DepoisDaUrgente,
-  type DetalhesDaUrgente,
+  ehUrgente,
   ehUuid,
-  IDADES,
   type Falha,
+  faltaNaDenuncia,
   listarBloqueios,
   MINIMO_DO_RELATO,
   MOTIVOS_DA_DENUNCIA,
-  type MotivoDaDenuncia,
   MOTIVOS_URGENTES,
-  PAPEIS,
   prazoDaDenuncia,
-  REPRESENTACOES,
   type TipoDeAlvo,
 } from "../servidor/profissional/moderacao";
 import { dataCivil } from "../servidor/protocolo";
@@ -112,9 +112,6 @@ export function semAtrasar(leitura: Promise<LeituraDosMarcados>): Promise<Leitur
   return Promise.race([leitura, new Promise<LeituraDosMarcados>((seguir) => setTimeout(() => seguir({ turnos: [], completa: false }), ESPERA_PELO_AVISO_MS))]);
 }
 
-/** A vaga só vale sozinha: repetida no endereço ou no formulário, não se sabe qual é, e a denúncia vai sem vaga. */
-const aVaga = (valores: readonly unknown[]) => (valores.length === 1 ? String(valores[0]) : "");
-
 /**
  * O alvo vem do endereço (o `id` público que a vaga, o turno ou o perfil mostrou). A chave é uma por formulário.
  * `soBloquear`: a denúncia já foi, e a pessoa volta da entrada só para bloquear.
@@ -127,27 +124,13 @@ export function carregarDenuncia(request: Request) {
   return { alvo: ehUuid(alvo) ? alvo : null, turno: ehUuid(turno) ? turno : null, vaga: ehUuid(vaga) ? vaga : null, chave: crypto.randomUUID(), soBloquear: url.searchParams.get("so") === "bloquear" };
 }
 
-const ehUrgente = (motivo: string) => (MOTIVOS_URGENTES as readonly string[]).includes(motivo);
-const umDe = <Valor extends string>(valores: readonly Valor[], lido: unknown): Valor | null => valores.find((valor) => valor === lido) ?? null;
 /** O que se responde nos dois motivos com prazo em lei. Cada motivo tem o seu "quem é", e só o dele vai. */
 const CAMPOS_DA_URGENTE = ["conteudo", "papel_intimo", "papel_violencia", "representacao_intimo", "representacao_violencia", "parece_menor"];
 
-function lerUrgente(formulario: FormData, motivo: string): { detalhes: DetalhesDaUrgente; faltam: null } | { detalhes: null; faltam: FaltaNaUrgente[] } {
-  const de = motivo === "conteudo_intimo" ? "intimo" : "violencia";
-  const conteudo = umDe(CONTEUDOS, formulario.get("conteudo"));
-  const papel = umDe(PAPEIS, formulario.get(`papel_${de}`));
-  const representacao = papel === "representante" ? umDe(REPRESENTACOES, formulario.get(`representacao_${de}`)) : null;
-  const faltam: FaltaNaUrgente[] = [];
-  if (!conteudo) faltam.push("conteudo");
-  if (motivo === "conteudo_intimo" && !papel) faltam.push("papel");
-  if (papel === "representante" && !representacao) faltam.push("representacao");
-  if (faltam.length > 0 || !conteudo) return { detalhes: null, faltam };
-  const vagaId = String(formulario.get("vaga_do_conteudo") ?? "") || null;
-  const chamadaId = String(formulario.get("chamada") ?? "") || null;
-  return { detalhes: { conteudo, vagaId, chamadaId, papel, representacao, pareceMenor: umDe(IDADES, formulario.get("parece_menor")) }, faltam: null };
-}
-
-/** As opções que a tela mostrou voltam no envio: a pergunta recusada continua ali mesmo sem reler a configuração. */
+/**
+ * As opções e a vaga que a tela mostrou voltam no envio, e valem sobre a releitura: na recusa e na dúvida, a pergunta e o
+ * que foi marcado continuam ali mesmo que a configuração ou o turno não sejam lidos de novo.
+ */
 function perguntasDoEnvio(formulario: FormData): PerguntasDaUrgente | null {
   const mostradas = String(formulario.get("opcoes") ?? "").split(",");
   const opcoes = CONTEUDOS.filter((conteudo): conteudo is Conteudo => mostradas.includes(conteudo));
@@ -182,19 +165,12 @@ export async function agirNaDenuncia(cliente: Api | null, request: Request, alvo
       new URL(request.url).pathname.endsWith(".data")
         ? recusada
         : { ...recusada, campos: { motivo, bloquear, ...(ehUrgente(motivo) ? Object.fromEntries(CAMPOS_DA_URGENTE.map((campo) => [campo, String(formulario.get(campo) ?? "")])) : {}) } };
-    const recusada = (erro: Falha | "faltam", faltam?: FaltaNaUrgente[]): Recusada => ({ protocolo: null, prazoRespostaAte: null, bloqueada: false, erro, chave, bloqueioPendente: false, ...(faltam ? { faltam, perguntas: perguntasDoEnvio(formulario) } : {}) });
-    const lido = ehUrgente(motivo) ? lerUrgente(formulario, motivo) : null;
-    if (lido?.faltam) return envio.comDuvida(deVolta(recusada("faltam", lido.faltam)));
-    const denuncia = await denunciarCasa(envio.api, {
-      alvoId,
-      alvoTipo,
-      turnoId: String(formulario.get("turno") ?? "") || null,
-      vagaId: mandarVaga ? aVaga(formulario.getAll("vaga")) || null : null,
-      motivo: (MOTIVOS_DA_DENUNCIA as readonly string[]).includes(motivo) || ehUrgente(motivo) ? (motivo as MotivoDaDenuncia) : "outro",
-      relato: String(formulario.get("relato") ?? ""),
-      chave,
-      urgente: lido?.detalhes,
-    });
+    const perguntas = perguntasDoEnvio(formulario);
+    const recusada = (erro: Falha | "faltam", faltam?: FaltaNaUrgente[]): Recusada => ({ protocolo: null, prazoRespostaAte: null, bloqueada: false, erro, chave, bloqueioPendente: false, ...(faltam ? { faltam } : {}), ...(perguntas ? { perguntas } : {}) });
+    const dados = dadosDoFormulario(formulario, alvoTipo, mandarVaga);
+    const faltam = faltaNaDenuncia(dados);
+    if (faltam.length > 0) return envio.comDuvida(deVolta(recusada("faltam", faltam)));
+    const denuncia = await denunciarCasa(envio.api, { ...dados, chave });
     if (!denuncia.ok) {
       if (denuncia.motivo === "sem_sessao") throw redirect("/entrar");
       return envio.comDuvida(deVolta(denuncia.campo ? recusada("faltam", [denuncia.campo]) : recusada(denuncia.motivo)));
@@ -343,39 +319,38 @@ function frasesDoEnvio(t: TextosDaModeracao, protocolo: string, prazoRespostaAte
 }
 
 /** O que a tela de denúncia lê do envio que caiu. */
-export const CAMPOS_DA_DENUNCIA: readonly string[] = ["intencao", "bloquear", "motivo", "relato", "chave", ...CAMPOS_DA_URGENTE];
+export const CAMPOS_DA_DENUNCIA: readonly string[] = ["intencao", "bloquear", "alvo", "turno", "vaga", "vaga_do_conteudo", "chamada", "motivo", "relato", "chave", ...CAMPOS_DA_URGENTE];
 
-/** `detalhes`: o que foi respondido num motivo urgente; vazio nos outros. */
-type Escrito = { motivo: string; relato: string; detalhes: string };
-const detalhesDe = (envio: FormData) => (ehUrgente(String(envio.get("motivo") ?? "")) ? JSON.stringify(CAMPOS_DA_URGENTE.map((campo) => String(envio.get(campo) ?? ""))) : "");
-/** O que o servidor grava de uma denúncia: com o mesmo, é a mesma denúncia. */
-const conteudo = (alvo: string, turno: string, vaga: string, { motivo, relato, detalhes }: Escrito) => JSON.stringify([alvo, turno, vaga, motivo, relato.replace(/\r\n?/g, "\n").trim(), ...(detalhes ? [detalhes] : [])]);
-const doEnvio = (envio: FormData): Escrito => ({ motivo: String(envio.get("motivo") ?? ""), relato: String(envio.get("relato") ?? ""), detalhes: detalhesDe(envio) });
+/** O formulário, campo a campo: o do último envio, com o que a pessoa mudou depois. */
+type Escrito = Record<string, string>;
+const doFormulario = (formulario: FormData): Escrito => Object.fromEntries([...formulario].map(([nome, valor]) => [nome, String(valor)]));
+/** Com o mesmo corpo para a API, é a mesma denúncia: o que está escondido na tela e não vai não muda a chave. */
+const assinatura = (escrito: Escrito) => JSON.stringify(corpoDaDenuncia(dadosDoFormulario(new URLSearchParams(escrito), "estabelecimento", true)));
 
 /**
  * Depois de um envio que caiu, o que foi mandado pode ter chegado, e o servidor devolve o primeiro protocolo para a mesma
  * chave: com o texto mudado, o que a pessoa acrescentou se perderia em silêncio. Por isso cada conteúdo enviado guarda a
  * sua chave, e um conteúdo novo ganha uma chave nova. `chave: null`: nada caiu, vale a de sempre.
  */
-function useChaveDaDenuncia(envio: FormData | undefined, duvida: boolean, alvo: string, turno: string, vaga: string) {
-  const [escrito, escrever] = useState<Escrito>({ motivo: "", relato: "", detalhes: "" });
+function useChaveDaDenuncia(envio: FormData | undefined, duvida: boolean) {
+  const [escrito, escrever] = useState<Escrito>({});
   const [memoria, guardar] = useState(() => ({ visto: undefined as FormData | undefined, guardado: undefined as FormData | undefined, chaves: new Map<string, string>(), reserva: crypto.randomUUID() }));
   const denuncia = envio && envio.get("intencao") !== "bloquear" ? envio : undefined;
   let atual = memoria;
   // No envio, o formulário tem o que foi mandado, também o que foi digitado antes de a página ganhar vida.
   if (denuncia && denuncia !== atual.visto) {
     atual = { ...atual, visto: denuncia };
-    escrever(doEnvio(denuncia));
+    escrever(doFormulario(denuncia));
   }
   // Podem ter chegado: o que caiu e todo envio depois dele.
   if (denuncia && denuncia !== atual.guardado && (duvida || atual.chaves.size > 0)) {
-    const chaves = new Map(atual.chaves).set(conteudo(alvo, turno, vaga, doEnvio(denuncia)), String(denuncia.get("chave") ?? ""));
+    const chaves = new Map(atual.chaves).set(assinatura(doFormulario(denuncia)), String(denuncia.get("chave") ?? ""));
     atual = { ...atual, guardado: denuncia, chaves, reserva: crypto.randomUUID() };
   }
   if (atual !== memoria) guardar(atual);
-  const sabida = atual.chaves.get(conteudo(alvo, turno, vaga, escrito));
   const caiu = atual.chaves.size > 0;
-  return { chave: caiu ? (sabida ?? atual.reserva) : null, mudou: caiu && sabida === undefined, escrever, motivo: escrito.motivo };
+  const sabida = caiu ? atual.chaves.get(assinatura(escrito)) : undefined;
+  return { chave: caiu ? (sabida ?? atual.reserva) : null, mudou: caiu && sabida === undefined, escrever, motivo: escrito.motivo ?? "" };
 }
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
@@ -407,12 +382,13 @@ export function TelaDeDenuncia({
   const duvida = emDuvida(resposta);
   const certa = semDuvida(resposta);
   const ultimo = useUltimoEnvio();
-  const guardada = useChaveDaDenuncia(ultimo, duvida, alvo ?? "", turno ?? "", dados.vaga ?? "");
+  const guardada = useChaveDaDenuncia(ultimo, duvida);
   // Depois de um envio, vale a chave daquele envio (a do loader é nova a cada leitura).
   const chave = guardada.chave ?? (resposta?.chave || dados.chave);
   const concluiu = certa && !certa.erro;
   const campos = resposta?.campos;
-  const perguntas = dados.perguntas ?? resposta?.perguntas ?? null;
+  // As do envio primeiro: a releitura pode não trazer a configuração ou o turno, e o que foi enviado não muda.
+  const perguntas = resposta?.perguntas ?? dados.perguntas ?? null;
   const motivos = perguntas ? [...MOTIVOS_URGENTES, ...MOTIVOS_DA_DENUNCIA] : MOTIVOS_DA_DENUNCIA;
   const rotulos: Record<string, string> = { ...t.motivos, ...denunciaUrgente.motivos };
   // Vale também em dúvida: é o passo em que a pessoa está, e não um resultado.
@@ -544,8 +520,8 @@ export function TelaDeDenuncia({
             method="post"
             className="group/denuncia flex flex-col gap-4"
             onChange={perguntas ? (evento) => {
-              const detalhes = detalhesDe(new FormData(evento.currentTarget));
-              guardada.escrever((antes) => ({ ...antes, detalhes }));
+              const campos = doFormulario(new FormData(evento.currentTarget));
+              guardada.escrever((antes) => ({ ...antes, ...campos }));
             } : undefined}
           >
             <input type="hidden" name="alvo" value={alvo} />
