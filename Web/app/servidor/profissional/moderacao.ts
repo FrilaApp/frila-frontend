@@ -5,12 +5,15 @@
  */
 import type { components } from "../../contrato/tipos.gerado";
 import type { Api } from "../api";
+import { comChaveDoConteudo } from "../chave-derivada";
 
 export type MotivoDaDenuncia = components["schemas"]["MotivoDenuncia"];
 export type ItemBloqueio = components["schemas"]["ItemBloqueio"];
 export type TipoDeAlvo = components["schemas"]["TipoDeAlvo"];
 export const MOTIVOS_DA_DENUNCIA = ["assedio", "discriminacao", "risco_seguranca", "outro"] as const satisfies readonly MotivoDaDenuncia[];
 export const MINIMO_DO_RELATO = 10;
+/** Como o contrato conta: pontos de código, e não as unidades do JavaScript (um emoji é um caractere). */
+export const caracteres = (texto: string) => [...texto].length;
 
 /** Os dois motivos com prazo em lei (0.2.139), e o que se pergunta neles. Só com `recursos.denuncia_urgente`. */
 export const MOTIVOS_URGENTES = ["conteudo_intimo", "violencia_mulher"] as const satisfies readonly MotivoDaDenuncia[];
@@ -153,13 +156,18 @@ function depoisDaUrgente(data: { criada_em?: string; decidir_ate?: string; conte
   return comPrazo || menor ? { oculto: data.conteudo_oculto, horas: comPrazo ? horas : 0, menor } : undefined;
 }
 
-export async function denunciarCasa(api: Api | null, dados: DadosDaDenuncia & { chave: string }): Promise<ResultadoDaDenuncia> {
+/** `chaveDoCorpo`: o formulário é desta versão (leva a marca), e a chave sai dele e do que vai ser gravado. */
+export async function denunciarCasa(api: Api | null, dados: DadosDaDenuncia & { chave: string; chaveDoCorpo?: boolean }): Promise<ResultadoDaDenuncia> {
   const { vaga_id: vaga = null, ...corpo } = corpoDaDenuncia(dados);
   if (!ehUuid(dados.alvoId) || !ehUuid(dados.chave)) return { ok: false, motivo: "nao_encontrado" };
-  if (corpo.relato.length < MINIMO_DO_RELATO) return { ok: false, motivo: "relato_curto" };
+  if (caracteres(corpo.relato) < MINIMO_DO_RELATO) return { ok: false, motivo: "relato_curto" };
   if (!api) return { ok: false, motivo: "indisponivel" };
   const urgente = dados.urgente ?? null;
-  const pedir = (vagaId: string | null) => api.POST("/rpc/denunciar", { body: { ...corpo, ...(vagaId ? { vaga_id: vagaId } : {}), chave: dados.chave }, signal: prazo() });
+  // Sem JavaScript, a tela repete a chave do formulário mesmo com o texto reescrito, e o servidor devolveria o primeiro
+  // protocolo, perdendo o texto novo: por isso ela sai também do corpo. O formulário sem a marca (aberto antes desta versão)
+  // manda a chave dele, como já mandou: outra criaria uma segunda denúncia. O reenvio sem a vaga usa a mesma.
+  const chave = dados.chaveDoCorpo ? (await comChaveDoConteudo({ ...corpo, ...(vaga ? { vaga_id: vaga } : {}), chave: dados.chave })).chave : dados.chave;
+  const pedir = (vagaId: string | null) => api.POST("/rpc/denunciar", { body: { ...corpo, ...(vagaId ? { vaga_id: vagaId } : {}), chave }, signal: prazo() });
   try {
     let pedido = await pedir(vaga);
     // A denúncia vale mais que o vínculo: recusada só a vaga (não existe, ou não é desta casa), ela vai sem a vaga, com a
