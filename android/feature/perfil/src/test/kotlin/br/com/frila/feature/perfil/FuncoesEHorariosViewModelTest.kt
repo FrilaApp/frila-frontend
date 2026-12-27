@@ -513,10 +513,10 @@ class FuncoesEHorariosViewModelTest {
     fun `buscarFuncao ignora termo curto e devolve sinonimos do servidor`() = runBlocking {
         val chamadas = mutableListOf<String>()
         val vm = FuncoesEHorariosViewModel(
-            carregarPerfil = { perfil(disponibilidades = emptyList()) },
+            carregarPerfil = { perfilExemplo(janelas = emptyList()) },
             carregarFuncoes = { listOf(garcom, bartender) },
             criarPerfil = { error("não deve criar") },
-            atualizarPerfil = { perfil() },
+            atualizarPerfil = { perfilExemplo() },
             escopo = CoroutineScope(Dispatchers.Default),
             resolverFuncoes = { termo -> chamadas += termo; listOf(garcom) },
         )
@@ -538,10 +538,10 @@ class FuncoesEHorariosViewModelTest {
     @Test
     fun `buscarFuncao trata erro sem travar estado`() = runBlocking {
         val vm = FuncoesEHorariosViewModel(
-            carregarPerfil = { perfil(disponibilidades = emptyList()) },
+            carregarPerfil = { perfilExemplo(janelas = emptyList()) },
             carregarFuncoes = { listOf(garcom) },
             criarPerfil = { error("não deve criar") },
-            atualizarPerfil = { perfil() },
+            atualizarPerfil = { perfilExemplo() },
             escopo = CoroutineScope(Dispatchers.Default),
             resolverFuncoes = { throw erroApi(CodigoErroAPI.SEM_REDE) },
         )
@@ -559,7 +559,7 @@ class FuncoesEHorariosViewModelTest {
     fun `editarJanela substitui faixa existente e recusa duplicata de outra janela`() = runBlocking {
         val janela1 = JanelaDeDisponibilidadeDto(diaSemana = 1, inicio = "08:00", fim = "12:00")
         val janela2 = JanelaDeDisponibilidadeDto(diaSemana = 1, inicio = "18:00", fim = "22:00")
-        val vm = ServidorFalso(perfilSalvo = perfil(disponibilidades = listOf(janela1, janela2))).viewModel()
+        val vm = ServidorFalso(perfilSalvo = perfilExemplo(janelas = listOf(janela1, janela2))).viewModel()
         vm.carregar().join()
 
         vm.iniciarEdicaoJanela(janela1)
