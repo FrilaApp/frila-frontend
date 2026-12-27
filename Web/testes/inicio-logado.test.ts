@@ -18,7 +18,7 @@ const VERSAO_MINIMA = "9.8.7";
 
 vi.mock("cloudflare:workers", () => ({ env: { WEB_LIGADA: "1", AMBIENTE: "ambiente-sintetico" } }));
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, paginaSemContaLigada: () => false }));
 vi.mock("../app/servidor/abertura", () => ({
   lerConfiguracaoDesteAmbiente: async () => ({
     estado: "ok",

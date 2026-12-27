@@ -5,12 +5,14 @@ import { describe, expect, it, vi } from "vitest";
 
 import ComoFuncionaCasa from "../app/rotas/publico/como-funciona-casa";
 import ComoFuncionaProfissional from "../app/rotas/publico/como-funciona-profissional";
+import { carregarCondicoes } from "../app/rotas/publico/carregar";
 import { InicioPublico } from "../app/rotas/publico/inicio-publico";
 import Perguntas from "../app/rotas/publico/perguntas";
 import { condicoesPublicas } from "../app/servidor/publico";
 import { publico } from "../app/textos/publico";
 
-vi.mock("cloudflare:workers", () => ({ env: {} }));
+const env = vi.hoisted(() => ({}) as Record<string, string>);
+vi.mock("cloudflare:workers", () => ({ env }));
 
 const p = publico;
 const configuracao = (recursos: Record<string, boolean>) =>
@@ -56,6 +58,20 @@ describe("condições de exibição do marketing", () => {
     expect(tudo).toMatch(/com os turnos em <a href="https:\/\/frilabr\.com\/excluir-conta"[^>]*>frilabr\.com\/excluir-conta<\/a>\./);
     expect(tudo).not.toContain(p.rodape.comunidade);
     expect(tudo).not.toMatch(/anonimizad|\{link\}/);
+  });
+
+  it("denúncia sem conta: o rodapé das quatro páginas leva à página só com DENUNCIA_SEM_CONTA ligado", async () => {
+    const link = /<a [^>]*href="\/denunciar-imagem-intima"[^>]*>Denunciar imagem íntima ou violência contra a mulher<\/a>/g;
+    expect(telas(desligado)).not.toContain("denunciar-imagem-intima");
+    expect(telas(condicoesPublicas({ estado: "sem_configuracao" }, null, true)).match(link)).toHaveLength(4);
+
+    for (const valor of ["", "desligado", "sim"]) {
+      env.DENUNCIA_SEM_CONTA = valor;
+      expect((await carregarCondicoes()).denunciaSemConta, valor).toBe(false);
+    }
+    env.DENUNCIA_SEM_CONTA = "ligado";
+    expect((await carregarCondicoes()).denunciaSemConta).toBe(true);
+    delete env.DENUNCIA_SEM_CONTA;
   });
 
   it("App Store: só com link da apple vindo da configuração; nunca link inventado", () => {

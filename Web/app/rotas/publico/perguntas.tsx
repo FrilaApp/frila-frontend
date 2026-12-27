@@ -58,7 +58,7 @@ export default function Perguntas({ loaderData }: Route.ComponentProps) {
           </div>
         ))}
       </dl>
-      <RodapePublico linkDaAppStore={c.linkDaAppStore} />
+      <RodapePublico condicoes={c} />
     </main>
   );
 }
