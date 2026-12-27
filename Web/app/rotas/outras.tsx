@@ -7,7 +7,7 @@ import { lazy, Suspense } from "react";
 import { data, Link, redirectDocument, replace, type ShouldRevalidateFunctionArgs, useLocation } from "react-router";
 
 import { enderecoDaDuvida } from "../area/duvida";
-import { apagarCookieDePassado, cookieDeEncerrado, cookieDePassado, cookieDeRespondido, cookieDeSeparado, duvidaNoEndereco, lerAvisoDaFila } from "../servidor/area/aviso-de-passado";
+import { apagarCookieDePassado, cookieDeDecidido, cookieDeEncerrado, cookieDePassado, cookieDeRespondido, cookieDeSeparado, duvidaNoEndereco, lerAvisoDaFila } from "../servidor/area/aviso-de-passado";
 import { ErroGeral } from "../componentes/erro-de-formulario";
 import { textos } from "../textos/pt-BR";
 import { agirNaArea, carregarArea, type DadosDaArea, type RetornoDaArea } from "../servidor/area/rota";
@@ -37,6 +37,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
   if (duvida) return data({ titulo: area.titulo, tela: duvida }, { headers: { "Set-Cookie": apagarCookieDePassado(request) } });
   // Cada aviso é da sua aba: o do Responder não se gasta na fila, nem o contrário.
   const lido = area.tela === "fila" || area.tela === "responder" ? lerAvisoDaFila(request) : null;
+  // O que não vale sai do navegador sem virar aviso, na aba que o ler primeiro.
+  if (lido === "torto") return data(area, { headers: { "Set-Cookie": apagarCookieDePassado(request) } });
   const avisoDaFila = lido && "respondido" in lido === (area.tela === "responder") ? lido : null;
   if (avisoDaFila) return data({ ...area, ...avisoDaFila }, { headers: { "Set-Cookie": apagarCookieDePassado(request) } });
   return area;
@@ -47,12 +49,13 @@ export async function action({ context, params, request }: Route.ActionArgs) {
   if (!feito) throw data(null, { status: 404 });
   // Sem o caso no histórico: "Voltar" não passa por ele.
   if (feito === "passado") throw replace("/equipe", { headers: { "Set-Cookie": cookieDePassado(request) } });
-  // Depois de separar ou encerrar, e de qualquer dúvida, documento novo: a página que abriu o caso leva o relato nos
+  // Depois de separar, encerrar ou decidir uma contestação, e de qualquer dúvida, documento novo: a página que abriu o caso leva o relato nos
   // dados dela. O formulário pede a troca no histórico.
   if ("duvida" in feito) throw redirectDocument(enderecoDaDuvida(feito.duvida));
   if ("respondido" in feito) throw redirectDocument("/equipe/responder", { headers: { "Set-Cookie": cookieDeRespondido(feito.respondido, request) } });
   if ("separado" in feito) throw redirectDocument("/equipe", { headers: { "Set-Cookie": cookieDeSeparado(feito.separado, request) } });
   if ("encerrado" in feito) throw redirectDocument("/equipe", { headers: { "Set-Cookie": cookieDeEncerrado(feito.encerrado, request) } });
+  if ("decidido" in feito) throw redirectDocument("/equipe", { headers: { "Set-Cookie": cookieDeDecidido(feito.decidido, request) } });
   return feito;
 }
 

@@ -582,3 +582,46 @@ describe("separar sem resposta", () => {
     expect(operacoes()).not.toContain("caso");
   });
 });
+
+/** O cookie do aviso vem do navegador: o que não for hora de relógio e situação conhecida não afirma nada. */
+describe("aviso da fila com cookie torto", () => {
+  const ler = async (valor: string) => {
+    const request = new Request("https://frilabr.com/app/equipe", { headers: { Cookie: `__Host-frila-passado=${valor}` } });
+    return (await outras.loader({ context: contexto(), params: { "*": "equipe" }, request } as never)) as unknown as { data?: Record<string, unknown>; init?: { headers: Record<string, string> } };
+  };
+
+  it.each([
+    ...["2-", "3-", "E-na_fila-", "R-saindo-", "C-mantida-falhou-"].flatMap((antes) => ["9961", "2400", "1260"].map((quando) => `${antes}${quando}`)),
+    "E-qualquer-1320",
+    "E-toString-1320",
+    "C-reativada-qualquer-1320",
+    "C-mantida-constructor-1320",
+    "C-apagada-falhou-1320",
+    "R-outra-1320",
+    "4-1320",
+    "1-1320",
+    "E-na_fila-132",
+    "C-mantida-falhou-1320-x",
+    // A sobra antes da hora passa pela hora: quem barra é a conta das partes.
+    "C-mantida-falhou-x-1320",
+    "E-na_fila-x-1320",
+    "xyz",
+  ])("%s: nenhum aviso, a fila abre, e o cookie é apagado", async (valor) => {
+    const lida = await ler(valor);
+    expect(lida.data).toMatchObject({ tela: "fila" });
+    for (const aviso of ["passado", "separado", "encerrado", "decidido", "respondido"]) expect(lida.data).not.toHaveProperty(aviso);
+    expect(lida.init?.headers["Set-Cookie"]).toContain("Max-Age=0");
+  });
+
+  it.each([
+    ["2-0000", "separado", { hora: "00:00", oculto: true }],
+    ["3-2359", "separado", { hora: "23:59", oculto: false }],
+    ["E-sem-0000", "encerrado", { hora: "00:00", situacao: null }],
+    ["E-cancelado-2359", "encerrado", { hora: "23:59", situacao: "cancelado" }],
+    ["C-reativada-sem-0000", "decidido", { tipo: "reativada", hora: "00:00", situacao: null }],
+    ["C-mantida-sem_confirmacao-2359", "decidido", { tipo: "mantida", hora: "23:59", situacao: "sem_confirmacao" }],
+  ])("%s continua valendo", async (valor, aviso, esperado) => {
+    const lida = await ler(valor);
+    expect(lida.data?.[aviso]).toEqual(esperado);
+  });
+});

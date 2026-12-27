@@ -13,6 +13,16 @@ export const nuloOu = (valor: unknown, serve: (campos: Campos) => boolean) => va
 const textosOuNulos = (de: Campos, ...nomes: string[]) => nomes.every((nome) => de[nome] === null || typeof de[nome] === "string");
 const intervalo = (de: Campos) => textos(de, "funcao") && instantes(de, "inicio", "fim");
 
+const ENVIOS: unknown[] = ["automatico", "a_mao", "sem_destinatario", "nenhum"];
+
+/** A prévia de reativar ou manter só vira tela com o que a tela escreve. Se é o Frila que envia, o texto tem de vir junto. */
+export function previaDeDecisaoUsavel(previa: unknown, reativar: boolean): boolean {
+  if (!objeto(previa) || typeof previa.confirmacao !== "string" || !previa.confirmacao || !ENVIOS.includes(previa.envio)) return false;
+  if (!Array.isArray(previa.emails) || !previa.emails.every((email) => objeto(email) && textos(email, "assunto", "texto"))) return false;
+  if (previa.envio === "automatico" && previa.emails.length === 0) return false;
+  return !reativar || (typeof previa.houve_cancelamento === "boolean" && typeof previa.cancela_aviso_de_suspensao === "boolean");
+}
+
 export function casoUsavel(caso: unknown): caso is VisaoDoCaso {
   if (!objeto(caso) || !textos(caso, "id", "protocolo_curto")) return false;
   if (caso.situacao === "encerrado") return textos(caso, "encerrado_por") && instantes(caso, "encerrado_em");

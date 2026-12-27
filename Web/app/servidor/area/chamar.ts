@@ -8,6 +8,7 @@ import type { AmbienteDoSupabase } from "../ambiente";
 import type { components, paths } from "../../contrato/tipos.gerado";
 import type { EmailDaAcao, Ocultado, OperacaoDaParte2 } from "./tipos-parte-2";
 import type { OperacaoDaParte3, PedidoDeInformacao } from "./tipos-parte-3";
+import type { OperacaoDaParte4 } from "./tipos-parte-4";
 
 type Esquema = components["schemas"];
 /** O que vem depois de `/equipe/` em cada operação do contrato. */
@@ -32,7 +33,7 @@ export type Resposta<Dados> =
 export async function chamarArea<Dados>(
   ambiente: AmbienteDoSupabase,
   acesso: string,
-  operacao: Operacao | OperacaoDaParte2 | OperacaoDaParte3,
+  operacao: Operacao | OperacaoDaParte2 | OperacaoDaParte3 | OperacaoDaParte4,
   corpo: Record<string, unknown> = {},
   buscar: typeof fetch = fetch,
 ): Promise<Resposta<Dados>> {

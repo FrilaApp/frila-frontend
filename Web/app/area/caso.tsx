@@ -318,10 +318,11 @@ function Aberto({ caso, envio, aoDizerQueConhece, rascunho }: { caso: Extract<Ca
           <h2 className="text-xl font-bold">{t.oQueFazer}</h2>
           {caso.foto ? <p>{t.fotoSemDecisao}</p> : null}
           <NoAr caso={caso} envio={envio} rascunho={rascunho} />
+          {caso.suspensao ? <Decidir envio={envio} /> : null}
           {caso.encerrar ? <Abrir intencao="abrir_encerrar" rotulo={textosDaArea.acoes.encerrar} envio={envio} estilo={botao} campos={{}} /> : null}
           {caso.pedido?.faltaMarcar ? <MarcarEnviado versao={caso.versao} envio={envio} /> : null}
           {caso.informacao ? <Abrir intencao="abrir_informacao" rotulo={textosDaArea.acoes.pedirInformacao} envio={envio} estilo={link} campos={rascunho?.o_que_falta ? { o_que_falta: rascunho.o_que_falta } : {}} /> : null}
-          <Passar versao={caso.versao} envio={envio} aoDizerQueConhece={aoDizerQueConhece} secundario={Boolean(caso.encerrar)} />
+          <Passar versao={caso.versao} envio={envio} aoDizerQueConhece={aoDizerQueConhece} secundario={Boolean(caso.encerrar) || caso.contestacao} />
           {caso.contestacao ? null : <Abrir intencao="abrir_separar" rotulo={textosDaArea.acoes.crianca} envio={envio} estilo={link} campos={rascunho?.o_que_viu ? { o_que_viu: rascunho.o_que_viu } : {}} />}
           {caso.feito.length > 0 ? (
             <Secao titulo={t.jaFez}>
@@ -378,6 +379,17 @@ function Abrir({ intencao, rotulo, envio, estilo, campos, qualVaga = false }: { 
         {rotulo}
       </button>
     </Form>
+  );
+}
+
+/** A contestação aberta: as duas saídas, sem nenhuma em destaque. */
+function Decidir({ envio }: { envio: EnvioDoCaso }) {
+  const acoes = textosDaArea.acoes;
+  return (
+    <>
+      <Abrir intencao="abrir_reativar" rotulo={acoes.darRazao} envio={envio} estilo={botaoSecundario} campos={{}} />
+      <Abrir intencao="abrir_manter" rotulo={acoes.manterSuspensao} envio={envio} estilo={botaoSecundario} campos={{}} />
+    </>
   );
 }
 

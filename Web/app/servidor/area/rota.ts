@@ -15,7 +15,7 @@ import { areaDaEquipeLigada } from "../deste-ambiente";
 import { type CasoNaTela, casoNaTela } from "./caso";
 import { chamarArea, type Entrada, type Fila, type VisaoDoCaso } from "./chamar";
 import { agirNoConteudo, type AcaoNaTela, type FeitoNaTela, INTENCOES_NO_CONTEUDO } from "./acoes";
-import type { CasoEncerradoNaFila, CasoSeparado } from "./aviso-de-passado";
+import type { CasoDecidido, CasoEncerradoNaFila, CasoSeparado } from "./aviso-de-passado";
 import { filaNaTela, type FilaNaTela } from "./fila";
 import { agirNaResposta, type ItemNaTela, itemNaTela, lerItem, type ListaNaTela, listaNaTela, type PassoDaResposta, type RespostaNaFila, saiuDeResponder } from "./responder";
 import type { AResponder } from "./tipos-parte-3";
@@ -25,7 +25,7 @@ export type DadosDaArea = { titulo: string } & (
   | { tela: "codigo"; reenviar: number }
   | { tela: "termo"; versao: string }
   /** `passado`: um caso acaba de voltar para a fila. Só na primeira leitura depois do envio. */
-  | { tela: "fila"; fila: FilaNaTela | null; passado?: true; separado?: CasoSeparado; encerrado?: CasoEncerradoNaFila }
+  | { tela: "fila"; fila: FilaNaTela | null; passado?: true; separado?: CasoSeparado; encerrado?: CasoEncerradoNaFila; decidido?: CasoDecidido }
   /** `null`: o servidor não respondeu, e não se sabe como o caso está. */
   | { tela: "caso"; caso: CasoNaTela | null }
   /** A aba Responder. `respondido`: o que um envio confirmado fez, só na primeira leitura depois dele. */
@@ -82,7 +82,11 @@ export type RetornoDaArea = {
     | "falta_exige_medida"
     | "ja_respondida"
     | "conta_excluida"
-    | "fora_do_prazo";
+    | "fora_do_prazo"
+    /** Contestação: quem suspendeu não decide; a conta já está ativa; a conta suspensa foi excluída. */
+    | "voce_suspendeu"
+    | "conta_ja_ativa"
+    | "suspensa_excluida";
   /** O passo de uma ação de dois passos, com o que foi escrito. */
   acao?: AcaoNaTela;
   /** O passo de uma resposta em Responder. */
@@ -101,7 +105,7 @@ export type RetornoDaArea = {
 
 
 /** O que tira o caso da tela e abre a fila em documento novo. */
-export type SaiuDaTela = { duvida: AcaoComDuvida } | { separado: CasoSeparado } | { encerrado: CasoEncerradoNaFila } | { respondido: RespostaNaFila };
+export type SaiuDaTela = { duvida: AcaoComDuvida } | { separado: CasoSeparado } | { encerrado: CasoEncerradoNaFila } | { decidido: CasoDecidido } | { respondido: RespostaNaFila };
 
 /** `equipe`, a fila; `equipe/{número interno}`, um caso; `equipe/responder` e o item dela. Nenhum outro é da área. */
 const CAMINHO = /^equipe(\/responder)?(?:\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}))?$/;

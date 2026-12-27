@@ -9,7 +9,7 @@ import { digitoSobrando, normalizarCodigoOtp } from "../componentes/codigo-otp";
 import { emDuvida, useUltimoEnvio } from "../componentes/envio-em-duvida";
 import { ErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
 import { CANAL_DA_SESSAO } from "../pwa/sessao-nas-abas";
-import type { CasoEncerradoNaFila, CasoSeparado } from "../servidor/area/aviso-de-passado";
+import type { CasoDecidido, CasoEncerradoNaFila, CasoSeparado } from "../servidor/area/aviso-de-passado";
 import type { DadosDaArea, RetornoDaArea } from "../servidor/area/rota";
 import { ACOES_COM_DUVIDA, type AcaoComDuvida, ehDoResponder, enderecoDaDuvida } from "./duvida";
 import type { FilaNaTela, LinhaDaFila } from "../servidor/area/fila";
@@ -19,10 +19,10 @@ import { Icone } from "./icones";
 import { botao, Caixa, cartao, link, Nota } from "./pecas";
 import { textosDaArea as t } from "./textos";
 
-const DUVIDAS: Record<AcaoComDuvida, { titulo: string; corpo: string }> = { assumir: t.caso.assumirDuvida, passar: t.caso.passarDuvida, ocultar: t.acoes.ocultarDuvida, reexibir: t.acoes.reexibirDuvida, separar: t.acoes.separarDuvida, encerrar: t.acoes.encerrarDuvida, informacao: t.acoes.informarDuvida, marcacao: t.acoes.marcarDuvida, resposta: t.responder.envioDuvida, registro: t.responder.registroDuvida };
+const DUVIDAS: Record<AcaoComDuvida, { titulo: string; corpo: string }> = { assumir: t.caso.assumirDuvida, passar: t.caso.passarDuvida, ocultar: t.acoes.ocultarDuvida, reexibir: t.acoes.reexibirDuvida, separar: t.acoes.separarDuvida, encerrar: t.acoes.encerrarDuvida, informacao: t.acoes.informarDuvida, marcacao: t.acoes.marcarDuvida, resposta: t.responder.envioDuvida, registro: t.responder.registroDuvida, reativar: t.acoes.reativarDuvida, manter: t.acoes.manterDuvida };
 
 /** O envio que grava, e a dúvida dele quando a conexão cai no navegador: ali não há chave para conferir. */
-const GRAVA: Record<string, AcaoComDuvida> = { assumir: "assumir", passar: "passar", ocultar: "ocultar", reexibir: "reexibir", separar: "separar", encerrar: "encerrar", informacao: "informacao", ja_enviei_informacao: "marcacao", enviar_resposta: "resposta", ja_respondi: "registro", dar_baixa: "registro" };
+const GRAVA: Record<string, AcaoComDuvida> = { assumir: "assumir", passar: "passar", ocultar: "ocultar", reexibir: "reexibir", separar: "separar", encerrar: "encerrar", informacao: "informacao", ja_enviei_informacao: "marcacao", enviar_resposta: "resposta", ja_respondi: "registro", dar_baixa: "registro", reativar: "reativar", manter: "manter" };
 
 const AVISAR_APOS_MS = 25 * 60_000;
 const FECHAR_APOS_MS = 30 * 60_000;
@@ -324,22 +324,21 @@ function Linha({ linha }: { linha: LinhaDaFila }) {
   );
 }
 
-/** O que aconteceu com o caso que acabou de ser encerrado. O que pede ação fica em destaque. */
-function Encerrado({ encerrado }: { encerrado: CasoEncerradoNaFila }) {
-  const { situacao } = encerrado;
-  const frase = situacao ? t.acoes.respostaDepois[situacao] : null;
+/** O caso que acabou de sair da fila por um envio confirmado, e como está o e-mail. O que pede ação fica em destaque. */
+function Saiu({ titulo, hora, situacao, frases }: { titulo: string; hora: string; situacao: CasoEncerradoNaFila["situacao"]; frases: Partial<Record<string, string>> }) {
+  const frase = situacao ? frases[situacao] : null;
   const calma = !situacao || situacao === "na_fila" || situacao === "enviado" || situacao === "sem_destinatario";
   return (
     <>
-      <Caixa titulo={t.acoes.casoEncerrado.replace("{hora}", encerrado.hora)}>{calma && frase ? <p>{frase}</p> : null}</Caixa>
+      <Caixa titulo={titulo.replace("{hora}", hora)}>{calma && frase ? <p>{frase}</p> : null}</Caixa>
       {calma || !frase ? null : <ErroGeral titulo={frase} />}
     </>
   );
 }
 
-type PropsDaFila = { fila: FilaNaTela | null; passado: boolean; separado?: CasoSeparado; encerrado?: CasoEncerradoNaFila };
+type PropsDaFila = { fila: FilaNaTela | null; passado: boolean; separado?: CasoSeparado; encerrado?: CasoEncerradoNaFila; decidido?: CasoDecidido };
 
-function Fila({ fila, passado, separado, encerrado }: PropsDaFila) {
+function Fila({ fila, passado, separado, encerrado, decidido }: PropsDaFila) {
   const navegacao = useNavigation();
   const local = useLocation();
   const carregando = navegacao.state === "loading" && navegacao.location?.pathname === local.pathname;
@@ -347,7 +346,8 @@ function Fila({ fila, passado, separado, encerrado }: PropsDaFila) {
     <>
       <Abas atual="fila" />
       <h1 className="font-titulo text-3xl font-bold">{t.fila.titulo}</h1>
-      {encerrado ? <Encerrado encerrado={encerrado} /> : null}
+      {encerrado ? <Saiu titulo={t.acoes.casoEncerrado} hora={encerrado.hora} situacao={encerrado.situacao} frases={t.acoes.respostaDepois} /> : null}
+      {decidido ? <Saiu titulo={decidido.tipo === "reativada" ? t.acoes.contaReativada : t.acoes.suspensaoMantida} hora={decidido.hora} situacao={decidido.situacao} frases={t.acoes.decisaoDepois} /> : null}
       {separado ? (
         <>
           <Caixa titulo={t.acoes.separado.replace("{hora}", separado.hora)}>
@@ -541,7 +541,7 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
           </ErroGeral>
         </>
       ) : dados.tela === "fila" ? (
-        <Fila fila={dados.fila} passado={Boolean(dados.passado) && !caiu} separado={caiu ? undefined : dados.separado} encerrado={caiu ? undefined : dados.encerrado} />
+        <Fila fila={dados.fila} passado={Boolean(dados.passado) && !caiu} separado={caiu ? undefined : dados.separado} encerrado={caiu ? undefined : dados.encerrado} decidido={caiu ? undefined : dados.decidido} />
       ) : doCaso !== undefined ? (
         <TelaDoCaso key={pathname} caso={doCaso} envio={{ resposta, enviado, enviando, caiu }} />
       ) : dados.tela === "responder" ? (
