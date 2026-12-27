@@ -79,7 +79,34 @@ class AutenticacaoComSenhaViewModelsTest {
         vm.entrar()?.join()
 
         assertFalse(vm.estado.value.autenticado)
+        assertEquals(
+            "E-mail ou senha incorretos. Confira os dados ou toque em \"Esqueci minha senha\".",
+            vm.estado.value.erro,
+        )
         assertEquals(EntradaComSenhaViewModel.MENSAGEM_CREDENCIAIS_NEUTRA, vm.estado.value.erro)
+        assertNull(armazenamento.obterSessao())
+    }
+
+    @Test
+    fun `login por senha com usuario nao encontrado devolve mesma mensagem neutra`() = runBlocking {
+        val armazenamento = ArmazenamentoDeSessaoEmMemoria()
+        val engine = MockEngine {
+            respond(
+                content = """{"code":404,"error_code":"user_not_found","msg":"User not found"}""",
+                status = HttpStatusCode.NotFound,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val servico = ServicoAutenticacao(ClienteSupabase("https://frila.supabase.co", "chave", engine = engine))
+        val vm = EntradaComSenhaViewModel(servico, armazenamento, escopo = escopo())
+
+        vm.aoMudarEmail("inexistente@exemplo.test")
+        vm.aoMudarSenha("Qualquer#123")
+        vm.entrar()?.join()
+
+        assertFalse(vm.estado.value.autenticado)
+        assertEquals(EntradaComSenhaViewModel.MENSAGEM_CREDENCIAIS_NEUTRA, vm.estado.value.erro)
+        assertTrue(vm.estado.value.erro!!.contains("Esqueci minha senha"))
         assertNull(armazenamento.obterSessao())
     }
 
