@@ -10,6 +10,7 @@ import br.com.frila.core.rede.FuncaoDto
 import br.com.frila.core.rede.JanelaDeDisponibilidadeDto
 import br.com.frila.core.rede.PerfilProfissionalDto
 import br.com.frila.core.rede.ReputacaoDto
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -579,5 +580,119 @@ class FuncoesEHorariosViewModelTest {
         vm.iniciarEdicaoJanela(janela2)
         vm.cancelarEdicaoJanela()
         assertNull(vm.estado.value.janelaEmEdicao)
+    }
+
+    @Test
+    fun `trocar busca diarista para garcom limpa faxina e descarta resposta tardia`() = runBlocking {
+        val faxina = FuncaoDto(id = "f-faxina", nome = "Faxina", categoria = "Limpeza")
+        val buscaDiaristaIniciada = CompletableDeferred<Unit>()
+        val respostaDiarista = CompletableDeferred<List<FuncaoDto>>()
+        val vm = FuncoesEHorariosViewModel(
+            carregarPerfil = { perfilExemplo(janelas = emptyList()) },
+            carregarFuncoes = { listOf(garcom, faxina) },
+            criarPerfil = { error("não deve criar") },
+            atualizarPerfil = { perfilExemplo() },
+            escopo = CoroutineScope(Dispatchers.Default),
+            resolverFuncoes = { termo ->
+                if (termo == "diarista") {
+                    buscaDiaristaIniciada.complete(Unit)
+                    respostaDiarista.await()
+                } else {
+                    listOf(garcom)
+                }
+            },
+        )
+        vm.carregar().join()
+
+        vm.aoMudarBuscaFuncao("diarista")
+        val jobDiarista = vm.buscarFuncao()
+        buscaDiaristaIniciada.await()
+
+        vm.aoMudarBuscaFuncao("garçom")
+        assertFalse(vm.estado.value.buscandoFuncao)
+        assertTrue(vm.estado.value.sugestoesFuncao.isEmpty())
+
+        respostaDiarista.complete(listOf(faxina))
+        jobDiarista.join()
+        assertTrue(vm.estado.value.sugestoesFuncao.isEmpty())
+
+        vm.buscarFuncao().join()
+        assertEquals(listOf(garcom), vm.estado.value.sugestoesFuncao)
+        assertFalse(vm.estado.value.sugestoesFuncao.contains(faxina))
+    }
+
+    @Test
+    fun `trocar termo apos busca concluida invalida sugestoes antigas de diarista`() = runBlocking {
+        val faxina = FuncaoDto(id = "f-faxina", nome = "Faxina", categoria = "Limpeza")
+        val vm = FuncoesEHorariosViewModel(
+            carregarPerfil = { perfilExemplo(janelas = emptyList()) },
+            carregarFuncoes = { listOf(garcom, faxina) },
+            criarPerfil = { error("não deve criar") },
+            atualizarPerfil = { perfilExemplo() },
+            escopo = CoroutineScope(Dispatchers.Default),
+            resolverFuncoes = { termo -> if (termo == "diarista") listOf(faxina) else listOf(garcom) },
+        )
+        vm.carregar().join()
+
+        vm.aoMudarBuscaFuncao("diarista")
+        vm.buscarFuncao().join()
+        assertEquals(listOf(faxina), vm.estado.value.sugestoesFuncao)
+
+        vm.aoMudarBuscaFuncao("garçom")
+        assertTrue(vm.estado.value.sugestoesFuncao.isEmpty())
+    }
+
+    @Test
+    fun `limpar busca durante requisicao suspensa descarta resposta tardia`() = runBlocking {
+        val faxina = FuncaoDto(id = "f-faxina", nome = "Faxina", categoria = "Limpeza")
+        val iniciada = CompletableDeferred<Unit>()
+        val resposta = CompletableDeferred<List<FuncaoDto>>()
+        val vm = FuncoesEHorariosViewModel(
+            carregarPerfil = { perfilExemplo(janelas = emptyList()) },
+            carregarFuncoes = { listOf(faxina) },
+            criarPerfil = { error("não deve criar") },
+            atualizarPerfil = { perfilExemplo() },
+            escopo = CoroutineScope(Dispatchers.Default),
+            resolverFuncoes = {
+                iniciada.complete(Unit)
+                resposta.await()
+            },
+        )
+        vm.carregar().join()
+
+        vm.aoMudarBuscaFuncao("diarista")
+        val job = vm.buscarFuncao()
+        iniciada.await()
+
+        vm.aoMudarBuscaFuncao("")
+        resposta.complete(listOf(faxina))
+        job.join()
+
+        assertEquals("", vm.estado.value.buscaFuncao)
+        assertFalse(vm.estado.value.buscandoFuncao)
+        assertTrue(vm.estado.value.sugestoesFuncao.isEmpty())
+    }
+
+    @Test
+    fun `remover janela em edicao encerra edicao e impede recriacao ao salvar`() = runBlocking {
+        val janela1 = JanelaDeDisponibilidadeDto(diaSemana = 1, inicio = "08:00", fim = "12:00")
+        val janela2 = JanelaDeDisponibilidadeDto(diaSemana = 1, inicio = "18:00", fim = "22:00")
+        val servidor = ServidorFalso(perfilSalvo = perfilExemplo(janelas = listOf(janela1, janela2)))
+        val vm = servidor.viewModel()
+        vm.carregar().join()
+
+        vm.iniciarEdicaoJanela(janela1)
+        assertEquals(janela1, vm.estado.value.janelaEmEdicao)
+
+        vm.removerJanela(janela1)
+        assertNull(vm.estado.value.janelaEmEdicao)
+        assertEquals(listOf(janela2), vm.estado.value.disponibilidades)
+
+        assertFalse(vm.editarJanela(janela1, 1, "09:00", "13:00"))
+        assertEquals(listOf(janela2), vm.estado.value.disponibilidades)
+
+        vm.salvar().join()
+        assertEquals(listOf(janela2), servidor.atualizacoes.single().disponibilidades)
+        assertTrue(vm.estado.value.salvo)
     }
 }

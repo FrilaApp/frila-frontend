@@ -69,6 +69,7 @@ class FuncoesEHorariosViewModel(
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
     private var buscaFuncaoJob: Job? = null
+    private var buscaFuncaoToken: Long = 0L
 
     private val _estado = MutableStateFlow(EstadoFuncoesEHorarios(opcoesDePontoBase = opcoesDePontoBase))
     val estado: StateFlow<EstadoFuncoesEHorarios> = _estado.asStateFlow()
@@ -127,10 +128,14 @@ class FuncoesEHorariosViewModel(
     }
 
     fun aoMudarBuscaFuncao(termo: String) {
+        buscaFuncaoJob?.cancel()
+        buscaFuncaoJob = null
+        buscaFuncaoToken++
         _estado.update {
             it.copy(
                 buscaFuncao = termo,
-                sugestoesFuncao = if (termo.trim().length < 2) emptyList() else it.sugestoesFuncao,
+                buscandoFuncao = false,
+                sugestoesFuncao = emptyList(),
                 erroBuscaFuncao = null,
             )
         }
@@ -142,20 +147,26 @@ class FuncoesEHorariosViewModel(
         val termo = _estado.value.buscaFuncao.trim()
         if (termo.length < 2) {
             buscaFuncaoJob?.cancel()
+            buscaFuncaoJob = null
+            buscaFuncaoToken++
             _estado.update { it.copy(buscandoFuncao = false, sugestoesFuncao = emptyList(), erroBuscaFuncao = null) }
             return escopoDeTrabalho.launch {}
         }
         buscaFuncaoJob?.cancel()
-        _estado.update { it.copy(buscandoFuncao = true, erroBuscaFuncao = null) }
+        val token = ++buscaFuncaoToken
+        _estado.update { it.copy(buscandoFuncao = true, sugestoesFuncao = emptyList(), erroBuscaFuncao = null) }
         val novoJob = escopoDeTrabalho.launch {
             try {
                 val encontradas = resolver(termo)
+                if (token != buscaFuncaoToken || _estado.value.buscaFuncao.trim() != termo) return@launch
                 _estado.update { it.copy(buscandoFuncao = false, sugestoesFuncao = encontradas) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ErroDaApi) {
+                if (token != buscaFuncaoToken || _estado.value.buscaFuncao.trim() != termo) return@launch
                 _estado.update { it.copy(buscandoFuncao = false, sugestoesFuncao = emptyList(), erroBuscaFuncao = mensagemDoErro(e)) }
             } catch (_: Exception) {
+                if (token != buscaFuncaoToken || _estado.value.buscaFuncao.trim() != termo) return@launch
                 _estado.update { it.copy(buscandoFuncao = false, sugestoesFuncao = emptyList(), erroBuscaFuncao = TextosFuncoesEHorarios.ERRO_GENERICO) }
             }
         }
@@ -181,8 +192,17 @@ class FuncoesEHorariosViewModel(
 
     /** Substitui [original] pela nova faixa validada, mantendo a grade ordenada e sem duplicatas. */
     fun editarJanela(original: JanelaDeDisponibilidadeDto, diaSemana: Int, inicio: String, fim: String): Boolean {
-        val nova = validarJanela(diaSemana, inicio, fim) ?: return false
         val atual = _estado.value
+        if (original !in atual.disponibilidades) {
+            _estado.update {
+                it.copy(
+                    janelaEmEdicao = if (it.janelaEmEdicao == original) null else it.janelaEmEdicao,
+                    erroValidacaoHorario = null,
+                )
+            }
+            return false
+        }
+        val nova = validarJanela(diaSemana, inicio, fim) ?: return false
         val jaExiste = atual.disponibilidades.any {
             it != original && it.diaSemana == nova.diaSemana && it.inicio == nova.inicio && it.fim == nova.fim
         }
@@ -267,8 +287,11 @@ class FuncoesEHorariosViewModel(
 
     fun removerJanela(janela: JanelaDeDisponibilidadeDto) {
         _estado.update {
+            val encerrouEdicao = it.janelaEmEdicao == janela
             it.copy(
                 disponibilidades = it.disponibilidades - janela,
+                janelaEmEdicao = if (encerrouEdicao) null else it.janelaEmEdicao,
+                erroValidacaoHorario = if (encerrouEdicao) null else it.erroValidacaoHorario,
                 erro = if (it.precisaDefinirPontoBase) TextosFuncoesEHorarios.ERRO_SEM_PONTO_BASE else null,
             )
         }
