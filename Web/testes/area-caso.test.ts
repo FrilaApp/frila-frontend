@@ -2312,6 +2312,13 @@ describe("contestação: o que o Worker pede", () => {
     }
   });
 
+  it.each(DECISOES)("%s: situação de e-mail que a tela não conhece não derruba o aviso: ele sai sem ela", async (acao, _pedido, mais) => {
+    const boa = de4(`caso/${acao}`, "saindo");
+    const [email] = boa.corpo.emails as Record<string, unknown>[];
+    respostas[`caso/${acao}`] = { status: 200, corpo: { ...boa.corpo, emails: [{ ...email, situacao: "por_pombo" }] } };
+    await expect(saiu(contestar(acao, mais))).resolves.toMatchObject({ cookie: expect.stringMatching(/-sem-1320$/) as string });
+  });
+
   const TORTAS: [string, Record<string, unknown>][] = [
     ["sem confirmacao", { confirmacao: undefined }],
     ["confirmacao vazia", { confirmacao: "" }],
