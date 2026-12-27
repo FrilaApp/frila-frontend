@@ -261,6 +261,7 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
                 {posicao.aCaminho ? <p>{t.aCaminho}</p> : null}
                 {posicao.emAtraso ? <p className="font-semibold">{t.emAtraso}</p> : null}
                 {posicao.verificacao ? <p className="text-tinta-suave">{t.verificacao[posicao.verificacao]}</p> : null}
+                {posicao.motivoDoCancelamento ? <p className="text-tinta-suave">{preencher(t.motivoDoCancelamento, { motivo: posicao.motivoDoCancelamento })}</p> : null}
               </li>
             ))}
           </ul>
