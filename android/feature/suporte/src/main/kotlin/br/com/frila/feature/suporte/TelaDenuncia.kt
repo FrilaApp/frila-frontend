@@ -30,6 +30,7 @@ import br.com.frila.core.designsystem.componentes.AvisoFrila
 import br.com.frila.core.designsystem.componentes.BotaoPrimario
 import br.com.frila.core.designsystem.componentes.BotaoSecundario
 import br.com.frila.core.designsystem.componentes.CampoDeTexto
+import br.com.frila.core.designsystem.componentes.CanaisDoLigue180
 import br.com.frila.core.designsystem.componentes.CartaoFrila
 import br.com.frila.core.designsystem.componentes.FrilaBarraDeTopo
 import br.com.frila.core.designsystem.componentes.FrilaGrupoDeLinhas
@@ -208,6 +209,7 @@ private fun Emergencia(aoLigar: (String) -> Unit) {
             aoClicar = { aoLigar("180") },
             modifier = Modifier.fillMaxWidth(),
         )
+        CanaisDoLigue180()
     }
 }
 

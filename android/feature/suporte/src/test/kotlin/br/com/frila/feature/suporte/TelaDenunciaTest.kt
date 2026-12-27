@@ -346,4 +346,81 @@ class TelaDenunciaTest {
         rule.onNodeWithText(TextosSuporte.DUVIDA_DENUNCIA_MUDOU).assertIsDisplayed()
         rule.onNodeWithText(TextosSuporte.DUVIDA_DENUNCIA).assertDoesNotExist()
     }
+
+    @Test
+    fun outrosCanaisDoLigue180ApareceSempreEAbreAPaginaOficialComSeguranca() {
+        val abertos = mutableListOf<android.content.Intent>()
+        rule.setContent {
+            val origem = androidx.compose.ui.platform.LocalContext.current
+            val contexto = object : android.content.ContextWrapper(origem) {
+                override fun startActivity(intent: android.content.Intent) {
+                    abertos += intent
+                }
+            }
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalContext provides contexto) {
+                FrilaTheme {
+                    ConteudoDenuncia(
+                        estado = EstadoDenuncia(),
+                        associadaAoTurno = false,
+                        associadaAChamada = false,
+                        aoEscolherMotivo = {},
+                        aoEditarRelato = {},
+                        aoEnviar = {},
+                        aoAbrirBloqueio = {},
+                        aoCancelarBloqueio = {},
+                        aoConfirmarBloqueio = {},
+                        aoFechar = {},
+                        aoLigar = {},
+                    )
+                }
+            }
+        }
+
+        rule.onNodeWithText("Outros canais do Ligue 180")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(FrilaMetricas.alvoMinimo)
+            .performClick()
+
+        assertEquals(1, abertos.size)
+        assertEquals(android.content.Intent.ACTION_VIEW, abertos.single().action)
+        assertEquals("https://www.gov.br/mulheres/pt-br/ligue180", abertos.single().data.toString())
+        assertTrue(abertos.single().flags and android.content.Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+    }
+
+    @Test
+    fun outrosCanaisDoLigue180SemNavegadorNaoDerrubaATelaESegueAposEnvio() {
+        rule.setContent {
+            val origem = androidx.compose.ui.platform.LocalContext.current
+            val contexto = object : android.content.ContextWrapper(origem) {
+                override fun startActivity(intent: android.content.Intent) {
+                    throw android.content.ActivityNotFoundException("sem navegador")
+                }
+            }
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalContext provides contexto) {
+                FrilaTheme {
+                    ConteudoDenuncia(
+                        estado = EstadoDenuncia(
+                            protocolo = ProtocoloDto("6f1c2a4e-1111-2222-3333-444455556666", "denuncia", "2026-11-10T12:00:00Z", "2026-11-17"),
+                        ),
+                        associadaAoTurno = false,
+                        associadaAChamada = false,
+                        aoEscolherMotivo = {},
+                        aoEditarRelato = {},
+                        aoEnviar = {},
+                        aoAbrirBloqueio = {},
+                        aoCancelarBloqueio = {},
+                        aoConfirmarBloqueio = {},
+                        aoFechar = {},
+                        aoLigar = {},
+                    )
+                }
+            }
+        }
+
+        rule.onNodeWithText("Outros canais do Ligue 180")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+    }
 }
