@@ -1070,12 +1070,27 @@ describe("o que o navegador guarda de quem ligou", () => {
   });
 });
 
-it("a tela de ligar diz o que acontece no Sair, antes e depois de ligar", async () => {
+it("a frase do Sair só aparece com os avisos ligados neste aparelho: nem antes de ligar, nem depois de desligar", async () => {
+  const frase = "Se você sair, os avisos param e voltam quando você entrar de novo. Para parar de vez, desligue aqui.";
   const tela = await aba();
   await ate(() => tela.texto().includes(t.desligados));
-  const frase = "Se você sair, os avisos param e voltam quando você entrar de novo. Para parar de vez, desligue aqui.";
-  expect(tela.texto()).toContain(frase);
+  expect(tela.texto()).not.toContain(frase);
   await tela.tocar(t.ligar);
   await ate(() => tela.texto().includes(t.ligados));
   expect(tela.texto()).toContain(frase);
+  await tela.tocar(t.desligar);
+  await ate(() => tela.texto().includes(t.desligados));
+  expect(tela.texto()).not.toContain(frase);
+});
+
+it("com os avisos desligados no servidor, a aba aberta antes não registra o aparelho", async () => {
+  const tela = await aba();
+  await ate(() => tela.texto().includes(t.desligados));
+  worker.env = {};
+  mundo.pedidos.length = 0;
+  await tela.tocar(t.ligar);
+  await assentar();
+  expect(mundo.pedidos).toEqual([]);
+  expect(mundo.assinatura).toBeNull();
+  expect(tela.texto()).not.toContain(t.ligados);
 });

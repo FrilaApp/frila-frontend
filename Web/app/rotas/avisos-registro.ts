@@ -43,6 +43,8 @@ export async function action({ context, request }: Route.ActionArgs) {
   const token = formulario.get("token_fcm");
   if (!tokenValido(token)) return responder({ estado: "duvida" });
   if (formulario.get("intencao") === "registrar") {
+    // Avisos desligados no servidor: a aba aberta antes disso também não registra.
+    if (!lerConfigDoPush(env)) return responder({ estado: "duvida" });
     const resultado = await registrarAparelho(apiDoUsuario(sessao), token);
     if (resultado.ok) {
       // Saem só os registros que este pedido viu: uma resposta atrasada não apaga um mais novo.
