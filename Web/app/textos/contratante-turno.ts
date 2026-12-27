@@ -20,6 +20,7 @@ export const contratanteTurno = {
     titulo: "Acompanhar turno",
     naoEncontrado: "Não encontramos este turno.",
     profissional: "Profissional confirmado",
+    profissionalDoCancelado: "Profissional",
     quando: "Quando",
     valor: "Valor combinado",
     situacao: "Situação",

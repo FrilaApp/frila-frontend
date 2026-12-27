@@ -118,7 +118,7 @@ export default function Cadastro({ loaderData, actionData }: Route.ComponentProp
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       <p className="text-tinta-suave">
-        {t.corpo} <strong className="break-all text-tinta">{loaderData.email ?? textos.conta.semEmail}</strong>.
+        {t.corpo} <strong className="wrap-anywhere text-tinta">{loaderData.email ?? textos.conta.semEmail}</strong>.
       </p>
       {loaderData.indisponivel ? <p role="status">{t.contaIndisponivel}</p> : null}
 

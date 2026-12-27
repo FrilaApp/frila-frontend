@@ -147,7 +147,7 @@ export default function RecuperarSenha({ actionData }: Route.ComponentProps) {
           titulo={textos.recuperarSenha.tituloDoCodigo}
           descricao={
             <>
-              {textos.recuperarSenha.corpoDoCodigo} <strong className="break-all text-tinta">{estado.email}</strong>.
+              {textos.recuperarSenha.corpoDoCodigo} <strong className="wrap-anywhere text-tinta">{estado.email}</strong>.
             </>
           }
           email={estado.email}

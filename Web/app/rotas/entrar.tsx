@@ -392,7 +392,7 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
           titulo={textos.entrar.tituloDoDesafio}
           descricao={
             <>
-              {estado.porDocumento ? textos.documento.codigoEnviado : <>{textos.entrar.corpoDoDesafio} <strong className="break-all text-tinta">{estado.email}</strong></>}
+              {estado.porDocumento ? textos.documento.codigoEnviado : <>{textos.entrar.corpoDoDesafio} <strong className="wrap-anywhere text-tinta">{estado.email}</strong></>}
             </>
           }
           email={estado.email}
@@ -424,7 +424,7 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
             titulo={textos.entrar.tituloDoCodigo}
             descricao={
               <>
-                {textos.entrar.corpoDoCodigo} <strong className="break-all text-tinta">{estado.email}</strong>.
+                {textos.entrar.corpoDoCodigo} <strong className="wrap-anywhere text-tinta">{estado.email}</strong>.
               </>
             }
             email={estado.email}

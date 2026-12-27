@@ -176,7 +176,7 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
-      <h1 className="font-titulo text-3xl font-bold">{turno ? turno.funcao : t.turno.titulo}</h1>
+      <h1 className="font-titulo text-3xl font-bold first-letter:uppercase">{turno ? turno.funcao : t.turno.titulo}</h1>
       {estado === "nao_encontrado" ? <p>{t.turno.naoEncontrado}</p> : estado !== "ok" ? <p role="alert">{t.avisos[estado]}</p> : null}
       <EnvioEmDuvida resposta={actionData} frase={duvidaNaCasa.turno} para="turnos" casa={casaId} />
       {resultado && !RECUSAS.has(resultado) ? (
@@ -213,7 +213,7 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
       {turno ? (
         <>
           <dl className="rounded-cartao border border-borda bg-superficie p-4">
-            <dt className="font-semibold">{t.turno.profissional}</dt>
+            <dt className="font-semibold">{turno.estado === "cancelada" ? t.turno.profissionalDoCancelado : t.turno.profissional}</dt>
             <dd className="mb-2">
               <Link
                 to={`/casa/profissionais/${turno.profissionalId}?volta=${encodeURIComponent(`/casa/turnos/${turno.id}?casa=${casaId ?? ""}`)}`}
@@ -232,8 +232,12 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
                 <dd className="mb-2">{t.estado[turno.estado]}</dd>
               </>
             ) : null}
-            <dt className="font-semibold">{t.turno.chegada}</dt>
-            <dd>{t.chegada[turno.chegada]}</dd>
+            {turno.chegada ? (
+              <>
+                <dt className="font-semibold">{t.turno.chegada}</dt>
+                <dd>{t.chegada[turno.chegada]}</dd>
+              </>
+            ) : null}
           </dl>
           {turno.podeVerCodigo ? (
             <Form method="post" className="flex flex-col gap-3 rounded-cartao border border-borda p-4">

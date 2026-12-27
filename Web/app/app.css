@@ -77,6 +77,20 @@ body {
   }
 }
 
+/* Lista de escolha em tela estreita ou com letra grande: corta com reticências e deixa o texto chegar perto da seta. */
+select {
+  text-overflow: ellipsis;
+  padding-inline-end: 0.5rem;
+}
+
+/* Com a tela folgada para a letra, a palavra do título desce inteira; o hífen fica para quando ela não cabe.
+   O `html` na frente faz esta regra valer sobre a do hífen automático, que vem depois. */
+@media (min-width: 19em) {
+  html h1.font-titulo {
+    hyphens: manual;
+  }
+}
+
 /* O campo com erro ganha borda da cor de erro, mais grossa. Fora de camada: vence a borda do utilitário. */
 input[aria-invalid="true"]:not([type="checkbox"], [type="radio"]),
 select[aria-invalid="true"],

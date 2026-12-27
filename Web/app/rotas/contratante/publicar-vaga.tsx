@@ -280,7 +280,7 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
           <fieldset className="flex flex-col gap-2" aria-describedby={erros.modo ? "erro-modo" : undefined}>
             <legend className="font-semibold">{t.modo}</legend>
             {(["urgencia", "selecao"] as const).map((modo) => (
-              <label key={modo} className="flex min-h-12 items-center gap-3 rounded-controle border border-borda bg-superficie px-4">
+              <label key={modo} className="flex min-h-12 items-center gap-3 rounded-controle border border-borda bg-superficie px-4 py-2">
                 <input type="radio" name="modo" value={modo} defaultChecked={valores.modo === modo} className="size-5 shrink-0" />
                 <span>{t.modos[modo]}</span>
               </label>

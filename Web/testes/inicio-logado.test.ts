@@ -117,3 +117,15 @@ describe("início com sessão que fica na tela: sem ambiente nem versão", () =>
     expect(pagina).toContain('action="/aceitar-termos"');
   });
 });
+
+describe("os links do início, quando quebram de linha", () => {
+  it.each(["profissional", "contratante"] as const)("%s: nenhum link de texto entra mais para dentro que os outros", async (perfil) => {
+    minhaConta(conta(perfil));
+    const pagina = await html(await loader(argumentos("/")));
+    const links = [...pagina.matchAll(/<a class="([^"]*underline[^"]*min-h-12[^"]*|[^"]*min-h-12[^"]*underline[^"]*)"/g)].map(([, classe]) => classe);
+    expect(links.length).toBeGreaterThan(2);
+    for (const classe of links) expect(classe).not.toMatch(/\bp[xl]-\d/);
+    // Quem separa os vizinhos da mesma linha é o espaço entre os itens, que some na quebra.
+    expect(pagina).toContain("flex-wrap");
+  });
+});

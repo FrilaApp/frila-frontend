@@ -101,7 +101,7 @@ export default function DetalheDaChamada({ loaderData, actionData }: Route.Compo
         <p role="status">{AVISO_DO_ESTADO[estado]}</p>
       ) : (
         <>
-          <h1 className="font-titulo text-3xl font-bold">
+          <h1 className="font-titulo text-3xl font-bold first-letter:uppercase">
             {chamada.funcao} · {chamada.valor}
           </h1>
           <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.chamada} para="tela" />

@@ -37,19 +37,45 @@ describe("onde a web está aberta", () => {
 });
 
 describe("página sem conexão", () => {
-  it("se basta: texto do catálogo, sem script, e o estilo embutido liberado pelo hash da CSP", async () => {
+  it("se basta: texto do catálogo, nada de fora, e o estilo e o script embutidos liberados pelo hash da CSP", async () => {
     const resposta = await paginaSemConexao();
     const html = await resposta.text();
     expect(resposta.status).toBe(200);
     expect(html).toContain(textos.pwa.semConexao.corpo);
     expect(html).toContain('<a href="/app/">');
-    expect(html).not.toMatch(/<script|<link|\ssrc=/);
-    const estilo = /<style>([^<]*)<\/style>/.exec(html)?.[1] ?? "";
-    const hash = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(estilo)))));
+    expect(html).not.toMatch(/<link|\ssrc=/);
     const csp = resposta.headers.get("Content-Security-Policy") ?? "";
-    expect(csp).toContain(`style-src 'sha256-${hash}'`);
+    const fontes = (diretiva: string) => csp.split(";").map((parte) => parte.trim().split(/\s+/)).filter(([nome]) => nome === diretiva).map(([, ...resto]) => resto);
+    for (const [diretiva, etiqueta] of [["style-src", "style"], ["script-src", "script"]] as const) {
+      // Toda abertura conta, venha como vier: um bloco a mais não passa só porque o corpo dele tem "<".
+      expect(html.match(new RegExp(`<${etiqueta}\\b`, "gi")), etiqueta).toHaveLength(1);
+      const corpo = new RegExp(`<${etiqueta}>([\\s\\S]*?)</${etiqueta}>`).exec(html)?.[1];
+      expect(corpo, etiqueta).toBeDefined();
+      const hash = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(corpo)))));
+      expect(fontes(diretiva), diretiva).toEqual([[`'sha256-${hash}'`]]);
+    }
     expect(csp).toContain("default-src 'none'");
     expect(csp).not.toContain("unsafe-inline");
+  });
+
+  it("segue a aparência escolhida no app, lida do cookie na hora em que aparece, com as cores da marca", async () => {
+    const html = await (await paginaSemConexao()).text();
+    const script = /<script>([^<]*)<\/script>/.exec(html)?.[1] ?? "";
+    const marcada = (cookie: string) => {
+      const documento = { cookie, documentElement: { dataset: {} as Record<string, string> } };
+      new Function("document", script)(documento);
+      return documento.documentElement.dataset.aparencia;
+    };
+    expect(marcada("frila-aparencia=escuro")).toBe("escuro");
+    expect(marcada("outro=1; frila-aparencia=escuro")).toBe("escuro");
+    expect(marcada("frila-aparencia=claro")).toBeUndefined();
+    expect(marcada("")).toBeUndefined();
+    const estilo = /<style>([^<]*)<\/style>/.exec(html)?.[1] ?? "";
+    // Claro e escuro são os mesmos do app (marca/tokens.css e app.css).
+    expect(estilo).toMatch(/body\{[^}]*background:#F9F6F4;color:#111111/);
+    expect(estilo).toMatch(/html\[data-aparencia="escuro"\] body\{background:#111111;color:#FFFFFF/);
+    expect(estilo).toMatch(/html\[data-aparencia="escuro"\]\{color-scheme:dark\}/);
+    expect(estilo).toMatch(/a\{[^}]*color:inherit/);
   });
 
   it("fica aberta com a chave desligada (o service worker a guarda); a tela de instalar, não", () => {
@@ -137,8 +163,8 @@ describe("service worker", () => {
   it("ao instalar, guarda só a página sem conexão e o texto neutro do push", async () => {
     const sw = serviceWorker({ rede: async () => new Response("sem conexão") });
     await sw.disparar("install");
-    expect([...sw.guardados.keys()]).toEqual(["frila-casca-v2"]);
-    expect([...(sw.guardados.get("frila-casca-v2")?.keys() ?? [])]).toEqual(["/app/sem-conexao", "/app/avisos/texto-neutro"]);
+    expect([...sw.guardados.keys()]).toEqual(["frila-casca-v3"]);
+    expect([...(sw.guardados.get("frila-casca-v3")?.keys() ?? [])]).toEqual(["/app/sem-conexao", "/app/avisos/texto-neutro"]);
   });
 
   it("com rede, a navegação vem da rede e nada se guarda", async () => {
@@ -146,7 +172,7 @@ describe("service worker", () => {
     await sw.disparar("install");
     const resposta = await sw.disparar("fetch", { request: navegar("/app/turnos"), preloadResponse: Promise.resolve(undefined) });
     expect(await resposta?.text()).toBe("página com sessão");
-    expect([...(sw.guardados.get("frila-casca-v2")?.keys() ?? [])]).toEqual(["/app/sem-conexao", "/app/avisos/texto-neutro"]);
+    expect([...(sw.guardados.get("frila-casca-v3")?.keys() ?? [])]).toEqual(["/app/sem-conexao", "/app/avisos/texto-neutro"]);
   });
 
   it("sem rede, a navegação mostra a página guardada", async () => {
@@ -165,9 +191,9 @@ describe("service worker", () => {
   });
 
   it("ao ativar, apaga só os caches antigos do Frila, nunca os do site", async () => {
-    const sw = serviceWorker({ rede: paginaDaRede, caches: ["frila-casca-v1", "cache-do-site", "frila-aviso-v1", "frila-casca-v2"] });
+    const sw = serviceWorker({ rede: paginaDaRede, caches: ["frila-casca-v2", "cache-do-site", "frila-aviso-v1", "frila-casca-v3"] });
     await sw.disparar("activate");
-    expect([...sw.guardados.keys()].sort()).toEqual(["cache-do-site", "frila-casca-v2"]);
+    expect([...sw.guardados.keys()].sort()).toEqual(["cache-do-site", "frila-casca-v3"]);
   });
 });
 
