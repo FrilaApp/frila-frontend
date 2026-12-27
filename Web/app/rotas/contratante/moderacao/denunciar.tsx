@@ -1,6 +1,7 @@
 import type { Api } from "../../../servidor/api";
 import { caminhoDeVolta } from "../../../servidor/contratante/perfil-profissional";
 import { listarMinhasCasas, listarTurnosDaCasa } from "../../../servidor/contratante/turno/turnos";
+import { perguntasSobreOProfissional } from "../../../servidor/denuncia-urgente";
 import { apiDoUsuario, avisoDoBloqueioLigado } from "../../../servidor/deste-ambiente";
 import { exigirSessao } from "../../../servidor/guarda";
 import { enderecoDeBloquear } from "../../../servidor/volta-para-bloquear";
@@ -41,7 +42,11 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const casa = parametros.get("casa") ?? "";
   const volta = parametros.get("volta");
   const dados = { ...carregarDenuncia(request), casa: /^[0-9a-f-]{36}$/i.test(casa) ? casa : null, volta: volta ? caminhoDeVolta(volta) : null };
-  return { ...dados, marcados: dados.alvo && avisoDoBloqueioLigado() ? await semAtrasar(turnosNasCasas(api, dados.alvo)) : SEM_AVISO };
+  const [marcados, perguntas] = await Promise.all([
+    dados.alvo && avisoDoBloqueioLigado() ? semAtrasar(turnosNasCasas(api, dados.alvo)) : SEM_AVISO,
+    dados.alvo ? perguntasSobreOProfissional(api, dados) : null,
+  ]);
+  return { ...dados, marcados, perguntas };
 }
 
 export async function action({ context, request }: Route.ActionArgs) {
