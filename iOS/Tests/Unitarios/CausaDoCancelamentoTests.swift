@@ -117,4 +117,17 @@ struct CausaDoCancelamentoTests {
         let guardado = try JSONSerialization.data(withJSONObject: ["causa": "profissional", "falta": false, "motivo": recebido, "canceladaEm": 0])
         #expect(try JSONDecoder().decode(CancelamentoDaPosicao.self, from: guardado).motivo == mostrado)
     }
+
+    @Test("O motivo que o servidor removeu some para a casa, sem mostrar a marca", arguments: [
+        ("[removido por exclusão de conta]", nil),
+        ("[removido pela moderação]", nil),
+        ("Expurgado (LGPD)", nil),
+        (" [removido por exclusão de conta]\n", nil),
+        ("Imprevisto pessoal: Expurgado (LGPD)", "Imprevisto pessoal: Expurgado (LGPD)"),
+    ] as [(String, String?)])
+    func motivoRemovidoNaoMostraAMarca(recebido: String, mostrado: String?) throws {
+        #expect(CancelamentoDaPosicao(causa: .profissional, falta: false, motivo: recebido, canceladaEm: .now).motivo == mostrado)
+        let guardado = try JSONSerialization.data(withJSONObject: ["causa": "profissional", "falta": false, "motivo": recebido, "canceladaEm": 0])
+        #expect(try JSONDecoder().decode(CancelamentoDaPosicao.self, from: guardado).motivo == mostrado)
+    }
 }
