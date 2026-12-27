@@ -57,7 +57,6 @@ fun TelaBloqueios(
     modifier: Modifier = Modifier,
 ) {
     val estado by viewModel.estado.collectAsState()
-    LaunchedEffect(viewModel) { viewModel.lerRegra() }
     LaunchedEffect(viewModel) { viewModel.carregarNaAbertura() }
     ConteudoBloqueios(
         tela = estado,

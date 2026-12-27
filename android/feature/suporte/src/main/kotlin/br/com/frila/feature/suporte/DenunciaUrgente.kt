@@ -14,9 +14,10 @@ import kotlin.math.roundToLong
 /** O que se pergunta com o recurso ligado: só o que existe no caminho por onde a pessoa chegou. */
 data class PerguntasUrgentes(val opcoes: List<ConteudoDenunciado>, val vagaId: String?)
 
-fun perguntasUrgentes(alvoTipo: TipoDeAlvo, vagaId: String?, chamadaId: String?): PerguntasUrgentes {
+/** [temFoto]: a foto só é oferecida quando a tela sabe qual foi mostrada. */
+fun perguntasUrgentes(alvoTipo: TipoDeAlvo, vagaId: String?, chamadaId: String?, temFoto: Boolean): PerguntasUrgentes {
     val existem = buildList {
-        add(ConteudoDenunciado.FOTO_PERFIL)
+        if (temFoto) add(ConteudoDenunciado.FOTO_PERFIL)
         if (alvoTipo == TipoDeAlvo.PROFISSIONAL) {
             add(ConteudoDenunciado.TEXTO_PERFIL)
         } else {

@@ -43,7 +43,7 @@ class TelaDenunciaUrgenteTest {
         }
     }
 
-    private val ligado = perguntasUrgentes(TipoDeAlvo.ESTABELECIMENTO, vagaId = null, chamadaId = "c")
+    private val ligado = perguntasUrgentes(TipoDeAlvo.ESTABELECIMENTO, vagaId = null, chamadaId = "c", temFoto = true)
 
     /** A própria tela lê a chave: sem isto os motivos nunca apareceriam no app. */
     @Test
@@ -53,7 +53,7 @@ class TelaDenunciaUrgenteTest {
             alvoId = "a",
             denunciar = { error("não envia") },
             bloquear = { _, _ -> error("não bloqueia") },
-            recursoUrgente = { true },
+            denunciaUrgente = true,
         )
         rule.setContent { FrilaTheme { TelaDenuncia(viewModel = vm, aoFechar = {}, aoLigar = {}) } }
         rule.waitForIdle()
@@ -95,5 +95,12 @@ class TelaDenunciaUrgenteTest {
         rule.onNodeWithText(TextosDenunciaUrgente.FALTAM_TITULO).assertIsDisplayed()
         rule.onNodeWithTag("denuncia-sobre-a-foto").assertDoesNotExist()
         rule.onNodeWithText(TextosDenunciaUrgente.COMO_REPRESENTA).assertDoesNotExist()
+    }
+
+    @Test
+    fun fotoPorMotivoComumPerguntaAIdadeSoComORecursoLigado() {
+        montar(EstadoDenuncia(motivo = MotivoDenuncia.ASSEDIO, urgente = ligado, sobreAFoto = true))
+
+        rule.onNodeWithText(TextosDenunciaUrgente.IDADE).performScrollTo().assertIsDisplayed()
     }
 }

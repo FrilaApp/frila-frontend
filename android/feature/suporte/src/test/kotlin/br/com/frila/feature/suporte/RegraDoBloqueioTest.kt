@@ -11,7 +11,6 @@ import br.com.frila.core.rede.BloqueioDto
 import br.com.frila.core.rede.ItemBloqueioDto
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -21,59 +20,45 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
-class AceiteDoBloqueioTest {
+class RegraDoBloqueioTest {
     @get:Rule
     val rule = createComposeRule()
 
     private val pedidos = mutableListOf<String>()
     private val bloqueio = BloqueioDto("profissional", "a", "2026-11-10T12:00:00Z")
+    private val comRegra: suspend (String, String) -> BloqueioDto = { _, _ -> pedidos += "com-regra"; bloqueio }
+    private val deSempre: suspend (String, String) -> BloqueioDto = { _, _ -> pedidos += "de-sempre"; bloqueio }
 
-    private fun aceite(ligado: suspend () -> Boolean) = AceiteDoBloqueio(ligado) { _, _ -> pedidos += "com-regra"; bloqueio }
-
-    private fun avulso(aceite: AceiteDoBloqueio?) = BloqueioDeAlvoViewModel(
+    private fun avulso(regra: (suspend (String, String) -> BloqueioDto)?) = BloqueioDeAlvoViewModel(
         alvoTipo = TipoDeAlvo.PROFISSIONAL,
         alvoId = "a",
-        bloquear = { _, _ -> pedidos += "de-sempre"; bloqueio },
+        bloquear = deSempre,
         escopo = CoroutineScope(Dispatchers.Unconfined),
-        aceite = aceite,
+        bloquearComRegra = regra,
     )
 
-    private fun daDenuncia(aceite: AceiteDoBloqueio?) = DenunciaViewModel(
+    private fun daDenuncia(regra: (suspend (String, String) -> BloqueioDto)?) = DenunciaViewModel(
         alvoTipo = TipoDeAlvo.PROFISSIONAL,
         alvoId = "a",
         denunciar = { error("não denuncia") },
-        bloquear = { _, _ -> pedidos += "de-sempre"; bloqueio },
+        bloquear = deSempre,
         escopo = CoroutineScope(Dispatchers.Unconfined),
-        aceite = aceite,
+        bloquearComRegra = regra,
     )
 
     @Test
-    fun ligadoODialogoMostraAFraseEOPedidoLevaARegra() {
-        val vm = avulso(aceite { true })
-        runBlocking { vm.lerRegra() }
-        vm.abrirDialogo()
-        assertEquals(true, vm.estado.value.regraNoDialogo)
-        vm.confirmar()
-        val denuncia = daDenuncia(aceite { true })
-        runBlocking { denuncia.lerRecursos() }
-        denuncia.abrirDialogoBloqueio()
-        denuncia.confirmarBloqueio()
-
-        assertEquals(listOf("com-regra", "com-regra"), pedidos)
-    }
-
-    @Test
-    fun desligadoOuSemLeituraBloqueiaComoSempre() {
-        listOf(null, aceite { false }, aceite { error("sem rede") }).forEach { aceite ->
-            val vm = avulso(aceite)
-            runBlocking { vm.lerRegra() }
+    fun ligadaODialogoMostraAFraseEOPedidoLevaARegra() {
+        listOf(comRegra, null).forEach { regra ->
+            val vm = avulso(regra)
             vm.abrirDialogo()
-            assertEquals(false, vm.estado.value.regraNoDialogo)
+            assertEquals(regra != null, vm.estado.value.regraNoDialogo)
             vm.confirmar()
-            assertEquals(true, vm.estado.value.bloqueado)
+            val denuncia = daDenuncia(regra)
+            denuncia.abrirDialogoBloqueio()
+            denuncia.confirmarBloqueio()
         }
 
-        assertEquals(listOf("de-sempre", "de-sempre", "de-sempre"), pedidos)
+        assertEquals(listOf("com-regra", "com-regra", "de-sempre", "de-sempre"), pedidos)
     }
 
     @Test
@@ -86,9 +71,8 @@ class AceiteDoBloqueioTest {
                 desfazer = { _, _ -> bloqueado = false; bloqueio },
                 bloquear = { _, _ -> pedidos += "de-sempre"; bloqueado = true; bloqueio },
                 escopo = CoroutineScope(Dispatchers.Unconfined),
-                aceite = aceite { true },
+                bloquearComRegra = comRegra,
             )
-            runBlocking { vm.lerRegra() }
             vm.carregar()
             vm.desbloquear(item)
             assertEquals(true, vm.estado.value.regraLigada)
@@ -98,25 +82,12 @@ class AceiteDoBloqueioTest {
         assertEquals(listOf("de-sempre", "com-regra"), pedidos)
     }
 
-    /** A própria tela lê a chave: sem isto a frase nunca apareceria no app. */
     @Test
-    fun aTelaLeAChaveEMostraAFraseAoTocarEmBloquear() {
-        val vm = avulso(aceite { true })
+    fun aFraseApareceAoTocarEmBloquearComOsTermos() {
+        val vm = avulso(comRegra)
         rule.setContent { FrilaTheme { AcoesDeSeguranca(nome = "Ana", viewModel = vm, aoDenunciar = {}) } }
-        rule.waitForIdle()
 
         rule.onNodeWithTag("seguranca-bloquear").performClick()
-
-        rule.onNodeWithTag("regra-do-bloqueio").assertIsDisplayed()
-    }
-
-    @Test
-    fun aFraseApareceNoDialogoComOsTermos() {
-        rule.setContent {
-            FrilaTheme {
-                DialogoDeConfirmacao("Título", "Mensagem", "Sim", {}, "Cancelar", {}, comRegraDoBloqueio = true)
-            }
-        }
 
         rule.onNodeWithTag("regra-do-bloqueio").assertIsDisplayed()
         rule.onNodeWithText(

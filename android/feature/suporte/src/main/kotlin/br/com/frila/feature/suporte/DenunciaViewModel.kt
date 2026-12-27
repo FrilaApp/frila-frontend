@@ -24,12 +24,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * O relato mínimo vale no contrato: `relato` com menos de 10 caracteres recebe `422 campo_invalido`. O servidor conta caracteres
@@ -58,6 +58,8 @@ data class EstadoDenuncia(
     val respostas: RespostasUrgentes = RespostasUrgentes(),
     val faltam: Set<FaltaNaUrgente> = emptySet(),
     val frasesDaUrgente: List<String>? = null,
+    /** Foto denunciada por motivo comum, com "Sim" à idade. */
+    val equipeAvisada: Boolean = false,
     /** A frase da regra está no diálogo aberto (ou estava no que foi confirmado). */
     val regraNoDialogo: Boolean = false,
 ) {
@@ -97,10 +99,13 @@ class DenunciaViewModel(
     private val bloqueios: BloqueiosDaSessao? = null,
     escopo: CoroutineScope? = null,
     private val estadoSalvo: SavedStateHandle = SavedStateHandle(),
-    private val recursoUrgente: (suspend () -> Boolean)? = null,
+    /** `recursos.denuncia_urgente` como estava na abertura da tela. */
+    denunciaUrgente: Boolean = false,
     /** A vaga do turno, quando a denúncia não veio de uma vaga. */
     private val vagaDoTurno: suspend (turnoId: String) -> String? = { null },
-    private val aceite: AceiteDoBloqueio? = null,
+    /** Só com `recursos.aceite_do_bloqueio`: a confirmação mostra a frase da regra, e o bloqueio leva a versão dela. */
+    private val bloquearComRegra: (suspend (alvoTipo: String, alvoId: String) -> BloqueioDto)? = null,
+    private val chavesIncertas: ChavesIncertas = ChavesIncertas.Nenhuma,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -109,6 +114,7 @@ class DenunciaViewModel(
         val motivo: String,
         val relato: String,
         val midiaId: String?,
+        val pareceMenorDaFoto: PareceMenor? = null,
         /** Só nos motivos urgentes. */
         val urgente: DetalhesDaUrgente? = null,
     )
@@ -120,8 +126,6 @@ class DenunciaViewModel(
         val pareceMenor: PareceMenor?,
         val vagaDoConteudo: String?,
     )
-
-    private var regraLigada = false
 
     /** Chaves e resumos (SHA-256) persistidos apenas para tentativas em dúvida (teto de [MAX_DUVIDAS_SALVAS]). */
     private val resumosIncertos = linkedSetOf<String>().apply {
@@ -142,21 +146,30 @@ class DenunciaViewModel(
         EstadoDenuncia(
             bloqueado = bloqueios?.contem(alvoTipo, alvoId) == true,
             mudouDepoisDeDuvidaDenuncia = resumosIncertos.isNotEmpty(),
+            urgente = if (denunciaUrgente) perguntasUrgentes(alvoTipo, vagaId?.takeIf { it.isNotBlank() }, chamadaId, fotoId != null) else null,
         ),
     )
     val estado: StateFlow<EstadoDenuncia> = _estado.asStateFlow()
 
     /**
-     * Lê as duas chaves do servidor. Quem chama é a tela, no escopo dela: saindo, a leitura é cancelada junto. Até responder, a
-     * tela é a de sempre.
+     * A vaga do turno, para oferecer o texto dela. Com o recurso desligado não há pedido nenhum. Escolhido um motivo urgente, as
+     * opções que estão na tela não mudam mais.
      */
-    suspend fun lerRecursos() = coroutineScope {
-        aceite?.let { launch { regraLigada = noPrazo(it.ligado) == true } }
-        val ler = recursoUrgente ?: return@coroutineScope
-        if (_estado.value.urgente != null || noPrazo(ler) != true) return@coroutineScope
-        val vaga = vagaId?.takeIf { it.isNotBlank() }
-            ?: turnoId?.takeIf { alvoTipo == TipoDeAlvo.ESTABELECIMENTO }?.let { turno -> noPrazo { vagaDoTurno(turno) } }
-        _estado.update { it.copy(urgente = perguntasUrgentes(alvoTipo, vaga, chamadaId)) }
+    suspend fun lerVagaDoTurno() {
+        val perguntas = _estado.value.urgente ?: return
+        val turno = turnoId?.takeIf { alvoTipo == TipoDeAlvo.ESTABELECIMENTO && perguntas.vagaId == null } ?: return
+        val vaga = withTimeoutOrNull(PRAZO_DA_VAGA_MS) {
+            try {
+                vagaDoTurno(turno)
+            } catch (cancelamento: CancellationException) {
+                throw cancelamento
+            } catch (_: Exception) {
+                null
+            }
+        } ?: return
+        _estado.update {
+            if (it.motivo?.urgente == true) it else it.copy(urgente = perguntasUrgentes(alvoTipo, vaga, chamadaId, fotoId != null))
+        }
     }
 
     val associadaAoTurno: Boolean get() = turnoId != null
@@ -171,8 +184,10 @@ class DenunciaViewModel(
         return ChaveDeConteudoDenuncia(
             motivo = motivo.chave,
             relato = estado.relato.trim(),
-            // Nos motivos urgentes quem diz o que se denuncia é `conteudo`.
-            midiaId = if (estado.sobreAFoto && !motivo.urgente) fotoId else null,
+            // Vai a foto que a pessoa viu: nos motivos urgentes, quem diz que é ela é o `conteudo`.
+            midiaId = fotoId?.takeIf { if (motivo.urgente) respostas.conteudo == ConteudoDenunciado.FOTO_PERFIL else estado.sobreAFoto },
+            // Denúncia comum de foto, com o recurso ligado, também pergunta a idade.
+            pareceMenorDaFoto = respostas.pareceMenor.takeIf { !motivo.urgente && estado.sobreAFoto && estado.urgente != null },
             urgente = if (motivo.urgente) {
                 DetalhesDaUrgente(
                     conteudo = respostas.conteudo,
@@ -210,6 +225,7 @@ class DenunciaViewModel(
         adicionar(conteudo.motivo)
         adicionar(conteudo.relato)
         adicionar(conteudo.midiaId)
+        conteudo.pareceMenorDaFoto?.let { adicionar(it.chave) }
         conteudo.urgente?.let {
             adicionar(it.conteudo?.chave)
             adicionar(it.papel?.chave)
@@ -224,6 +240,7 @@ class DenunciaViewModel(
         resumosIncertos.remove(resumo)
         resumosIncertos.add(resumo)
         chavesPorResumo[resumo] = chave
+        chavesIncertas.guardar(resumo, chave)
         while (resumosIncertos.size > MAX_DUVIDAS_SALVAS) {
             val maisAntigo = resumosIncertos.first()
             resumosIncertos.remove(maisAntigo)
@@ -240,6 +257,8 @@ class DenunciaViewModel(
         if (!manterChaveEmMemoria) {
             chavesPorResumo.remove(resumo)
         }
+        // Só chega aqui o que não foi gravado no servidor.
+        chavesIncertas.esquecer(resumo)
         val mudou = resumosIncertos.remove(resumo)
         if (restaurarDespejada != null && resumosIncertos.size < MAX_DUVIDAS_SALVAS && restaurarDespejada.first !in resumosIncertos) {
             // Reinsere na frente para manter a ordem cronológica das dúvidas preservadas antes da tentativa que nem saiu.
@@ -323,8 +342,9 @@ class DenunciaViewModel(
         val conteudo = conteudoDe(atual) ?: return escopoDeTrabalho.launch { }
         val urgente = conteudo.urgente
         val resumo = resumoDoConteudo(conteudo)
-        val chave = chavesPorResumo.getOrPut(resumo) { gerarChave() }
-        val jaEstavaEmDuvida = resumo in resumosIncertos
+        val guardada = chavesIncertas.chave(resumo)
+        val chave = chavesPorResumo.getOrPut(resumo) { guardada ?: gerarChave() }
+        val jaEstavaEmDuvida = resumo in resumosIncertos || guardada != null
         val despejadaSeSemRede = if (!jaEstavaEmDuvida && resumosIncertos.size >= MAX_DUVIDAS_SALVAS) {
             resumosIncertos.firstOrNull()?.let { antigo -> chavesPorResumo[antigo]?.let { antigo to it } }
         } else {
@@ -346,7 +366,7 @@ class DenunciaViewModel(
             conteudo = urgente?.conteudo?.chave,
             papel = urgente?.papel?.chave,
             representacao = urgente?.representacao?.chave,
-            pareceMenor = urgente?.pareceMenor?.chave,
+            pareceMenor = (urgente?.pareceMenor ?: conteudo.pareceMenorDaFoto)?.chave,
         )
         _estado.update { it.copy(faltam = emptySet(), enviando = true, erroDenuncia = null, respostaPerdidaDenuncia = false, mudouDepoisDeDuvidaDenuncia = false) }
         return escopoDeTrabalho.launch {
@@ -360,12 +380,20 @@ class DenunciaViewModel(
                     if (!soOVinculo) throw erro
                     denunciar(corpo.copy(vagaId = null))
                 }
+                chavesIncertas.esquecer(resumo)
                 chavesPorResumo.clear()
                 resumosIncertos.clear()
                 persistirEstadoSalvo()
                 val frases = urgente?.let { frasesDaUrgente(protocolo, it.pareceMenor) }
+                val avisada = conteudo.pareceMenorDaFoto == PareceMenor.SIM
                 _estado.update {
-                    it.copy(enviando = false, protocolo = protocolo, frasesDaUrgente = frases, mudouDepoisDeDuvidaDenuncia = false)
+                    it.copy(
+                        enviando = false,
+                        protocolo = protocolo,
+                        frasesDaUrgente = frases,
+                        equipeAvisada = avisada,
+                        mudouDepoisDeDuvidaDenuncia = false,
+                    )
                 }
             } catch (_: TimeoutCancellationException) {
                 registrarDuvida(resumo, chave)
@@ -417,7 +445,7 @@ class DenunciaViewModel(
             if (it.bloqueado || it.bloqueando) {
                 it
             } else {
-                it.copy(dialogoBloqueioAberto = true, regraNoDialogo = regraLigada, erroBloqueio = null, respostaPerdidaBloqueio = false)
+                it.copy(dialogoBloqueioAberto = true, regraNoDialogo = bloquearComRegra != null, erroBloqueio = null, respostaPerdidaBloqueio = false)
             }
         }
     }
@@ -433,7 +461,7 @@ class DenunciaViewModel(
         _estado.update { it.copy(dialogoBloqueioAberto = false, bloqueando = true, erroBloqueio = null, respostaPerdidaBloqueio = false) }
         return escopoDeTrabalho.launch {
             try {
-                val pedir = aceite?.bloquear?.takeIf { atual.regraNoDialogo } ?: bloquear
+                val pedir = bloquearComRegra?.takeIf { atual.regraNoDialogo } ?: bloquear
                 pedir(alvoTipo.chave, alvoId)
                 _estado.update { it.copy(bloqueando = false, bloqueado = true) }
             } catch (_: TimeoutCancellationException) {
@@ -468,6 +496,7 @@ class DenunciaViewModel(
         const val CHAVE_SALVA_POR_RESUMO = "denuncia_chaves_por_resumo"
         const val CHAVE_SALVA_RESUMOS_INCERTOS = "denuncia_resumos_incertos"
         const val MAX_DUVIDAS_SALVAS = 5
+        const val PRAZO_DA_VAGA_MS = 2_000L
         val CAMPOS_APONTADOS = setOf("conteudo", "vaga_id", "chamada_id")
     }
 }

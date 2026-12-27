@@ -37,6 +37,8 @@ data class RecursosDoAppDto(
     val valorSugerido: Boolean = false,
     /** Imagem íntima e violência contra a mulher na denúncia (contrato 0.2.139); desligada por padrão. */
     val denunciaUrgente: Boolean = false,
+    /** A frase da regra na tela de bloquear; desligada por padrão. */
+    val aceiteDoBloqueio: Boolean = false,
 )
 
 /**
@@ -59,21 +61,7 @@ data class ConfiguracaoDoAppDto(
 suspend fun consultarConfiguracaoDoApp(
     cliente: ClienteSupabase,
     versaoApp: String? = BuildConfig.VERSION_NAME,
-): ConfiguracaoDoAppDto = configuracaoDoAppDeJson(lerJsonDaConfiguracao(cliente, versaoApp))
-
-/**
- * `recursos.aceite_do_bloqueio`: só vem quando está ligada. Lida do JSON porque o campo ainda não está no contrato copiado em
- * `android/contrato`, e o conferidor recusa campo de DTO fora dele.
- */
-suspend fun consultarAceiteDoBloqueio(
-    cliente: ClienteSupabase,
-    versaoApp: String? = BuildConfig.VERSION_NAME,
-): Boolean {
-    val recursos = lerJsonDaConfiguracao(cliente, versaoApp)["recursos"] as? JsonObject
-    return (recursos?.get("aceite_do_bloqueio") as? JsonPrimitive)?.booleanOrNull == true
-}
-
-private suspend fun lerJsonDaConfiguracao(cliente: ClienteSupabase, versaoApp: String?): JsonObject {
+): ConfiguracaoDoAppDto {
     val resposta = cliente.http.get(cliente.urlRpc("configuracao_do_app")) {
         parameter("plataforma", "android")
         versaoApp?.let { parameter("versao_app", it) }
@@ -81,7 +69,7 @@ private suspend fun lerJsonDaConfiguracao(cliente: ClienteSupabase, versaoApp: S
     if (!resposta.status.isSuccess()) {
         throw IllegalStateException("Falha ao consultar configuracao do app: ${resposta.status}")
     }
-    return Json.parseToJsonElement(resposta.bodyAsText()).jsonObject
+    return configuracaoDoAppDeJson(Json.parseToJsonElement(resposta.bodyAsText()).jsonObject)
 }
 
 /** Lê o JSON de `configuracao_do_app` (o mesmo formato que o app guarda em [CacheDeConfiguracaoDoApp]). */
@@ -101,6 +89,7 @@ internal fun configuracaoDoAppDeJson(json: JsonObject): ConfiguracaoDoAppDto {
             buscaProfissionais = recursos?.get("busca_profissionais")?.jsonPrimitive?.booleanOrNull ?: false,
             valorSugerido = recursos?.get("valor_sugerido")?.jsonPrimitive?.booleanOrNull ?: false,
             denunciaUrgente = recursos?.get("denuncia_urgente")?.jsonPrimitive?.booleanOrNull ?: false,
+            aceiteDoBloqueio = recursos?.get("aceite_do_bloqueio")?.jsonPrimitive?.booleanOrNull ?: false,
         ),
         reenviarOtpEmSegundos = json["reenviar_otp_em_segundos"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 },
     )

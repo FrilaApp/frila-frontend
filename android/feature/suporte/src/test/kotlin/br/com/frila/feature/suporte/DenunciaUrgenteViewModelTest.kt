@@ -24,14 +24,17 @@ class DenunciaUrgenteViewModelTest {
     private val corpos = mutableListOf<DenunciarDto>()
 
     private fun viewModel(
-        ligado: (suspend () -> Boolean)? = { true },
+        ligado: Boolean = true,
+        fotoId: String? = "foto",
+        chaves: ChavesIncertas = ChavesIncertas.Nenhuma,
+        vagaDoTurno: suspend (String) -> String? = { "vaga-do-turno" },
         alvo: TipoDeAlvo = TipoDeAlvo.ESTABELECIMENTO,
         vagaId: String? = null,
         turnoId: String? = null,
         chamadaId: String? = null,
         denunciar: suspend (DenunciarDto) -> ProtocoloDto = { comPrazo },
     ): DenunciaViewModel {
-        var chaves = 0
+        var numero = 0
         return DenunciaViewModel(
             alvoTipo = alvo,
             alvoId = "11111111-1111-1111-1111-111111111111",
@@ -39,35 +42,100 @@ class DenunciaUrgenteViewModelTest {
             bloquear = { _, _ -> error("não bloqueia") },
             turnoId = turnoId,
             chamadaId = chamadaId,
-            fotoId = "foto",
+            fotoId = fotoId,
             vagaId = vagaId,
-            gerarChave = { "chave-${++chaves}" },
+            gerarChave = { "chave-${++numero}-${System.nanoTime()}" },
             escopo = CoroutineScope(Dispatchers.Unconfined),
-            recursoUrgente = ligado,
-            vagaDoTurno = { "vaga-do-turno" },
+            denunciaUrgente = ligado,
+            vagaDoTurno = vagaDoTurno,
+            chavesIncertas = chaves,
         ).also {
-            runBlocking { it.lerRecursos() }
+            runBlocking { it.lerVagaDoTurno() }
             it.editarRelato("Relato com mais de dez caracteres.")
         }
     }
 
     @Test
-    fun `desligado, falho ou sem leitura, nada de urgente na tela nem no corpo`() {
-        listOf<(suspend () -> Boolean)?>(null, { false }, { error("sem rede") }).forEach { leitura ->
-            corpos.clear()
-            val vm = viewModel(ligado = leitura)
-            assertNull(vm.estado.value.urgente)
-            vm.marcarSobreAFoto(true)
-            vm.escolherMotivo(MotivoDenuncia.ASSEDIO)
+    fun `desligado, nada de urgente na tela nem no corpo, e nenhum pedido a mais`() {
+        val vm = viewModel(ligado = false, turnoId = "t", vagaDoTurno = { error("não pergunta") })
+        assertNull(vm.estado.value.urgente)
+        vm.marcarSobreAFoto(true)
+        vm.responder { it.copy(pareceMenor = PareceMenor.SIM) }
+        vm.escolherMotivo(MotivoDenuncia.ASSEDIO)
+        vm.enviarDenuncia()
+        val corpo = corpos.single()
+        assertEquals("foto", corpo.midiaId)
+        assertNull(corpo.conteudo)
+        assertNull(corpo.papel)
+        assertNull(corpo.pareceMenor)
+        assertNull(corpo.vagaId)
+        assertNull(vm.estado.value.frasesDaUrgente)
+        assertEquals(false, vm.estado.value.equipeAvisada)
+    }
+
+    @Test
+    fun `a foto vai pelo id mostrado, e sem foto identificada nao e oferecida`() {
+        val vm = viewModel()
+        vm.escolherMotivo(MotivoDenuncia.VIOLENCIA_MULHER)
+        vm.responder { it.copy(conteudo = ConteudoDenunciado.FOTO_PERFIL) }
+        vm.enviarDenuncia()
+        assertEquals("foto_perfil", corpos.single().conteudo)
+        assertEquals("foto", corpos.single().midiaId)
+        assertEquals(false, ConteudoDenunciado.FOTO_PERFIL in viewModel(fotoId = null).estado.value.urgente!!.opcoes)
+    }
+
+    @Test
+    fun `foto por motivo comum pergunta a idade, e o sim avisa que a equipe ja sabe`() {
+        val vm = viewModel(denunciar = { protocolo })
+        vm.marcarSobreAFoto(true)
+        vm.escolherMotivo(MotivoDenuncia.ASSEDIO)
+        vm.responder { it.copy(pareceMenor = PareceMenor.SIM) }
+        vm.enviarDenuncia()
+        assertEquals("sim", corpos.single().pareceMenor)
+        assertEquals("foto", corpos.single().midiaId)
+        assertNull(corpos.single().conteudo)
+        assertEquals(true, vm.estado.value.equipeAvisada)
+    }
+
+    /** O que sobra do app fechado: só o que foi ao disco. */
+    private class EmDisco : ChavesIncertas {
+        val disco = mutableMapOf<String, String>()
+        override fun chave(resumo: String) = disco[resumo]
+        override fun guardar(resumo: String, chave: String) { disco[resumo] = chave }
+        override fun esquecer(resumo: String) { disco.remove(resumo) }
+    }
+
+    @Test
+    fun `app fechado sem resposta, o mesmo relato repete a chave, tambem depois de uma tentativa sem rede`() {
+        val disco = EmDisco()
+        var erro: ErroDaApi? = ErroDaApi(CodigoErroAPI.SEM_REDE, ErroDaApi.CODIGO_TEMPO_ESGOTADO, null, "x")
+        fun abrirEEnviar(motivo: MotivoDenuncia) {
+            val vm = viewModel(chaves = disco, denunciar = { erro?.let { throw it }; protocolo })
+            vm.escolherMotivo(motivo)
             vm.enviarDenuncia()
-            val corpo = corpos.single()
-            assertEquals("foto", corpo.midiaId)
-            assertNull(corpo.conteudo)
-            assertNull(corpo.papel)
-            assertNull(corpo.pareceMenor)
-            assertNull(corpo.vagaId)
-            assertNull(vm.estado.value.frasesDaUrgente)
         }
+        abrirEEnviar(MotivoDenuncia.ASSEDIO)
+        abrirEEnviar(MotivoDenuncia.OUTRO)
+        erro = ErroDaApi(CodigoErroAPI.SEM_REDE, "sem_conexao", null, "x")
+        abrirEEnviar(MotivoDenuncia.ASSEDIO)
+        erro = null
+        abrirEEnviar(MotivoDenuncia.ASSEDIO)
+
+        assertEquals(corpos[0].chave, corpos[2].chave)
+        assertEquals(corpos[0].chave, corpos[3].chave)
+        assertNotEquals(corpos[0].chave, corpos[1].chave)
+        // Confirmada a primeira, só a outra continua guardada, e o disco não tem o relato.
+        assertEquals(listOf(corpos[1].chave), disco.disco.values.toList())
+        assertEquals(false, disco.disco.toString().contains("Relato"))
+    }
+
+    @Test
+    fun `a vaga que chega depois de escolhido o motivo nao muda as opcoes`() {
+        val vm = viewModel(turnoId = "t", vagaDoTurno = { null })
+        vm.escolherMotivo(MotivoDenuncia.CONTEUDO_INTIMO)
+        val antes = vm.estado.value.urgente
+        runBlocking { vm.lerVagaDoTurno() }
+        assertEquals(antes, vm.estado.value.urgente)
     }
 
     @Test
@@ -161,9 +229,8 @@ class DenunciaUrgenteViewModelTest {
             vagaId = "v",
             enviarVagaId = true,
             escopo = CoroutineScope(Dispatchers.Unconfined),
-            recursoUrgente = { true },
+            denunciaUrgente = true,
         )
-        runBlocking { vm.lerRecursos() }
         vm.editarRelato("Relato com mais de dez caracteres.")
         vm.escolherMotivo(MotivoDenuncia.VIOLENCIA_MULHER)
         vm.responder { it.copy(conteudo = ConteudoDenunciado.NOME) }

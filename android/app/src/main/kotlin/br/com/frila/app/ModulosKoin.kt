@@ -1,5 +1,7 @@
 package br.com.frila.app
 
+import org.koin.core.scope.Scope
+import br.com.frila.core.rede.BloqueioDto
 import android.content.Context
 import android.util.Log
 import androidx.lifecycle.SavedStateHandle
@@ -134,7 +136,7 @@ import br.com.frila.feature.perfil.PerfilViewModel
 import br.com.frila.feature.perfil.PreparadorDeJpegDoAparelho
 import br.com.frila.feature.suporte.BloqueioDeAlvoViewModel
 import br.com.frila.feature.suporte.BloqueiosViewModel
-import br.com.frila.feature.suporte.AceiteDoBloqueio
+import br.com.frila.feature.suporte.ChavesIncertas
 import br.com.frila.feature.suporte.DenunciaViewModel
 import br.com.frila.feature.suporte.VERSAO_DA_REGRA_DO_BLOQUEIO
 import br.com.frila.feature.turnos.AvaliacaoViewModel
@@ -623,9 +625,10 @@ internal fun moduloFeaturesCom(
             enviarVagaId = vagaIdNaDenunciaAtivo,
             bloqueios = bloqueios,
             estadoSalvo = estadoSalvo,
-            recursoUrgente = { consultarConfiguracaoDoApp(get<GestorClienteKtor>().clienteAtual).recursos.denunciaUrgente },
+            denunciaUrgente = recursosGuardados()?.denunciaUrgente == true,
             vagaDoTurno = { turno -> get<ServicoTurnos>().listarMeusTurnos().firstOrNull { it.id == turno }?.vaga?.id },
-            aceite = aceiteDoBloqueio(get(), confianca, bloqueios),
+            bloquearComRegra = bloqueioComRegra(confianca, bloqueios),
+            chavesIncertas = chavesIncertas(),
         )
     }
     // GpINsbhj: o bloqueio avulso de quem chamou (chamada recebida) e, no item 187, do perfil público visto pela casa.
@@ -637,7 +640,7 @@ internal fun moduloFeaturesCom(
             alvoId = alvoId,
             bloquear = { tipo, id -> bloqueios.registrandoAposSucesso(tipo, id) { confianca.bloquear(tipo, id) } },
             bloqueios = bloqueios,
-            aceite = aceiteDoBloqueio(get(), confianca, bloqueios),
+            bloquearComRegra = bloqueioComRegra(confianca, bloqueios),
         )
     }
     viewModel { (estabelecimentoId: String) ->
@@ -1055,7 +1058,7 @@ internal fun moduloFeaturesCom(
             listar = confianca::listarBloqueios,
             desfazer = { tipo, id -> bloqueios.removendoAposSucesso(tipo, id) { confianca.desbloquear(tipo, id) } },
             bloquear = { tipo, id -> bloqueios.registrandoAposSucesso(tipo, id) { confianca.bloquear(tipo, id) } },
-            aceite = aceiteDoBloqueio(get(), confianca, bloqueios),
+            bloquearComRegra = bloqueioComRegra(confianca, bloqueios),
         )
     }
     viewModel { (estabelecimentoId: String, profissionalId: String) ->
@@ -1097,9 +1100,25 @@ internal fun moduloFeaturesCom(
 
 val todosOsModulos = listOf(moduloSeguranca, moduloRede, moduloNotificacoes, moduloLocalizacao, moduloFeatures, moduloDestinoDaConta)
 
-private fun aceiteDoBloqueio(gestor: GestorClienteKtor, confianca: ServicoConfianca, bloqueios: BloqueiosDaSessao) = AceiteDoBloqueio(
-    ligado = { consultarAceiteDoBloqueio(gestor.clienteAtual) },
-    bloquear = { tipo, id ->
+/** A última configuração que o app recebeu, sem pedido novo: a tela nasce com ela e não muda no meio. */
+private fun Scope.recursosGuardados(): RecursosDoAppDto? {
+    val cache = getOrNull<CacheDeConfiguracaoDoApp>() ?: getOrNull<Context>()?.let { CacheDeConfiguracaoDoAppPreferencias(it) }
+    return cache?.ler("android", BuildConfig.VERSION_NAME)?.recursos
+}
+
+/** `null` com `recursos.aceite_do_bloqueio` desligado: a tela e o pedido são os de sempre. */
+private fun Scope.bloqueioComRegra(
+    confianca: ServicoConfianca,
+    bloqueios: BloqueiosDaSessao,
+): (suspend (String, String) -> BloqueioDto)? {
+    if (recursosGuardados()?.aceiteDoBloqueio != true) return null
+    return { tipo, id ->
         bloqueios.registrandoAposSucesso(tipo, id) { confianca.bloquearComRegra(tipo, id, VERSAO_DA_REGRA_DO_BLOQUEIO) }
-    },
-)
+    }
+}
+
+private fun Scope.chavesIncertas(): ChavesIncertas {
+    val contexto = getOrNull<Context>() ?: return ChavesIncertas.Nenhuma
+    val sessao = get<ArmazenamentoDeSessao>()
+    return ChavesIncertasDaConta(contexto) { contaDaSessaoParaTelemetria(sessao.obterSessao()) }
+}

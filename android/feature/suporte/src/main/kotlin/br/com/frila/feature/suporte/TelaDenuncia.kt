@@ -62,7 +62,7 @@ fun TelaDenuncia(
     alvoTipo: TipoDeAlvo = TipoDeAlvo.PROFISSIONAL,
 ) {
     val estado by viewModel.estado.collectAsState()
-    LaunchedEffect(viewModel) { viewModel.lerRecursos() }
+    LaunchedEffect(viewModel) { viewModel.lerVagaDoTurno() }
     ConteudoDenuncia(
         estado = estado,
         associadaAoTurno = viewModel.associadaAoTurno,
@@ -174,7 +174,7 @@ fun ConteudoDenuncia(
             Emergencia(aoLigar)
 
             if (protocolo != null) {
-                DenunciaEnviada(protocolo = protocolo, frasesDaUrgente = estado.frasesDaUrgente)
+                DenunciaEnviada(protocolo = protocolo, frasesDaUrgente = estado.frasesDaUrgente, equipeAvisada = estado.equipeAvisada)
             } else {
                 FormularioDenuncia(
                     estado = estado,
@@ -271,6 +271,9 @@ private fun FormularioDenuncia(
 
         if (podeDenunciarFoto && motivoUrgente == null) {
             InterruptorSobreAFoto(ligado = estado.sobreAFoto, editavel = !estado.enviando, aoMudar = aoMarcarSobreAFoto)
+            if (estado.sobreAFoto && estado.urgente != null) {
+                PerguntaDaIdade(estado = estado, aoResponder = aoResponder)
+            }
         }
 
         if (associadaAoTurno || associadaAChamada) {
@@ -331,12 +334,17 @@ private fun PerguntasDaUrgente(
             },
         )
     }
+    PerguntaDaIdade(estado = estado, aoResponder = aoResponder)
+}
+
+@Composable
+private fun PerguntaDaIdade(estado: EstadoDenuncia, aoResponder: ((RespostasUrgentes) -> RespostasUrgentes) -> Unit) {
     GrupoDeOpcoes(
         titulo = TextosDenunciaUrgente.IDADE,
         opcoes = PareceMenor.entries,
         rotulo = TextosDenunciaUrgente::idade,
-        marcada = respostas.pareceMenor,
-        editavel = editavel,
+        marcada = estado.respostas.pareceMenor,
+        editavel = !estado.enviando,
         ajuda = TextosDenunciaUrgente.AJUDA_DA_IDADE,
         aoEscolher = { escolha -> aoResponder { it.copy(pareceMenor = escolha) } },
     )
@@ -394,7 +402,7 @@ private fun InterruptorSobreAFoto(ligado: Boolean, editavel: Boolean, aoMudar: (
 }
 
 @Composable
-private fun DenunciaEnviada(protocolo: ProtocoloDto, frasesDaUrgente: List<String>?) {
+private fun DenunciaEnviada(protocolo: ProtocoloDto, frasesDaUrgente: List<String>?, equipeAvisada: Boolean) {
     val cores = FrilaTema.cores
     CartaoFrila(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
@@ -410,6 +418,9 @@ private fun DenunciaEnviada(protocolo: ProtocoloDto, frasesDaUrgente: List<Strin
             if (frasesDaUrgente != null) {
                 frasesDaUrgente.forEach { Text(text = it, style = FrilaTipo.corpo, color = cores.tinta) }
                 return@Column
+            }
+            if (equipeAvisada) {
+                Text(text = TextosDenunciaUrgente.A_EQUIPE_JA_SABE, style = FrilaTipo.corpo, color = cores.tinta)
             }
             Text(
                 text = "${TextosSuporte.PROTOCOLO}: #${protocolo.protocoloCurto}",
