@@ -62,7 +62,8 @@ export async function action({ context, request }: Route.ActionArgs) {
 
 export default function DenunciarProfissional({ loaderData, actionData }: Route.ComponentProps) {
   const { volta } = loaderData;
+  const textosDaTela = loaderData.aceite ? { ...t, sobreBloquear: t.sobreBloquearComAceite } : t;
   const casa = loaderData.casa ? `?casa=${loaderData.casa}` : "";
   const bloquearEm = loaderData.alvo ? enderecoDeBloquear("/casa/denunciar", loaderData.alvo, loaderData.casa) : null;
-  return <TelaDeDenuncia dados={loaderData} resposta={actionData} t={volta ? { ...t, voltar: textos.contratantePerfil.voltar } : t} bloqueadosEm={`/casa/bloqueados${casa}`} turnosEm={`/casa/turnos${casa}`} voltarPara={volta ?? `/casa/turnos${casa}`} bloquearEm={bloquearEm} />;
+  return <TelaDeDenuncia dados={loaderData} resposta={actionData} t={volta ? { ...textosDaTela, voltar: textos.contratantePerfil.voltar } : textosDaTela} bloqueadosEm={`/casa/bloqueados${casa}`} turnosEm={`/casa/turnos${casa}`} voltarPara={volta ?? `/casa/turnos${casa}`} bloquearEm={bloquearEm} />;
 }

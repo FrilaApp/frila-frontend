@@ -151,6 +151,22 @@ describe("telas do bloqueio (profissional)", () => {
     expect(htmlCasaReenvio).toContain('<input type="hidden" name="protocolo" value=""/>');
   });
 
+  it("a casa lê o alcance novo do bloqueio só com o aceite ligado; desligado, a frase de antes", () => {
+    const aprovada =
+      "Enquanto o bloqueio durar, vocês não se cruzam em novas vagas, buscas, candidaturas e chamadas. O bloqueio vale para todos os estabelecimentos em que você está na equipe, enquanto você estiver nela. Outra pessoa da equipe também pode desfazer.";
+    const antes = "Vocês não voltam a se cruzar em notificações, listas ou candidaturas. O bloqueio vale para todo o estabelecimento e você pode desfazer quando quiser.";
+    const casa = (aceite: boolean, soBloquear: boolean) =>
+      renderizar(DenunciarDaCasa, `/casa/denunciar?alvo=${CASA}`, {
+        alvo: CASA, turno: null, casa: null, volta: null, chave: CHAVE, marcados: { turnos: [], completa: true }, aceite, soBloquear,
+      });
+    for (const soBloquear of [false, true]) {
+      expect(casa(true, soBloquear)).toContain(aprovada);
+      expect(casa(true, soBloquear)).not.toContain(antes);
+      expect(casa(false, soBloquear)).toContain(antes);
+      expect(casa(false, soBloquear)).not.toContain(aprovada);
+    }
+  });
+
   it("item 2: frase exata T13 no alto da lista de bloqueados aparece só quando a lista não está vazia", async () => {
     const fraseTopo =
       "Se você bloqueou uma casa, outras em que as mesmas pessoas estejam também podem aparecer aqui. Desbloquear uma pode desbloquear as outras.";
