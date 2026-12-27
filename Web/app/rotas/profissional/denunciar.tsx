@@ -1,3 +1,4 @@
+import { aceiteDoBloqueioLigado } from "../../servidor/configuracao";
 import type { Api } from "../../servidor/api";
 import { perguntasSobreACasa } from "../../servidor/denuncia-urgente";
 import { apiDoUsuario, avisoDoBloqueioLigado, vagaNaDenunciaLigada } from "../../servidor/deste-ambiente";
@@ -30,11 +31,12 @@ export async function turnosNaCasa(api: Api | null, alvo: string): Promise<Leitu
 export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const dados = carregarDenuncia(request);
-  const [marcados, perguntas] = await Promise.all([
+  const [marcados, perguntas, aceite] = await Promise.all([
     dados.alvo && avisoDoBloqueioLigado() ? semAtrasar(turnosNaCasa(apiDoUsuario(sessao), dados.alvo)) : SEM_AVISO,
     dados.alvo ? perguntasSobreACasa(apiDoUsuario(sessao), new URL(request.url), dados) : null,
+    dados.alvo ? aceiteDoBloqueioLigado(apiDoUsuario(sessao)) : false,
   ]);
-  return { ...dados, marcados, perguntas };
+  return { ...dados, marcados, perguntas, aceite };
 }
 
 export async function action({ context, request }: Route.ActionArgs) {

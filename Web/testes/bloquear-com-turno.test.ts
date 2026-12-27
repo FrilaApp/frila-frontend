@@ -24,7 +24,7 @@ beforeEach(() => {
   chave.ligada = true;
   turnos = {};
   api.GET.mockReset().mockImplementation(async (rota: string, opcoes?: { params?: { query?: { estabelecimento_id?: string } } }) =>
-    rota === "/rpc/meus_estabelecimentos" ? ok([{ id: CASA, nome: "Bar" }, { id: OUTRA_CASA, nome: "Buffet" }]) : (turnos[opcoes?.params?.query?.estabelecimento_id ?? "meus"] ?? ok([])),
+    rota === "/rpc/configuracao_do_app" ? ok({ recursos: {} }) : rota === "/rpc/meus_estabelecimentos" ? ok([{ id: CASA, nome: "Bar" }, { id: OUTRA_CASA, nome: "Buffet" }]) : (turnos[opcoes?.params?.query?.estabelecimento_id ?? "meus"] ?? ok([])),
   );
 });
 
@@ -149,8 +149,8 @@ describe("a chave AVISO_BLOQUEIO_COM_TURNO", () => {
     chave.ligada = false;
     turnos.meus = turnos[CASA] = ok([turno("proximo", 20)]);
     for (const html of [await doProfissional(), await daCasa()]) expect(aviso(html)).toBeNull();
-    // A única leitura é a da configuração (o recurso da denúncia urgente): nenhuma de turnos.
-    expect(api.GET.mock.calls.map(([caminho]) => caminho)).toEqual(["/rpc/configuracao_do_app", "/rpc/configuracao_do_app"]);
+    // Só se lê a configuração (a denúncia urgente e o aceite do bloqueio), dos dois lados: nenhum turno.
+    expect(api.GET.mock.calls.map(([caminho]) => caminho)).toEqual(Array(4).fill("/rpc/configuracao_do_app"));
   });
 
   it("no wrangler.jsonc: ligada no teste e ausente em producao", () => {

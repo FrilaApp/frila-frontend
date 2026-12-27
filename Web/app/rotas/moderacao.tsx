@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { AceiteDoBloqueio } from "../componentes/aceite-do-bloqueio";
 import { CanaisDo180 } from "../componentes/canais-do-180";
 import type { FaltaNaUrgente } from "../componentes/denuncia-urgente";
 import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../componentes/envio-em-duvida";
@@ -145,7 +146,7 @@ export async function agirNaDenuncia(cliente: Api | null, request: Request, alvo
     urgente = denuncia.urgente ?? null;
   }
   if (bloquear) {
-    const bloqueio = await bloquearCasa(envio.api, alvoId, false, alvoTipo);
+    const bloqueio = await bloquearCasa(envio.api, alvoId, false, alvoTipo, formulario.get("regra_do_bloqueio"));
     if (!bloqueio.ok && bloqueio.motivo === "sem_sessao") {
       if (!protocolo) throw redirect("/entrar");
       // A denúncia foi: a pessoa lê o protocolo antes de entrar de novo. Com 401, a página não é relida; sem sessão, a releitura a levaria embora.
@@ -162,7 +163,7 @@ export async function agirNaDenuncia(cliente: Api | null, request: Request, alvo
 }
 
 type Recusada = { protocolo: null; prazoRespostaAte: null; bloqueada: false; erro: Falha | "faltam"; chave: string; chaveDoCorpo?: true; bloqueioPendente: false; faltam?: FaltaNaUrgente[]; perguntas?: PerguntasDaUrgente | null };
-type DadosDaDenuncia = ReturnType<typeof carregarDenuncia> & { marcados: LeituraDosMarcados; perguntas?: PerguntasDaUrgente | null };
+type DadosDaDenuncia = ReturnType<typeof carregarDenuncia> & { marcados: LeituraDosMarcados; perguntas?: PerguntasDaUrgente | null; aceite?: boolean };
 /** O que a tela recebe: o React Router tira o que veio dentro de `data()`. */
 type SemStatus<T> = T extends { data: infer D; init: ResponseInit | null } ? D : T;
 type RespostaDaDenuncia = SemStatus<Awaited<ReturnType<typeof agirNaDenuncia>>> & {
@@ -186,7 +187,7 @@ function frasesDoEnvio(t: TextosDaModeracao, pecas: PecasDaUrgente | null, proto
 }
 
 /** O que a tela de denúncia lê do envio que caiu. */
-export const CAMPOS_DA_DENUNCIA: readonly string[] = ["intencao", "bloquear", "alvo", "turno", "vaga", "vaga_do_conteudo", "chamada", "motivo", "relato", "chave", ...CAMPOS_DA_URGENTE];
+export const CAMPOS_DA_DENUNCIA: readonly string[] = ["intencao", "bloquear", "regra_do_bloqueio", "alvo", "turno", "vaga", "vaga_do_conteudo", "chamada", "motivo", "relato", "chave", ...CAMPOS_DA_URGENTE];
 
 /** O formulário, campo a campo: o do último envio, com o que a pessoa mudou depois. */
 type Escrito = Record<string, string>;
@@ -298,6 +299,7 @@ export function TelaDeDenuncia({
       enviando={enviando}
       enviandoTexto={t.enviando}
       descricao={descricao}
+      aceite={dados.aceite}
     />
   );
   return (
@@ -374,6 +376,7 @@ export function TelaDeDenuncia({
           enviando={enviando}
           enviandoTexto={t.enviando}
           descricao={descricao}
+          aceite={dados.aceite}
         />
       ) : concluiu ? (
         <div role="status" className="flex flex-col gap-2 font-semibold">
@@ -444,6 +447,7 @@ export function TelaDeDenuncia({
             {/* Fora da dúvida (veio outra resposta), o aviso de que vai como denúncia nova continua junto do botão. */}
             {guardada.mudou && !duvida ? <p role="status">{duvidaNaDenuncia.mudou}</p> : null}
             {perguntas && pecas ? <pecas.AvisoDePoucaGente perguntas={perguntas} /> : null}
+            {semAlvo || !dados.aceite ? null : <AceiteDoBloqueio />}
             {semAlvo ? null : (
               <button type="submit" disabled={enviando} className={classeDoBotao}>
                 {enviando ? t.enviando : t.enviar}
