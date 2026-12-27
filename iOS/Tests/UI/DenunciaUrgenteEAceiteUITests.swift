@@ -12,13 +12,15 @@ final class DenunciaUrgenteEAceiteUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    private func abrirPerfilDaCasa(_ extra: [String], ax5: Bool) -> XCUIApplication {
-        sufixo = ax5 ? "ax5" : "padrao"
+    private func abrirPerfilDaCasa(_ extra: [String], ax5: Bool, letra: String? = nil) -> XCUIApplication {
+        sufixo = ax5 ? "ax5" : letra == nil ? "padrao" : "xxxl"
         let app = XCUIApplication()
         app.launchArguments = ["-FRILA_SCENARIO", "success", "-FRILA_MODO_CLARO", "-AppleLanguages", "(pt-BR)",
                                "-AppleLocale", "pt_BR", "-FRILA_SEM_ANIMACOES", "-FRILA_CACHE_VAZIO_UI_TEST",
                                "-FRILA_CADASTRO_UI_TEST"] + extra
-        if ax5 { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
+        if let categoria = ax5 ? "UICTContentSizeCategoryAccessibilityXXXL" : letra {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", categoria]
+        }
         app.launch()
         let vaga = app.buttons["vaga-\(vagaID)"]
         XCTAssertTrue(vaga.waitForExistence(timeout: 15))
@@ -135,7 +137,7 @@ final class DenunciaUrgenteEAceiteUITests: XCTestCase {
         XCTAssertFalse(app.alerts.firstMatch.exists)
         let confirmar = app.buttons["confirmar-bloqueio"]
         XCTAssertTrue(confirmar.waitForExistence(timeout: Espera.aparecer))
-        XCTAssertLessThanOrEqual(regra.frame.maxY, confirmar.frame.minY, "a frase fica acima do botão")
+        conferirRegraJuntoDoBotao(regra, confirmar, em: app)
         // Na letra máxima a frase fica no fim da rolagem, junto dos botões.
         for _ in 0..<12 where !(regra.isHittable && regra.frame.minY < app.windows.firstMatch.frame.height * 0.4) {
             app.swipeUp(velocity: .slow)
@@ -149,8 +151,14 @@ final class DenunciaUrgenteEAceiteUITests: XCTestCase {
         capturar("bloqueio-link")
         let quadro = termos.frame
         print("LINK \(sufixo) quadro=\(quadro) regra=\(regra.frame)")
-        // Um toque só, num ponto do texto do link.
-        termos.tap()
+        // Um toque só, no texto do link. Na letra máxima o quadro que o sistema informa pega também a linha de cima, e
+        // o meio dele cai entre as duas: o texto está na metade de baixo.
+        if quadro.height > 60 {
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: quadro.minX + quadro.width * 0.3, dy: quadro.maxY - quadro.height / 4)).tap()
+        } else {
+            termos.tap()
+        }
         app.activate()
         let url = app.descendants(matching: .any)["ultima-url-aberta"].firstMatch
         XCTAssertTrue(url.waitForExistence(timeout: Espera.aparecer))
@@ -159,6 +167,29 @@ final class DenunciaUrgenteEAceiteUITests: XCTestCase {
         capturar("bloqueio-regra-botao")
         tocar(confirmar)
         XCTAssertTrue(bloquear.waitForNonExistence(timeout: Espera.aparecer), "o perfil fica indisponível")
+    }
+
+    /// Ninguém toca em Bloquear sem a frase à vista: com o botão na tela, o fim dela está logo acima dele.
+    private func conferirRegraJuntoDoBotao(_ regra: XCUIElement, _ botao: XCUIElement, em app: XCUIApplication) {
+        rolarAteVer(botao, em: app)
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        let janela = app.windows.firstMatch.frame
+        XCTAssertTrue(botao.isHittable)
+        XCTAssertLessThanOrEqual(regra.frame.maxY, botao.frame.minY + 1, "a frase fica acima do botão")
+        XCTAssertLessThan(botao.frame.minY - regra.frame.maxY, 40, "nada separa a frase do botão")
+        XCTAssertGreaterThan(regra.frame.maxY, janela.height * 0.1, "o fim da frase está na tela")
+        capturar("bloqueio-regra-junto-do-botao")
+    }
+
+    func testRegraJuntoDoBotaoNaMaiorLetraComum() {
+        let app = abrirPerfilDaCasa(["-FRILA_ACEITE_DO_BLOQUEIO"], ax5: false,
+                                    letra: "UICTContentSizeCategoryExtraExtraExtraLarge")
+        let bloquear = app.buttons["bloquear"]
+        rolarAteVer(bloquear, em: app)
+        tocar(bloquear)
+        let regra = app.descendants(matching: .any)["regra-do-bloqueio"].firstMatch
+        XCTAssertTrue(regra.waitForExistence(timeout: Espera.aparecer))
+        conferirRegraJuntoDoBotao(regra, app.buttons["confirmar-bloqueio"], em: app)
     }
 
     func testBloqueioComARegraNoTamanhoPadrao() { bloqueioComARegra(ax5: false) }
