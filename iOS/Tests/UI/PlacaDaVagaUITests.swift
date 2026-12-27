@@ -162,16 +162,22 @@ final class PlacaDaVagaUITests: XCTestCase {
     }
 
     /// D27: quem publicou excluiu a conta. A vaga e o turno dizem isso em palavras, sem a marca do servidor e sem mapa.
-    func testEnderecoRemovidoPorExclusaoDeContaDizIssoESemMapa() {
+    func testEnderecoRemovidoPorExclusaoDeContaDizIssoESemMapa() { enderecoRemovido(ax5: false) }
+    func testEnderecoRemovidoPorExclusaoDeContaDizIssoESemMapaEmAX5() { enderecoRemovido(ax5: true) }
+
+    private func enderecoRemovido(ax5: Bool) {
+        let sufixo = ax5 ? "-ax5" : ""
         let app = XCUIApplication()
         app.launchArguments = ["-FRILA_SCENARIO", "turno-confirmado-longe", "-FRILA_CACHE_VAZIO_UI_TEST", "-FRILA_DADO_REMOVIDO",
                                "-FRILA_PUSH", "vaga", "-FRILA_PUSH_ID", "40000000-0000-0000-0000-000000000001"]
+            + (ax5 ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : [])
         app.launch()
         let endereco = app.staticTexts["Endereço removido, por exclusão de conta"]
         XCTAssertTrue(app.descendants(matching: .any)["tela-detalhe-vaga"].waitForExistence(timeout: 15))
         XCTAssertTrue(endereco.waitForExistence(timeout: 10))
-        conferirSemMarcaNemMapa(app, "removido-vaga")
-        for _ in 0..<8 where !textoComNome(app).exists { app.swipeUp() }
+        aVista(endereco, em: app)
+        conferirSemMarcaNemMapa(app, "removido-vaga\(sufixo)")
+        for _ in 0..<12 where !textoComNome(app).exists { app.swipeUp() }
         XCTAssertTrue(textoComNome(app).exists, "quem recebe também")
 
         // O detalhe esconde as abas: volta à lista antes.
@@ -186,11 +192,18 @@ final class PlacaDaVagaUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Meu turno"].waitForExistence(timeout: 15))
         let doTurno = app.staticTexts["endereco-do-turno"]
         XCTAssertTrue(doTurno.waitForExistence(timeout: 10))
-        for _ in 0..<8 where !doTurno.isHittable { app.swipeUp() }
+        aVista(doTurno, em: app)
         XCTAssertEqual(doTurno.label, "Endereço removido, por exclusão de conta")
         XCTAssertFalse(app.buttons["botao-abrir-no-mapa"].exists || app.links["botao-abrir-no-mapa"].exists)
         XCTAssertFalse(app.staticTexts["Como chegar"].exists)
-        conferirSemMarcaNemMapa(app, "removido-meu-turno")
+        conferirSemMarcaNemMapa(app, "removido-meu-turno\(sufixo)")
+    }
+
+    /// Rola devagar até a frase ficar inteira entre a barra de cima e a de baixo, para a foto mostrá-la.
+    private func aVista(_ frase: XCUIElement, em app: XCUIApplication) {
+        let janela = app.windows.firstMatch.frame
+        for _ in 0..<20 where !(frase.isHittable && frase.frame.maxY <= janela.maxY - 110) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(frase.isHittable && frase.frame.maxX <= janela.maxX, "a frase aparece e cabe na largura: \(frase.frame)")
     }
 
     private func textoComNome(_ app: XCUIApplication) -> XCUIElement {
