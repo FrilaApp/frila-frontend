@@ -236,11 +236,14 @@ class DenunciaViewModel(
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
+    /** A denúncia sai mesmo que o aparelho não consiga ler ou guardar a chave de repetição. */
+    private fun <T> noAparelho(acao: () -> T): T? = runCatching(acao).getOrNull()
+
     private fun registrarDuvida(resumo: String, chave: String) {
         resumosIncertos.remove(resumo)
         resumosIncertos.add(resumo)
         chavesPorResumo[resumo] = chave
-        chavesIncertas.guardar(resumo, chave)
+        noAparelho { chavesIncertas.guardar(resumo, chave) }
         while (resumosIncertos.size > MAX_DUVIDAS_SALVAS) {
             val maisAntigo = resumosIncertos.first()
             resumosIncertos.remove(maisAntigo)
@@ -258,7 +261,7 @@ class DenunciaViewModel(
             chavesPorResumo.remove(resumo)
         }
         // Só chega aqui o que não foi gravado no servidor.
-        chavesIncertas.esquecer(resumo)
+        noAparelho { chavesIncertas.esquecer(resumo) }
         val mudou = resumosIncertos.remove(resumo)
         if (restaurarDespejada != null && resumosIncertos.size < MAX_DUVIDAS_SALVAS && restaurarDespejada.first !in resumosIncertos) {
             // Reinsere na frente para manter a ordem cronológica das dúvidas preservadas antes da tentativa que nem saiu.
@@ -342,7 +345,7 @@ class DenunciaViewModel(
         val conteudo = conteudoDe(atual) ?: return escopoDeTrabalho.launch { }
         val urgente = conteudo.urgente
         val resumo = resumoDoConteudo(conteudo)
-        val guardada = chavesIncertas.chave(resumo)
+        val guardada = noAparelho { chavesIncertas.chave(resumo) }
         val chave = chavesPorResumo.getOrPut(resumo) { guardada ?: gerarChave() }
         val jaEstavaEmDuvida = resumo in resumosIncertos || guardada != null
         val despejadaSeSemRede = if (!jaEstavaEmDuvida && resumosIncertos.size >= MAX_DUVIDAS_SALVAS) {
@@ -380,7 +383,7 @@ class DenunciaViewModel(
                     if (!soOVinculo) throw erro
                     denunciar(corpo.copy(vagaId = null))
                 }
-                chavesIncertas.esquecer(resumo)
+                noAparelho { chavesIncertas.esquecer(resumo) }
                 chavesPorResumo.clear()
                 resumosIncertos.clear()
                 persistirEstadoSalvo()

@@ -130,6 +130,21 @@ class DenunciaUrgenteViewModelTest {
     }
 
     @Test
+    fun `a denuncia sai mesmo que o aparelho nao guarde a chave`() {
+        val quebrado = object : ChavesIncertas {
+            override fun chave(resumo: String): String? = error("disco")
+            override fun guardar(resumo: String, chave: String): Unit = error("disco")
+            override fun esquecer(resumo: String): Unit = error("disco")
+        }
+        val vm = viewModel(chaves = quebrado)
+        vm.escolherMotivo(MotivoDenuncia.ASSEDIO)
+        vm.enviarDenuncia()
+
+        assertEquals(1, corpos.size)
+        assertEquals(comPrazo, vm.estado.value.protocolo)
+    }
+
+    @Test
     fun `a vaga que chega depois de escolhido o motivo nao muda as opcoes`() {
         val vm = viewModel(turnoId = "t", vagaDoTurno = { null })
         vm.escolherMotivo(MotivoDenuncia.CONTEUDO_INTIMO)
