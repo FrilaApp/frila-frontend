@@ -206,6 +206,25 @@ final class EscalaDeEventoUITests: XCTestCase {
         XCTAssertEqual(vagas(app).count, antes)
     }
 
+    /// A marca do valor não some a cada letra (o campo pularia debaixo do dedo): sai quando o teclado vai embora.
+    func testErroDoValorSaiDepoisDeDigitarEFecharOTeclado() {
+        let app = abrir()
+        abrirEscala(app)
+        tocar(app.buttons["escala-publicar"])
+        let erro = elemento("escala-erro-valor-0", em: app)
+        XCTAssertTrue(erro.waitForExistence(timeout: Espera.aparecer))
+
+        let valor = app.textFields.matching(identifier: "valor-vaga-campo").firstMatch
+        trazer(valor, em: app)
+        valor.tap()
+        valor.typeText("16000")
+        let ok = app.buttons.matching(NSPredicate(format: "label ==[c] 'ok'")).firstMatch
+        XCTAssertTrue(ok.waitForExistence(timeout: Espera.aparecer))
+        ok.tap()
+
+        XCTAssertTrue(erro.waitForNonExistence(timeout: 5), "com o valor escrito, a marca sai")
+    }
+
     /// Em AX5 o aviso vai para o alto da rolagem: depois de Publicar ele tem de aparecer na tela (rolagem até ele), e não
     /// ficar fora da primeira tela, onde quem só aumenta a letra acharia que o botão não fez nada.
     func testEmAX5OErroAparecaNaTelaDepoisDePublicar() {
