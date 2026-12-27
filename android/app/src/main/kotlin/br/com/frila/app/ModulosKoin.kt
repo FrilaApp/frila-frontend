@@ -2,6 +2,7 @@ package br.com.frila.app
 
 import android.content.Context
 import android.util.Log
+import androidx.lifecycle.SavedStateHandle
 import br.com.frila.app.conectividade.MonitorDeConectividadeAndroid
 import br.com.frila.app.falhas.ColetaDeFalhas
 import br.com.frila.app.falhas.DestinoCrashlytics
@@ -603,6 +604,9 @@ internal fun moduloFeaturesCom(
         val chamadaId = params.values.getOrNull(3) as? String
         val fotoId = params.values.getOrNull(4) as? String
         val vagaId = params.values.getOrNull(5) as? String
+        val estadoSalvo = params.values.getOrNull(6) as? SavedStateHandle
+            ?: getOrNull<SavedStateHandle>()
+            ?: SavedStateHandle()
         val confianca = get<ServicoConfianca>()
         val bloqueios = get<BloqueiosDaSessao>()
         DenunciaViewModel(
@@ -616,6 +620,7 @@ internal fun moduloFeaturesCom(
             vagaId = vagaId,
             enviarVagaId = vagaIdNaDenunciaAtivo,
             bloqueios = bloqueios,
+            estadoSalvo = estadoSalvo,
         )
     }
     // GpINsbhj: o bloqueio avulso de quem chamou (chamada recebida) e, no item 187, do perfil público visto pela casa.
