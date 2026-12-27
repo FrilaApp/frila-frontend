@@ -1,6 +1,6 @@
 import XCTest
 
-/// Quem publica vê, antes de escrever nas Observações, que todo profissional que abrir a vaga lê o texto. Texto do jurídico.
+/// Quem publica vê, antes de escrever nas Observações, que todo profissional que abrir a vaga lê o texto.
 @MainActor
 final class AvisoNasObservacoesUITests: XCTestCase {
     private static let texto = "Não escreva endereço, nome ou telefone aqui. Todo profissional que abrir a vaga vê este texto."

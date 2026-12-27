@@ -45,7 +45,7 @@ enum TextosPublicarVaga {
     static let maisOpcoesAjudaEstudio = String(localized: "Rateio dos 10%, observações e aviso se a vaga seguir vazia", bundle: bundleApresentacao)
     static let maisOpcoesAberto = String(localized: "Aberto", bundle: bundleApresentacao)
     static let maisOpcoesFechado = String(localized: "Fechado", bundle: bundleApresentacao)
-    /// Texto do jurídico: fica antes do campo, à vista de quem vai escrever.
+    /// Fica antes do campo, à vista de quem vai escrever.
     static let observacoesAjuda = String(localized: "Não escreva endereço, nome ou telefone aqui. Todo profissional que abrir a vaga vê este texto.", bundle: bundleApresentacao)
     static let observacoesExemplo = String(localized: "Ex.: o que levar e como é o serviço.", bundle: bundleApresentacao)
     static let traje = String(localized: "Traje", bundle: bundleApresentacao)
