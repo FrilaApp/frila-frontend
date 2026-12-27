@@ -55,13 +55,18 @@ function recusaComum(status: number, detalhes: unknown): RecusaDaFoto {
 export type FotoAtual = {
   estado: "ok";
   /** A mídia mais recente; é o estado dela que a tela explica. */
-  midia: { estado: Midia["estado"]; motivo: Midia["motivo_recusa"] } | null;
+  midia: { estado: Midia["estado"]; motivo: Midia["motivo_recusa"]; novaAnalise?: true } | null;
   /** Há uma foto aprovada valendo (pode ser anterior à que está em análise). */
   publicada: boolean;
   /** A miniatura da aprovada como `data:`. */
   foto: string | null;
 };
 export type LeituraDaFoto = FotoAtual | { estado: RecusaDaFoto };
+
+/** Quem diz se ainda cabe é o servidor (0.2.54): uma vez por foto, e só enquanto o arquivo existe. Sem o campo, não cabe. */
+function cabeNovaAnalise(midia: Midia): boolean {
+  return (midia.estado === "recusada" || midia.estado === "nao_publicada") && midia.pode_pedir_nova_analise === true;
+}
 
 export async function lerFoto(cliente: ClienteDaFoto): Promise<LeituraDaFoto> {
   try {
@@ -79,7 +84,7 @@ export async function lerFoto(cliente: ClienteDaFoto): Promise<LeituraDaFoto> {
     const aprovada = fotos.find((m) => m.estado === "aprovada");
     return {
       estado: "ok",
-      midia: atual ? { estado: atual.estado, motivo: atual.motivo_recusa ?? null } : null,
+      midia: atual ? { estado: atual.estado, motivo: atual.motivo_recusa ?? null, ...(cabeNovaAnalise(atual) ? { novaAnalise: true as const } : {}) } : null,
       publicada: Boolean(aprovada),
       foto: aprovada?.url ? await baixarMiniatura(cliente.ambiente, aprovada.url, cliente.buscar) : null,
     };
@@ -169,6 +174,29 @@ export async function removerFotos(cliente: ClienteDaFoto): Promise<{ ok: true }
       if (!data && response.status !== 404) return { ok: false, motivo: recusaComum(response.status, error?.details) };
     }
     return { ok: true };
+  } catch {
+    return { ok: false, motivo: "indisponivel" };
+  }
+}
+
+export type NovaAnalise = { ok: true } | { ok: false; motivo: "nao_cabe" | "recurso_desligado" | RecusaDaFoto };
+
+/**
+ * Pede a nova análise da foto mais recente. O identificador sai da leitura, nunca do navegador. Repetir o pedido da mesma
+ * foto não abre outra análise: o servidor devolve o estado em que ela está.
+ */
+export async function pedirNovaAnalise(cliente: ClienteDaFoto): Promise<NovaAnalise> {
+  try {
+    const lidas = await cliente.api.GET("/rpc/minhas_midias", { signal: AbortSignal.timeout(5000) });
+    if (!lidas.data) return { ok: false, motivo: recusaComum(lidas.response.status, lidas.error?.details) };
+    const [atual] = minhasFotos(lidas.data);
+    if (!atual || !cabeNovaAnalise(atual)) return { ok: false, motivo: "nao_cabe" };
+    const { data, error, response } = await cliente.api.POST("/rpc/pedir_nova_analise_midia", { body: { midia_id: atual.id }, signal: AbortSignal.timeout(8000) });
+    if (data) return { ok: true };
+    // 404 e 409: a foto saiu, ou o arquivo já foi apagado.
+    if (response.status === 404 || response.status === 409) return { ok: false, motivo: "nao_cabe" };
+    if (response.status === 403 && error?.details === "recurso_desligado") return { ok: false, motivo: "recurso_desligado" };
+    return { ok: false, motivo: recusaComum(response.status, error?.details) };
   } catch {
     return { ok: false, motivo: "indisponivel" };
   }
