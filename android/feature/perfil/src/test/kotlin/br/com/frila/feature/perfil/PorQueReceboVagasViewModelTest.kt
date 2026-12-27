@@ -277,7 +277,7 @@ class PorQueReceboVagasViewModelTest {
             ErroDaApi(CodigoErroAPI.SEM_PERMISSAO, "sem_permissao", "conta_suspensa", "raw") to PorQueReceboVagasViewModel.MENSAGEM_SAIR_CONTA_SUSPENSA,
             ErroDaApi(CodigoErroAPI.SEM_PERMISSAO, "sem_permissao", "apenas_profissional", "raw") to PorQueReceboVagasViewModel.MENSAGEM_SAIR_SO_PROFISSIONAL,
             ErroDaApi(CodigoErroAPI.SEM_REDE, "sem_rede", "socket_timeout", "raw") to PorQueReceboVagasViewModel.MENSAGEM_SAIR_SEM_REDE,
-            ErroDaApi(CodigoErroAPI.ERRO_INTERNO, "erro_interno", "stack_trace", "raw") to PorQueReceboVagasViewModel.MENSAGEM_ERRO_AO_SAIR,
+            ErroDaApi(CodigoErroAPI.RESPOSTA_INVALIDA, "resposta_invalida", "stack_trace", "raw") to PorQueReceboVagasViewModel.MENSAGEM_ERRO_AO_SAIR,
         )
 
         for ((erro, esperado) in casos) {
