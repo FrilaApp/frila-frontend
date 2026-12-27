@@ -9,7 +9,7 @@ import { digitoSobrando, normalizarCodigoOtp } from "../componentes/codigo-otp";
 import { emDuvida, useUltimoEnvio } from "../componentes/envio-em-duvida";
 import { ErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
 import { CANAL_DA_SESSAO } from "../pwa/sessao-nas-abas";
-import type { CasoEncerradoNaFila } from "../servidor/area/aviso-de-passado";
+import type { CasoEncerradoNaFila, CasoSeparado } from "../servidor/area/aviso-de-passado";
 import type { DadosDaArea, RetornoDaArea } from "../servidor/area/rota";
 import { ACOES_COM_DUVIDA, type AcaoComDuvida, filaEmDuvida } from "./duvida";
 import type { FilaNaTela, LinhaDaFila } from "../servidor/area/fila";
@@ -18,7 +18,10 @@ import { Icone } from "./icones";
 import { botao, Caixa, cartao, link, Nota } from "./pecas";
 import { textosDaArea as t } from "./textos";
 
-const DUVIDAS: Record<AcaoComDuvida, { titulo: string; corpo: string }> = { assumir: t.caso.assumirDuvida, passar: t.caso.passarDuvida, ocultar: t.acoes.ocultarDuvida, reexibir: t.acoes.reexibirDuvida, separar: t.acoes.separarDuvida, encerrar: t.acoes.encerrarDuvida };
+const DUVIDAS: Record<AcaoComDuvida, { titulo: string; corpo: string }> = { assumir: t.caso.assumirDuvida, passar: t.caso.passarDuvida, ocultar: t.acoes.ocultarDuvida, reexibir: t.acoes.reexibirDuvida, separar: t.acoes.separarDuvida, encerrar: t.acoes.encerrarDuvida, informacao: t.acoes.informarDuvida, marcacao: t.acoes.marcarDuvida };
+
+/** O envio que grava, e a dúvida dele quando a conexão cai no navegador: ali não há chave para conferir. */
+const GRAVA: Record<string, AcaoComDuvida> = { assumir: "assumir", passar: "passar", ocultar: "ocultar", reexibir: "reexibir", separar: "separar", encerrar: "encerrar", informacao: "informacao", ja_enviei_informacao: "marcacao" };
 
 const AVISAR_APOS_MS = 25 * 60_000;
 const FECHAR_APOS_MS = 30 * 60_000;
@@ -333,7 +336,7 @@ function Encerrado({ encerrado }: { encerrado: CasoEncerradoNaFila }) {
   );
 }
 
-type PropsDaFila = { fila: FilaNaTela | null; passado: boolean; separado?: { hora: string; oculto: boolean }; encerrado?: CasoEncerradoNaFila };
+type PropsDaFila = { fila: FilaNaTela | null; passado: boolean; separado?: CasoSeparado; encerrado?: CasoEncerradoNaFila };
 
 function Fila({ fila, passado, separado, encerrado }: PropsDaFila) {
   const navegacao = useNavigation();
@@ -435,6 +438,10 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
   const confirmou = useRef(false);
   if (resposta?.saiu === true) confirmou.current = true;
   const aberta = relogio === "aberta" || relogio === "avisar";
+  // A dúvida da queda fica até a página abrir de novo: uma resposta que chegue depois não redesenha o caso neste endereço.
+  // Os ganchos ficam todos antes das saídas antecipadas.
+  const presa = useRef<{ acao: AcaoComDuvida; em: string } | null>(null);
+  if (caiu && GRAVA[enviado]) presa.current = { acao: GRAVA[enviado], em: pathname };
   // A tela segue a resposta mais nova do servidor sobre o caso: a releitura; sem ela (o navegador caiu, ou o Worker ficou
   // sem resposta), o caso que veio na recusa daquele envio. Dado de antes não volta.
   const semReleitura = dados.tela === "sem_leitura" || (dados.tela === "caso" && dados.caso === null);
@@ -480,9 +487,9 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
       </main>
     );
   }
-  // Ação sem confirmação: o Worker mandou a tela neutra, ou a conexão caiu ao separar ou encerrar, que podem ter tirado
-  // o caso da área. Nada dele é desenhado de novo, nem o que foi escrito.
-  const caiuSemVolta = caiu && (enviado === "separar" || enviado === "encerrar") ? enviado : null;
+  // A regra da dúvida no navegador: o Worker mandou a tela neutra, ou a conexão caiu num envio que grava. Nada do caso é
+  // desenhado de novo, nem o que foi escrito, e o que a releitura mostrar depois não toma o lugar da dúvida.
+  const caiuSemVolta = presa.current?.em === pathname ? presa.current.acao : undefined;
   const naDuvida = ACOES_COM_DUVIDA.find((acao) => dados.tela === `${acao}_em_duvida`) ?? caiuSemVolta;
   if (naDuvida) {
     const duvida = DUVIDAS[naDuvida];

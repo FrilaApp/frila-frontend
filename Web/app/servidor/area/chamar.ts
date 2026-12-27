@@ -7,7 +7,7 @@ import { casoUsavel } from "./caso-usavel";
 import type { AmbienteDoSupabase } from "../ambiente";
 import type { components, paths } from "../../contrato/tipos.gerado";
 import type { EmailDaAcao, Ocultado, OperacaoDaParte2 } from "./tipos-parte-2";
-import type { OperacaoDaParte3 } from "./tipos-parte-3";
+import type { OperacaoDaParte3, PedidoDeInformacao } from "./tipos-parte-3";
 
 type Esquema = components["schemas"];
 /** O que vem depois de `/equipe/` em cada operação do contrato. */
@@ -18,7 +18,7 @@ export type MotivoNaFila = Esquema["MotivoDenuncia"];
 export type CasoNaFila = Esquema["EquipeCasoNaFila"];
 export type Fila = Esquema["EquipeFila"];
 export type CasoAntes = Esquema["EquipeCasoAntes"];
-export type CasoAberto = Omit<Esquema["EquipeCasoAberto"], "feito_por_mim"> & { ocultado?: Ocultado[]; feito_por_mim: (Esquema["EquipeAcaoFeita"] & { emails?: EmailDaAcao[] })[]; perigo_no_relato?: boolean };
+export type CasoAberto = Omit<Esquema["EquipeCasoAberto"], "feito_por_mim"> & { ocultado?: Ocultado[]; feito_por_mim: (Esquema["EquipeAcaoFeita"] & { emails?: EmailDaAcao[] })[]; perigo_no_relato?: boolean; pedido_de_informacao?: PedidoDeInformacao | null };
 export type CasoEncerrado = Esquema["EquipeCasoEncerrado"] & { feito_por_mim?: CasoAberto["feito_por_mim"] };
 export type VisaoDoCaso = CasoAntes | CasoAberto | CasoEncerrado;
 

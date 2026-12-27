@@ -1,5 +1,5 @@
 /**
- * Ocultar, reexibir, separar e encerrar, em dois passos, cada um numa página inteira: escrever e conferir. O passo vem na resposta
+ * Ocultar, reexibir, separar, encerrar e pedir informação, em dois passos, cada um numa página inteira: escrever e conferir. O passo vem na resposta
  * do envio; a tela só mostra. O botão final diz o que vai ser feito, e o que foi escrito não se perde numa recusa.
  */
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -74,10 +74,9 @@ const erroDe = (acao: AcaoNaTela, campo: CampoDaAcao): string | undefined => {
   const qual = acao.erros?.[campo];
   if (!qual) return undefined;
   if (qual === "outra_conclusao") return t.motivoApagado;
-  // Encerrar tem frases próprias: quem lê é quem denunciou.
-  const encerrando = acao.nome === "encerrar";
-  const faltando: Partial<Record<CampoDaAcao, string>> = encerrando ? { ...t.falta, ...t.faltaAoEncerrar } : t.falta;
-  const recusado: Record<string, string> = encerrando ? { ...t.frase422, ...t.frase422AoEncerrar } : t.frase422;
+  // Encerrar e pedir informação têm frases próprias: quem lê é quem denunciou.
+  const faltando: Partial<Record<CampoDaAcao, string>> = acao.nome === "encerrar" ? { ...t.falta, ...t.faltaAoEncerrar } : t.falta;
+  const recusado: Record<string, string> = acao.nome === "encerrar" || acao.nome === "informacao" ? { ...t.frase422, ...t.frase422AoEncerrar } : t.frase422;
   return qual === "falta" ? faltando[campo] : recusado[qual];
 };
 
@@ -329,6 +328,68 @@ function ConferirSeparar({ acao, previa, envio }: { acao: AcaoNaTela; previa: Pr
   );
 }
 
+/** "Há perigo no relato": a marca que a pessoa liga, ou o aviso de que já está ligada. */
+function MarcaDePerigo({ acao, pedePerigo, perigoMarcado }: { acao: AcaoNaTela; pedePerigo: boolean; perigoMarcado: boolean }) {
+  if (perigoMarcado) return <p className="font-semibold">{t.perigoJaMarcado}</p>;
+  if (!pedePerigo) return null;
+  return (
+    <label className={`${cartao} flex min-h-12 items-center gap-3`}>
+      <input type="checkbox" name="perigo_no_relato" value="1" defaultChecked={Boolean(acao.campos.perigo_no_relato)} className="size-5 shrink-0" />
+      <span className="min-w-0">
+        <span className="block font-semibold">{t.perigo}</span>
+        <span className="block text-sm text-tinta-suave">{t.perigoAjuda}</span>
+      </span>
+    </label>
+  );
+}
+
+/** Na conferência: se a marca vai, se já estava ou se ficou sem. `null`: o motivo não tem marca. */
+function perigoNaConferencia(acao: AcaoNaTela, perigo: false | { pedePerigo: boolean; perigoMarcado: boolean }): string | null {
+  if (!perigo) return null;
+  if (perigo.perigoMarcado) return t.perigoJaMarcado;
+  return acao.campos.perigo_no_relato ? t.perigoMarcadoAgora : perigo.pedePerigo ? t.perigoNaoMarcado : null;
+}
+
+function EscreverInformacao({ caso, acao, envio }: { caso: Aberto; acao: AcaoNaTela; envio: EnvioDoCaso }) {
+  const { pedePerigo, perigoMarcado } = caso.informacao || { pedePerigo: false, perigoMarcado: false };
+  return (
+    <Passo acao={acao}>
+      <input type="hidden" name="versao" value={caso.versao} />
+      <p>{t.continuaAberto}</p>
+      <p className="font-semibold">{caso.prazo.texto}.</p>
+      <Frase acao={acao} campo="o_que_falta" rotulo={t.oQueFalta} ajuda={t.oQueFaltaAjuda} />
+      <MarcaDePerigo acao={acao} pedePerigo={pedePerigo} perigoMarcado={perigoMarcado} />
+      <Enviar envio={envio} intencao="conferir_informacao" rotulo={t.continuar} enviando={t.conferindo} />
+    </Passo>
+  );
+}
+
+function ConferirInformacao({ caso, acao, previa, envio }: { caso: Aberto; acao: AcaoNaTela; previa: PreviaNaTela; envio: EnvioDoCaso }) {
+  const { pathname } = useLocation();
+  const perigo = perigoNaConferencia(acao, caso.informacao);
+  const envia = previa.envio === "automatico";
+  const semEnvio: Record<string, string> = { ...t.semEnvioAoEncerrar, ...t.semEnvioAoPedir };
+  return (
+    <>
+      <Gravado titulo={t.seuPedido} texto={acao.campos.o_que_falta} />
+      {perigo ? <p className="font-semibold">{perigo}</p> : null}
+      <p>{previa.decidirAte}.</p>
+      <section className="flex flex-col gap-3">
+        <h2 className="text-xl font-bold">{t.quemAvisado}</h2>
+        <p>{envia ? t.soQuemDenunciou : semEnvio[previa.envio]}</p>
+        <Emails emails={previa.emails} para={t.emailParaQuemDenunciou} />
+      </section>
+      <Form method="post" action={pathname} replace data-sem-campos className="flex flex-col gap-3">
+        <input type="hidden" name="versao" value={previa.versao} />
+        <input type="hidden" name="confirmacao" value={previa.confirmacao} />
+        <CamposEscondidos campos={acao.campos} qualVaga={false} />
+        <Enviar envio={envio} intencao="informacao" rotulo={envia ? t.enviarPedido : t.registrarPedido} enviando={envia ? textosDaArea.enviando : t.registrando} />
+        <Mudar envio={envio} nome="informacao" />
+      </Form>
+    </>
+  );
+}
+
 function EscreverEncerrar({ caso, acao, envio }: { caso: Aberto; acao: AcaoNaTela; envio: EnvioDoCaso }) {
   const { faltaParada, houveMedida, pedePerigo, perigoMarcado } = caso.encerrar || { faltaParada: false, houveMedida: false, pedePerigo: false, perigoMarcado: false };
   const marcada = useRef(acao.campos.conclusao);
@@ -382,16 +443,7 @@ function EscreverEncerrar({ caso, acao, envio }: { caso: Aberto; acao: AcaoNaTel
           );
         })}
       </Grupo>
-      {perigoMarcado ? <p className="font-semibold">{t.perigoJaMarcado}</p> : null}
-      {pedePerigo ? (
-        <label className={`${cartao} flex min-h-12 items-center gap-3`}>
-          <input type="checkbox" name="perigo_no_relato" value="1" defaultChecked={Boolean(acao.campos.perigo_no_relato)} className="size-5 shrink-0" />
-          <span className="min-w-0">
-            <span className="block font-semibold">{t.perigo}</span>
-            <span className="block text-sm text-tinta-suave">{t.perigoAjuda}</span>
-          </span>
-        </label>
-      ) : null}
+      <MarcaDePerigo acao={acao} pedePerigo={pedePerigo} perigoMarcado={perigoMarcado} />
       <Frase acao={acao} campo="frase" rotulo={t.motivo} ajuda={t.motivoAjuda} />
       {apagou ? <p role="status">{t.motivoApagado}</p> : null}
       <Enviar envio={envio} intencao="conferir_encerrar" rotulo={t.continuar} enviando={t.conferindo} />
@@ -403,8 +455,7 @@ function ConferirEncerrar({ caso, acao, previa, envio }: { caso: Aberto; acao: A
   const resumo = previa.encerrar;
   const erro = erroDe(acao, "palavra");
   if (!resumo) return null;
-  const { pedePerigo, perigoMarcado } = caso.encerrar || { pedePerigo: false, perigoMarcado: false };
-  const perigo = perigoMarcado ? t.perigoJaMarcado : acao.campos.perigo_no_relato ? t.perigoMarcadoAgora : pedePerigo ? t.perigoNaoMarcado : null;
+  const perigo = perigoNaConferencia(acao, caso.encerrar);
   const itens: (string | false)[] = [
     t.saiDaFila,
     resumo.falta === "anular" && t.faltaAnulada,
@@ -445,6 +496,12 @@ function ConferirEncerrar({ caso, acao, previa, envio }: { caso: Aberto; acao: A
       </div>
       <Enviar envio={envio} intencao="encerrar" rotulo={envia ? t.encerrarEEnviar : t.encerrarOCaso} enviando={t.encerrando} />
       <Mudar envio={envio} nome="encerrar" />
+      {/* Depois do botão final: o "Enter" na palavra não pode abrir o pedido. */}
+      {resumo.sugereInformacao && caso.informacao ? (
+        <button type="submit" name="intencao" value="abrir_informacao" disabled={envio.enviando} className={link}>
+          {t.pedirAntes}
+        </button>
+      ) : null}
     </Passo>
   );
 }
@@ -452,6 +509,7 @@ function ConferirEncerrar({ caso, acao, previa, envio }: { caso: Aberto; acao: A
 /** O título de cada passo: o que se vai escrever, ou o que se vai conferir. */
 function tituloDoPasso({ nome, campos, previa }: AcaoNaTela): string {
   if (nome === "encerrar") return previa ? t.confiraEncerrar : t.encerrar;
+  if (nome === "informacao") return previa ? t.confiraPedido : t.pedirInformacao;
   const texto = campos.o_que === "texto";
   if (nome === "separar") return previa ? t.confiraSeparar : t.crianca;
   if (nome === "ocultar") return previa ? t.confiraOcultar : t.ocultar;
@@ -461,11 +519,11 @@ function tituloDoPasso({ nome, campos, previa }: AcaoNaTela): string {
 
 function Conteudo({ caso, acao, envio }: { caso: Aberto; acao: AcaoNaTela; envio: EnvioDoCaso }) {
   const { previa, nome } = acao;
-  const Escrita = { ocultar: Escrever, reexibir: EscreverReexibir, separar: EscreverSeparar, encerrar: EscreverEncerrar }[nome];
+  const Escrita = { ocultar: Escrever, reexibir: EscreverReexibir, separar: EscreverSeparar, encerrar: EscreverEncerrar, informacao: EscreverInformacao }[nome];
   if (!previa) return <Escrita caso={caso} acao={acao} envio={envio} />;
   if (nome === "encerrar") return <ConferirEncerrar caso={caso} acao={acao} previa={previa} envio={envio} />;
   if (nome === "separar") return <ConferirSeparar acao={acao} previa={previa} envio={envio} />;
-  const Conferencia = nome === "ocultar" ? Conferir : ConferirReexibir;
+  const Conferencia = nome === "ocultar" ? Conferir : nome === "informacao" ? ConferirInformacao : ConferirReexibir;
   return <Conferencia caso={caso} acao={acao} previa={previa} envio={envio} />;
 }
 

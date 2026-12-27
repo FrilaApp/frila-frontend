@@ -41,6 +41,18 @@ const naFila = (acao: AcaoComDuvida) => (
     {t.verAFila}
   </Link>
 );
+/** Quem disse que conhece não vê mais o caso: a tela só diz se o passar não foi feito ou se não dá para saber. */
+const doPassar = (envio: EnvioDoCaso) =>
+  !envio.caiu && envio.resposta?.erro === "nao_passou"
+    ? {
+        ...t.naoPassou,
+        saida: (
+          <Link to="/equipe" className={link}>
+            {t.verAFila}
+          </Link>
+        ),
+      }
+    : { ...t.passarDuvida, saida: naFila("passar") };
 
 function Prazo({ caso, children }: { caso: Extract<CasoNaTela, { situacao: "antes" | "comigo" }>; children?: ReactNode }) {
   const { prazo } = caso;
@@ -163,12 +175,13 @@ function Passar({ versao, envio, aoDizerQueConhece, secundario }: { versao: stri
   const { pathname } = useLocation();
   const [porQue, setPorQue] = useState("");
   const erro = envio.caiu ? undefined : envio.resposta?.erro;
-  const aberto = erro === "escolha" || erro === "conte" || erro === "passar_sem_resposta" || erro === "nao_passou" || (envio.caiu && envio.enviado === "passar");
+  const aberto = erro === "escolha" || erro === "conte" || erro === "nao_passou";
   const radio = "size-5 shrink-0";
   return (
     <details open={aberto || undefined} className="group">
       <summary className={`${botaoSecundario} cursor-pointer list-none`}>{t.passar}</summary>
-      <Form method="post" action={pathname} noValidate className="group/passar mt-3 flex flex-col gap-4">
+      {/* Se a conexão cai ao passar, a tela vira a da dúvida e o que foi escrito some: a faixa não diz que ficou. */}
+      <Form method="post" action={pathname} noValidate data-sem-campos className="group/passar mt-3 flex flex-col gap-4">
         <p>{t.passarCorpo}</p>
         <input type="hidden" name="versao" value={versao} />
         <fieldset className="flex flex-col gap-2" aria-describedby={erro === "escolha" ? "erro-por-que" : undefined}>
@@ -277,6 +290,15 @@ function Aberto({ caso, envio, aoDizerQueConhece, rascunho }: { caso: Extract<Ca
               </div>
             </Secao>
           ) : null}
+          {caso.pedido ? (
+            <Secao titulo={t.pedido.titulo}>
+              <div className={`${cartao} flex flex-col gap-2`}>
+                <p className="text-sm text-tinta-suave">{caso.pedido.quando}</p>
+                <p className="whitespace-pre-line break-words">{caso.pedido.oQueFalta}</p>
+                <p className="font-semibold">{caso.pedido.estado}</p>
+              </div>
+            </Secao>
+          ) : null}
           {caso.denunciado ? (
             <Secao titulo={t.quem}>
               <div className={`${cartao} flex flex-col gap-1`}>
@@ -297,6 +319,8 @@ function Aberto({ caso, envio, aoDizerQueConhece, rascunho }: { caso: Extract<Ca
           {caso.foto ? <p>{t.fotoSemDecisao}</p> : null}
           <NoAr caso={caso} envio={envio} rascunho={rascunho} />
           {caso.encerrar ? <Abrir intencao="abrir_encerrar" rotulo={textosDaArea.acoes.encerrar} envio={envio} estilo={botao} campos={{}} /> : null}
+          {caso.pedido?.faltaMarcar ? <MarcarEnviado versao={caso.versao} envio={envio} /> : null}
+          {caso.informacao ? <Abrir intencao="abrir_informacao" rotulo={textosDaArea.acoes.pedirInformacao} envio={envio} estilo={link} campos={rascunho?.o_que_falta ? { o_que_falta: rascunho.o_que_falta } : {}} /> : null}
           <Passar versao={caso.versao} envio={envio} aoDizerQueConhece={aoDizerQueConhece} secundario={Boolean(caso.encerrar)} />
           {caso.contestacao ? null : <Abrir intencao="abrir_separar" rotulo={textosDaArea.acoes.crianca} envio={envio} estilo={link} campos={rascunho?.o_que_viu ? { o_que_viu: rascunho.o_que_viu } : {}} />}
           {caso.feito.length > 0 ? (
@@ -317,17 +341,19 @@ function Aberto({ caso, envio, aoDizerQueConhece, rascunho }: { caso: Extract<Ca
   );
 }
 
-function VerComoEsta() {
-  return (
-    <Link to={useLocation().pathname} className={link}>
-      {textosDaArea.acoes.verComoEsta}
-    </Link>
-  );
-}
-
 /** O que a ação confirmada fez, e como está o e-mail. */
 function Feito({ feito }: { feito: NonNullable<RetornoDaArea["feito"]> }) {
   const acoes = textosDaArea.acoes;
+  if (feito.nome === "marcacao") return <Caixa titulo={preencher(acoes.pedidoMarcado, { hora: feito.hora })} />;
+  if (feito.nome === "informacao") {
+    const situacao = feito.envio === "a_mao" || feito.envio === "sem_destinatario" ? feito.envio : feito.situacao;
+    return (
+      <Caixa titulo={preencher(acoes.pedidoRegistrado, { hora: feito.hora })}>
+        {situacao ? <p>{acoes.pedidoDepois[situacao]}</p> : null}
+        <p>{acoes.casoSegueAberto}</p>
+      </Caixa>
+    );
+  }
   const soTexto = feito.oQue === "texto";
   const ocultou = feito.nome === "ocultar";
   const titulo = ocultou ? (soTexto ? acoes.textoOculto : acoes.vagaOculta) : soTexto ? acoes.textoDevolvido : feito.oferece ? acoes.vagaVoltou : acoes.vagaDeixouOculta;
@@ -355,11 +381,26 @@ function Abrir({ intencao, rotulo, envio, estilo, campos, qualVaga = false }: { 
   );
 }
 
+/** "Já enviei pelo suporte", de um toque só: o Frila não envia nada, só anota. */
+function MarcarEnviado({ versao, envio }: { versao: string; envio: EnvioDoCaso }) {
+  const { pathname } = useLocation();
+  const acoes = textosDaArea.acoes;
+  return (
+    <Form method="post" action={pathname} data-sem-campos className="flex flex-col gap-2">
+      <p className="text-sm text-tinta-suave">{acoes.marqueDepois}</p>
+      <input type="hidden" name="versao" value={versao} />
+      <button type="submit" name="intencao" value="ja_enviei_informacao" disabled={envio.enviando} className={botaoSecundario}>
+        {envio.enviando && envio.enviado === "ja_enviei_informacao" ? acoes.marcando : acoes.jaEnviei}
+      </button>
+    </Form>
+  );
+}
+
 /** Ocultar e reexibir: o que há no ar para tirar, e o que a equipe tirou e pode devolver. */
 function NoAr({ caso, envio, rascunho }: { caso: Extract<CasoNaTela, { situacao: "comigo" }>; envio: EnvioDoCaso; rascunho?: Campos }) {
   const acoes = textosDaArea.acoes;
   // O que sobrou de uma ação não entra no formulário de outra.
-  const deOcultar = rascunho && !rascunho.por_que && !rascunho.o_que_viu && !rascunho.conclusao ? rascunho : {};
+  const deOcultar = rascunho && !rascunho.por_que && !rascunho.o_que_viu && !rascunho.conclusao && !rascunho.o_que_falta ? rascunho : {};
   return (
     <>
       {caso.ocultar ? <Abrir intencao="abrir_ocultar" rotulo={acoes.abrirOcultar} envio={envio} estilo={botaoSecundario} campos={deOcultar} qualVaga={caso.ocultar === "qual_vaga"} /> : null}
@@ -383,10 +424,6 @@ function NoAr({ caso, envio, rascunho }: { caso: Extract<CasoNaTela, { situacao:
 export function aviso(caso: CasoNaTela | null, envio: EnvioDoCaso): { titulo: string; corpo: string; saida?: ReactNode } | null {
   const caiuEm = envio.caiu ? envio.enviado : null;
   const erro = envio.caiu ? undefined : envio.resposta?.erro;
-  // O caso está com a pessoa, mas não por este envio: a dúvida é só sobre ele.
-  if (erro === "assumir_sem_resposta" && caso?.situacao === "comigo") return t.envioDuvida;
-  if (caiuEm === "assumir" || erro === "assumir_sem_resposta") return { ...t.assumirDuvida, saida: naFila("assumir") };
-  if (caiuEm === "passar" || erro === "passar_sem_resposta") return { ...t.passarDuvida, saida: naFila("passar") };
   if (erro === "ja_assumido") {
     const nome = caso?.situacao === "antes" && caso.assumidoPor ? caso.assumidoPor : t.outraPessoa;
     return { titulo: preencher(t.antesDeVoce, { nome }), corpo: t.nadaAberto };
@@ -399,8 +436,6 @@ export function aviso(caso: CasoNaTela | null, envio: EnvioDoCaso): { titulo: st
   const acoes = textosDaArea.acoes;
   if (caiuEm?.startsWith("abrir_") || erro === "abrir_sem_resposta") return acoes.naoAbriu;
   if (caiuEm?.startsWith("conferir_") || erro === "conferir_sem_resposta") return acoes.naoConferiu;
-  if (caiuEm === "ocultar" || erro === "ocultar_sem_resposta") return { ...acoes.ocultarDuvida, saida: <VerComoEsta /> };
-  if (caiuEm === "reexibir" || erro === "reexibir_sem_resposta") return { ...acoes.reexibirDuvida, saida: <VerComoEsta /> };
   if (erro && erro in acoes.recusas) return acoes.recusas[erro as keyof typeof acoes.recusas];
   return null;
 }
@@ -408,7 +443,7 @@ export function aviso(caso: CasoNaTela | null, envio: EnvioDoCaso): { titulo: st
 /** O que o envio deixou dito quando não há caso para mostrar junto. */
 export function avisoSemOCaso(envio: EnvioDoCaso): { titulo: string; corpo: string; saida?: ReactNode } | null {
   // Quem disse que conhece fica só com a dúvida do passar: nenhuma outra frase fala de um caso que a tela não mostra.
-  if (envio.resposta?.conheco) return { ...t.passarDuvida, saida: naFila("passar") };
+  if (envio.resposta?.conheco) return doPassar(envio);
   const erro = envio.caiu ? undefined : envio.resposta?.erro;
   // Estas falam do que "a tela já mostra": sem o caso, não valem.
   if (erro === "caso_mudou") return null;
@@ -421,21 +456,19 @@ export function avisoSemOCaso(envio: EnvioDoCaso): { titulo: string; corpo: stri
 type Volta = { em: string; as: string };
 
 /** O que sobra quando o caso não é mais da pessoa: quem está com ele, sem relato nem nome. */
-function Perdido({ caso, volta, talvezPassou }: { caso: CasoNaTela | null; volta: Volta | null; talvezPassou: boolean }) {
+function Perdido({ caso, volta }: { caso: CasoNaTela | null; volta: Volta | null }) {
   const tomado = caso?.situacao === "antes" && caso.assumidoPor ? caso : null;
   const nome = tomado?.assumidoPor ?? "";
   const hora = tomado?.desde ?? "";
-  // Pego depois da hora da volta: ele ficou parado, e não foi a última hora que o tirou. Se a pessoa pode tê-lo passado,
-  // não há essa prova.
+  // Pego depois da hora da volta: ele ficou parado, e não foi a última hora que o tirou.
   const depoisDaVolta = tomado && volta && tomado.assumidoEm && Date.parse(tomado.assumidoEm) >= Date.parse(volta.em);
-  const parado = depoisDaVolta && !talvezPassou;
   return (
     <>
       <ErroGeral titulo={depoisDaVolta || !tomado ? t.naoEsta : preencher(t.tomaram, { nome, hora })}>
-        {parado ? (
+        {depoisDaVolta ? (
           <p>{preencher(t.voltouParado, { volta: volta.as, nome, hora })}</p>
         ) : (
-          <p>{!tomado || depoisDaVolta ? t.naoEstaCorpo : tomado.ultimaHora ? `${t.tomaramNaUltimaHora} ${t.tomaramCorpo}` : t.tomaramCorpo}</p>
+          <p>{!tomado ? t.naoEstaCorpo : tomado.ultimaHora ? `${t.tomaramNaUltimaHora} ${t.tomaramCorpo}` : t.tomaramCorpo}</p>
         )}
       </ErroGeral>
       <Voltar />
@@ -461,21 +494,16 @@ export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: En
     volta.current = { em: caso.voltaEm, as: caso.voltaAs };
   }
   const perda = useRef<Perda | null>(null);
-  const talvezPassou = useRef(false);
   const erro = envio.resposta?.erro;
   // Na queda, a resposta anterior não volta: o passo aberto fica guardado aqui, com o que foi escrito.
   const passo = useRef<AcaoNaTela | undefined>(undefined);
   if (envio.resposta?.acao) passo.current = envio.resposta.acao;
   else if (!envio.caiu) passo.current = undefined;
-  if (envio.resposta?.talvezPassou || (envio.caiu && envio.enviado === "passar")) talvezPassou.current = true;
   // Recusado e com a releitura ainda no ar, o "comigo" que está na tela é de antes: quem perdeu o caso perde na hora.
   if (caso?.situacao === "comigo" && !(navegacao.state === "loading" && erro === "nao_esta_com_voce")) {
     // Posse confirmada agora: o que se perdeu antes voltou, e o passar em dúvida não passou. No envio que caiu no
     // navegador, o que está na tela é de antes e não confirma nada.
-    if (!envio.caiu) {
-      if (perda.current === "perdido") perda.current = null;
-      talvezPassou.current = false;
-    }
+    if (!envio.caiu && perda.current === "perdido") perda.current = null;
   } else if (erro === "nao_esta_com_voce" || (tive.current && caso !== null)) perda.current ??= "perdido";
   if (erro === "encerrado" || erro === "precisa_codigo" || erro === "termo_pendente") perda.current = erro;
   // "Conheço uma das pessoas": o relato e os nomes saem no toque, com ou sem resposta do servidor.
@@ -508,9 +536,9 @@ export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: En
         </Caixa>
       </>
     );
-  if (perda.current === "perdido") return <Perdido caso={caso} volta={volta.current} talvezPassou={talvezPassou.current} />;
+  if (perda.current === "perdido") return <Perdido caso={caso} volta={volta.current} />;
   if (conhece.current) {
-    const caixa = t.passarDuvida;
+    const caixa = doPassar(envio);
     return (
       <>
         <Voltar />
@@ -522,7 +550,7 @@ export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: En
         ) : (
           <ErroGeral titulo={caixa.titulo} focar={envio.resposta}>
             <p>{caixa.corpo}</p>
-            {naFila("passar")}
+            {caixa.saida}
           </ErroGeral>
         )}
       </>
@@ -556,9 +584,7 @@ export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: En
       </>
     );
   const caixa = aviso(caso, envio);
-  // Sem confirmação do que grava, a pessoa olha o caso antes de tocar de novo.
-  const confirmando = envio.caiu && (envio.enviado === "ocultar" || envio.enviado === "reexibir");
-  if (passo.current && !confirmando && caso.situacao === "comigo") return <TelaDaAcao caso={caso} acao={passo.current} envio={envio} aviso={caixa} />;
+  if (passo.current && caso.situacao === "comigo") return <TelaDaAcao caso={caso} acao={passo.current} envio={envio} aviso={caixa} />;
   return (
     <>
       <Voltar />
