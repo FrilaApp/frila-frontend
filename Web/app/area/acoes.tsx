@@ -74,14 +74,14 @@ const erroDe = (acao: AcaoNaTela, campo: CampoDaAcao) => {
 };
 
 /** O formulário de um passo: com erro, o foco vai ao primeiro campo marcado. */
-function Passo({ acao, semCampos, children }: { acao: AcaoNaTela; semCampos?: boolean; children: ReactNode }) {
+function Passo({ acao, semCampos, trocaNoHistorico, children }: { acao: AcaoNaTela; semCampos?: boolean; trocaNoHistorico?: boolean; children: ReactNode }) {
   const { pathname } = useLocation();
   const formulario = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (acao.erros) formulario.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [acao]);
   return (
-    <Form method="post" action={pathname} noValidate ref={formulario} data-sem-campos={semCampos || undefined} className="flex flex-col gap-6">
+    <Form method="post" action={pathname} replace={trocaNoHistorico} noValidate ref={formulario} data-sem-campos={semCampos || undefined} className="flex flex-col gap-6">
       {children}
     </Form>
   );
@@ -291,7 +291,7 @@ function ConferirSeparar({ acao, previa, envio }: { acao: AcaoNaTela; previa: Pr
   const erro = erroDe(acao, "palavra");
   return (
     // A palavra é o único campo: se a rede cai, não sobra texto nenhum na tela, e a faixa não fala dele.
-    <Passo acao={acao} semCampos>
+    <Passo acao={acao} semCampos trocaNoHistorico>
       <input type="hidden" name="versao" value={previa.versao} />
       <input type="hidden" name="confirmacao" value={previa.confirmacao} />
       <CamposEscondidos campos={acao.campos} qualVaga={false} />

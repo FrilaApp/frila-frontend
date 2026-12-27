@@ -462,7 +462,8 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
         <ErroGeral titulo={t.acoes.separarDuvida.titulo} focar={resposta ?? dados}>
           <p>{t.acoes.separarDuvida.corpo}</p>
         </ErroGeral>
-        <Link to="/equipe" className={botao}>
+        {/* Se a conexão caiu, o documento ainda é o do caso: a fila abre em um novo. */}
+        <Link to="/equipe" reloadDocument className={botao}>
           {t.caso.voltar}
         </Link>
       </main>

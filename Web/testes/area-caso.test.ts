@@ -1196,6 +1196,8 @@ describe("reexibir e separar: o que o Worker pede", () => {
     const redirecionada = (await separar("separar", { palavra: "SEPARAR" }).catch((erro: unknown) => erro)) as Response;
     expect(redirecionada.headers.get("Location")).toBe("/equipe");
     expect(redirecionada.headers.get("Set-Cookie")).toContain(`__Host-frila-passado=${oculto ? 2 : 3}-1140;`);
+    // Documento novo: nada do caso fica na memória nem no HTML da página que já estava aberta.
+    expect(redirecionada.headers.get("X-Remix-Reload-Document")).toBe("true");
   });
 
   it("separar sem resposta: vai para uma tela sem o caso, e o caso nem é lido", async () => {
@@ -1204,6 +1206,7 @@ describe("reexibir e separar: o que o Worker pede", () => {
     expect(volta.status).toBe(302);
     expect(volta.headers.get("Location")).toBe("/equipe");
     expect(volta.headers.get("Set-Cookie")).toContain("__Host-frila-passado=4;");
+    expect(volta.headers.get("X-Remix-Reload-Document")).toBe("true");
     expect(operacoes()).toEqual(["caso/separar"]);
   });
 
