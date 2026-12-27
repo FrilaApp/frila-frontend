@@ -14,7 +14,7 @@ import { areaDaEquipeLigada } from "../deste-ambiente";
 import { type CasoNaTela, casoNaTela } from "./caso";
 import { chamarArea, type Entrada, type Fila, type Resposta, type VisaoDoCaso } from "./chamar";
 import { agirNoConteudo, type AcaoNaTela, type FeitoNaTela, INTENCOES_NO_CONTEUDO } from "./acoes";
-import type { CasoSeparado } from "./aviso-de-passado";
+import type { CasoEncerradoNaFila, CasoSeparado } from "./aviso-de-passado";
 import { filaNaTela, type FilaNaTela } from "./fila";
 import { feitoPorEsteEnvio, foraDaArea, lerCaso, type Porta, recusaDoCaso } from "./porta";
 
@@ -22,11 +22,11 @@ export type DadosDaArea = { titulo: string } & (
   | { tela: "codigo"; reenviar: number }
   | { tela: "termo"; versao: string }
   /** `passado`: um caso acaba de voltar para a fila. Só na primeira leitura depois do envio. */
-  | { tela: "fila"; fila: FilaNaTela | null; passado?: true; separado?: CasoSeparado }
+  | { tela: "fila"; fila: FilaNaTela | null; passado?: true; separado?: CasoSeparado; encerrado?: CasoEncerradoNaFila }
   /** `null`: o servidor não respondeu, e não se sabe como o caso está. */
   | { tela: "caso"; caso: CasoNaTela | null }
-  /** Separar sem resposta: tela sem nada do caso, que pode ter saído da área. */
-  | { tela: "separar_em_duvida" }
+  /** Separar ou encerrar sem confirmação: tela sem nada do caso, que pode ter saído da área. */
+  | { tela: "separar_em_duvida" | "encerrar_em_duvida" }
   /** A releitura caiu no navegador. Só existe lá: o Worker nunca manda. */
   | { tela: "sem_leitura" }
 );
@@ -66,7 +66,9 @@ export type RetornoDaArea = {
     | "abrir_sem_resposta"
     | "conferir_sem_resposta"
     | "ocultar_sem_resposta"
-    | "reexibir_sem_resposta";
+    | "reexibir_sem_resposta"
+    | "sem_medida"
+    | "falta_exige_medida";
   /** O passo de uma ação de dois passos, com o que foi escrito. */
   acao?: AcaoNaTela;
   /** O que a ação confirmada fez. */
@@ -83,6 +85,9 @@ export type RetornoDaArea = {
   quemDenunciou?: { nome: string | null };
 };
 
+
+/** O que tira o caso da tela e abre a fila em documento novo. */
+export type SaiuDaTela = "separar_em_duvida" | "encerrar_em_duvida" | { separado: CasoSeparado } | { encerrado: CasoEncerradoNaFila };
 
 /** `equipe`, a fila; `equipe/{número interno}`, um caso. Nenhum outro endereço é da área. */
 const CAMINHO = /^equipe(?:\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}))?$/;
@@ -118,7 +123,7 @@ export async function carregarArea(context: Readonly<RouterContextProvider>, cam
 const MOTIVOS_PARA_PASSAR = ["conheco", "sem_tempo", "outro"];
 const MOTIVOS_PARA_VER = ["entender_relato", "saber_se_repete", "outro"];
 
-async function agirNoCaso(porta: Porta, id: string, intencao: string, formulario: FormData): Promise<RetornoDaArea | "passado" | "separar_em_duvida" | { separado: CasoSeparado } | null> {
+async function agirNoCaso(porta: Porta, id: string, intencao: string, formulario: FormData): Promise<RetornoDaArea | "passado" | SaiuDaTela | null> {
   const { ambiente, acesso } = porta;
   const versao = String(formulario.get("versao") ?? "");
 
@@ -196,7 +201,7 @@ function semConfirmacaoDePassar(agora: Resposta<VisaoDoCaso>): RetornoDaArea | n
   return { erro: "passar_sem_resposta" };
 }
 
-export async function agirNaArea(context: Readonly<RouterContextProvider>, caminho: string, formulario: FormData): Promise<RetornoDaArea | "passado" | "separar_em_duvida" | { separado: CasoSeparado } | null> {
+export async function agirNaArea(context: Readonly<RouterContextProvider>, caminho: string, formulario: FormData): Promise<RetornoDaArea | "passado" | SaiuDaTela | null> {
   const porta = await passarPelaPorta(context, caminho);
   if (!porta) return null;
   const { ambiente, acesso } = porta;

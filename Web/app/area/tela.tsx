@@ -9,6 +9,7 @@ import { digitoSobrando, normalizarCodigoOtp } from "../componentes/codigo-otp";
 import { emDuvida, useUltimoEnvio } from "../componentes/envio-em-duvida";
 import { ErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
 import { CANAL_DA_SESSAO } from "../pwa/sessao-nas-abas";
+import type { CasoEncerradoNaFila } from "../servidor/area/aviso-de-passado";
 import type { DadosDaArea, RetornoDaArea } from "../servidor/area/rota";
 import type { FilaNaTela, LinhaDaFila } from "../servidor/area/fila";
 import { avisoSemOCaso, TelaDoCaso } from "./caso";
@@ -316,13 +317,29 @@ function Linha({ linha }: { linha: LinhaDaFila }) {
   );
 }
 
-function Fila({ fila, passado, separado }: { fila: FilaNaTela | null; passado: boolean; separado?: { hora: string; oculto: boolean } }) {
+/** O que aconteceu com o caso que acabou de ser encerrado. O que pede ação fica em destaque. */
+function Encerrado({ encerrado }: { encerrado: CasoEncerradoNaFila }) {
+  const { situacao } = encerrado;
+  const frase = situacao ? t.acoes.respostaDepois[situacao] : null;
+  const calma = !situacao || situacao === "na_fila" || situacao === "enviado" || situacao === "sem_destinatario";
+  return (
+    <>
+      <Caixa titulo={t.acoes.casoEncerrado.replace("{hora}", encerrado.hora)}>{calma && frase ? <p>{frase}</p> : null}</Caixa>
+      {calma || !frase ? null : <ErroGeral titulo={frase} />}
+    </>
+  );
+}
+
+type PropsDaFila = { fila: FilaNaTela | null; passado: boolean; separado?: { hora: string; oculto: boolean }; encerrado?: CasoEncerradoNaFila };
+
+function Fila({ fila, passado, separado, encerrado }: PropsDaFila) {
   const navegacao = useNavigation();
   const local = useLocation();
   const carregando = navegacao.state === "loading" && navegacao.location?.pathname === local.pathname;
   return (
     <>
       <h1 className="font-titulo text-3xl font-bold">{t.fila.titulo}</h1>
+      {encerrado ? <Encerrado encerrado={encerrado} /> : null}
       {separado ? (
         <>
           <Caixa titulo={t.acoes.separado.replace("{hora}", separado.hora)}>
@@ -460,14 +477,20 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
       </main>
     );
   }
-  // Separar sem confirmação (sem resposta, ou a conexão caiu no envio): o caso pode ter saído da área. Nada dele é
-  // desenhado de novo, nem o que foi escrito.
-  if (dados.tela === "separar_em_duvida" || (caiu && enviado === "separar")) {
+  // Separar ou encerrar sem confirmação (sem resposta, ou a conexão caiu no envio): o caso pode ter saído da área. Nada
+  // dele é desenhado de novo, nem o que foi escrito.
+  const duvida =
+    dados.tela === "separar_em_duvida" || (caiu && enviado === "separar")
+      ? t.acoes.separarDuvida
+      : dados.tela === "encerrar_em_duvida" || (caiu && enviado === "encerrar")
+        ? t.acoes.encerrarDuvida
+        : null;
+  if (duvida) {
     return (
       <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
         <Topo aoSair={sair.tocar} />
-        <ErroGeral titulo={t.acoes.separarDuvida.titulo} focar={resposta ?? dados}>
-          <p>{t.acoes.separarDuvida.corpo}</p>
+        <ErroGeral titulo={duvida.titulo} focar={resposta ?? dados}>
+          <p>{duvida.corpo}</p>
         </ErroGeral>
         {/* Se a conexão caiu, o documento ainda é o do caso: a fila abre em um novo, no lugar dele no histórico. */}
         <Link to="/equipe" reloadDocument onClick={trocarDePagina} className={botao}>
@@ -508,7 +531,7 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
           </ErroGeral>
         </>
       ) : dados.tela === "fila" ? (
-        <Fila fila={dados.fila} passado={Boolean(dados.passado) && !caiu} separado={caiu ? undefined : dados.separado} />
+        <Fila fila={dados.fila} passado={Boolean(dados.passado) && !caiu} separado={caiu ? undefined : dados.separado} encerrado={caiu ? undefined : dados.encerrado} />
       ) : doCaso !== undefined ? (
         <TelaDoCaso key={pathname} caso={doCaso} envio={{ resposta, enviado, enviando, caiu }} />
       ) : dados.tela === "termo" ? (
