@@ -10,17 +10,17 @@ import UIKit
 struct EtapaValorLetraGrandeTests {
     private static let larguraUtil: CGFloat = 375 - 40
 
-    @Test("Por turno e por hora, com e sem valor, cabem na largura do SE",
+    @Test("Com e sem valor, cabe na largura do SE",
           arguments: [DynamicTypeSize.large, .xxxLarge, .accessibility1, .accessibility3, .accessibility5],
-          [(FrilaJobPaymentMode.perShift, 0), (.perShift, 200), (.hourly, 35)])
-    func cabeNaLargura(letra: DynamicTypeSize, pagamento: (modo: FrilaJobPaymentMode, valor: Int)) {
+          [0, 200])
+    func cabeNaLargura(letra: DynamicTypeSize, valor: Int) {
         FontesFrila.registrar()
         var rascunho = FrilaJobCreationDraft.blank
         rascunho.startTime = "18:00"
         rascunho.endTime = "23:00"
         rascunho.positionsCount = 12
-        rascunho.paymentMode = pagamento.modo
-        if pagamento.modo == .perShift { rascunho.payPerPositionCents = pagamento.valor * 100 } else { rascunho.rateHourly = pagamento.valor }
+        rascunho.paymentMode = .perShift
+        rascunho.payPerPositionCents = valor * 100
         rascunho.recalculateTotalBudget()
 
         let secao = FrilaJobFormValorSection(draft: .constant(rascunho), isDark: false).dynamicTypeSize(letra)

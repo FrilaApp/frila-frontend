@@ -39,14 +39,14 @@ O botão Publicar grava pelo `PublicarVagaViewModel` e pelo `ApiCliente` do app:
 validação, mesma fila. Não há campo, regra nem endpoint novo.
 
 1. Função: as roletas mostram `api.funcoes()`, agrupadas pela categoria do servidor, no lugar do
-   catálogo fixo de 45 funções. Função digitada (a "personalizada") não existe no contrato: o
-   estúdio a aceita, mas Publicar devolve o erro de função da validação.
+   catálogo fixo de 45 funções. Função digitada (a "personalizada") não existe no contrato: as roletas
+   não oferecem "Nova categoria" nem "Nova função" (`permiteCriar: false`).
 2. Fora do envio, porque o contrato não tem: título, ofício, senioridade, tags, foto, protocolo,
-   orçamento total e distância. Aparecem na prévia como na origem e ficam só no rascunho.
-3. Valor: o app publica valor por turno. Com "Por hora", Publicar avisa e não envia. O valor por
+   orçamento total e distância. A tela não oferece controle para nenhum deles; ficam só no rascunho.
+3. Valor: o app publica valor por turno, e a tela só pede esse: não há "Por hora". O valor por
    posição vira centavos (`valorTexto`).
 4. Data e horários: lidos no fuso de Brasília. Fim igual ou antes do início vira o dia seguinte.
-5. Cliente: fixo no nome do estabelecimento. Endereço inicial: o local da casa.
+5. Cliente: o nome do estabelecimento, só para leitura. Endereço inicial: o local da casa.
 6. Prévia: sem reputação nem urgência fictícias, e o botão principal diz "Publicar vaga" (na origem,
    "Candidatar-me"). Celebração: sem a notificação de tela de bloqueio (fora do escopo) e sem dados
    de exemplo; tocar no aviso enviado faz o mesmo que "Ver Detalhes da Vaga".

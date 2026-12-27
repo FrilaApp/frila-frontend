@@ -565,15 +565,10 @@ extension View {
 struct FrilaJobFormVagaSection: View {
     @Binding var draft: FrilaJobCreationDraft
     let isDark: Bool
-    let groupStyle: FrilaPickerGroupStyle
     /// Depois de tentar publicar incompleto, o endereço vazio ganha contorno de erro.
     var showsMissing: Bool = false
-    /// Folga abaixo da experiência desejada: torna a seção mais alta que a tela, então ela rola livre
-    /// por dentro e o usuário pode trazer o seletor de experiência até o meio da tela antes de abri-lo.
-    static let experienceScrollRoom: CGFloat = 200
 
     private enum Field: Hashable {
-        case client
         case address
     }
     @FocusState private var focusedField: Field?
@@ -586,20 +581,23 @@ struct FrilaJobFormVagaSection: View {
                 selectedRole: $draft.role,
                 selectedRoleOrigin: $draft.roleOrigin,
                 isDark: isDark,
-                // Vertical solto com borda de acento ao confirmar; o agrupamento só vale para o seletor de experiência
+                // Vertical solto com borda de acento ao confirmar
                 confirmedStyle: .accentBorder,
-                groupStyle: nil
+                groupStyle: nil,
+                // O servidor só aceita função do catálogo
+                permiteCriar: false
             )
             .onChange(of: draft.role) { previous, _ in
                 draft.followRole(from: previous)
             }
 
+            // Só para leitura: a vaga sai em nome da casa da conta. Sem caixa, para não parecer campo de escrever.
             FrilaJobFormLabeledField(label: "Estabelecimento", isDark: isDark) {
-                TextField(String(localized: "Bar da Quadra", table: "Estudio", bundle: bundleApresentacao), text: $draft.client)
+                Text(verbatim: draft.client)
+                    .frilaType(FrilaFormType.input, dynamic: true)
+                    .foregroundColor(FrilaColor.dynamicTextPrimary(isDark: isDark))
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("estabelecimento-vaga-campo")
-                    .focused($focusedField, equals: .client)
-                    .jobFormInputChrome(isDark: isDark)
-                    .frilaFormField(id: "job_form_client", isFocused: focusedField == .client, onDismiss: { focusedField = nil })
             }
 
             FrilaJobFormLabeledField(
@@ -618,11 +616,6 @@ struct FrilaJobFormVagaSection: View {
                     .accessibilityHint(showsMissing && !draft.address.isFilled ? TextosPublicarVaga.campoObrigatorio : "")
                     .frilaFormField(id: "job_form_address", isFocused: focusedField == .address, onDismiss: { focusedField = nil })
             }
-
-            FrilaJobFormLabeledField(label: "Experiência desejada", isDark: isDark) {
-                FrilaExperienceLevelPicker(selection: $draft.seniority, isDark: isDark, palette: groupStyle)
-            }
-            .padding(.bottom, Self.experienceScrollRoom)
         }
     }
 }
@@ -793,35 +786,10 @@ struct FrilaJobFormValorSection: View {
     // texto dentro de controle de altura fixa para de crescer antes de cortar.
     private var letraGrande: Bool { dynamicTypeSize.isAccessibilitySize }
 
-    private static let hourlyPresets = [15, 20, 25, 30, 35]
-
-    private var isPerShift: Bool { draft.paymentMode == .perShift }
-
     var body: some View {
         VStack(alignment: .leading, spacing: FrilaGeometry.space20) {
-            FrilaSegmentedControl(
-                items: [
-                    FrilaSegmentedItem(tag: FrilaJobPaymentMode.perShift, title: "Por turno"),
-                    FrilaSegmentedItem(tag: FrilaJobPaymentMode.hourly, title: "Por hora")
-                ],
-                selection: Binding(
-                    get: { draft.paymentMode },
-                    set: {
-                        draft.paymentMode = $0
-                        draft.recalculateTotalBudget()
-                    }
-                ),
-                isDark: isDark,
-                height: FrilaGeometry.buttonHeightStandard
-            )
-            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-
             VStack(alignment: .leading, spacing: FrilaGeometry.space12) {
-                if isPerShift {
-                    campoDoValor
-                } else {
-                    valorPorHora
-                }
+                campoDoValor
 
                 // B-124: fora da faixa de referência só avisa; nada fica desligado. Texto e desenho provisórios (Fabrício).
                 if let aviso = draft.avisoDoValor {
@@ -837,7 +805,7 @@ struct FrilaJobFormValorSection: View {
             .frilaFormField(id: "job_form_value", isFocused: valorEmEdicao, onDismiss: { valorEmEdicao = false })
 
             // Fora do registro do campo: com o teclado aberto, quem fica à vista é o campo e o aviso.
-            if isPerShift, let apoioDoValor {
+            if let apoioDoValor {
                 apoioDoValor
             }
 
@@ -847,7 +815,7 @@ struct FrilaJobFormValorSection: View {
         }
     }
 
-    /// Por turno, a casa digita o valor: começa vazio e nada vem preenchido pelo app.
+    /// A casa digita o valor do turno, o único que o servidor aceita: começa vazio e nada vem preenchido pelo app.
     private var campoDoValor: some View {
         VStack(alignment: .leading, spacing: FrilaGeometry.space8) {
             Text(verbatim: TextosPublicarVaga.valor)
@@ -865,97 +833,6 @@ struct FrilaJobFormValorSection: View {
                     .accessibilityIdentifier("erro-valor-vaga")
             }
         }
-    }
-
-    /// Por hora segue com os atalhos e a barra.
-    private var valorPorHora: some View {
-        VStack(alignment: .leading, spacing: FrilaGeometry.space12) {
-            let disposicao = letraGrande
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: FrilaGeometry.space4))
-                : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
-            disposicao {
-                // O segmento acima já diz "por hora": o rótulo não repete
-                Text("Valor", tableName: "Estudio", bundle: bundleApresentacao)
-                    .frilaType(FrilaFormType.fieldLabel, dynamic: true)
-                    .foregroundColor(FrilaColor.dynamicTextPrimary(isDark: isDark))
-                if !letraGrande { Spacer() }
-                if draft.rateHourly > 0 {
-                    FrilaPriceTag(texto: FrilaMoney.rate(draft.rateHourly), tamanho: 20, isDark: isDark)
-                        .font(FrilaTypography.metricTabular(size: 20, weight: .bold))
-                        .foregroundColor(FrilaColor.dynamicBrandAccent(isDark: isDark))
-                        .contentTransition(.numericText())
-                } else {
-                    Text("Escolha um valor", tableName: "Estudio", bundle: bundleApresentacao)
-                        .frilaType(FrilaFormType.detail, dynamic: true)
-                        .foregroundStyle(showsMissing ? FrilaColor.dynamicError(isDark: isDark) : FrilaColor.dynamicTextMuted(isDark: isDark))
-                }
-            }
-
-            presetRow
-            valueSlider
-        }
-    }
-
-    @ViewBuilder
-    private var presetRow: some View {
-        if letraGrande {
-            // Em duas colunas, para nenhum valor ficar cortado na borda da rolagem horizontal.
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: FrilaGeometry.space8), count: 2), spacing: FrilaGeometry.space8) {
-                presetButtons
-            }
-            .dynamicTypeSize(...DynamicTypeSize.accessibility3)
-        } else {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: FrilaGeometry.space8) { presetButtons }
-            }
-        }
-    }
-
-    private var presetButtons: some View {
-        let current = draft.rateHourly
-        return ForEach(Self.hourlyPresets, id: \.self) { value in
-            let spoken = FrilaMoney.spoken(reais: value, por: "hora")
-            Button(action: { setValue(value) }) {
-                Text(verbatim: FrilaMoney.rate(value))
-                    .font(FrilaTypography.captionMedium)
-                    .lineLimit(1)
-                    .minimumScaleFactor(letraGrande ? 0.7 : 1)
-                    .foregroundColor(current == value ? FrilaColor.dynamicBrandSolidText(isDark: isDark) : FrilaColor.dynamicTextPrimary(isDark: isDark))
-                    .padding(.horizontal, FrilaGeometry.space12)
-                    .frame(maxWidth: letraGrande ? .infinity : nil)
-                    .frame(height: letraGrande ? FrilaGeometry.buttonHeightProminent : FrilaGeometry.buttonHeightCompact)
-                    .background(
-                        current == value ? FrilaColor.primarySelection : FrilaColor.dynamicFormCardSurface(isDark: isDark),
-                        in: Capsule()
-                    )
-                    .overlay {
-                        Capsule().stroke(
-                            current == value ? Color.clear : FrilaColor.dynamicFormCardBorder(isDark: isDark),
-                            lineWidth: 1
-                        )
-                    }
-                    .frilaFormLift(isDark: isDark)
-            }
-            .buttonStyle(FrilaHapticBounceButtonStyle(reduceMotion: reduceMotion, scale: 0.96))
-            .frilaHitbox()
-            .accessibilityIdentifier("preset-valor-\(value)")
-            .accessibilityLabel(spoken)
-            .accessibilityAddTraits(current == value ? [.isSelected] : [])
-        }
-    }
-
-    private var valueSlider: some View {
-        Slider(
-            value: Binding(
-                get: { Double(draft.rateHourly) },
-                set: { setValue(Int($0), animated: false) }
-            ),
-            in: 15...45,
-            step: 5
-        )
-        .tint(FrilaColor.dynamicBrandAccent(isDark: isDark))
-        .accessibilityIdentifier("valor-vaga-campo")
-        .accessibilityLabel(String(localized: "Valor por hora", table: "Estudio", bundle: bundleApresentacao))
     }
 
     private var positionsStepper: some View {
@@ -1037,12 +914,6 @@ struct FrilaJobFormValorSection: View {
             }
             .dynamicTypeSize(...DynamicTypeSize.accessibility3)
             .accessibilityIdentifier("total-vaga-calculado")
-            if let breakdown = totalBreakdown {
-                Text(verbatim: breakdown)
-                    .frilaType(FrilaFormType.detail, dynamic: true)
-                    .foregroundColor(FrilaColor.dynamicFormTextMuted(isDark: isDark))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
             Text("Sem taxa: o profissional recebe o valor integral.", tableName: "Estudio", bundle: bundleApresentacao)
                 .frilaType(FrilaFormType.detail, dynamic: true)
                 .foregroundColor(FrilaColor.dynamicFormTextMuted(isDark: isDark))
@@ -1058,29 +929,5 @@ struct FrilaJobFormValorSection: View {
         }
         .frilaFormLift(isDark: isDark)
         .accessibilityElement(children: .combine)
-    }
-
-    /// Conta aberta do total por hora: "8h a R$ 20/h, 2 vagas". Pede os horários quando faltam.
-    private var totalBreakdown: String? {
-        guard !isPerShift else { return nil }
-        // O aviso aparece mesmo antes de o valor por hora ser digitado: sem horários não há total.
-        guard let minutes = draft.shiftDurationMinutes else {
-            return "Defina início e fim do turno para calcular o total."
-        }
-        guard draft.rateHourly > 0 else { return nil }
-        let positions = draft.positionsCount == 1 ? "1 vaga" : "\(draft.positionsCount) vagas"
-        return "\(FrilaJobShiftFormat.durationLabel(minutes: minutes)) a \(FrilaMoney.rate(draft.rateHourly)), \(positions)"
-    }
-
-    private func setValue(_ value: Int, animated: Bool = true) {
-        let update = {
-            draft.rateHourly = value
-            draft.recalculateTotalBudget()
-        }
-        if animated && !reduceMotion {
-            withAnimation(FrilaMovimento.animacao(.interpolatingSpring(stiffness: 350, damping: 25), reduzir: FrilaMovimentoReduzido.ativo), update)
-        } else {
-            update()
-        }
     }
 }

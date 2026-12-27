@@ -466,6 +466,66 @@ struct EstudioDeVagaTests {
         #expect(enviada.periodo.fim.timeIntervalSince(enviada.periodo.inicio) == 8 * 3_600)
     }
 
+    @Test("Tudo o que a pessoa vê e preenche em Publicar vaga vai no pedido")
+    func tudoOQueSeVeVaiNoPedido() async throws {
+        let api = ApiClienteEmMemoria(relogio: RelogioDoEstudio(agora: agora))
+        let formulario = try formulario { try await api.publicarVaga($0) }
+        var rascunho = rascunhoCompleto(formulario)
+        rascunho.address = "SQS 308, Bloco A"
+        rascunho.transportIncluded = true
+        rascunho.bringOwnMaterial = true
+        // O que o app acrescenta às etapas: o modo da vaga e "Mais opções".
+        formulario.vaga.modo = .selecao
+        formulario.vaga.participaRateioOuNao = true
+        formulario.vaga.observacoes = "Traga avental."
+        formulario.vaga.alertaAntecedenciaMinutos = 120
+
+        #expect(await formulario.publicar(rascunho) == .published)
+        let enviada = try #require(await api.publicacoesRecebidas.first)
+        let casa = try estabelecimento()
+        #expect(enviada.estabelecimentoID == casa.id)
+        #expect(rascunho.client == casa.nome, "o nome mostrado é o da casa do pedido")
+        #expect(enviada.funcaoID == funcao.id)
+        #expect(enviada.local == "SQS 308, Bloco A")
+        #expect(enviada.periodo == (try Periodo(inicio: formulario.vaga.inicio, fim: formulario.vaga.fim)))
+        #expect(enviada.inclusos == Inclusos(refeicao: true, transporte: true, exigeMaterialProprio: true))
+        #expect(enviada.responsavelLocal == "Renata no balcão")
+        #expect(enviada.traje == "Camisa preta")
+        #expect(enviada.valor.centavos == 14_000)
+        #expect(enviada.posicoes == 2)
+        #expect(enviada.modo == .selecao)
+        #expect(enviada.participaRateio == true)
+        #expect(enviada.observacoes == "Traga avental.")
+        #expect(enviada.alertaAntecedenciaMinutos == 120)
+    }
+
+    @Test("Nenhum controle do formulário muda um campo que não é enviado")
+    func controleSemEnvioNaoExiste() throws {
+        let telas = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "Sources/Apresentacao")
+        func ler(_ caminho: String) throws -> String { try String(contentsOf: telas.appending(path: caminho), encoding: .utf8) }
+        let formulario = try ler("DesignSystem/Componentes/FrilaJobFormSections.swift") + ler("DesignSystem/Componentes/FrilaJobShiftPickers.swift")
+        let mudados = Set(formulario.matches(of: #/\$draft\.(\w+)|\bdraft\.(\w+) = /#).compactMap { ($0.output.1 ?? $0.output.2).map(String.init) })
+        #expect(mudados.isSuperset(of: ["role", "address", "startTime", "valorDigitado", "positionsCount"]), "a leitura do código achou os campos")
+
+        // `aplicar` copia para o pedido; `periodo` lê a data e os horários para ele.
+        let ponte = try ler("Fluxos/Contratante/Estudio/FormularioEstudioDeVaga.swift")
+        let aplicar = try #require(ponte.firstMatch(of: #/(?s)func aplicar\(.*?func sincronizar\(/#)).output
+        let periodo = try #require(ponte.firstMatch(of: #/(?s)func periodo\(de.*?var erroDaPublicacao/#)).output
+        let enviados = Set((aplicar + periodo).matches(of: #/rascunho\.(\w+)/#).map { String($0.output.1) })
+        #expect(mudados.subtracting(enviados).sorted() == [], "a tela oferece e o app não envia")
+    }
+
+    @Test("As roletas de Publicar vaga só oferecem categoria e função do servidor")
+    func roletaSemNovaFuncao() {
+        func roletas(permiteCriar: Bool) -> [FrilaWheelItem] {
+            let seletor = FrilaCoupledRolePicker(selectedRole: .constant(""), selectedRoleOrigin: .constant(.catalog), permiteCriar: permiteCriar)
+            return seletor.categoryWheelItems + seletor.roleWheelItems
+        }
+        #expect(roletas(permiteCriar: true).filter(\.isAction).map(\.title) == ["Nova categoria", "Nova função"])
+        #expect(roletas(permiteCriar: false).filter(\.isAction).isEmpty)
+    }
+
     @Test("As roletas passam a usar as funções do servidor, agrupadas pela categoria")
     func catalogoDoServidor() throws {
         let formulario = try formulario { _ in throw ErroDaApi(codigo: .desconhecido) }
