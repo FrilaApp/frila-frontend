@@ -1,4 +1,5 @@
 @testable import FrilaApresentacao
+@testable import FrilaDados
 import Foundation
 import FrilaDominio
 import Testing
@@ -60,6 +61,65 @@ struct TrocarDeCasaTests {
     private func fluxo(_ casas: CasasDaConta) -> FluxoDoContratanteViewModel {
         let conta = conta
         return FluxoDoContratanteViewModel(meusEstabelecimentos: { try await casas.ler() }, minhaConta: { conta })
+    }
+
+    // MARK: Aviso de um turno ou de uma vaga de outra casa
+
+    /// O painel do contrato, que tem vaga e turno, na casa `dona`; as outras vêm vazias, e a de `semResposta` falha.
+    private func fluxoComAviso(na dona: EstabelecimentoDaConta?, casas: [EstabelecimentoDaConta]? = nil,
+                               semResposta: UUID? = nil) throws -> (FluxoDoContratanteViewModel, turno: UUID, vaga: UUID) {
+        let doContrato = try FixturesDoContrato.carregar("painel", como: ContratoAPI.PainelDTO.self).dominio()
+        let turnoID = try #require(doContrato.vagas.flatMap(\.posicoes).compactMap(\.turnoID).first)
+        let vagaID = try #require(doContrato.vagas.first?.vaga.id)
+        let daConta = casas ?? [bistro, cantina]
+        let conta = conta
+        let donaID = dona?.id
+        let modelo = FluxoDoContratanteViewModel(meusEstabelecimentos: { daConta }, minhaConta: { conta }, painelDaCasa: { id in
+            if id == semResposta { throw ErroDaApi(codigo: .semRede) }
+            return Painel(estabelecimentoID: id, vagas: id == donaID ? doContrato.vagas : [], checkinsPendentes: [])
+        })
+        return (modelo, turnoID, vagaID)
+    }
+
+    @Test("O aviso de um turno ou de uma vaga de outra casa da conta passa para a casa dela")
+    func avisoDeOutraCasa() async throws {
+        let (modelo, turnoID, vagaID) = try fluxoComAviso(na: cantina)
+        await modelo.carregar()
+
+        #expect(await modelo.abrirACasa(do: .turno(turnoID), aviso: 1) == .trocouPara(cantina))
+        #expect(modelo.estado == .vagas(cantina))
+        #expect(modelo.avisosConferidos == 1)
+
+        modelo.escolher(bistro.id)
+        #expect(await modelo.abrirACasa(do: .vaga(vagaID), aviso: 2) == .trocouPara(cantina))
+        #expect(modelo.estado == .vagas(cantina))
+    }
+
+    @Test("O que é da casa em uso não troca de casa")
+    func avisoDaCasaEmUso() async throws {
+        let (modelo, turnoID, _) = try fluxoComAviso(na: bistro)
+        await modelo.carregar()
+
+        #expect(await modelo.abrirACasa(do: .turno(turnoID), aviso: 1) == .semTroca)
+        #expect(modelo.estado == .vagas(bistro))
+    }
+
+    @Test("Quem não faz mais parte da casa do aviso é avisado, também com uma casa só, e a casa em uso fica")
+    func avisoDeNenhumaCasa() async throws {
+        let (modelo, turnoID, _) = try fluxoComAviso(na: nil, casas: [bistro])
+        await modelo.carregar()
+
+        #expect(await modelo.abrirACasa(do: .turno(turnoID), aviso: 1) == .nenhumaCasa)
+        #expect(modelo.estado == .vagas(bistro))
+    }
+
+    @Test("Se uma casa não responde e o turno não aparece, a procura diz isso e a casa em uso fica")
+    func avisoComCasaSemResposta() async throws {
+        let (modelo, turnoID, _) = try fluxoComAviso(na: cantina, semResposta: cantina.id)
+        await modelo.carregar()
+
+        #expect(await modelo.abrirACasa(do: .turno(turnoID), aviso: 1) == .semResposta)
+        #expect(modelo.estado == .vagas(bistro))
     }
 
     // MARK: A casa escolhida
