@@ -22,6 +22,7 @@ import br.com.frila.core.designsystem.componentes.AvisoFrila
 import br.com.frila.core.designsystem.componentes.BotaoPrimario
 import br.com.frila.core.designsystem.componentes.BotaoSecundario
 import br.com.frila.core.designsystem.componentes.CampoDeTexto
+import br.com.frila.core.designsystem.componentes.CanaisDoLigue180
 import br.com.frila.core.designsystem.componentes.FrilaBarraDeTopo
 import br.com.frila.core.designsystem.componentes.FrilaGrupoDeLinhas
 import br.com.frila.core.designsystem.componentes.FrilaLinhaDeOpcao
@@ -217,5 +218,6 @@ private fun Emergencia(aoLigar: (String) -> Unit) {
         AvisoFrila(tom = TomAviso.ALERTA, mensagem = TextosOcorrencia.EMERGENCIA)
         BotaoSecundario(texto = TextosOcorrencia.LIGAR_190, aoClicar = { aoLigar("190") }, modifier = Modifier.fillMaxWidth())
         BotaoSecundario(texto = TextosOcorrencia.LIGAR_180, aoClicar = { aoLigar("180") }, modifier = Modifier.fillMaxWidth())
+        CanaisDoLigue180()
     }
 }

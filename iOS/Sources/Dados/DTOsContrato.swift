@@ -2225,6 +2225,7 @@ enum ContratoAPI {
         let chave: UUID
         let midiaID: UUID?
         let chamadaID: UUID?
+        let vagaID: UUID?
 
         init(_ denuncia: Denuncia) {
             alvoTipo = denuncia.alvo.tipo
@@ -2235,9 +2236,10 @@ enum ContratoAPI {
             chave = denuncia.chave
             midiaID = denuncia.midiaID
             chamadaID = denuncia.chamadaID
+            vagaID = denuncia.vagaID
         }
 
-        // `turno_id`, `midia_id` (0.2.54) e `chamada_id` (0.2.71) são opcionais no contrato: sem valor, o campo não vai.
+        // `turno_id`, `midia_id` (0.2.54), `chamada_id` (0.2.71) e `vaga_id` (0.2.139) são opcionais: sem valor, o campo não vai.
         enum CodingKeys: String, CodingKey {
             case motivo, relato, chave
             case alvoTipo = "alvo_tipo"
@@ -2245,6 +2247,7 @@ enum ContratoAPI {
             case turnoID = "turno_id"
             case midiaID = "midia_id"
             case chamadaID = "chamada_id"
+            case vagaID = "vaga_id"
         }
     }
 

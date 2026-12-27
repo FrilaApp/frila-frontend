@@ -36,10 +36,46 @@ private final class ApiDeSeguranca: ApiClienteEncaminhador, @unchecked Sendable 
     }
 }
 
+private final class ApiQueRecusaAVaga: ApiClienteEncaminhador, @unchecked Sendable {
+    private let trava = NSLock()
+    private var recebidas: [Denuncia] = []
+    var denuncias: [Denuncia] { trava.withLock { recebidas } }
+    override func denunciar(_ denuncia: Denuncia) async throws -> Protocolo {
+        trava.withLock { recebidas.append(denuncia) }
+        if denuncia.vagaID != nil { throw ErroDaApi(codigo: .campoInvalido, detalhes: "vaga_id") }
+        return try await base.denunciar(denuncia)
+    }
+}
+
 @MainActor @Suite("Denunciar e bloquear (#39)")
 struct SegurancaViewModelTests {
     private func perfil(_ api: any ApiCliente) async throws -> PerfilPublico {
         try #require(try await api.vagasAbertas(.todas).first).estabelecimento
+    }
+
+    @Test("Denúncia aberta de uma vaga leva a vaga; com a chave desligada, não leva", arguments: [true, false])
+    func denunciaDaVaga(_ ligada: Bool) async throws {
+        let api = ApiDeSeguranca()
+        let vaga = UUID()
+        let model = SegurancaViewModel(perfil: try await perfil(api), vagaID: vaga, vagaNaDenuncia: ligada, api: api,
+                                       bloqueios: BloqueiosDaSessao())
+        model.relato = "Texto ofensivo na vaga."
+        await model.denunciar()
+        #expect(api.denuncias.map(\.vagaID) == [ligada ? vaga : nil])
+    }
+
+    @Test("Recusada só a vaga, a mesma denúncia vai sem ela, com a mesma chave")
+    func vagaRecusada() async throws {
+        let api = ApiQueRecusaAVaga()
+        let model = SegurancaViewModel(perfil: try await perfil(api), vagaID: UUID(), vagaNaDenuncia: true, api: api,
+                                       bloqueios: BloqueiosDaSessao())
+        model.relato = "Texto ofensivo na vaga."
+        await model.denunciar()
+        #expect(api.denuncias.count == 2)
+        #expect(api.denuncias.last?.vagaID == nil)
+        #expect(Set(api.denuncias.map(\.chave)).count == 1)
+        #expect(model.protocolo != nil)
+        #expect(model.erroDenuncia == nil)
     }
 
     @Test("Relato vazio, curto ou só espaços não chega à API", arguments: ["", "curto", "          ", "  nove car  "])
