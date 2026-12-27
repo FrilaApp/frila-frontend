@@ -1,10 +1,11 @@
 import { Link } from "react-router";
 
 import type { CondicoesPublicas } from "../../servidor/publico";
+import { publico } from "../../textos/publico";
 import { textos } from "../../textos/pt-BR";
 import { RodapePublico } from "./componentes";
 
-const t = textos.publico.inicio;
+const t = publico.inicio;
 const classeDoBotao = "inline-flex min-h-12 items-center rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao";
 const classeDoBotaoSecundario = "inline-flex min-h-12 items-center rounded-controle border border-borda bg-superficie px-6 text-lg font-bold";
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";

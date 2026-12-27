@@ -100,7 +100,7 @@ class AppNavegacaoDetalheDaVagaBloqueadoTest {
         rule.runOnIdle { nav.navigate(Rotas.detalhe("vaga-7")) }
     }
 
-    private fun indisponivel() = rule.onAllNodesWithText(TextosVagaIndisponivel.NAO_ENCONTRADA_MENSAGEM).fetchSemanticsNodes().isNotEmpty()
+    private fun indisponivel() = rule.onAllNodesWithText(TextosVagaIndisponivel.CASA_BLOQUEADA_MENSAGEM).fetchSemanticsNodes().isNotEmpty()
     private fun detalheAberto() = rule.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().isNotEmpty()
 
     @Test

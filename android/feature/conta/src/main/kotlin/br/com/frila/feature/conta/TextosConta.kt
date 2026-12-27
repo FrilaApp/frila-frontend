@@ -26,6 +26,7 @@ object TextosExclusaoDeConta {
             "Você pode continuar com a exclusão."
     const val LISTA_TURNOS_INDISPONIVEL =
         "A lista de turnos está indisponível ou desatualizada. Você pode continuar com a exclusão."
+    const val TENTAR_NOVAMENTE_TURNOS = "Tentar novamente"
     const val CONSEQUENCIA_PRAZO =
         "As cópias de segurança são cifradas. Seus dados saem do armazenamento externo em 14 dias e, do computador da " +
             "equipe, quando as cópias que ainda os têm forem trocadas pelas mais novas."
@@ -60,8 +61,9 @@ object TextosExclusaoDeConta {
     const val EXCLUIDA_COM_OUTRA_CONTA = "A conta foi excluída. O aparelho já está em outra conta, e nada dela foi apagado."
     const val ERRO_GENERICO = "Não foi possível concluir a exclusão da conta. Tente novamente."
 
+    /** Os turnos só entram quando algum foi cancelado, como na web. */
     fun concluidaResumo(turnosCancelados: Int): String =
-        "Turnos cancelados: $turnosCancelados. Seu acesso foi apagado. " +
+        (if (turnosCancelados > 0) "Turnos cancelados: $turnosCancelados. " else "") + "Seu acesso foi apagado. " +
             "Os outros dados saem ou ficam conforme a seção 6 da Política de Privacidade."
 }
 

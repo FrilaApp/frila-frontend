@@ -525,6 +525,23 @@ struct CandidatosDaVagaViewModelTests {
         #expect(try await cena.vagaNoPainel().posicoes.allSatisfy { $0.estado != .confirmada })
     }
 
+    @Test("O toque em Atualizar candidatos tira o aviso da escolha que falhou; a releitura que a tela faz sozinha, não")
+    func atualizarTiraOAvisoDeFalha() async throws {
+        let cena = try await Cena.publicada(candidatos: [Cena.perfil(1, "Ana Cunha"), Cena.perfil(2, "Bruno Tavares")], cenario: .inelegivel)
+        await cena.viewModel.carregar()
+        try await cena.escolher("Ana Cunha")
+        let falha = FalhaDaEscolha.turnoSobreposto(nome: "Ana Cunha")
+        #expect(cena.viewModel.falha == falha)
+
+        // O painel que muda (depois de uma escolha, por exemplo) pede a lista sem a pessoa tocar: o aviso fica.
+        await cena.viewModel.carregar()
+        #expect(cena.viewModel.falha == falha)
+
+        await cena.viewModel.atualizarPorPedido()
+        #expect(cena.viewModel.falha == nil)
+        #expect(cena.viewModel.candidatos.count == 2)
+    }
+
     @Test("Candidato inelegível: turno no mesmo horário ou conta suspensa; a lista fica como está para escolher outro", arguments: [
         (ApiClienteEmMemoria.Cenario.inelegivel, FalhaDaEscolha.turnoSobreposto(nome: "Ana Cunha")),
         (ApiClienteEmMemoria.Cenario.inelegivelSuspenso, FalhaDaEscolha.inelegivel(nome: "Ana Cunha")),

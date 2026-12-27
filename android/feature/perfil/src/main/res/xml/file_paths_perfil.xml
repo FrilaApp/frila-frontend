@@ -2,4 +2,5 @@
 <paths>
     <cache-path name="extratos" path="extratos/" />
     <cache-path name="meus_dados" path="meus-dados/" />
+    <cache-path name="camera_foto_perfil" path="camera-foto-perfil/" />
 </paths>

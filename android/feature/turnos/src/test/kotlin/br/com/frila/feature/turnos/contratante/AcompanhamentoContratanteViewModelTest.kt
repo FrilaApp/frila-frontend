@@ -117,7 +117,11 @@ class AcompanhamentoContratanteViewModelTest {
             cancelar = { _, _ -> throw ErroDaApi(CodigoErroAPI.POSICAO_NAO_CANCELAVEL, "posicao_nao_cancelavel", "presenca_confirmada", "x") },
             relogio = { Instant.EPOCH }, reler = { it.copy(checkinTipo = "manual", verificacao = "verificado") })
         vm.pedirCancelamento(); vm.confirmarCancelamento("Imprevisto")!!.join()
-        assertEquals(TextosTurnoDoContratante.CANCELAR_PRESENCA_CONFIRMADA, vm.estado.value.avisoDoCancelamento)
+        assertEquals(
+            "Este turno não pode mais ser cancelado pelo aplicativo, porque a presença foi confirmada ou a saída foi registrada. " +
+                "Em caso de perigo, ligue 190.\n\nSe houve um problema, toque em \"Pedir ajuda com o turno\".",
+            vm.estado.value.avisoDoCancelamento,
+        )
         assertEquals(PresencaDoTurno.VERIFICADA, vm.estado.value.presenca)
         assertFalse(vm.estado.value.podeCancelar)
     }
@@ -379,6 +383,8 @@ class AcompanhamentoContratanteViewModelTest {
         assertEquals(Instant.parse("2026-11-12T21:02:00Z"), contexto.checkinEm)
         assertEquals("manual", contexto.checkinTipo)
         assertEquals("chamada_direta", contexto.origem)
+        assertFalse(contexto.buscaEncerrada)
+        assertTrue(ContextoDoTurnoContratante.dePainel(vaga, posicao, buscaEncerrada = true)!!.buscaEncerrada)
         assertEquals(PresencaDoTurno.CHECKIN_MANUAL_PENDENTE, presencaDe(contexto))
         assertNull(ContextoDoTurnoContratante.dePainel(vaga, posicao.copy(turnoId = null)))
     }

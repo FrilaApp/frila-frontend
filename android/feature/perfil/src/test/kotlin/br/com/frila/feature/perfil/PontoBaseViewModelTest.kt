@@ -9,6 +9,7 @@ import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.FuncaoDto
 import br.com.frila.core.rede.PerfilProfissionalDto
 import br.com.frila.core.rede.ReputacaoDto
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -303,5 +304,190 @@ class PontoBaseViewModelTest {
         assertEquals(TextosPontoBase.ERRO_SALVAR, viewModel.estado.value.erro)
         assertFalse(viewModel.estado.value.salvando)
         assertFalse(viewModel.estado.value.salvo)
+    }
+
+    @Test
+    fun `sem buscador de endereco injetado buscaEnderecoDisponivel fica falso`() {
+        val viewModel = Servidor().viewModel()
+        assertFalse(viewModel.estado.value.buscaEnderecoDisponivel)
+    }
+
+    @Test
+    fun `busca de endereco retorna sugestoes, permite escolher e salva ponto exato`() = runBlocking {
+        val servidor = Servidor()
+        val asaNorte = OpcaoDePontoBase("CLN 405, Asa Norte, Brasília - DF", Coordenada(-15.758, -47.887))
+        val consultas = mutableListOf<String>()
+        val viewModel = PontoBaseViewModel(
+            opcoes = listOf(planoPiloto, taguatinga),
+            carregarPerfil = { perfil(pontoBase = null) },
+            carregarFuncoes = { listOf(garcom) },
+            criarPerfil = { error("não deve criar") },
+            atualizarPerfil = { alteracao -> servidor.alteracoes += alteracao; perfil(alteracao.pontoBase) },
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarEnderecos = { consulta -> consultas += consulta; listOf(asaNorte) },
+        )
+        viewModel.carregar().join()
+
+        assertTrue(viewModel.estado.value.buscaEnderecoDisponivel)
+        viewModel.aoMudarConsultaEndereco("  CLN 405  ")
+        viewModel.buscarEndereco().join()
+
+        val estadoAposBusca = viewModel.estado.value
+        assertEquals(listOf("CLN 405"), consultas)
+        assertFalse(estadoAposBusca.buscandoEndereco)
+        assertTrue(estadoAposBusca.buscaEnderecoRealizada)
+        assertEquals(listOf(asaNorte), estadoAposBusca.sugestoesEndereco)
+        assertNull(estadoAposBusca.erroBuscaEndereco)
+
+        viewModel.escolher(asaNorte)
+        viewModel.salvar().join()
+
+        assertEquals(CoordenadaDto(-15.758, -47.887), servidor.alteracoes.single().pontoBase)
+        assertTrue(viewModel.estado.value.salvo)
+    }
+
+    @Test
+    fun `busca de endereco vazia ou em branco nao chama buscador e falha exibe mensagem amigavel`() = runBlocking {
+        var chamadas = 0
+        var falhar = false
+        val viewModel = PontoBaseViewModel(
+            opcoes = listOf(planoPiloto),
+            carregarPerfil = { perfil(pontoBase = null) },
+            carregarFuncoes = { emptyList() },
+            criarPerfil = { error("não deve criar") },
+            atualizarPerfil = { perfil(it.pontoBase) },
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarEnderecos = {
+                chamadas++
+                if (falhar) throw IllegalStateException("geocoder indisponivel")
+                emptyList()
+            },
+        )
+        viewModel.aoMudarConsultaEndereco("   ")
+        viewModel.buscarEndereco().join()
+        assertEquals(0, chamadas)
+        assertFalse(viewModel.estado.value.buscaEnderecoRealizada)
+
+        viewModel.aoMudarConsultaEndereco("Rua Inexistente")
+        viewModel.buscarEndereco().join()
+        assertEquals(1, chamadas)
+        assertTrue(viewModel.estado.value.buscaEnderecoRealizada)
+        assertTrue(viewModel.estado.value.sugestoesEndereco.isEmpty())
+        assertNull(viewModel.estado.value.erroBuscaEndereco)
+
+        falhar = true
+        viewModel.aoMudarConsultaEndereco("Asa Sul")
+        viewModel.buscarEndereco().join()
+        assertEquals(TextosPontoBase.ERRO_BUSCA_ENDERECO, viewModel.estado.value.erroBuscaEndereco)
+        assertFalse(viewModel.estado.value.buscandoEndereco)
+    }
+
+    @Test
+    fun `escolher sugestao de endereco fora do DF aciona aviso informativo sem bloquear`() = runBlocking {
+        val viewModel = PontoBaseViewModel(
+            opcoes = listOf(planoPiloto),
+            carregarPerfil = { perfil(pontoBase = null) },
+            carregarFuncoes = { emptyList() },
+            criarPerfil = { error("não deve criar") },
+            atualizarPerfil = { perfil(it.pontoBase) },
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarEnderecos = { listOf(goiania) },
+        )
+        viewModel.carregar().join()
+        viewModel.aoMudarConsultaEndereco("Goiânia")
+        viewModel.buscarEndereco().join()
+        viewModel.escolher(goiania)
+
+        assertTrue(viewModel.estado.value.avisoForaDoDF)
+        viewModel.salvar().join()
+        assertTrue(viewModel.estado.value.salvo)
+    }
+
+    @Test
+    fun `editar consulta para outro endereco apos busca concluida limpa sugestoes antigas`() = runBlocking {
+        val enderecoA = OpcaoDePontoBase("CLN 405, Asa Norte, Brasília - DF", Coordenada(-15.758, -47.887))
+        val viewModel = PontoBaseViewModel(
+            opcoes = listOf(planoPiloto, taguatinga),
+            carregarPerfil = { perfil(pontoBase = null) },
+            carregarFuncoes = { emptyList() },
+            criarPerfil = { error("não deve criar") },
+            atualizarPerfil = { perfil(it.pontoBase) },
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarEnderecos = { consulta -> if (consulta == "CLN 405") listOf(enderecoA) else emptyList() },
+        )
+        viewModel.carregar().join()
+        viewModel.aoMudarConsultaEndereco("CLN 405")
+        viewModel.buscarEndereco().join()
+        assertEquals(listOf(enderecoA), viewModel.estado.value.sugestoesEndereco)
+
+        viewModel.aoMudarConsultaEndereco("CLS 202")
+
+        assertTrue(
+            viewModel.estado.value.sugestoesEndereco.isEmpty(),
+            "Sugestões da consulta antiga não devem permanecer após editar o texto para B",
+        )
+        assertFalse(viewModel.estado.value.buscaEnderecoRealizada)
+    }
+
+    @Test
+    fun `limpar consulta apos busca concluida limpa sugestoes antigas`() = runBlocking {
+        val enderecoA = OpcaoDePontoBase("CLN 405, Asa Norte, Brasília - DF", Coordenada(-15.758, -47.887))
+        val viewModel = PontoBaseViewModel(
+            opcoes = listOf(planoPiloto, taguatinga),
+            carregarPerfil = { perfil(pontoBase = null) },
+            carregarFuncoes = { emptyList() },
+            criarPerfil = { error("não deve criar") },
+            atualizarPerfil = { perfil(it.pontoBase) },
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarEnderecos = { listOf(enderecoA) },
+        )
+        viewModel.carregar().join()
+        viewModel.aoMudarConsultaEndereco("CLN 405")
+        viewModel.buscarEndereco().join()
+        assertEquals(listOf(enderecoA), viewModel.estado.value.sugestoesEndereco)
+
+        viewModel.aoMudarConsultaEndereco("")
+
+        assertTrue(
+            viewModel.estado.value.sugestoesEndereco.isEmpty(),
+            "Sugestões da consulta antiga não devem permanecer após limpar o campo",
+        )
+        assertFalse(viewModel.estado.value.buscaEnderecoRealizada)
+    }
+
+    @Test
+    fun `resposta tardia da busca antiga apos editar consulta nao reaparece como sugestao`() = runBlocking {
+        val enderecoA = OpcaoDePontoBase("CLN 405, Asa Norte, Brasília - DF", Coordenada(-15.758, -47.887))
+        val buscaAIniciada = CompletableDeferred<Unit>()
+        val respostaA = CompletableDeferred<List<OpcaoDePontoBase>>()
+        val viewModel = PontoBaseViewModel(
+            opcoes = listOf(planoPiloto, taguatinga),
+            carregarPerfil = { perfil(pontoBase = null) },
+            carregarFuncoes = { emptyList() },
+            criarPerfil = { error("não deve criar") },
+            atualizarPerfil = { perfil(it.pontoBase) },
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarEnderecos = {
+                buscaAIniciada.complete(Unit)
+                respostaA.await()
+            },
+        )
+        viewModel.carregar().join()
+        viewModel.aoMudarConsultaEndereco("CLN 405")
+
+        val jobA = viewModel.buscarEndereco()
+        buscaAIniciada.await()
+
+        viewModel.aoMudarConsultaEndereco("CLS 202")
+        respostaA.complete(listOf(enderecoA))
+        jobA.join()
+
+        assertEquals("CLS 202", viewModel.estado.value.consultaEndereco)
+        assertTrue(
+            viewModel.estado.value.sugestoesEndereco.isEmpty(),
+            "Resposta tardia da busca antiga não deve reaparecer após editar a consulta",
+        )
+        assertFalse(viewModel.estado.value.buscandoEndereco)
+        assertFalse(viewModel.estado.value.buscaEnderecoRealizada)
     }
 }

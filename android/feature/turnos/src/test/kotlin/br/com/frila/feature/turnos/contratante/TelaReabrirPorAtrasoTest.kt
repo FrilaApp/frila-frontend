@@ -158,4 +158,15 @@ class TelaReabrirPorAtrasoTest {
 
         rule.onNodeWithText(TextosTurnoDoContratante.ERRO_ANTES_DA_TOLERANCIA).performScrollTo().assertIsDisplayed()
     }
+
+    @Test
+    fun `com a busca encerrada a tela fala em encerrar o turno e nao promete reabrir`() {
+        val base = estado(pedindo = true)
+        montar(base.copy(contexto = base.contexto.copy(buscaEncerrada = true)))
+
+        rule.onNodeWithText("Encerrar o turno?").assertIsDisplayed()
+        rule.onNodeWithText("Conta como falta para Ana. A casa parou de procurar gente, então o lugar não reabre.").assertIsDisplayed()
+        assertEquals(0, rule.onAllNodesWithText("Reabrir", substring = true).fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithText("reabrir a vaga", substring = true).fetchSemanticsNodes().size)
+    }
 }

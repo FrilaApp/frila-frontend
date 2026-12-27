@@ -81,8 +81,22 @@ object TextosChamadaCasa {
     const val PUBLICAR_PARA_TODOS_EXPLICACAO =
         "As chamadas diretas foram finalizadas sem confirmação. Você pode abrir a vaga para todos os " +
             "profissionais da região."
+    /** vWyU8iDS (F13): confirmação de "Publicar para todos" e saídas da vaga direta sem ninguém (paridade iOS `TextosChamadaDireta.swift:95-109`). */
+    const val CHAMAR_OUTRA_PESSOA = "Chamar outra pessoa"
+    const val CONFIRMAR_PUBLICACAO_TITULO = "Publicar para todos?"
+    const val CONFIRMAR_PUBLICACAO_MENSAGEM = "A vaga vai para todos os profissionais, e as chamadas abertas se encerram."
+    const val QUEM_ACEITOU_SAIU = "Quem aceitou a chamada saiu do turno"
+    const val NINGUEM_CONFIRMADO = "Ninguém confirmado"
+    const val SO_QUEM_FOI_CHAMADO_VE = "Os outros profissionais não veem esta vaga: ela só existe para quem você chama."
+    const val CHAMAR_OUTRA_EXPLICACAO = "Escolha alguém da sua equipe de confiança. A chamada vai com o horário e o valor desta vaga."
+    const val CHAMAR_OUTRA_VAZIO_TITULO = "Ninguém da equipe de confiança para esta vaga"
+    const val CHAMAR_OUTRA_VAZIO_MENSAGEM = "Para outros profissionais verem a vaga, use Publicar para todos."
+    const val CHAMAR_OUTRA_ERRO = "Não foi possível carregar a equipe de confiança. Tente novamente."
+    fun confirmarChamada(nome: String) = "Chamar $nome para esta vaga?"
     const val VAGA_PUBLICADA_SUCESSO = "Vaga aberta para todos os profissionais da região."
     const val VAGA_ENCERRADA_AO_PUBLICAR = "Esta vaga já foi encerrada e não pode mais ser aberta para todos."
+    const val SEM_ENDERECO_OU_RESPONSAVEL =
+        "Esta vaga ficou sem o endereço ou sem o nome de quem recebe. Publique uma vaga nova."
     const val VER_VAGA_ABERTA = "Ver vaga aberta"
     const val MOTIVO_ROTULO = "Motivo"
 
@@ -114,8 +128,11 @@ object TextosChamadaCasa {
     const val SEM_HISTORICO = "Sem histórico"
     const val AINDA_SEM_TURNOS = "Ainda não há turnos considerados."
 
-    fun reputacao(positivas: Int, total: Int) =
-        if (total <= 0) SEM_HISTORICO else "$positivas de $total chamariam de novo"
+    fun reputacao(positivas: Int, total: Int, tipo: String = "profissional") = when {
+        total <= 0 -> SEM_HISTORICO
+        tipo == "estabelecimento" -> "$positivas de $total trabalhariam lá de novo"
+        else -> "$positivas de $total chamariam de novo"
+    }
 
     fun comparecimento(realizados: Int, considerados: Int): String? = when {
         considerados <= 0 -> null

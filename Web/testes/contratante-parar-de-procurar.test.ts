@@ -9,7 +9,7 @@ import { loader as carregarChamadas } from "../app/rotas/contratante/chamadas";
 import Painel, { loader as carregarPainel } from "../app/rotas/contratante/painel";
 import TurnoDaCasa, { action as agirNoTurno, loader as carregarTurno } from "../app/rotas/contratante/turno/detalhe";
 import VagaDaCasa, { action, loader as carregarVaga } from "../app/rotas/contratante/vaga";
-import { argumentos, CASA, ok, recusa, redirecionamento } from "./contratante-apoio";
+import { argumentos, CASA, ok, recusa, redirecionamento, semResposta } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 const chave = vi.hoisted(() => ({ ligada: true }));
@@ -22,7 +22,10 @@ const VAGA = "b027f000-0000-4000-8000-0000000000d1";
 const TURNO = "b027f000-0000-4000-8000-0000000000e1";
 const POSICAO = "b027f000-0000-4000-8000-0000000000f1";
 const PAROU = "A casa parou de procurar gente para esta vaga.";
-const PRESENCA = "Alguém já está com a presença confirmada. A vaga não pode mais ser cancelada.";
+// Frases exatas, inteiras: não mudam sozinhas.
+const PRESENCA = "Esta vaga não pode mais ser cancelada pelo aplicativo, porque alguém já teve a presença confirmada ou a saída registrada.";
+const PRESENCA_NO_TURNO = "Este turno não pode mais ser cancelado pelo aplicativo, porque a presença foi confirmada ou a saída foi registrada. Em caso de perigo, ligue 190.";
+const AJUDA = "Se houve um problema, toque em &quot;Ajuda no turno&quot;.";
 const COMECOU = "Esta vaga já começou, já acabou ou já foi cancelada, e não pode mais ser cancelada.";
 const PODE_PARAR = "Você pode parar de procurar gente para os lugares vazios.";
 const daqui = (horas: number) => new Date(Date.now() + horas * 3_600_000).toISOString();
@@ -58,6 +61,10 @@ beforeEach(() => {
   api.GET.mockReset();
   api.POST.mockReset();
 });
+
+/** Da caixa do erro até o texto dela (depois do ícone), e o fecho da caixa. */
+const NA_CAIXA = `role="alert"[^>]*><svg(?:(?!</svg>).)*</svg><div[^>]*>`;
+const FIM_DA_CAIXA = "</div></div>";
 
 describe("o botão", () => {
   it("com lugar vazio em oferta: pede a confirmação, sem depender de JavaScript", async () => {
@@ -107,15 +114,24 @@ describe("o envio", () => {
     [recusa(404, "nao_encontrado"), "Esta vaga não existe mais."],
     [recusa(403, "sem_permissao", "conta_suspensa"), "A sua conta está suspensa."],
     [recusa(422, "perfil_incompativel"), "Esta área é de quem contrata. A sua conta é de profissional."],
-    [recusa(500), "Não deu agora. Tente de novo em instantes."],
   ])("cada recusa tem a sua frase, à vista mesmo se o botão sumir", async (resposta, frase) => {
     api.POST.mockResolvedValue(resposta);
     const retorno = await enviar({ intencao: "parar" });
     expect(retorno).toEqual({ erro: frase, onde: "parar" });
     for (const posicoes of [[lugar("aberta")], [lugar("cancelada")]]) {
       const tela = await vagaNaTela(posicoes[0]?.estado === "aberta" ? { posicoes, emOferta: 1 } : { posicoes, estado: "encerrada" }, retorno);
-      expect(tela.match(new RegExp(`role="alert"[^>]*>${frase.replace(/[.?]/g, "\\$&")}`, "g"))).toHaveLength(1);
+      expect(tela.match(new RegExp(`${NA_CAIXA}<p>${frase.replace(/[.?]/g, "\\$&")}</p>`, "g"))).toHaveLength(1);
     }
+  });
+
+  // Sem código de recusa, o pedido pode ter sido gravado: a tela não diz que não deu.
+  it("servidor fora: a tela fica em dúvida, e manda conferir", async () => {
+    api.POST.mockResolvedValue(semResposta());
+    const retorno = await enviar({ intencao: "parar" });
+    expect(retorno).toMatchObject({ onde: "parar", duvida: true });
+    const tela = await vagaNaTela({ posicoes: [lugar("aberta")], emOferta: 1 }, retorno);
+    expect(tela).toContain("Não deu para confirmar");
+    expect(tela).not.toContain("Não deu agora. Tente de novo em instantes.");
   });
 
   it("sessão vencida manda entrar", async () => {
@@ -162,6 +178,19 @@ describe("cancelar a vaga", () => {
     expect(cheia).toContain(PRESENCA);
     expect(cheia).not.toContain(PODE_PARAR);
   });
+
+  it("recusada pela presença: a ajuda vem logo abaixo, com um botão por pessoa; sem ninguém na lista, não cita botão", async () => {
+    const recusada = { erro: PRESENCA, onde: "cancelar", motivo: "imprevisto" };
+    const botao = (nome: string) => `<a[^>]*href="/suporte/${TURNO}\\?casa=${CASA}"[^>]*>${nome}</a>`;
+    const uma = await vagaNaTela({ posicoes: [lugar("confirmada", "Ana", "verificado"), lugar("cancelada", "Caio")], estado: "preenchida" }, recusada);
+    expect(uma).toMatch(new RegExp(`${NA_CAIXA}<p>${PRESENCA}</p>${FIM_DA_CAIXA}<p>${AJUDA}</p>${botao("Ajuda no turno")}`));
+    expect(uma).not.toContain("Ajuda no turno · Caio");
+    const duas = await vagaNaTela({ posicoes: [lugar("confirmada", "Ana", "verificado"), lugar("confirmada", "Bia")], estado: "preenchida" }, recusada);
+    expect(duas).toMatch(new RegExp(`${AJUDA}</p>${botao("Ajuda no turno · Ana")}${botao("Ajuda no turno · Bia")}`));
+    expect(await vagaNaTela({ posicoes: [lugar("cancelada", "Caio")], estado: "encerrada" }, recusada)).not.toContain(AJUDA);
+    // A outra recusa não é de presença: segue sem a linha.
+    expect(await vagaNaTela({ posicoes: [lugar("confirmada", "Ana")], estado: "preenchida" }, { ...recusada, erro: COMECOU })).not.toContain(AJUDA);
+  });
 });
 
 describe("o turno de uma pessoa", () => {
@@ -175,7 +204,9 @@ describe("o turno de uma pessoa", () => {
     api.POST.mockResolvedValue(recusa(409, "posicao_nao_cancelavel", "presenca_confirmada"));
     const resposta = await agirNoTurno(doTurno({ intencao: "cancelar", posicao_id: POSICAO, motivo: "imprevisto" }));
     expect(resposta).toEqual({ cancelamento: "presenca_confirmada" });
-    expect(await turnoNaTela({ posicoes: [] }, resposta)).toMatch(new RegExp(`role="alert"[^>]*>A presença já foi confirmada\\. Este turno não pode mais ser cancelado\\.</p><a[^>]*href="/suporte/${TURNO}[^"]*"`));
+    expect(await turnoNaTela({ posicoes: [] }, resposta)).toMatch(
+      new RegExp(`tabindex="-1" ${NA_CAIXA}<p>${PRESENCA_NO_TURNO}</p>${FIM_DA_CAIXA}<p>${AJUDA}</p><a[^>]*href="/suporte/${TURNO}\\?casa=${CASA}"[^>]*>Ajuda no turno</a>`),
+    );
   });
 
   it("com a busca encerrada, cancelar uma pessoa ou marcar a falta não promete outra", async () => {
@@ -186,6 +217,34 @@ describe("o turno de uma pessoa", () => {
       expect(tela).not.toMatch(/volta a ficar aberto|volta a ser oferecida|Reabrir/);
       expect(await turnoNaTela({ ...cena, parou: null })).toMatch(/volta a ficar aberto|volta a ser oferecida/);
     }
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    ["o prazo estourou", () => Promise.reject(new DOMException("prazo", "TimeoutError"))],
+    ["o servidor falhou", async () => recusa(500)],
+    ["a vaga não veio no painel", async () => ok({ estabelecimento_id: CASA, vagas: [], checkins_pendentes: [] })],
+  ])("sem saber se a busca parou (%s), a tela diz que não conferiu e não promete que o lugar reabre", async (_caso, painel) => {
+    for (const cena of [{ posicoes: [], comeca: 5 }, { posicoes: [], comeca: -1, acaba: 4 }]) {
+      servidor(cena);
+      const normal = api.GET.getMockImplementation();
+      api.GET.mockImplementation((rota: string, ...resto: unknown[]) => (rota === "/rpc/painel_estabelecimento" ? painel() : normal?.(rota, ...resto)));
+      const tela = abrir(TurnoDaCasa, await carregarTurno(doTurno()));
+      expect(tela).toContain("Não deu para conferir agora se o lugar volta a ficar aberto.");
+      expect(tela).not.toMatch(/O lugar volta a ficar aberto|volta a ser oferecida|Reabrir|parou de procurar|menos de 1 hora/);
+      // Depois do toque, quem diz se reabriu é o servidor; se não reabriu, a frase não inventa o motivo.
+      if (cena.comeca < 0) expect(tela).toContain('name="reabria" value="sim"');
+    }
+  });
+
+  it("para saber de uma vaga, pede ao painel só o instante em que ela começa, e não todo o futuro", async () => {
+    servidor({ posicoes: [], comeca: 5 });
+    await carregarTurno(doTurno());
+    const { de, ate } = api.GET.mock.calls.filter(([rota]) => rota === "/rpc/painel_estabelecimento").map(([, opcoes]) => opcoes.params.query)[0];
+    const inicio = Date.parse((await api.GET("/rpc/meus_turnos")).data[0].vaga.inicio_em);
+    // O servidor devolve a vaga que começa antes de `ate` e acaba depois de `de`.
+    expect(Date.parse(de)).toBeLessThanOrEqual(inicio);
+    expect(Date.parse(ate)).toBeGreaterThan(inicio);
+    expect(Date.parse(ate) - Date.parse(de)).toBeLessThanOrEqual(60_000);
   });
 
   it.each([
@@ -218,10 +277,10 @@ describe("a chave PARAR_DE_PROCURAR", () => {
     delete ambiente.PARAR_DE_PROCURAR;
   });
 
-  it("no wrangler.jsonc: ligada no teste e ausente em producao", () => {
+  it("no wrangler.jsonc: ligada no teste e em producao", () => {
     const semComentarios = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8").replace(/^\/\*[\s\S]*?\*\//, "").replace(/^\s*\/\/.*$/gm, "");
     const config = JSON.parse(semComentarios) as { vars: Record<string, string>; env: { producao: { vars: Record<string, string> } } };
     expect(config.vars.PARAR_DE_PROCURAR).toBe("ligado");
-    expect(config.env.producao.vars).not.toHaveProperty("PARAR_DE_PROCURAR");
+    expect(config.env.producao.vars.PARAR_DE_PROCURAR).toBe("ligado");
   });
 });

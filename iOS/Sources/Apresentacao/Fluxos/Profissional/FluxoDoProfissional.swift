@@ -190,7 +190,11 @@ public struct FluxoDoProfissional<Barra: View>: View {
                                 roteador.abrirVaga(id: vagaID)
                             }
                         case let .detalhe(vagaID):
-                            DestinoDoDetalhe(vagaID: vagaID, api: api, candidatar: candidatar)
+                            // A lista pode estar velha: vale o que o detalhe diz, como na vaga do aviso.
+                            DestinoDaVagaDoAviso(
+                                vagaID: vagaID, api: api, repositorio: repositorioTurnos,
+                                candidatar: candidatar, voltarParaLista: voltarParaLista, naoEncontradaNoDetalhe: true
+                            ) { destinoDoMeuTurno($0) }
                         case let .resultado(vaga, resultado):
                             TelaResultadoDaCandidatura(
                                 vaga: vaga, resultado: resultado, api: api, verCandidaturas: { roteador.abrirCandidaturas() },
@@ -315,6 +319,7 @@ public struct FluxoDoProfissional<Barra: View>: View {
 extension FluxoDoProfissional {
     private func candidatar(_ viewModel: CandidaturaViewModel) async {
         await roteador.candidatar(viewModel: viewModel)
+        if viewModel.estado == .concluida(.vagaEncerrada) { feed.retirarEncerrada(id: viewModel.vaga.id) }
     }
 
     private func descobrirContaDeDemonstracao() async {
@@ -394,25 +399,6 @@ extension FluxoDoProfissional where Barra == EmptyView {
         sair: @escaping () -> Void = {}
     ) {
         self.init(api: api, contaID: contaID, roteador: roteador, repositorioTurnos: repositorioTurnos, relogio: relogio, localizacao: localizacao, fila: fila, sair: sair) { EmptyView() }
-    }
-}
-
-/// Guarda o view model do detalhe enquanto o destino estiver na pilha.
-private struct DestinoDoDetalhe: View {
-    @State private var viewModel: DetalheVagaViewModel
-    private let api: any ApiCliente
-    private let candidatar: (CandidaturaViewModel) async -> Void
-
-    init(vagaID: UUID, api: any ApiCliente, candidatar: @escaping (CandidaturaViewModel) async -> Void) {
-        _viewModel = State(initialValue: DetalheVagaViewModel(vagaID: vagaID, api: api))
-        self.api = api
-        self.candidatar = candidatar
-    }
-
-    var body: some View {
-        TelaDetalheVaga(viewModel: viewModel) { vaga in
-            AreaDeCandidatura(vaga: vaga, api: api, candidatar: candidatar)
-        }
     }
 }
 

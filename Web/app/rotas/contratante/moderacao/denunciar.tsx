@@ -1,13 +1,19 @@
 import type { Api } from "../../../servidor/api";
 import { caminhoDeVolta } from "../../../servidor/contratante/perfil-profissional";
 import { listarMinhasCasas, listarTurnosDaCasa } from "../../../servidor/contratante/turno/turnos";
+import { perguntasSobreOProfissional } from "../../../servidor/denuncia-urgente";
 import { apiDoUsuario, avisoDoBloqueioLigado } from "../../../servidor/deste-ambiente";
 import { exigirSessao } from "../../../servidor/guarda";
+import { enderecoDeBloquear } from "../../../servidor/volta-para-bloquear";
 import { textos } from "../../../textos/pt-BR";
-import { agirNaDenuncia, carregarDenuncia, type LeituraDosMarcados, SEM_AVISO, semAtrasar, TelaDeDenuncia, turnosDePeCom } from "../../moderacao";
+import { type LeituraDosMarcados, SEM_AVISO, semAtrasar, turnosDePeCom } from "../../bloqueios";
+import { agirNaDenuncia, CAMPOS_DA_DENUNCIA, carregarDenuncia, TelaDeDenuncia } from "../../moderacao";
 import type { Route } from "./+types/denunciar";
 
 const t = textos.contratanteModeracao;
+
+/** Grava: já no primeiro envio que cai, a tela diz o que ficou sem confirmação. */
+export const handle = { duvidaSemResposta: true, camposDaQueda: CAMPOS_DA_DENUNCIA };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -37,16 +43,21 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const casa = parametros.get("casa") ?? "";
   const volta = parametros.get("volta");
   const dados = { ...carregarDenuncia(request), casa: /^[0-9a-f-]{36}$/i.test(casa) ? casa : null, volta: volta ? caminhoDeVolta(volta) : null };
-  return { ...dados, marcados: dados.alvo && avisoDoBloqueioLigado() ? await semAtrasar(turnosNasCasas(api, dados.alvo)) : SEM_AVISO };
+  const [marcados, perguntas] = await Promise.all([
+    dados.alvo && avisoDoBloqueioLigado() ? semAtrasar(turnosNasCasas(api, dados.alvo)) : SEM_AVISO,
+    dados.alvo ? perguntasSobreOProfissional(api) : null,
+  ]);
+  return { ...dados, marcados, perguntas };
 }
 
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
-  return agirNaDenuncia(apiDoUsuario(sessao), await request.formData(), "profissional");
+  return agirNaDenuncia(apiDoUsuario(sessao), request, "profissional");
 }
 
 export default function DenunciarProfissional({ loaderData, actionData }: Route.ComponentProps) {
   const { volta } = loaderData;
   const casa = loaderData.casa ? `?casa=${loaderData.casa}` : "";
-  return <TelaDeDenuncia dados={loaderData} resposta={actionData} t={volta ? { ...t, voltar: textos.contratantePerfil.voltar } : t} bloqueadosEm={`/casa/bloqueados${casa}`} turnosEm={`/casa/turnos${casa}`} voltarPara={volta ?? `/casa/turnos${casa}`} />;
+  const bloquearEm = loaderData.alvo ? enderecoDeBloquear("/casa/denunciar", loaderData.alvo, loaderData.casa) : null;
+  return <TelaDeDenuncia dados={loaderData} resposta={actionData} t={volta ? { ...t, voltar: textos.contratantePerfil.voltar } : t} bloqueadosEm={`/casa/bloqueados${casa}`} turnosEm={`/casa/turnos${casa}`} voltarPara={volta ?? `/casa/turnos${casa}`} bloquearEm={bloquearEm} />;
 }

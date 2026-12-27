@@ -57,13 +57,23 @@ describe("candidatura aceita com o turno", () => {
     ["reabertura_por_atraso", "cancelada_por_atraso"],
     ["no_show_sem_checkin", "cancelada_sem_checkin"],
     ["outro", "cancelada"],
-  ] as const)("cancelado (%s): diz que foi cancelado e quem cancelou, e não diz escolhido", async (causa, situacao) => {
+  ] as const)("cancelado (%s): diz que foi cancelado e quem cancelou, traz link para o turno e não diz escolhido", async (causa, situacao) => {
     servidor(ok([turno("cancelada", causa)]));
     const [vaga, lista] = [await naVaga(), await naLista()];
     expect(vaga).toContain(tv[situacao]);
     expect(vaga).not.toContain(tv.aceita);
+    expect(vaga).toContain(`/turnos/${TURNO}`);
     expect(lista).toContain(`>${tc[situacao]}<`);
     expect(lista).not.toContain(`>${tc.aceita}<`);
+  });
+
+  it("sem candidatura (ex.: urgência) e vaga cancelada pela casa: mostra o link para o turno cancelado", async () => {
+    api.GET.mockReset().mockImplementation(async (rota: string) =>
+      rota === "/rpc/minhas_candidaturas" ? ok([]) : rota === "/rpc/meus_turnos" ? ok([turno("cancelada", "estabelecimento")]) : ok({ ...detalhe, modo: "urgencia" }),
+    );
+    const vaga = await naVaga();
+    expect(vaga).not.toContain(tv.aceita);
+    expect(vaga).toContain(`/turnos/${TURNO}`);
   });
 
   it.each([["o servidor não respondeu", fora()], ["o turno não veio na lista", ok([])]])("%s: não afirma, manda conferir em Meus turnos", async (_caso, turnos) => {

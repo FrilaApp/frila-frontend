@@ -26,6 +26,7 @@ export const documento = {
     documento_ja_informado: "Sua conta já tem um documento. Fale com o suporte se precisar corrigir.",
     perfil_incompativel: "Seu perfil não permite informar este documento. Fale com o suporte.",
     nao_encontrado: "Sua conta ainda não está cadastrada.",
+    limite_excedido: "Você tentou muitas vezes. Espere uma hora e tente de novo.",
     indisponivel: "Não foi possível salvar o documento agora. Tente novamente.",
   },
 } as const;

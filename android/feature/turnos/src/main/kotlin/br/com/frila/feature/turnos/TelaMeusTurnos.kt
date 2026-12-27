@@ -4,6 +4,8 @@ import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,12 +18,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
@@ -33,17 +34,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -60,23 +68,24 @@ import br.com.frila.core.designsystem.componentes.EstadoErro
 import br.com.frila.core.designsystem.componentes.EstadoVazio
 import br.com.frila.core.designsystem.componentes.FrilaSkeleton
 import br.com.frila.core.designsystem.componentes.IndicadorCarregando
-import br.com.frila.core.designsystem.componentes.LinkFrila
 import br.com.frila.core.designsystem.componentes.TituloDaTela
 import br.com.frila.core.designsystem.componentes.TomAviso
+import br.com.frila.core.designsystem.componentes.focoAcessivelFrila
 import br.com.frila.core.designsystem.componentes.linkDoMapa
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaRaios
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
 import br.com.frila.core.dominio.modelo.ComprovanteCheckin
-import br.com.frila.core.dominio.modelo.MotivoCancelamento
 import br.com.frila.core.dominio.modelo.TipoVerificacaoCheckin
+import br.com.frila.core.dominio.regra.foiRemovido
 import br.com.frila.core.localizacao.abrirConfiguracoesComFallback
 import br.com.frila.core.localizacao.criarIntentConfiguracoesApp
 import br.com.frila.core.localizacao.criarIntentConfiguracoesGps
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 
 /** Estados do turno em que o check-in ainda pode ser feito (RF13). */
@@ -107,6 +116,9 @@ fun TelaMeusTurnos(
     comTitulo: Boolean = true,
     /** A espera até o `fim` previsto que libera a avaliação (#672): um `delay` em produção, e o teste a controla (como o `dormir` do iOS). */
     esperar: suspend (milissegundos: Long) -> Unit = { delay(it) },
+    turnoId: String? = null,
+    focoInicialJaConsumido: Boolean = false,
+    aoConsumirFocoInicial: () -> Unit = {},
 ) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -117,6 +129,114 @@ fun TelaMeusTurnos(
             snackbar.showSnackbar(it)
             viewModel.consumirFeedback()
         }
+    }
+
+    // Fica aqui, e não na lista, para quem voltar do cancelamento achar o turno onde o deixou.
+    val posicaoDaLista = rememberLazyListState()
+    var focoInicialAplicado by key(turnoId) {
+        rememberSaveable { mutableStateOf(focoInicialJaConsumido) }
+    }
+    var indiceAlvoParaFocar by remember(turnoId) { mutableStateOf<Int?>(null) }
+    var cartaoAlvoPosicionado by remember(turnoId) { mutableStateOf(false) }
+    val focoDoTurnoAlvo = remember(turnoId) { FocusRequester() }
+    val consumoExternoAtual by rememberUpdatedState(aoConsumirFocoInicial)
+    val estadoAtual by rememberUpdatedState(estado)
+
+    fun consumirFocoInicial() {
+        if (!focoInicialAplicado) {
+            focoInicialAplicado = true
+            indiceAlvoParaFocar = null
+            consumoExternoAtual()
+        }
+    }
+
+    LaunchedEffect(focoInicialJaConsumido) {
+        if (focoInicialJaConsumido) {
+            focoInicialAplicado = true
+            indiceAlvoParaFocar = null
+        }
+    }
+
+    LaunchedEffect(turnoId, posicaoDaLista) {
+        if (turnoId.isNullOrBlank()) return@LaunchedEffect
+        posicaoDaLista.interactionSource.interactions.collect { interacao ->
+            if (interacao is DragInteraction.Start) {
+                consumirFocoInicial()
+            }
+        }
+    }
+
+    LaunchedEffect(turnoId, focoInicialAplicado, estado.status) {
+        if (turnoId.isNullOrBlank() || focoInicialAplicado || estado.status != StatusMeusTurnos.SUCESSO) {
+            return@LaunchedEffect
+        }
+        val inicial = estadoAtual
+        val emAgendados = inicial.agendados.any { it.turnoId == turnoId }
+        val emHistorico = !emAgendados && inicial.historicoCompleto.any { it.turnoId == turnoId }
+        if (!emAgendados && !emHistorico) return@LaunchedEffect
+
+        val abaAlvo = if (emAgendados) AbaDeTurnos.AGENDADOS else AbaDeTurnos.HISTORICO
+        if (estadoAtual.abaSelecionada != abaAlvo) {
+            viewModel.aoSelecionarAba(abaAlvo)
+            snapshotFlow { estadoAtual.abaSelecionada }.first { it == abaAlvo }
+        }
+
+        while (true) {
+            val atual = estadoAtual
+            val indice = atual.itensDaAbaAtual.indexOfFirst { it.turnoId == turnoId }
+            if (indice >= 0) {
+                withFrameNanos { }
+                posicaoDaLista.scrollToItem(indice)
+                indiceAlvoParaFocar = indice
+                break
+            }
+            if (abaAlvo != AbaDeTurnos.HISTORICO || !atual.temMaisHistorico) break
+            if (!atual.carregandoMaisHistorico) {
+                viewModel.carregarMaisHistorico()
+            }
+            snapshotFlow { estadoAtual }.first { novo ->
+                novo.itensDaAbaAtual.any { it.turnoId == turnoId } ||
+                    (!novo.carregandoMaisHistorico && novo.paginaHistorico > atual.paginaHistorico) ||
+                    !novo.temMaisHistorico
+            }
+        }
+    }
+
+    LaunchedEffect(turnoId, focoInicialAplicado, indiceAlvoParaFocar, cartaoAlvoPosicionado) {
+        if (turnoId.isNullOrBlank() || focoInicialAplicado || indiceAlvoParaFocar == null || !cartaoAlvoPosicionado) {
+            return@LaunchedEffect
+        }
+        withFrameNanos { }
+        if (!focoInicialAplicado) {
+            runCatching { focoDoTurnoAlvo.requestFocus() }
+            consumirFocoInicial()
+        }
+    }
+    estado.cancelamento?.let { cancelamento ->
+        val casaId = cancelamento.turno.contraparteId
+        TelaCancelarTurno(
+            estado = cancelamento,
+            aoSelecionarMotivo = viewModel::selecionarMotivo,
+            aoAtualizarDetalhes = viewModel::atualizarDetalhes,
+            aoConfirmar = { viewModel.confirmarCancelamento() },
+            aoVoltar = viewModel::fecharCancelamento,
+            aoDenunciar = if (casaId != null && aoDenunciarEstabelecimento != null) {
+                {
+                    viewModel.fecharCancelamento()
+                    aoDenunciarEstabelecimento(casaId, cancelamento.turno.turnoId)
+                }
+            } else {
+                null
+            },
+            aoPedirAjuda = aoPedirSuporte?.let { abrir ->
+                {
+                    viewModel.fecharCancelamento()
+                    abrir(cancelamento.turno.turnoId)
+                }
+            },
+            modifier = modifier,
+        )
+        return
     }
 
     Scaffold(
@@ -158,13 +278,19 @@ fun TelaMeusTurnos(
                     ChipFrila(
                         texto = "Agendados",
                         selecionado = estado.abaSelecionada == AbaDeTurnos.AGENDADOS,
-                        aoClicar = { viewModel.aoSelecionarAba(AbaDeTurnos.AGENDADOS) },
+                        aoClicar = {
+                            consumirFocoInicial()
+                            viewModel.aoSelecionarAba(AbaDeTurnos.AGENDADOS)
+                        },
                         escolhaUnica = true,
                     )
                     ChipFrila(
                         texto = "Histórico",
                         selecionado = estado.abaSelecionada == AbaDeTurnos.HISTORICO,
-                        aoClicar = { viewModel.aoSelecionarAba(AbaDeTurnos.HISTORICO) },
+                        aoClicar = {
+                            consumirFocoInicial()
+                            viewModel.aoSelecionarAba(AbaDeTurnos.HISTORICO)
+                        },
                         escolhaUnica = true,
                     )
                 }
@@ -186,6 +312,7 @@ fun TelaMeusTurnos(
                     StatusMeusTurnos.VAZIO -> Vazio(historico = estado.abaSelecionada == AbaDeTurnos.HISTORICO)
                     StatusMeusTurnos.SUCESSO -> ListaDeTurnos(
                         itens = estado.itensDaAbaAtual,
+                        listState = posicaoDaLista,
                         criarCheckinViewModel = criarCheckinViewModel,
                         aoAbrirAvaliacao = aoAbrirAvaliacao,
                         aoCancelar = viewModel::abrirCancelamento,
@@ -201,21 +328,18 @@ fun TelaMeusTurnos(
                         avisandoACaminho = estado.avisandoACaminho,
                         erroACaminho = estado.erroACaminho,
                         aoLiberarAvaliacao = { viewModel.atualizarSemPiscar() },
+                        recusasDeCancelar = estado.recusasDeCancelar,
+                        aoDispensarRecusa = viewModel::dispensarRecusaDeCancelar,
                         esperar = esperar,
+                        turnoEmFocoId = turnoId,
+                        focoDoTurnoAlvo = focoDoTurnoAlvo,
+                        aoPosicionarTurnoEmFoco = {
+                            if (!focoInicialAplicado) cartaoAlvoPosicionado = true
+                        },
                     )
                 }
             }
         }
-    }
-
-    estado.cancelamento?.let { cancelamento ->
-        DialogoCancelamentoTurno(
-            estado = cancelamento,
-            aoSelecionarMotivo = viewModel::selecionarMotivo,
-            aoAtualizarDetalhes = viewModel::atualizarDetalhes,
-            aoConfirmar = { viewModel.confirmarCancelamento() },
-            aoVoltar = viewModel::fecharCancelamento,
-        )
     }
 
     comprovanteParaExibir?.let { comprovante ->
@@ -229,6 +353,7 @@ fun TelaMeusTurnos(
 @Composable
 private fun ListaDeTurnos(
     itens: List<ItemTurno>,
+    listState: LazyListState,
     criarCheckinViewModel: @Composable (turno: ItemTurno) -> CheckinViewModel,
     aoAbrirAvaliacao: (turnoId: String) -> Unit,
     aoCancelar: (ItemTurno) -> Unit,
@@ -244,14 +369,17 @@ private fun ListaDeTurnos(
     avisandoACaminho: String? = null,
     erroACaminho: ErroDoACaminho? = null,
     aoLiberarAvaliacao: () -> Unit = {},
+    recusasDeCancelar: Map<String, RecusaDeCancelarTurno> = emptyMap(),
+    aoDispensarRecusa: (turnoId: String) -> Unit = {},
     esperar: suspend (milissegundos: Long) -> Unit = { delay(it) },
+    turnoEmFocoId: String? = null,
+    focoDoTurnoAlvo: FocusRequester? = null,
+    aoPosicionarTurnoEmFoco: (() -> Unit)? = null,
 ) {
     if (itens.isEmpty()) {
         Vazio(historico = abaHistorico)
         return
     }
-
-    val listState = rememberLazyListState()
 
     // RF16: gatilho de rolagem infinita — quando faltam 2 itens para o fim da lista do
     // histórico, pede a próxima fatia. derivedStateOf evita recompor a cada frame de scroll.
@@ -295,7 +423,12 @@ private fun ListaDeTurnos(
                 avisandoACaminho = avisandoACaminho,
                 erroACaminho = erroACaminho,
                 aoLiberarAvaliacao = aoLiberarAvaliacao,
+                recusaDeCancelar = recusasDeCancelar[turno.turnoId],
+                aoDispensarRecusa = { aoDispensarRecusa(turno.turnoId) },
                 esperar = esperar,
+                turnoEmFocoId = turnoEmFocoId,
+                focoDoTurnoAlvo = focoDoTurnoAlvo,
+                aoPosicionarTurnoEmFoco = aoPosicionarTurnoEmFoco,
             )
         }
         if (abaHistorico && carregandoMaisHistorico) {
@@ -357,7 +490,12 @@ private fun CartaoDoTurno(
     avisandoACaminho: String?,
     erroACaminho: ErroDoACaminho?,
     aoLiberarAvaliacao: () -> Unit = {},
+    recusaDeCancelar: RecusaDeCancelarTurno? = null,
+    aoDispensarRecusa: () -> Unit = {},
     esperar: suspend (milissegundos: Long) -> Unit = { delay(it) },
+    turnoEmFocoId: String? = null,
+    focoDoTurnoAlvo: FocusRequester? = null,
+    aoPosicionarTurnoEmFoco: (() -> Unit)? = null,
 ) {
     val confirmado = turno.estado == ESTADO_CHECKIN_DISPONIVEL
     val contagem = if (confirmado) lembrarContagem(turno, relogio) else null
@@ -369,18 +507,39 @@ private fun CartaoDoTurno(
     }
     val estadoCheckin = viewModel?.estado?.collectAsStateWithLifecycle()?.value?.comOServidor(turno)
     val comprovante = estadoCheckin?.comprovante ?: turno.comprovante
-    val aCaminhoOferecido = confirmado && aoAvisarACaminho != null && podeAvisarACaminho(turno, relogio())
+    // Quem já chegou não está a caminho: o check-in feito agora, ou na fila, ainda não está na lista lida do servidor.
+    val jaChegou = estadoCheckin != null && checkinFeitoOuNaFila(turno, estadoCheckin)
+    val aCaminhoOferecido = confirmado && aoAvisarACaminho != null && !jaChegou && podeAvisarACaminho(turno, relogio())
     val presencaPendente = comprovante?.tipoVerificacao == TipoVerificacaoCheckin.MANUAL_PENDENTE ||
         estadoCheckin?.status == StatusCheckin.MANUAL_PENDENTE
+    val modifierDoCartao = if (turno.turnoId == turnoEmFocoId && focoDoTurnoAlvo != null) {
+        Modifier
+            .testTag("cartao-turno-${turno.turnoId}")
+            .focoAcessivelFrila(forma = RoundedCornerShape(FrilaRaios.cartao))
+            .focusRequester(focoDoTurnoAlvo)
+            .focusable()
+            .onGloballyPositioned { aoPosicionarTurnoEmFoco?.invoke() }
+    } else {
+        Modifier.testTag("cartao-turno-${turno.turnoId}")
+    }
 
-    CartaoDeStatusDoTurno(turno = turno, selo = seloDoTurno(turno, comprovante)) {
+    CartaoDeStatusDoTurno(turno = turno, selo = seloDoTurno(turno, comprovante), modifier = modifierDoCartao) {
+        // O pedido de cancelar esperou a internet e foi recusado depois: a folha pode já estar fechada, então o aviso fica no cartão.
+        recusaDeCancelar?.let {
+            AvisoFrila(
+                tom = TomAviso.ERRO,
+                mensagem = it.mensagem,
+                modifier = Modifier.testTag("recusa-de-cancelar-${turno.turnoId}"),
+                aoDispensar = aoDispensarRecusa,
+            )
+        }
         // O ponto só vem no turno confirmado ou verificado (contrato, `VagaResumo.ponto`): é ele que libera o atalho.
         val ponto = turno.pontoDaVaga
         val local = turno.local
-        if (ponto != null && !local.isNullOrBlank()) {
+        if (ponto != null && !local.isNullOrBlank() && !foiRemovido(local)) {
             BotaoVerNoMapa(link = linkDoMapa(local, ponto.latitude, ponto.longitude))
         }
-        if (confirmado && aoAvisarACaminho != null) {
+        if (confirmado && aoAvisarACaminho != null && (turno.aCaminhoEm != null || !jaChegou)) {
             SecaoACaminho(
                 turno = turno,
                 avisando = avisandoACaminho == turno.turnoId,
@@ -423,8 +582,8 @@ private fun CartaoDoTurno(
         // Quem já chegou não cancela, como no iPhone (`podeCancelar`) e na web, mesmo com a chegada ainda pendente ou na fila: um toque
         // viraria falta de quem foi.
         val chegou = turno.comprovante != null || turno.checkoutEm != null ||
-            (estadoCheckin != null && (checkinFeitoOuNaFila(turno, estadoCheckin) || estadoCheckin.status == StatusCheckin.REGISTRANDO))
-        val podeCancelar = !chegou &&
+            jaChegou || estadoCheckin?.status == StatusCheckin.REGISTRANDO
+        val podeCancelar = !chegou && recusaDeCancelar?.semVolta != true &&
             (contagem is EstadoContagemRegressiva.AguardandoJanela || contagem is EstadoContagemRegressiva.JanelaAberta)
         val casaId = turno.contraparteId
         val podeDenunciar = aoDenunciarEstabelecimento != null && casaId != null
@@ -480,7 +639,7 @@ fun BlocoContagemRegressiva(
         verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.junto),
     ) {
         Text(
-            text = "Janela de check-in (RN06)",
+            text = "O check-in abre 1 hora antes do início do turno.",
             style = FrilaTipo.apoio,
             color = cores.tintaSuave,
         )
@@ -490,74 +649,6 @@ fun BlocoContagemRegressiva(
             color = cores.tinta,
         )
     }
-}
-
-/**
- * Diálogo RN12: modal de confirmação de cancelamento com a regra de antecedência.
- *
- * Apresenta o efeito do cancelamento segundo a regra RN12 (se antecedência < 24h,
- * conta como falta e alerta sobre impacto na reputação; se >= 24h, sem falta).
- *
- * O campo de motivo NÃO entra na interface, conforme contrato do Android (decisão
- * de produto de 02/10/2026, com contradição registrada como decisão pendente do Cauê).
- *
- * Desenho: a consequência vem escrita em tinta (problema não tem cor) e o botão de confirmar é secundário, não
- * laranja: cancelar um turno não é o caminho que o produto quer incentivar.
- */
-@Composable
-fun DialogoCancelamentoTurno(
-    estado: EstadoCancelamentoTurno,
-    aoConfirmar: () -> Unit,
-    aoVoltar: () -> Unit,
-    aoSelecionarMotivo: ((MotivoCancelamento) -> Unit)? = null,
-    aoAtualizarDetalhes: ((String) -> Unit)? = null,
-) {
-    val emitirFeedback = lembrarFeedbackAcaoCritica()
-    val cores = FrilaTema.cores
-    AlertDialog(
-        onDismissRequest = { if (!estado.enviando) aoVoltar() },
-        title = {
-            Text("Cancelar turno", modifier = Modifier.semantics { heading() })
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
-            ) {
-                Text(
-                    text = if (estado.contaComoFalta) {
-                        "Faltam menos de 24 horas. Este cancelamento conta como falta na sua taxa de comparecimento."
-                    } else {
-                        "Este cancelamento não afeta sua taxa de comparecimento."
-                    },
-                    style = if (estado.contaComoFalta) FrilaTipo.rotuloSecundario else FrilaTipo.corpo,
-                    color = cores.tinta,
-                )
-                estado.mensagemErro?.let { mensagem ->
-                    Text(
-                        text = mensagem,
-                        style = FrilaTipo.corpo,
-                        color = cores.tinta,
-                        modifier = Modifier.semantics { error(mensagem) },
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            BotaoSecundario(
-                texto = if (estado.enviando) "Cancelando…" else "Confirmar cancelamento",
-                aoClicar = { emitirFeedback(); aoConfirmar() },
-                habilitado = estado.podeConfirmar,
-            )
-        },
-        dismissButton = {
-            LinkFrila(
-                texto = "Voltar",
-                aoClicar = aoVoltar,
-                habilitado = !estado.enviando,
-            )
-        },
-    )
 }
 
 /**
@@ -587,6 +678,13 @@ private fun DialogoDefensivoLocalizacao(
                 "automaticamente, ou continue com o check-in manual, que fica pendente até o " +
                 "contratante confirmar.",
             "Ativar GPS",
+        )
+        // PPauT5Ll: como o `.semGPS(.semSinal)` do iOS (TextosDaPresenca.motivoSemSinal e manualExplicacao).
+        DialogoDefensivoLocalizacao.SEM_SINAL -> Triple(
+            "Localização não confirmada",
+            "O GPS não respondeu em 10 segundos. Você pode tentar de novo ou fazer o check-in manual, " +
+                "que fica pendente até o contratante confirmar.",
+            "Tentar de novo",
         )
         // Como o `.semGPS(.imprecisa)` do iOS (TextosDaPresenca.motivoImprecisa e manualExplicacao).
         DialogoDefensivoLocalizacao.LEITURA_IMPRECISA -> Triple(
@@ -669,6 +767,11 @@ object TextosCheckin {
     const val BOTAO_FAZER_CHECKIN = "Fazer check-in"
     const val BOTAO_TENTAR_NOVAMENTE = "Tentar novamente"
     const val ERRO_PADRAO = "Não foi possível registrar o check-in."
+    const val TITULO_EXPLICACAO_LOCALIZACAO = "Localização para o check-in"
+    const val EXPLICACAO_LOCALIZACAO =
+        "Usamos sua localização só neste momento, para medir a distância até o endereço da vaga. Só a distância é enviada."
+    const val BOTAO_CONTINUAR_EXPLICACAO_LOCALIZACAO = "Continuar"
+    const val BOTAO_AGORA_NAO = "Agora não"
 }
 
 /** Fina ou aproximada: o Android deixa a pessoa escolher, e a aproximada cai na regra dos 100 m. */
@@ -721,6 +824,28 @@ private fun SecaoDeCheckin(
         }
     }
 
+    if (estado.explicarLocalizacao) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dispensarExplicacaoDeLocalizacao() },
+            title = { Text(TextosCheckin.TITULO_EXPLICACAO_LOCALIZACAO, modifier = Modifier.semantics { heading() }) },
+            text = { Text(TextosCheckin.EXPLICACAO_LOCALIZACAO, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta) },
+            confirmButton = {
+                BotoesDoDialogo {
+                    BotaoPrimario(
+                        texto = TextosCheckin.BOTAO_CONTINUAR_EXPLICACAO_LOCALIZACAO,
+                        aoClicar = { viewModel.confirmarExplicacaoDeLocalizacao() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    BotaoSecundario(
+                        texto = TextosCheckin.BOTAO_AGORA_NAO,
+                        aoClicar = { viewModel.dispensarExplicacaoDeLocalizacao() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+        )
+    }
+
     estado.dialogoDefensivo?.let { dialogo ->
         DialogoDefensivoLocalizacao(
             dialogo = dialogo,
@@ -731,6 +856,7 @@ private fun SecaoDeCheckin(
                         abrirConfiguracoesComFallback(contexto, criarIntentConfiguracoesApp(contexto))
                     DialogoDefensivoLocalizacao.GPS_DESLIGADO ->
                         abrirConfiguracoesComFallback(contexto, criarIntentConfiguracoesGps())
+                    DialogoDefensivoLocalizacao.SEM_SINAL,
                     DialogoDefensivoLocalizacao.LEITURA_IMPRECISA,
                     DialogoDefensivoLocalizacao.LONGE_DO_LOCAL -> { emitirFeedback(); viewModel.fazerCheckin() }
                 }

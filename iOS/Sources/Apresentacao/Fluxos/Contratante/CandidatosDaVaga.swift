@@ -6,8 +6,8 @@ import SwiftUI
 enum TextosDosCandidatos {
     static let titulo = String(localized: "Candidatos", bundle: bundleApresentacao)
     static let explicacao = String(localized: "Você escolhe quem vai trabalhar. A vaga fecha sozinha 24 horas antes do início se ninguém for escolhido.", bundle: bundleApresentacao)
-    static let vazioTitulo = String(localized: "Ninguém se candidatou ainda", bundle: bundleApresentacao)
-    static let vazioMensagem = String(localized: "Os candidatos aparecem aqui assim que se candidatarem.", bundle: bundleApresentacao)
+    static let vazioTitulo = String(localized: "Nenhum candidato esperando agora", bundle: bundleApresentacao)
+    static let vazioMensagem = String(localized: "Toque em Atualizar candidatos.", bundle: bundleApresentacao)
     static let atualizar = String(localized: "Atualizar candidatos", bundle: bundleApresentacao)
     static let tentarNovamente = String(localized: "Tentar novamente", bundle: bundleApresentacao)
     static let falhaAoCarregar = String(localized: "Não foi possível carregar os candidatos. Tente novamente.", bundle: bundleApresentacao)
@@ -195,6 +195,13 @@ public final class CandidatosDaVagaViewModel {
 
     public func carregar() async {
         await ler()
+    }
+
+    /// O toque em "Atualizar candidatos" ou "Tentar de novo": quem pede a lista de novo não precisa mais do aviso da
+    /// escolha que falhou. A releitura que a tela faz sozinha usa `carregar()`, e nela o aviso fica.
+    public func atualizarPorPedido() async {
+        falha = nil
+        await carregar()
     }
 
     /// Lê os candidatos e só aplica a resposta se nenhuma escolha respondeu enquanto a leitura
@@ -489,7 +496,7 @@ public struct SecaoDeCandidatos: View {
     }
 
     private func botaoDeAtualizar(_ titulo: String) -> some View {
-        BotaoSecundario(verbatim: titulo) { Task { await viewModel.carregar() } }
+        BotaoSecundario(verbatim: titulo) { Task { await viewModel.atualizarPorPedido() } }
             .accessibilityIdentifier("atualizar-candidatos")
     }
 

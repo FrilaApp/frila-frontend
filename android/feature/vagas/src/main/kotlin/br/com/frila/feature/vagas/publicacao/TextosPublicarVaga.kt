@@ -91,6 +91,7 @@ object TextosPublicarVaga {
     const val VALOR_CAMPO = "Informe um valor maior que zero."
     const val POSICOES_CAMPO = "Informe de 1 a 200 posições."
     const val HORARIO_INICIO_CAMPO = "O início precisa estar no futuro."
+    const val HORARIO_INICIO_LIMITE_DIAS_CAMPO = "Escolha uma data em até 60 dias."
     const val HORARIO_FIM_CAMPO = "O fim precisa ser depois do início."
     const val SELECAO_SEM_ANTECEDENCIA_CAMPO = "A seleção exige início a mais de 24 horas."
     const val RESPONSAVEL_CAMPO = "Informe quem recebe o profissional no local."

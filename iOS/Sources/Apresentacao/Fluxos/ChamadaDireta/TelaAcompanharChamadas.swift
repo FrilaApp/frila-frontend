@@ -9,8 +9,11 @@ public struct TelaAcompanharChamadas: View {
     public var onVerVagaPublicada: ((UUID) -> Void)?
     @State private var chamadaParaCancelar: ChamadaResumo?
 
-    public init(viewModel: AcompanharChamadasViewModel, onVerVagaPublicada: ((UUID) -> Void)? = nil) {
+    private let api: (any ApiCliente)?
+
+    public init(viewModel: AcompanharChamadasViewModel, api: (any ApiCliente)? = nil, onVerVagaPublicada: ((UUID) -> Void)? = nil) {
         _viewModel = State(initialValue: viewModel)
+        self.api = api
         self.onVerVagaPublicada = onVerVagaPublicada
     }
 
@@ -99,18 +102,21 @@ public struct TelaAcompanharChamadas: View {
     private var publicarParaTodos: some View {
         if viewModel.podePublicarParaTodos {
             VStack(alignment: .leading, spacing: FrilaEspaco.bloco) {
-                Text("As chamadas diretas foram finalizadas sem confirmação. Você pode abrir a vaga para todos os profissionais da região.", bundle: bundleApresentacao)
+                explicacaoDasSaidas
                     .font(FrilaTipo.corpo)
                     .foregroundStyle(FrilaCor.texto)
                     .fixedSize(horizontal: false, vertical: true)
-                BotaoPrimario(verbatim: TextosChamadaDireta.publicarParaTodos, carregando: viewModel.acaoEmVoo) {
-                    Task { await viewModel.publicarParaTodos() }
-                }
-                .accessibilityIdentifier("publicar-para-todos-chamada")
+                BotoesDaVagaPorChamada(viewModel: viewModel, api: api)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .cartaoFrila()
         }
+    }
+
+    private var explicacaoDasSaidas: Text {
+        viewModel.posicaoReaberta
+            ? Text(verbatim: TextosChamadaDireta.soQuemFoiChamadoVe)
+            : Text("As chamadas diretas foram finalizadas sem confirmação. Você pode abrir a vaga para todos os profissionais da região.", bundle: bundleApresentacao)
     }
 
     /// Aberto pela folha da chamada (V11), não há para onde levar: fica só o aviso de vaga aberta.
@@ -137,6 +143,12 @@ public struct TelaAcompanharChamadas: View {
             Text(verbatim: chamada.funcao.nome)
                 .font(FrilaTipo.corpo)
                 .foregroundStyle(FrilaCor.texto)
+            if chamada.estado == .aceita, viewModel.quemAceitouSaiu {
+                Text(verbatim: TextosChamadaDireta.quemAceitouSaiu)
+                    .font(FrilaTipo.apoio)
+                    .foregroundStyle(FrilaCor.textoSecundario)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let motivo = chamada.motivoRecusa {
                 Text(verbatim: "\(TextosChamadaDireta.motivoRotulo): \(TextosChamadaDireta.motivo(motivo))")
                     .font(FrilaTipo.apoio)

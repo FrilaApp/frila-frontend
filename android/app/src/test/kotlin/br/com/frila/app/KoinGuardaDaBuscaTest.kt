@@ -3,6 +3,7 @@ package br.com.frila.app
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
 import br.com.frila.core.rede.GestorClienteKtor
 import br.com.frila.core.rede.ServicoChamadaDireta
 import br.com.frila.core.rede.ServicoMembros
@@ -25,7 +26,10 @@ import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -152,11 +156,23 @@ class KoinGuardaDaBuscaTest {
             single { ServicoDeRegioes { gestor.clienteAtual } }
         }
         val app = koinApplication { modules(*(if (comSeguranca) listOf(moduloSeguranca) else emptyList()).toTypedArray(), moduloFeatures, rede) }
-        try { bloco(app.koin) } finally { app.close(); encerrarOsClientesDoTeste(); Dispatchers.resetMain() }
+        try {
+            bloco(app.koin)
+        } finally {
+            // A visita que saiu com o pedido em voo ainda retoma em Main ao ser cancelada: fechar o cliente não espera essa retomada, só
+            // o trabalho da própria visita espera. Sem isto ela caía depois do `resetMain`, e o próximo `runTest` pagava.
+            visitas.forEach { it.cancelAndJoin() }
+            app.close()
+            encerrarOsClientesDoTeste()
+            Dispatchers.resetMain()
+        }
     }
 
+    /** O trabalho de cada view model criado pela [Pilha], para esperar o fim dele antes de repor o Main. */
+    private val visitas = mutableListOf<Job>()
+
     /** A pilha de navegação: cada [visita] é um view model da fábrica real; [sair] é o `clear()` da entrada que saiu. */
-    private class Pilha(private val koin: Koin) {
+    private inner class Pilha(private val koin: Koin) {
         private var armazem = ViewModelStore()
         fun visita(casaId: String): BuscaDeProfissionaisViewModel {
             armazem = ViewModelStore()
@@ -166,6 +182,7 @@ class KoinGuardaDaBuscaTest {
                     koin.get<BuscaDeProfissionaisViewModel> { parametersOf(casaId) } as T
             }
             return ViewModelProvider(armazem, fabrica)[BuscaDeProfissionaisViewModel::class.java]
+                .also { visitas += it.viewModelScope.coroutineContext.job }
         }
         fun sair() = armazem.clear()
     }

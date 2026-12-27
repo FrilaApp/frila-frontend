@@ -67,6 +67,8 @@ data class ItemVaga(
     val valorFormatado: String,
     val distanciaKm: Double,
     val modo: String,
+    /** `false`: a distância vai até o centro da região, e não até a casa. */
+    val enderecoLiberado: Boolean = true,
 )
 
 /** Estado da tela de feed: vagas já filtradas e ordenadas, prontas para a lista. */

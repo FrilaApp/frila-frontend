@@ -52,10 +52,12 @@ final class VarreduraFinal11UITests: XCTestCase {
         let sobreAFoto = app.switches["denuncia-sobre-foto"]
         XCTAssertTrue(sobreAFoto.waitForExistence(timeout: 10), "com foto no perfil, a folha oferece denunciar a foto")
         XCTAssertEqual(sobreAFoto.value as? String, "0", "a denúncia começa sobre o perfil")
+        rolarAcimaDoRodape(sobreAFoto, rodape: app.buttons["enviar-denuncia"], em: app)
         sobreAFoto.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         XCTAssertEqual(sobreAFoto.value as? String, "1")
 
         let relato = app.descendants(matching: .any)["relato-denuncia"].firstMatch
+        rolarAcimaDoRodape(relato, rodape: app.buttons["enviar-denuncia"], em: app)
         relato.tap()
         relato.typeText("A foto mostra uma chave Pix.")
         if app.buttons["recolher-teclado"].exists { app.buttons["recolher-teclado"].tap() }

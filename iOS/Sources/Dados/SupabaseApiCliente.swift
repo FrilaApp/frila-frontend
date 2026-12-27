@@ -8,6 +8,8 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     let urlBase: URL
     let chavePublicavel: String
     let sessaoHTTP: URLSession
+    /// O servidor termina a exclusão em até 12 s (10 s de prazo e 2 s para gravar).
+    private let fimDaExclusaoNoServidor: Duration
     private let decodificador = ContratoAPI.decodificador()
     private let telemetria: any TelemetryReporter
     /// Só a rota e a quantidade de itens descartados vão ao log; nunca o conteúdo da resposta.
@@ -31,7 +33,8 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         telemetria: any TelemetryReporter,
         sessaoHTTP: URLSession,
         armazenamentoDaSessao: ArmazenamentoDeSessaoEmMemoria? = nil,
-        armazenamentoDeDispositivo: (any ArmazenamentoDeDeviceToken)? = nil
+        armazenamentoDeDispositivo: (any ArmazenamentoDeDeviceToken)? = nil,
+        fimDaExclusaoNoServidor: Duration = .seconds(12)
     ) {
         // A sessão de autenticação fica no Keychain só deste aparelho (`SessaoNoKeychainDoAparelho`):
         // o armazenamento padrão do supabase-swift a deixava ir no backup para outro iPhone.
@@ -50,6 +53,7 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         self.urlBase = url
         self.chavePublicavel = chavePublicavel
         self.sessaoHTTP = sessaoHTTP
+        self.fimDaExclusaoNoServidor = fimDaExclusaoNoServidor
         cliente = SupabaseClient(supabaseURL: url, supabaseKey: chavePublicavel, options: options)
         self.telemetria = telemetria
     }
@@ -66,7 +70,11 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     /// A sessão compartilhada espera 60 s por resposta; com 4G ruim a tela ficava esse tempo girando.
     /// Aqui cada pedido tem 15 s e o conjunto 60 s. Sem rede, a falha vem na hora (não espera conectar).
     public static func sessaoComPrazo() -> URLSession {
+        #if DEBUG
+        URLSession(configuration: configuracaoComPrazo(), delegate: RegistroDeRotasComErro(), delegateQueue: nil)
+        #else
         URLSession(configuration: configuracaoComPrazo())
+        #endif
     }
 
     // MARK: Entrada
@@ -88,17 +96,27 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         } catch is CancellationError {
             throw CancellationError()
         } catch let authError as AuthError {
-            // Qualquer 4xx exceto 429 (ex.: 422 `otp_disabled`/`signup_disabled`) retorna de forma neutra,
-            // igual à Web e ao Android, para avançar à tela do código sem revelar se a conta existe.
-            if case let .api(_, _, _, resposta) = authError,
-               (400..<500).contains(resposta.statusCode),
-               resposta.statusCode != 429 {
-                return
+            // A resposta é a mesma para qualquer e-mail: a recusa do serviço de contas não sobe. Sobem o limite geral de
+            // pedidos e a barreira ou o servidor fora do ar. Nada deste pedido vai para a telemetria.
+            if case let .api(_, _, dados, resposta) = authError {
+                let codigo = Self.codigoDoServicoDeContas(dados, resposta)
+                switch resposta.statusCode {
+                case 429: if let codigo, codigo != "over_request_rate_limit" { return }
+                case 400..<500: return
+                default: if codigo != nil { return }
+                }
             }
             throw mapear(authError)
         } catch {
             throw mapear(error)
         }
+    }
+
+    /// O código do erro que o próprio Auth escreveu. O SDK pede a versão nova da API: o Auth a repete no cabeçalho da
+    /// resposta e põe o código em `code`. Sem o cabeçalho, só `error_code` é dele: um `code` ali é de outra camada.
+    private static func codigoDoServicoDeContas(_ dados: Data, _ resposta: HTTPURLResponse) -> String? {
+        let campo = resposta.value(forHTTPHeaderField: "X-Supabase-Api-Version") == nil ? "error_code" : "code"
+        return (try? JSONSerialization.jsonObject(with: dados) as? [String: Any])?[campo] as? String
     }
 
     public func verificarCodigo(email: String, codigo: String) async throws {
@@ -503,6 +521,10 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     }
 
     public func meusEstabelecimentos() async throws -> [EstabelecimentoDaConta] {
+        try await meusEstabelecimentosConferidos().itens
+    }
+
+    public func meusEstabelecimentosConferidos() async throws -> ListaConferida<EstabelecimentoDaConta> {
         try await lista("meus_estabelecimentos") { (item: ContratoAPI.EstabelecimentoDaContaDTO) in item.dominio() }
     }
 
@@ -590,6 +612,10 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     }
 
     // MARK: Catálogo e vagas
+
+    public func valoresParaComparar() async throws -> [ValorParaComparar] {
+        try await lista("valores_para_comparar") { (linha: ContratoAPI.ValorParaCompararDTO) in try linha.dominio() }
+    }
 
     public func funcoes() async throws -> [Funcao] {
         // Leitura de tabela, fora do `rpc()`: o 401 precisa encerrar a sessão do mesmo jeito.
@@ -819,7 +845,21 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     // MARK: Turno
 
     public func meusTurnos() async throws -> [Turno] {
+        try await meusTurnosConferidos().itens
+    }
+
+    public func meusTurnosConferidos() async throws -> ListaConferida<Turno> {
         try await lista("meus_turnos") { (item: ContratoAPI.TurnoDTO) in try item.dominio() }
+    }
+
+    public func turnosDaCasa(estabelecimentoID: UUID) async throws -> [Turno] {
+        try await turnosDaCasaConferidos(estabelecimentoID: estabelecimentoID).itens
+    }
+
+    public func turnosDaCasaConferidos(estabelecimentoID: UUID) async throws -> ListaConferida<Turno> {
+        try await lista("meus_turnos", params: ContratoAPI.ID("estabelecimento_id", estabelecimentoID)) {
+            (item: ContratoAPI.TurnoDTO) in try item.dominio()
+        }
     }
 
     public func avisarACaminho(turnoID: UUID) async throws -> ResultadoACaminho {
@@ -1166,6 +1206,7 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         "minha_conta",
         "meu_perfil_profissional",
         "criterios_de_notificacao",
+        "valores_para_comparar",
         "meus_estabelecimentos",
         "meu_estabelecimento",
         "membros_do_estabelecimento",
@@ -1246,13 +1287,22 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     /// Lista do contrato em que um item com valor que este app não conhece (enum novo, campo fora
     /// do formato ou do domínio) sai da lista em vez de derrubar a resposta inteira. A resposta que
     /// não é uma lista continua falhando por inteiro: `respostaInvalida`.
-    private func lista<Item: Decodable, Dominio>(
+    private func lista<Item: Decodable, Dominio: Sendable>(
         _ nome: String, params: some Encodable = SemParametros(), converter: (Item) throws -> Dominio
     ) async throws -> [Dominio] {
+        let conferida: ListaConferida<Dominio> = try await lista(nome, params: params, converter: converter)
+        return conferida.itens
+    }
+
+    /// A mesma leitura, dizendo quantos itens ficaram de fora. Chama-se `lista` também: é por esse nome, com a RPC escrita
+    /// no primeiro argumento, que o conferidor de contrato da CI sabe que o app a usa.
+    private func lista<Item: Decodable, Dominio: Sendable>(
+        _ nome: String, params: some Encodable = SemParametros(), converter: (Item) throws -> Dominio
+    ) async throws -> ListaConferida<Dominio> {
         let resposta: [ItemTolerante<Item>] = try await rpc(nome, params: params)
         let (itens, descartados) = resposta.validos(converter)
         Self.registrarDescartados(descartados, rpc: nome)
-        return itens
+        return ListaConferida(itens, descartados: descartados)
     }
 
     private static func registrarDescartados(_ quantidade: Int, rpc: String) {
@@ -1280,6 +1330,12 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff,
     ]
 
+    /// Falhas em que a conexão nem chegou a existir: nenhum byte do pedido saiu.
+    static let codigosDeRedeSemEnvio: Set<URLError.Code> = [
+        .notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .dataNotAllowed,
+        .internationalRoamingOff,
+    ]
+
     private func mapear(_ error: Error) -> ErroDaApi {
         if let erro = error as? ErroDaApi { return erro }
         if let auth = error as? AuthError { return Self.mapear(auth) }
@@ -1298,7 +1354,7 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
             return ErroDaApi(codigo: .respostaInvalida)
         }
         if let urlError = error as? URLError, Self.codigosDeRedeIndisponivel.contains(urlError.code) {
-            return ErroDaApi(codigo: .semRede)
+            return ErroDaApi(codigo: .semRede, nadaFoiEnviado: Self.codigosDeRedeSemEnvio.contains(urlError.code))
         }
         return ErroDaApi(codigo: .desconhecido, codigoOriginal: String(reflecting: type(of: error)))
     }
@@ -1443,13 +1499,49 @@ extension SupabaseApiCliente: ExclusaoDeContaPorta {
         } catch let mudou as SessaoDaExclusaoMudou {
             throw mudou
         } catch {
+            let tipado = mapear(error)
+            await telemetria.registrarErroDaApi(codigo: tipado.codigoOriginal, rpc: "excluir-conta", duracao: inicio.duration(to: relogio.now))
+            let podeTerExcluido = Self.podeTerExcluido(error)
+            if podeTerExcluido || tipado.codigo == .naoAutenticado {
+                // Conferir cedo demais diria "não foi excluída" no meio da exclusão.
+                if podeTerExcluido { try? await relogio.sleep(until: inicio + fimDaExclusaoNoServidor) }
+                switch await contaDepoisDoPedido(token: sessaoUsada) {
+                case .apagada: throw ContaJaExcluida()
+                case .desconhecida where podeTerExcluido: throw ExclusaoNaoConfirmada()
+                case .existe, .desconhecida: break
+                }
+            }
             if Self.comprovaSessaoInvalida(error) {
                 _ = await encerrarPorSessaoInvalida(sessaoUsada: sessaoUsada)
             }
-            let tipado = mapear(error)
-            await telemetria.registrarErroDaApi(codigo: tipado.codigoOriginal, rpc: "excluir-conta", duracao: inicio.duration(to: relogio.now))
             throw tipado
         }
+    }
+
+    /// O pedido pode ter chegado e feito efeito: prazo vencido, conexão que caiu no meio, erro do servidor ou resposta
+    /// ilegível. Pedido que nem saiu do aparelho e recusa clara (4xx) não excluem nada.
+    private static func podeTerExcluido(_ erro: Error) -> Bool {
+        if let rede = erro as? URLError {
+            return ![.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff, .cannotFindHost, .dnsLookupFailed,
+                     .cannotConnectToHost, .secureConnectionFailed].contains(rede.code)
+        }
+        if case let FunctionsError.httpError(status, _) = erro { return status >= 500 }
+        return !(erro is AuthError)
+    }
+
+    private enum ContaDepoisDoPedido { case existe, apagada, desconhecida }
+
+    /// Pergunta pela conta com o token que foi no pedido, sem renovar nem encerrar a sessão. Só a resposta "pessoa não
+    /// encontrada" vale como apagada: sessão vencida não prova exclusão.
+    private func contaDepoisDoPedido(token: String) async -> ContaDepoisDoPedido {
+        var pedido = URLRequest(url: urlBase.appendingPathComponent("auth/v1/user"), timeoutInterval: 8)
+        pedido.setValue(chavePublicavel, forHTTPHeaderField: "apikey")
+        pedido.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        guard let (dados, resposta) = try? await sessaoHTTP.data(for: pedido),
+              let status = (resposta as? HTTPURLResponse)?.statusCode else { return .desconhecida }
+        if status == 200 { return .existe }
+        struct Recusa: Decodable { let error_code: String? }
+        return (try? JSONDecoder().decode(Recusa.self, from: dados))?.error_code == "user_not_found" ? .apagada : .desconhecida
     }
 
     /// O `cliente.functions` do SDK troca o `Authorization` pelo da sessão do momento do envio. Este
@@ -1458,7 +1550,12 @@ extension SupabaseApiCliente: ExclusaoDeContaPorta {
         FunctionsClient(
             url: urlBase.appendingPathComponent("functions/v1"),
             headers: ["apikey": chavePublicavel, "Authorization": "Bearer \(token)"],
-            fetch: { [sessaoHTTP] in try await sessaoHTTP.data(for: $0) },
+            fetch: { [sessaoHTTP] in
+                var pedido = $0
+                // O SDK pede 150 s. Passados 15, a tela confere a conta em vez de esperar.
+                pedido.timeoutInterval = 15
+                return try await sessaoHTTP.data(for: pedido)
+            },
             decoder: ContratoAPI.decodificador()
         )
     }

@@ -1,10 +1,13 @@
 import { apiDoUsuario } from "../../../servidor/deste-ambiente";
 import { exigirSessao } from "../../../servidor/guarda";
 import { textos } from "../../../textos/pt-BR";
-import { carregarBloqueios, desbloquear, TelaDeBloqueados } from "../../moderacao";
+import { carregarBloqueios, desbloquear, TelaDeBloqueados } from "../../bloqueios";
 import type { Route } from "./+types/bloqueados";
 
 const t = textos.contratanteModeracao;
+
+/** Grava: já no primeiro envio que cai, a tela diz o que ficou sem confirmação. */
+export const handle = { duvidaSemResposta: true, camposDaQueda: ["alvo"] };
 
 export function meta() {
   return [{ title: t.tituloDosBloqueados }, { name: "robots", content: "noindex" }];

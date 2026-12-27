@@ -51,7 +51,9 @@ public final class DetalheVagaViewModel {
             jaEmitiuAbertura = true
             await telemetria?.registrar(.vagaDetalheAberto, vagaID: vagaID)
         }
-        let guardado = detalheGuardado?(vagaID)
+        // Depois do `404` o guardado não vale mais: mostrá-lo de novo faria a tela alternar entre a vaga encerrada do
+        // cache e o "não encontrada" da rede, sem parar.
+        let guardado = estado == .naoEncontrada ? nil : detalheGuardado?(vagaID)
         estado = guardado.map { .carregado($0) } ?? .carregando
         do {
             estado = .carregado(try await buscarVaga(vagaID))

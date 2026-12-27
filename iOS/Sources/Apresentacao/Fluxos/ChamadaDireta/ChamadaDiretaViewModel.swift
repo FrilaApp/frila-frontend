@@ -82,7 +82,7 @@ public final class ChamadaDiretaViewModel {
 
     public var podeEnviar: Bool {
         !carregando && !enviando && resultado == nil && recursoHabilitado && totalConfirmado
-            && funcaoID != nil && ponto != nil && valorCentavos > 0 && recado.count <= 300
+            && funcaoID != nil && ponto != nil && valorCentavos > 0 && recado.tamanhoNoServidor <= 300
             && !responsavel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && inicio.timeIntervalSince(agora()) >= 2 * 3600
             && (2 * 3600...16 * 3600).contains(fim.timeIntervalSince(inicio))
@@ -192,7 +192,7 @@ public final class ChamadaDiretaViewModel {
             local: local, regiaoAdministrativa: regiao, ponto: ponto, valor: valor, posicoes: 1,
             inclusos: Inclusos(refeicao: refeicao, transporte: transporte, exigeMaterialProprio: materialProprio),
             responsavelLocal: responsavel, modo: .urgencia, chave: UUID()),
-            recado: recado.isEmpty ? nil : recado)
+            recado: recado.aparadoParaEnvio.isEmpty ? nil : recado.aparadoParaEnvio)
         let pedido = original.confirmando(confirmoRecorrencia || original.confirmoRecorrencia)
         tentativa = pedido
         enviando = true
@@ -219,13 +219,14 @@ public final class ChamadaDiretaViewModel {
 
     /// Sem resposta definitiva do servidor (prazo, sem rede, resposta ilegível, desconhecido, como o 5xx): a chamada pode
     /// ter sido criada, e o reenvio repete o pedido com a mesma chave. É a regra da busca de profissionais.
-    private static func resultadoIncerto(_ erro: Error) -> Bool {
+    static func resultadoIncerto(_ erro: Error) -> Bool {
         guard let api = erro as? ErroDaApi else { return true }
         return [.semRede, .respostaInvalida, .desconhecido].contains(api.codigo)
     }
 
-    private static func mensagem(_ erro: Error) -> String {
-        switch (erro as? ErroDaApi)?.codigo {
+    static func mensagem(_ erro: Error) -> String {
+        if let recusa = TextosDeRecusa.daChamada(erro) { return recusa }
+        return switch (erro as? ErroDaApi)?.codigo {
         case .campoInvalido where (erro as? ErroDaApi)?.detalhes == "valor_centavos": TextosChamadaDireta.valorInvalido
         case .chamadaJaAberta: TextosChamadaDireta.jaAberta
         case .trabalhoJaAberto: TextosChamadaDireta.trabalhoJaAberto

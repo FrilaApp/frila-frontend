@@ -583,7 +583,7 @@ struct TelaTurnoDoContratante: View {
                 .accessibilityIdentifier("cartao-avaliacao-turno")
             }
         } else if let liberacao = viewModel.liberacaoDaAvaliacao(turno) {
-            AvisoFrila(verbatim: TextosDoProfissional.Avaliacao.liberaAs(formatador.hora(liberacao)), tom: .informativo)
+            AvisoFrila(verbatim: TextosDoProfissional.Avaliacao.libera(em: liberacao), tom: .informativo)
                 .accessibilityIdentifier("aviso-avaliacao-libera")
         }
     }
@@ -662,7 +662,8 @@ struct TelaTurnoDoContratante: View {
                     api: api,
                     bloqueios: bloqueios,
                     identificadorDenunciar: "denunciar-\(turno.posicao.id)",
-                    identificadorBloquear: "bloquear-\(turno.posicao.id)"
+                    identificadorBloquear: "bloquear-\(turno.posicao.id)",
+                    cancelamentoDaTela: .daCasa(viewModel)
                 )
                 // O @State do modelo nasce no init: identidade pelo alvo, para a posição reatribuída
                 // não denunciar nem bloquear o profissional anterior.

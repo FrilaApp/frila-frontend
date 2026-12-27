@@ -1,0 +1,406 @@
+{
+  "caso/reativar/conferir": {
+    "com_cancelados": {
+      "status": 200,
+      "corpo": {
+        "confirmacao": "9c4e1a7b2d05",
+        "houve_cancelamento": true,
+        "cancela_aviso_de_suspensao": false,
+        "envio": "automatico",
+        "emails": [
+          {
+            "para": "pessoa_suspensa",
+            "tipo": "reativacao",
+            "assunto": "[Frila] Assunto de exemplo (reativacao)",
+            "texto": "Olá, pessoa.\n\nTexto de exemplo vindo do servidor."
+          }
+        ]
+      }
+    },
+    "sem_cancelados": {
+      "status": 200,
+      "corpo": {
+        "confirmacao": "5f80d3c6e19a",
+        "houve_cancelamento": false,
+        "cancela_aviso_de_suspensao": false,
+        "envio": "automatico",
+        "emails": [
+          {
+            "para": "pessoa_suspensa",
+            "tipo": "reativacao",
+            "assunto": "[Frila] Assunto de exemplo (reativacao)",
+            "texto": "Olá, pessoa.\n\nTexto de exemplo vindo do servidor."
+          }
+        ]
+      }
+    },
+    "aviso_cancelado": {
+      "status": 200,
+      "corpo": {
+        "confirmacao": "48b2f9d06a1c",
+        "houve_cancelamento": true,
+        "cancela_aviso_de_suspensao": true,
+        "envio": "automatico",
+        "emails": [
+          {
+            "para": "pessoa_suspensa",
+            "tipo": "reativacao",
+            "assunto": "[Frila] Assunto de exemplo (reativacao)",
+            "texto": "Olá, pessoa.\n\nTexto de exemplo vindo do servidor."
+          }
+        ]
+      }
+    },
+    "a_mao": {
+      "status": 200,
+      "corpo": {
+        "confirmacao": "04a9f6c2d87e",
+        "houve_cancelamento": true,
+        "cancela_aviso_de_suspensao": false,
+        "envio": "a_mao",
+        "emails": []
+      }
+    },
+    "curta": {
+      "status": 422,
+      "corpo": {
+        "code": "justificativa_insuficiente",
+        "message": "justificativa_insuficiente",
+        "details": "por_que",
+        "hint": null
+      }
+    }
+  },
+  "caso/reativar": {
+    "saindo": {
+      "status": 200,
+      "corpo": {
+        "reativada_em": "2026-12-26T16:20:00Z",
+        "envio": "automatico",
+        "emails": [
+          {
+            "para": "pessoa_suspensa",
+            "tipo": "reativacao",
+            "situacao": "na_fila"
+          }
+        ],
+        "caso": null
+      }
+    },
+    "falhou": {
+      "status": 200,
+      "corpo": {
+        "reativada_em": "2026-12-26T16:20:00Z",
+        "envio": "automatico",
+        "emails": [
+          {
+            "para": "pessoa_suspensa",
+            "tipo": "reativacao",
+            "situacao": "falhou"
+          }
+        ],
+        "caso": null
+      }
+    },
+    "a_mao": {
+      "status": 200,
+      "corpo": {
+        "reativada_em": "2026-12-26T16:20:00Z",
+        "envio": "a_mao",
+        "emails": [],
+        "caso": null
+      }
+    },
+    "sem_destinatario": {
+      "status": 200,
+      "corpo": {
+        "reativada_em": "2026-12-26T16:20:00Z",
+        "envio": "sem_destinatario",
+        "emails": [],
+        "caso": null
+      }
+    },
+    "caso_mudou": {
+      "status": 409,
+      "corpo": {
+        "code": "caso_mudou",
+        "message": "caso_mudou",
+        "details": null,
+        "hint": null
+      }
+    },
+    "previa_mudou": {
+      "status": 409,
+      "corpo": {
+        "code": "previa_mudou",
+        "message": "previa_mudou",
+        "details": null,
+        "hint": null
+      }
+    },
+    "acao_nao_cabe": {
+      "status": 409,
+      "corpo": {
+        "code": "acao_nao_cabe",
+        "message": "acao_nao_cabe",
+        "details": null,
+        "hint": null
+      }
+    },
+    "conta_ja_ativa": {
+      "status": 409,
+      "corpo": {
+        "code": "conta_ja_ativa",
+        "message": "conta_ja_ativa",
+        "details": null,
+        "hint": null
+      }
+    },
+    "conta_excluida": {
+      "status": 409,
+      "corpo": {
+        "code": "conta_excluida",
+        "message": "conta_excluida",
+        "details": null,
+        "hint": null
+      }
+    },
+    "suspensao_decidida_por_voce": {
+      "status": 409,
+      "corpo": {
+        "code": "suspensao_decidida_por_voce",
+        "message": "suspensao_decidida_por_voce",
+        "details": null,
+        "hint": null
+      }
+    },
+    "caso_nao_esta_com_voce": {
+      "status": 409,
+      "corpo": {
+        "code": "caso_nao_esta_com_voce",
+        "message": "caso_nao_esta_com_voce",
+        "details": null,
+        "hint": null
+      }
+    },
+    "caso_encerrado": {
+      "status": 409,
+      "corpo": {
+        "code": "caso_encerrado",
+        "message": "caso_encerrado",
+        "details": null,
+        "hint": null
+      }
+    },
+    "como_nao_cabe": {
+      "status": 422,
+      "corpo": {
+        "code": "campo_invalido",
+        "message": "campo_invalido",
+        "details": "como",
+        "hint": null
+      }
+    },
+    "nao_encontrado": {
+      "status": 404,
+      "corpo": {
+        "code": "nao_encontrado",
+        "message": "nao_encontrado",
+        "details": null,
+        "hint": null
+      }
+    }
+  },
+  "caso/manter/conferir": {
+    "automatico": {
+      "status": 200,
+      "corpo": {
+        "confirmacao": "b7d02e95c4a1",
+        "envio": "automatico",
+        "emails": [
+          {
+            "para": "pessoa_suspensa",
+            "tipo": "suspensao_mantida",
+            "assunto": "[Frila] Assunto de exemplo (suspensao_mantida)",
+            "texto": "Olá, pessoa.\n\nTexto de exemplo vindo do servidor."
+          }
+        ]
+      }
+    },
+    "a_mao": {
+      "status": 200,
+      "corpo": {
+        "confirmacao": "04a9f6c2d87e",
+        "envio": "a_mao",
+        "emails": []
+      }
+    },
+    "curta": {
+      "status": 422,
+      "corpo": {
+        "code": "justificativa_insuficiente",
+        "message": "justificativa_insuficiente",
+        "details": "frase",
+        "hint": null
+      }
+    },
+    "com_contato": {
+      "status": 422,
+      "corpo": {
+        "code": "motivo_revela",
+        "message": "motivo_revela",
+        "details": "contato",
+        "hint": null
+      }
+    },
+    "com_nome": {
+      "status": 422,
+      "corpo": {
+        "code": "motivo_revela",
+        "message": "motivo_revela",
+        "details": "nome",
+        "hint": null
+      }
+    },
+    "com_denuncia": {
+      "status": 422,
+      "corpo": {
+        "code": "motivo_revela",
+        "message": "motivo_revela",
+        "details": "denuncia",
+        "hint": null
+      }
+    }
+  },
+  "caso/manter": {
+    "saindo": {
+      "status": 200,
+      "corpo": {
+        "decidido_em": "2026-12-26T16:20:00Z",
+        "envio": "automatico",
+        "emails": [
+          {
+            "para": "pessoa_suspensa",
+            "tipo": "suspensao_mantida",
+            "situacao": "na_fila"
+          }
+        ],
+        "caso": null
+      }
+    },
+    "falhou": {
+      "status": 200,
+      "corpo": {
+        "decidido_em": "2026-12-26T16:20:00Z",
+        "envio": "automatico",
+        "emails": [
+          {
+            "para": "pessoa_suspensa",
+            "tipo": "suspensao_mantida",
+            "situacao": "falhou"
+          }
+        ],
+        "caso": null
+      }
+    },
+    "a_mao": {
+      "status": 200,
+      "corpo": {
+        "decidido_em": "2026-12-26T16:20:00Z",
+        "envio": "a_mao",
+        "emails": [],
+        "caso": null
+      }
+    },
+    "sem_destinatario": {
+      "status": 200,
+      "corpo": {
+        "decidido_em": "2026-12-26T16:20:00Z",
+        "envio": "sem_destinatario",
+        "emails": [],
+        "caso": null
+      }
+    },
+    "caso_mudou": {
+      "status": 409,
+      "corpo": {
+        "code": "caso_mudou",
+        "message": "caso_mudou",
+        "details": null,
+        "hint": null
+      }
+    },
+    "previa_mudou": {
+      "status": 409,
+      "corpo": {
+        "code": "previa_mudou",
+        "message": "previa_mudou",
+        "details": null,
+        "hint": null
+      }
+    },
+    "acao_nao_cabe": {
+      "status": 409,
+      "corpo": {
+        "code": "acao_nao_cabe",
+        "message": "acao_nao_cabe",
+        "details": null,
+        "hint": null
+      }
+    },
+    "conta_ja_ativa": {
+      "status": 409,
+      "corpo": {
+        "code": "conta_ja_ativa",
+        "message": "conta_ja_ativa",
+        "details": null,
+        "hint": null
+      }
+    },
+    "conta_excluida": {
+      "status": 409,
+      "corpo": {
+        "code": "conta_excluida",
+        "message": "conta_excluida",
+        "details": null,
+        "hint": null
+      }
+    },
+    "suspensao_decidida_por_voce": {
+      "status": 409,
+      "corpo": {
+        "code": "suspensao_decidida_por_voce",
+        "message": "suspensao_decidida_por_voce",
+        "details": null,
+        "hint": null
+      }
+    },
+    "caso_nao_esta_com_voce": {
+      "status": 409,
+      "corpo": {
+        "code": "caso_nao_esta_com_voce",
+        "message": "caso_nao_esta_com_voce",
+        "details": null,
+        "hint": null
+      }
+    },
+    "caso_encerrado": {
+      "status": 409,
+      "corpo": {
+        "code": "caso_encerrado",
+        "message": "caso_encerrado",
+        "details": null,
+        "hint": null
+      }
+    },
+    "nao_encontrado": {
+      "status": 404,
+      "corpo": {
+        "code": "nao_encontrado",
+        "message": "nao_encontrado",
+        "details": null,
+        "hint": null
+      }
+    }
+  }
+}

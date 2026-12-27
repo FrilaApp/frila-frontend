@@ -420,12 +420,12 @@ class ServicoTurnosTest {
 
         val resultado = servico.cancelarPosicao(
             posicaoId = "33333333-3333-3333-3333-333333333333",
-            motivo = "Problema de saúde",
+            motivo = "Imprevisto pessoal",
         )
 
         assertEquals("/rest/v1/rpc/cancelar_posicao", caminhoChamado)
         assertTrue(corpoChamado!!.contains("\"posicao_id\":\"33333333-3333-3333-3333-333333333333\""))
-        assertTrue(corpoChamado!!.contains("\"motivo\":\"Problema de saúde\""))
+        assertTrue(corpoChamado!!.contains("\"motivo\":\"Imprevisto pessoal\""))
         assertTrue(resultado.falta)
         assertTrue(resultado.reaberta)
         assertEquals("44444444-4444-4444-4444-444444444444", resultado.novaPosicaoId)
@@ -471,7 +471,7 @@ class ServicoTurnosTest {
             ClienteSupabase(baseUrl = "https://frila.supabase.co", apiKey = "chave-teste", engine = engine),
         )
 
-        val excecao = runCatching { servico.cancelarPosicao("p1", "Problema de saúde") }.exceptionOrNull()
+        val excecao = runCatching { servico.cancelarPosicao("p1", "Imprevisto pessoal") }.exceptionOrNull()
 
         assertTrue(excecao is ErroDaApi)
         assertEquals(CodigoErroAPI.POSICAO_NAO_CANCELAVEL, (excecao as ErroDaApi).codigo)
@@ -833,5 +833,34 @@ class ServicoTurnosTest {
 
         assertTrue(resultado.isFailure)
         assertTrue(resultado.exceptionOrNull() !is ErroDaApi)
+    }
+
+    @Test
+    fun `turnoConfirmadoNaVaga devolve o id so para turno ativo na mesma vaga`() = runTest {
+        val vagaId = "22222222-2222-2222-2222-222222222222"
+        val cancelado = turnoJson
+            .replace("11111111-1111-1111-1111-111111111111", "44444444-4444-4444-4444-444444444444")
+            .replace("\"estado\": \"confirmada\"", "\"estado\": \"cancelada\"")
+        val outraVaga = turnoJson
+            .replace("11111111-1111-1111-1111-111111111111", "55555555-5555-5555-5555-555555555555")
+            .replace(vagaId, "66666666-6666-6666-6666-666666666666")
+
+        assertEquals("11111111-1111-1111-1111-111111111111", servicoComTurnos("[$turnoJson]").turnoConfirmadoNaVaga(vagaId))
+        assertNull(servicoComTurnos("[$cancelado]").turnoConfirmadoNaVaga(vagaId))
+        assertNull(servicoComTurnos("[$outraVaga]").turnoConfirmadoNaVaga(vagaId))
+        assertNull(servicoComTurnos("[]").turnoConfirmadoNaVaga(vagaId))
+    }
+
+    @Test
+    fun `turnoConfirmadoNaVaga propaga erro da leitura`() = runTest {
+        val servico = ServicoTurnos(
+            ClienteSupabase(
+                baseUrl = "https://frila.supabase.co",
+                apiKey = "chave-teste",
+                engine = MockEngine { respond("<html>502</html>", HttpStatusCode.BadGateway, headersOf(HttpHeaders.ContentType, "application/json")) },
+            ),
+        )
+
+        assertTrue(runCatching { servico.turnoConfirmadoNaVaga("22222222-2222-2222-2222-222222222222") }.isFailure)
     }
 }

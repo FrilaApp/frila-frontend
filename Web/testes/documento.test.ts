@@ -57,6 +57,11 @@ describe("documento: contrato e estados APP", () => {
     expect(await pedidos[0]?.json()).toEqual({ documento: "11144477735" });
   });
 
+  it("informar_documento traduz 429 limite_excedido para motivo próprio sem usar número de documento", async () => {
+    const { api } = prepararApi(() => Response.json({ code: "limite_excedido" }, { status: 429 }));
+    expect(await informarDocumento(api, "doc-sintetico")).toEqual({ ok: false, motivo: "limite_excedido" });
+  });
+
   it("sucesso exige falta_documento=false; cadastro transmite documento e lê sinal autoritativo", async () => {
     const { api, pedidos } = prepararApi(() => Response.json({ ...usuario, falta_documento: false }));
     expect(await informarDocumento(api, "11144477735")).toEqual({ ok: true });

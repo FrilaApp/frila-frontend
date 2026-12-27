@@ -109,29 +109,41 @@ class CancelarOutroMotivoTest {
     }
 
     @Test
-    fun `os outros motivos nao pedem detalhes e mandam a propria descricao`() {
+    fun `os outros motivos mandam a propria descricao, com o detalhe depois de dois pontos se houver`() {
         for (motivo in MotivoCancelamento.entries.filter { it != MotivoCancelamento.OUTRO }) {
-            val vm = viewModelComTurno()
-            vm.selecionarMotivo(motivo)
+            for ((detalhe, enviado) in listOf("" to motivo.descricao, "  " to motivo.descricao, " o carro quebrou " to "${motivo.descricao}: o carro quebrou")) {
+                val vm = viewModelComTurno()
+                vm.selecionarMotivo(motivo)
+                vm.atualizarDetalhes(detalhe)
 
-            assertEquals(motivo.descricao, vm.cancelamento.motivoCompleto, "$motivo")
-            assertTrue(vm.cancelamento.podeConfirmar, "$motivo")
-            assertNotNull(enviar(vm), "$motivo")
-            assertTrue(corposDoCancelamento.single().contains("\"motivo\":\"${motivo.descricao}\""), "$motivo")
+                assertEquals(enviado, vm.cancelamento.motivoCompleto, "$motivo")
+                assertTrue(vm.cancelamento.podeConfirmar, "$motivo")
+                assertNotNull(enviar(vm), "$motivo")
+                assertTrue(corposDoCancelamento.single().contains("\"motivo\":\"$enviado\""), "$motivo")
+            }
         }
     }
 
     @Test
-    fun `trocar de outro motivo para um com descricao apaga o texto digitado, e voltar a outro comeca vazio`() {
-        val vm = viewModelComTurno().comOutroMotivo("preciso sair")
-        vm.selecionarMotivo(MotivoCancelamento.SAUDE)
-        assertEquals("", vm.cancelamento.detalhes)
+    fun `problema de saude nao e opcao, e a lista e a do iPhone`() {
+        assertEquals(
+            listOf("Imprevisto pessoal", "Não consigo chegar ao local", "Surgiu outro compromisso", "Outro motivo"),
+            MotivoCancelamento.entries.map { it.descricao },
+        )
+    }
 
-        vm.selecionarMotivo(MotivoCancelamento.OUTRO)
-
-        assertFalse(vm.cancelamento.podeConfirmar, "o texto antigo não volta")
+    @Test
+    fun `sem motivo escolhido nao confirma, mesmo com o detalhe escrito, e trocar de motivo guarda o que se escreveu`() {
+        val vm = viewModelComTurno()
+        vm.atualizarDetalhes("preciso sair")
+        assertFalse(vm.cancelamento.podeConfirmar)
         assertNull(vm.confirmarCancelamento())
         assertTrue(corposDoCancelamento.isEmpty())
+
+        vm.selecionarMotivo(MotivoCancelamento.OUTRO)
+        assertEquals("preciso sair", vm.cancelamento.motivoCompleto)
+        vm.selecionarMotivo(MotivoCancelamento.TRANSPORTE)
+        assertEquals("Não consigo chegar ao local: preciso sair", vm.cancelamento.motivoCompleto)
     }
 
     @Test
@@ -151,12 +163,12 @@ class CancelarOutroMotivoTest {
     }
 
     @Test
-    fun `sem escolher motivo nenhum o cancelamento direto segue valendo, com o motivo padrao`() {
+    fun `sem escolher motivo nenhum nada e enviado - a casa le o motivo`() {
         val vm = viewModelComTurno()
 
         assertNull(vm.cancelamento.motivoCompleto)
-        assertTrue(vm.cancelamento.podeConfirmar)
-        assertNotNull(enviar(vm))
-        assertTrue(corposDoCancelamento.single().contains("\"motivo\":\"Cancelamento pelo profissional\""))
+        assertFalse(vm.cancelamento.podeConfirmar)
+        assertNull(vm.confirmarCancelamento())
+        assertTrue(corposDoCancelamento.isEmpty())
     }
 }

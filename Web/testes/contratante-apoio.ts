@@ -15,6 +15,9 @@ export const recusa = (status: number, code = "x", details: string | null = null
   response: new Response(null, { status }),
 });
 
+/** O porteiro ou o servidor responde erro sem código de recusa (500, 502, 504): não se sabe se o pedido foi gravado. */
+export const semResposta = (status = 500) => ({ error: {}, response: new Response(null, { status }) });
+
 export function argumentos(caminho: string, dados?: Record<string, string>, comSessao = true) {
   const context = new RouterContextProvider();
   if (comSessao) context.set(contextoDaSessao, { acesso: "sintetico", usuarioId: "u1", email: "casa@example.com", visitante: null });

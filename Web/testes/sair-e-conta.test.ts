@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 import MinhaConta from "../app/rotas/conta/dados";
 import PainelDaCasa from "../app/rotas/contratante/painel";
 import Vagas from "../app/rotas/profissional/vagas";
+import { contaDados } from "../app/textos/conta-dados";
 import { textos } from "../app/textos/pt-BR";
 import { CASA } from "./contratante-apoio";
 
@@ -38,7 +39,7 @@ const VAGAS = { estado: "ok", vagas: [], filtros: { data: null, distanciaMaxKm: 
 
 /** O `<form>` que posta em /sair, com o botão "Sair" dentro. */
 const FORM_DO_SAIR = new RegExp(`<form[^>]*action="/sair"[^>]*>(?:(?!</form>).)*${textos.conta.sair}(?:(?!</form>).)*</form>`);
-const LINK_DA_CONTA = new RegExp(`<a[^>]*href="/conta"[^>]*>${textos.contaDados.abrir}</a>`);
+const LINK_DA_CONTA = new RegExp(`<a[^>]*href="/conta"[^>]*>${contaDados.abrir}</a>`);
 
 describe("Sair e Minha conta alcançáveis depois do redirecionamento do /app", () => {
   it("a /conta tem o Sair (o mesmo Form que posta em /sair)", async () => {

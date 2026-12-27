@@ -199,7 +199,6 @@ def extrair_enums_swift(sources_dir: pathlib.Path) -> dict[str, set[str]]:
 
 # Contratação direta, fatia F2 (perfil que explica, contrato 0.2.53): a foto de perfil (F3, 0.2.54) é a
 # primeira fatia adotada no iOS; o resto do perfil entra na F2.
-PENDENTE_F2 = "Pendente de adoção na fatia F2 (perfil que explica, contrato 0.2.53)."
 
 def conferir_rpcs(
     doc: dict, sources_dir: pathlib.Path
@@ -226,17 +225,7 @@ def conferir_rpcs(
     # Operações do contrato ainda não consumidas pelo app iOS (e.g. novas RPCs da RN14
     # pendentes de adoção no cliente iOS).
     RPCS_NAO_CONSUMIDAS_PELO_APP = {
-        # Aceitar, convidar, remover, transferir e listar a equipe da casa entraram no pedido 18-02; sair da equipe segue de fora.
-        "sair_da_equipe": "Contrato 0.2.73: o membro sai da equipe da casa por conta própria; pendente de adoção no app iOS.",
         "vaga_publica": "Contrato 0.2.100: página pública da vaga, sem login, que só a web lê; o app não a consome.",
-        **dict.fromkeys(
-            ("responder_chamada", "cancelar_chamada"),
-            "Contrato 0.2.55: I5a adota somente criar chamada; resposta e cancelamento ficam para I5b.",
-        ),
-        **dict.fromkeys(
-            ("atualizar_apresentacao_profissional", "definir_regioes_atendidas", "meu_perfil_detalhado"),
-            "Contratos 0.2.52/53: adoção na fatia I2b de perfil, fora de I2a/I4/I5a.",
-        ),
         "minha_identidade_status": (
             "Verificação de identidade (RN14, contrato 0.2.50); "
             "fluxo de upload de documento pendente de adoção no app iOS."
@@ -249,19 +238,17 @@ def conferir_rpcs(
             "Verificação de identidade (RN14, contrato 0.2.50); "
             "fluxo de upload de documento pendente de adoção no app iOS."
         ),
-        "definir_servicos": PENDENTE_F2,
-        "meu_perfil_detalhado": PENDENTE_F2,
-        "atualizar_apresentacao_profissional": PENDENTE_F2,
-        "definir_regioes_atendidas": PENDENTE_F2,
-        "definir_preferencia_chamadas": "Pendente de adoção no PR I5b (chamadas diretas, contrato 0.2.55)",
-        "detalhe_chamada": "Pendente de adoção no PR I5b (chamadas diretas, contrato 0.2.55)",
-        "minhas_chamadas": "Pendente de adoção no PR I5b (chamadas diretas, contrato 0.2.55)",
-        "publicar_a_partir_da_chamada": "Pendente de adoção no PR I5b (chamadas diretas, contrato 0.2.55)",
         "solicitar_upload_midia_v2": "Introduzida no contrato 0.2.119 (frila-docs#309); pendente de adoção no cliente iOS.",
+        "acompanhar_denuncia": "Contrato até 0.2.142: acompanhar a denúncia; pendente de adoção no app iOS.",
+        "contestar_decisao": "Contrato até 0.2.142: contestar a decisão sobre um conteúdo; pendente de adoção no app iOS.",
+        "notificar_conteudo": "Contrato até 0.2.142: aviso de conteúdo por quem não tem conta; pendente de adoção no app iOS.",
+        "parar_de_procurar": "Contrato 0.2.138: encerrar a busca de uma vaga; pendente de adoção no app iOS.",
     }
 
     faltando = openapi_rpcs - swift_rpcs
     extras = swift_rpcs - openapi_rpcs
+    for rpc in sorted(swift_rpcs & RPCS_NAO_CONSUMIDAS_PELO_APP.keys()):
+        erros.append(f"RPC '{rpc}' está na lista de pendentes e o app já a chama: tire da lista")
 
     faltando_reais: set[str] = set()
     for rpc in faltando:
@@ -293,17 +280,23 @@ def conferir_rpcs(
     return erros, avisos, consumidas, total_contrato
 
 
-# Enums do contrato ainda não consumidos pelo app iOS: vêm só nos campos do perfil da F2.
+# Enums do contrato ainda não consumidos pelo app iOS.
 ENUMS_NAO_CONSUMIDOS_PELO_APP = {
-    "ExperienciaFaixa": PENDENTE_F2,
-    "Idioma": PENDENTE_F2,
-    "LevaMaterial": PENDENTE_F2,
-    "UnidadePreco": PENDENTE_F2,
+    "ConteudoDenunciado": "Contrato até 0.2.142: o que foi denunciado; pendente de adoção no app iOS.",
+    "PapelDeQuemAvisa": "Contrato até 0.2.142: papel de quem avisa sobre um conteúdo; pendente de adoção no app iOS.",
+    "PareceMenor": "Contrato até 0.2.142: se a pessoa da imagem parece menor; pendente de adoção no app iOS.",
+    "RepresentacaoDeQuemAvisa": "Contrato até 0.2.142: em nome de quem se avisa; pendente de adoção no app iOS.",
 }
 
 # Casos novos de enums que o app já usa, ainda não adotados: {"Enum": {"caso": "motivo"}}. Até a
 # adoção, o app lê o caso como valor desconhecido. Vazio desde a F12b, que adotou `TipoRegistro.codigo`.
-CASOS_DE_ENUM_NAO_CONSUMIDOS_PELO_APP: dict[str, dict[str, str]] = {}
+CASOS_DE_ENUM_NAO_CONSUMIDOS_PELO_APP: dict[str, dict[str, str]] = {
+    # O app só envia o motivo; nenhuma resposta o devolve, então um caso a mais não chega a decodificar.
+    "MotivoDenuncia": {
+        "conteudo_intimo": "Contrato 0.2.139: chave `denuncia_urgente`; pendente de adoção no app iOS.",
+        "violencia_mulher": "Contrato 0.2.139: chave `denuncia_urgente`; pendente de adoção no app iOS.",
+    },
+}
 
 
 def conferir_enums(doc: dict, swift_enums: dict[str, set[str]]) -> tuple[list[str], list[str]]:
@@ -349,6 +342,10 @@ def conferir_enums(doc: dict, swift_enums: dict[str, set[str]]) -> tuple[list[st
             faltando -= {"curriculo", "foto_local", "foto_trabalho"}
             extras -= {"fotoPerfil"}
         casos_pendentes = CASOS_DE_ENUM_NAO_CONSUMIDOS_PELO_APP.get(o_name, {})
+        if o_name in ENUMS_NAO_CONSUMIDOS_PELO_APP:
+            erros.append(f"Enum {o_name} está na lista de pendentes e o app já o declara: tire da lista")
+        for caso in sorted(s_cases & casos_pendentes.keys()):
+            erros.append(f"Enum {o_name}: o caso '{caso}' está na lista de pendentes e o app já o tem: tire da lista")
         for caso in sorted(faltando & casos_pendentes.keys()):
             avisos.append(
                 f"Enum {o_name} ({s_name}): caso '{caso}' do contrato pendente de adoção ({casos_pendentes[caso]})"
@@ -408,20 +405,11 @@ def conferir_erros(
                 snake = re.sub(r"(?<!^)(?=[A-Z])", "_", m.group(1)).lower()
                 codigos_swift.add(snake)
 
-    # Códigos de erro estáveis do contrato de operações ainda não consumidas pelo app iOS
-    CODIGOS_ERRO_NAO_CONSUMIDOS_PELO_APP = {
-        "funcao_nao_marcada": "I2: serviços no perfil (0.2.53), fora de I5a.",
-        "midia_indisponivel": "I4: mídia (0.2.54), fora de I5a.",
-        "midia_invalida": "I4: mídia (0.2.54), fora de I5a.",
-        "verificacao_indisponivel": (
-            "Erro de verificação de identidade (RN14, contrato 0.2.50); "
-            "fluxo pendente de adoção no cliente iOS."
-        ),
-        "evidencia_incompleta": (
-            "Erro de verificação de identidade (RN14, contrato 0.2.50); "
-            "fluxo pendente de adoção no cliente iOS."
-        ),
-    }
+    # Códigos de erro estáveis do contrato de operações ainda não consumidas pelo app iOS: nenhum hoje.
+    CODIGOS_ERRO_NAO_CONSUMIDOS_PELO_APP: dict[str, str] = {}
+
+    for cod in sorted(codigos_swift & CODIGOS_ERRO_NAO_CONSUMIDOS_PELO_APP.keys()):
+        erros.append(f"Código de erro '{cod}' está na lista de pendentes e o app já o tem: tire da lista")
 
     faltando = codigos_contrato - codigos_swift
     faltando_reais: set[str] = set()
@@ -515,8 +503,6 @@ def conferir_dtos(
 
     # 5.2 Schemas de objeto do contrato ainda não consumidos pelo app iOS (RN14 / v1.1)
     SCHEMAS_NAO_CONSUMIDOS_PELO_APP = {
-        "ResultadoChamada": "I5b: resposta à chamada (0.2.55); I5a adota Chamada.",
-        "ApresentacaoDoProfissional": "Pendente de adoção no PR I2b",
         "StatusVerificacao": (
             "Payload de minha_identidade_status (RN14, contrato 0.2.50); "
             "pendente de adoção no cliente iOS."
@@ -525,24 +511,31 @@ def conferir_dtos(
             "Payload de solicitar_upload_verificacao (RN14, contrato 0.2.50); "
             "pendente de adoção no cliente iOS."
         ),
-        "PreferenciaChamadas": "Pendente de adoção no PR I5b (chamadas diretas, contrato 0.2.55)",
         "VagaPublica": "Resposta de vaga_publica (0.2.100); só a web lê, o app não consome.",
+        "SituacaoDaDenuncia": "Resposta de acompanhar_denuncia (até 0.2.142); pendente de adoção no app iOS.",
     }
 
     # 5.3 Exceções documentadas para campos não mapeados no app (P6 e descontinuações)
     EXCECOES_OPCIONAIS_DOCUMENTADAS = {
-        # O perfil público ganhou, na F2 (0.2.53), os campos do "perfil que explica"; o iOS adota
-        # primeiro só a foto (F3, 0.2.54): `foto_url` e `foto_id` estão mapeados.
-        "PerfilPublico": {
-            "apresentacao": "Pendente de exibição no PR I3 (cartão de candidato e perfil público expandido)",
-            "atende_todo_df": "Pendente de exibição no PR I3 (cartão de candidato e perfil público expandido)",
-            "cursos": "Pendente de exibição no PR I3 (cartão de candidato e perfil público expandido)",
-            "experiencia_faixa": "Pendente de exibição no PR I3 (cartão de candidato e perfil público expandido)",
-            "idiomas": "Pendente de exibição no PR I3 (cartão de candidato e perfil público expandido)",
-            "no_frila_desde": "Pendente de exibição no PR I3 (cartão de candidato e perfil público expandido)",
-            "onde_trabalhei": "Pendente de exibição no PR I3 (cartão de candidato e perfil público expandido)",
-            "regioes": "Pendente de exibição no PR I3 (cartão de candidato e perfil público expandido)",
-            "servicos": "Pendente de exibição no PR I3 (cartão de candidato e perfil público expandido)",
+        # Contrato até 0.2.142, pendentes de adoção: opcionais que o app ignora ao decodificar.
+        "Protocolo": {
+            "conteudo_oculto": "Denúncia que esconde na hora (até 0.2.142); pendente de adoção no app iOS.",
+            "decidir_ate": "Prazo da decisão da denúncia (até 0.2.142); pendente de adoção no app iOS.",
+        },
+        "RecursosDoApp": {
+            "denuncia_urgente": "Contrato 0.2.139; pendente de adoção no app iOS.",
+        },
+        "Vaga": {
+            "distancia_faixa": "Distância em faixa (até 0.2.142); pendente de adoção no app iOS.",
+            "endereco_liberado": "Endereço liberado só a quem pode ver (até 0.2.142); pendente de adoção no app iOS.",
+        },
+        "VagaNaLista": {
+            "distancia_faixa": "Distância em faixa (até 0.2.142); pendente de adoção no app iOS.",
+            "endereco_liberado": "Endereço liberado só a quem pode ver (até 0.2.142); pendente de adoção no app iOS.",
+        },
+        "VagaNoPainel": {
+            "busca_encerrada_em": "Parar de procurar (0.2.138); pendente de adoção no app iOS.",
+            "posicoes_abertas": "Parar de procurar (0.2.138); pendente de adoção no app iOS.",
         },
         "VagaResumo": {
             "ponto": (
@@ -610,6 +603,9 @@ def conferir_dtos(
             )
             continue
 
+        if schema_name in SCHEMAS_NAO_CONSUMIDOS_PELO_APP:
+            erros.append(f"Schema {schema_name} está na lista de pendentes e o app já o decodifica: tire da lista")
+
         required_props = set(schema.get("required", []))
         all_props = set(schema.get("properties", {}).keys())
         dto_fields = struct_props[dto_name]
@@ -631,6 +627,11 @@ def conferir_dtos(
                 erros.append(
                     f"DTO {dto_name} (schema {schema_name}) tem campos obrigatórios faltando: {sorted(faltando_reais)}"
                 )
+
+        for campo in sorted(dto_fields & set(EXCECOES_OPCIONAIS_DOCUMENTADAS.get(schema_name, {}))):
+            erros.append(
+                f"DTO {dto_name} (schema {schema_name}): campo '{campo}' está na lista de exceções e o app já o mapeia: tire da lista"
+            )
 
         extras = dto_fields - all_props
         if extras:

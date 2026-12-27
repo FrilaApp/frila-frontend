@@ -2,8 +2,9 @@ import { Form, Link } from "react-router";
 
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
-import { formatarDistancia, formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
+import { formatarDistanciaDaVaga, formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { filtrosDaUrl, listarVagasAbertas, VAGAS_POR_PAGINA } from "../../servidor/profissional/vagas";
+import { contaDados } from "../../textos/conta-dados";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/vagas";
 
@@ -29,7 +30,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
           regiao: vaga.regiao_administrativa,
           periodo: formatarPeriodo(vaga.inicio_em, vaga.fim_em),
           valor: formatarValor(vaga.valor_centavos),
-          distancia: formatarDistancia(vaga.distancia_km),
+          distancia: formatarDistanciaDaVaga(vaga.distancia_km, vaga.endereco_liberado),
           posicoes: vaga.posicoes_abertas,
           modo: vaga.modo,
         }))
@@ -116,7 +117,7 @@ export default function Vagas({ loaderData }: Route.ComponentProps) {
                   </span>
                   <span>{vaga.periodo}</span>
                   <span className="text-tinta-suave">
-                    {vaga.casa} · {vaga.regiao} · {t.distanciaDaVaga.replace("{distancia}", vaga.distancia)}
+                    {vaga.casa} · {vaga.regiao} · {vaga.distancia}
                   </span>
                   <span className="text-sm text-tinta-suave">
                     {t.posicoes.replace("{n}", String(vaga.posicoes))} · {vaga.modo === "urgencia" ? t.urgencia : t.selecao}
@@ -148,7 +149,7 @@ export default function Vagas({ loaderData }: Route.ComponentProps) {
       ) : null}
 
       <Link to="/conta" className={classeDoLink}>
-        {textos.contaDados.abrir}
+        {contaDados.abrir}
       </Link>
 
       <Link to="/" className={classeDoLink}>

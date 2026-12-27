@@ -4,10 +4,11 @@ import { casaDaTela, chegadaDo, emAndamento, listarMinhasCasas, listarTurnosDaCa
 import { apiDoUsuario } from "../../../servidor/deste-ambiente";
 import { exigirSessao } from "../../../servidor/guarda";
 import { formatarPeriodo } from "../../../servidor/profissional/formato";
+import { contratanteTurno } from "../../../textos/contratante-turno";
 import { textos } from "../../../textos/pt-BR";
 import type { Route } from "./+types/lista";
 
-const t = textos.contratanteTurno;
+const t = contratanteTurno;
 
 export function meta() {
   return [{ title: t.lista.tituloDaAba }, { name: "robots", content: "noindex" }];

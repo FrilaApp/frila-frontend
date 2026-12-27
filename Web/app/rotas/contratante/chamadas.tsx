@@ -1,5 +1,7 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
+import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { aindaPodeChamar, cancelarChamada, CHAMADAS_ABERTAS_POR_VAGA, type FalhaNaChamada, juntarChamadas, lerAbertas, publicarParaTodos } from "../../servidor/contratante/chamadas";
 import { lerPainel, vagasParaATela } from "../../servidor/contratante/painel";
@@ -7,12 +9,18 @@ import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { listarChamadas } from "../../servidor/profissional/chamadas";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
+import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
+import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { textos } from "../../textos/pt-BR";
+import { PUBLICAR_VAGA_NOVA } from "../../textos/vaga-sem-endereco";
 import type { Route } from "./+types/chamadas";
 import { enviandoEste, preencher } from "./comum";
 
 const t = textos.contratanteChamadas;
 const instante = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+/** O aviso de sucesso vem do endereço: o envio que cai depois dele abre a dúvida e o tira (ver `pwa/sem-internet.tsx`). */
+export const handle = { duvidaSemResposta: true };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -72,7 +80,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 
 export async function action({ request, context }: Route.ActionArgs): Promise<{ falha: Exclude<FalhaNaChamada, "sem_sessao"> }> {
   const sessao = exigirSessao(context);
-  const api = apiDoUsuario(sessao);
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
+  const api = envio.api;
   const formulario = await request.formData();
   const intencao = String(formulario.get("intencao") ?? "");
   const casaId = String(formulario.get("casa") ?? "");
@@ -84,7 +93,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<{ 
         : ({ ok: false, motivo: "indisponivel" } as const);
   if (feito.ok) throw redirect(`/casa/chamadas?casa=${casaId}&${intencao === "cancelar" ? "cancelada" : "publicada"}=1`);
   if (feito.motivo === "sem_sessao") throw redirect("/entrar");
-  return { falha: feito.motivo };
+  return envio.comDuvida({ falha: feito.motivo });
 }
 
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
@@ -95,6 +104,7 @@ export default function ChamadasDaCasa({ loaderData, actionData }: Route.Compone
   const navegacao = useNavigation();
   const ocupado = navegacao.state !== "idle";
   const { casa, itens } = loaderData;
+  const certa = semDuvida(actionData);
   const deste = (campo: string, valor: string) => navegacao.formData?.get(campo) === valor;
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
@@ -108,10 +118,16 @@ export default function ChamadasDaCasa({ loaderData, actionData }: Route.Compone
           {loaderData.aviso}
         </p>
       ) : null}
-      {actionData ? (
-        <p role="alert" className="font-semibold">
-          {t.erros[actionData.falha]}
-        </p>
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaCasa.chamadas} para="tela" avisos={["cancelada", "publicada"]} casa={casa.id} />
+      {certa ? (
+        <ErroGeral focar={certa}>
+          <p>{t.erros[certa.falha]}</p>
+          {certa.falha === "sem_endereco_ou_responsavel" ? (
+            <Link to={`/painel/publicar?casa=${casa.id}`} className={classeDoLink}>
+              {PUBLICAR_VAGA_NOVA}
+            </Link>
+          ) : null}
+        </ErroGeral>
       ) : null}
       {loaderData.estado === "indisponivel" ? <p role="alert">{t.erros.carregar}</p> : null}
       {loaderData.estado === "ok" && itens.length === 0 ? <p>{t.vazio}</p> : null}

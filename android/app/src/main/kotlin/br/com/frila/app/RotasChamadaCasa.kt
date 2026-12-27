@@ -3,7 +3,11 @@ package br.com.frila.app
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -12,6 +16,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import br.com.frila.feature.chamadas.casa.AcompanharChamadasViewModel
 import br.com.frila.feature.chamadas.casa.ChamadaDiretaViewModel
+import br.com.frila.feature.chamadas.casa.ChamarOutraPessoaViewModel
 import br.com.frila.feature.chamadas.casa.BuscaDeProfissionaisViewModel
 import br.com.frila.core.designsystem.componentes.FrilaDivisoria
 import br.com.frila.feature.chamadas.casa.EstadoPerfilPublico
@@ -23,6 +28,7 @@ import br.com.frila.feature.perfil.EnderecosOficiais
 import br.com.frila.feature.chamadas.casa.TelaAcompanharChamadas
 import br.com.frila.feature.chamadas.casa.TelaBuscaDeProfissionais
 import br.com.frila.feature.chamadas.casa.TelaChamadaDireta
+import br.com.frila.feature.chamadas.casa.TelaChamarOutraPessoa
 import br.com.frila.feature.chamadas.casa.TelaPerfilPublico
 import br.com.frila.feature.suporte.AcoesDeSeguranca
 import java.time.Instant
@@ -39,7 +45,8 @@ internal object RotasChamadaCasa {
     /** `comChamar=false` abre o perfil só para ler (os candidatos da vaga, como o iOS); ausente vale `true` (a busca). */
     const val PERFIL_PUBLICO = "chamada/perfil/{estabelecimentoId}/{profissionalId}?comChamar={comChamar}"
     const val CHAMAR = "chamada/chamar/{estabelecimentoId}/{profissionalId}?regiaoId={regiaoId}"
-    const val ACOMPANHAR = "chamada/acompanhar/{vagaId}"
+    /** `buscaEncerrada=true`: a casa parou de procurar gente para a vaga, então a tela não oferece publicar para todos. */
+    const val ACOMPANHAR = "chamada/acompanhar/{vagaId}?buscaEncerrada={buscaEncerrada}&estabelecimentoId={estabelecimentoId}"
 
     /** Busca de profissionais (tela provisória): só existe no grafo com a chave `busca_profissionais` ligada. */
     const val BUSCA = "chamada/buscar/{estabelecimentoId}"
@@ -59,7 +66,14 @@ internal object RotasChamadaCasa {
         "chamada/chamar/${Uri.encode(estabelecimentoId)}/${Uri.encode(profissionalId)}" +
             (regiaoId?.let { "?regiaoId=$it" } ?: "")
 
-    fun acompanhar(vagaId: String) = "chamada/acompanhar/${Uri.encode(vagaId)}"
+    fun acompanhar(vagaId: String, buscaEncerrada: Boolean = false, estabelecimentoId: String? = null): String {
+        val params = buildList {
+            if (buscaEncerrada) add("buscaEncerrada=true")
+            if (!estabelecimentoId.isNullOrBlank()) add("estabelecimentoId=${Uri.encode(estabelecimentoId)}")
+        }
+        val query = if (params.isEmpty()) "" else "?${params.joinToString("&")}"
+        return "chamada/acompanhar/${Uri.encode(vagaId)}$query"
+    }
 
     fun buscar(estabelecimentoId: String) = "chamada/buscar/${Uri.encode(estabelecimentoId)}"
 
@@ -91,13 +105,16 @@ internal object RotasChamadaCasa {
 internal fun NavGraphBuilder.rotasDaChamadaDiretaCasa(
     navController: NavHostController,
     guardaBiometrico: GuardaBiometrico,
-    /** Chave `busca_profissionais` (RN46): desligada, as rotas da busca nem existem no grafo. */
+    /**
+     * Chave `busca_profissionais` (RN46): desligada, nada leva às rotas da busca, e quem chegar a elas volta. As rotas ficam sempre no
+     * grafo: a chave pode chegar com o app em uso, e um grafo com outras rotas recomeçaria a navegação e perderia a tela aberta.
+     */
     buscaProfissionaisHabilitada: Boolean = false,
     servicoMembros: ServicoMembros? = null,
     /** Abre o link fora do app e, se nenhum app o tratar, mostra o aviso com o endereço (ver [abrirExterno]). */
     abrirForaDoApp: (Intent, AvisoDeAberturaExterna) -> Unit,
 ) {
-    if (buscaProfissionaisHabilitada) rotasDaBuscaDeProfissionais(navController, guardaBiometrico, servicoMembros, abrirForaDoApp)
+    rotasDaBuscaDeProfissionais(navController, guardaBiometrico, buscaProfissionaisHabilitada, servicoMembros, abrirForaDoApp)
     composable(
         route = RotasChamadaCasa.PERFIL_PUBLICO,
         arguments = listOf(
@@ -161,19 +178,52 @@ internal fun NavGraphBuilder.rotasDaChamadaDiretaCasa(
             TelaChamadaDireta(
                 viewModel = viewModel,
                 aoFechar = { navController.popBackStack() },
-                aoAcompanhar = { vagaId -> navController.navigate(RotasChamadaCasa.acompanhar(vagaId)) },
+                aoAcompanhar = { vagaId -> navController.navigate(RotasChamadaCasa.acompanhar(vagaId, estabelecimentoId = estabelecimentoId)) },
             )
         }
     }
 
     composable(
         route = RotasChamadaCasa.ACOMPANHAR,
-        arguments = listOf(navArgument("vagaId") { type = NavType.StringType }),
+        arguments = listOf(
+            navArgument("vagaId") { type = NavType.StringType },
+            navArgument("buscaEncerrada") { type = NavType.BoolType; defaultValue = false },
+            navArgument("estabelecimentoId") { type = NavType.StringType; nullable = true; defaultValue = null },
+        ),
     ) { entrada ->
         RotaProtegida(guardaBiometrico) {
             val vagaId = entrada.arguments?.getString("vagaId").orEmpty()
-            val viewModel: AcompanharChamadasViewModel = koinViewModel(parameters = { parametersOf(vagaId) })
-            TelaAcompanharChamadas(viewModel = viewModel, aoVoltar = { navController.popBackStack() })
+            val buscaEncerrada = entrada.arguments?.getBoolean("buscaEncerrada") ?: false
+            val estabelecimentoId = entrada.arguments?.getString("estabelecimentoId")
+            val viewModel: AcompanharChamadasViewModel = koinViewModel(parameters = { parametersOf(vagaId, buscaEncerrada, estabelecimentoId) })
+            val estado by viewModel.estado.collectAsStateWithLifecycle()
+            var chamandoOutra by rememberSaveable { mutableStateOf(false) }
+            val vagaPainel = estado.vagaNoPainel
+            if (chamandoOutra && vagaPainel != null && estabelecimentoId != null) {
+                val chamarVm: ChamarOutraPessoaViewModel = koinViewModel(
+                    key = "chamar-outra-$vagaId",
+                    parameters = { parametersOf(vagaPainel, estabelecimentoId) },
+                )
+                chamarVm.atualizarVaga(vagaPainel)
+                TelaChamarOutraPessoa(
+                    viewModel = chamarVm,
+                    aoFechar = { chamandoOutra = false },
+                    aoEnviar = {
+                        chamandoOutra = false
+                        viewModel.chamadaEnviada()
+                    },
+                )
+            } else {
+                TelaAcompanharChamadas(
+                    viewModel = viewModel,
+                    aoVoltar = { navController.popBackStack() },
+                    aoChamarOutraPessoa = if (estabelecimentoId != null && vagaPainel != null) {
+                        { chamandoOutra = true }
+                    } else {
+                        null
+                    },
+                )
+            }
         }
     }
 }
@@ -182,6 +232,7 @@ internal fun NavGraphBuilder.rotasDaChamadaDiretaCasa(
 private fun NavGraphBuilder.rotasDaBuscaDeProfissionais(
     navController: NavHostController,
     guardaBiometrico: GuardaBiometrico,
+    habilitada: Boolean,
     servicoMembros: ServicoMembros?,
     abrirForaDoApp: (Intent, AvisoDeAberturaExterna) -> Unit,
 ) {
@@ -189,6 +240,10 @@ private fun NavGraphBuilder.rotasDaBuscaDeProfissionais(
         route = RotasChamadaCasa.BUSCA,
         arguments = listOf(navArgument("estabelecimentoId") { type = NavType.StringType }),
     ) { entrada ->
+        if (!habilitada) {
+            LaunchedEffect(Unit) { navController.popBackStack() }
+            return@composable
+        }
         RotaProtegida(guardaBiometrico) {
             val estabelecimentoId = entrada.arguments?.getString("estabelecimentoId").orEmpty()
             val viewModel: BuscaDeProfissionaisViewModel = koinViewModel(parameters = { parametersOf(estabelecimentoId) })
@@ -222,6 +277,10 @@ private fun NavGraphBuilder.rotasDaBuscaDeProfissionais(
             navArgument("funcaoId") { type = NavType.StringType },
         ) + RotasChamadaCasa.argumentoDeHorario,
     ) { entrada ->
+        if (!habilitada) {
+            LaunchedEffect(Unit) { navController.popBackStack() }
+            return@composable
+        }
         RotaProtegida(guardaBiometrico) {
             val funcaoId = entrada.arguments?.getString("funcaoId").orEmpty()
             val horario = RotasChamadaCasa.horarioDaRota(
@@ -232,6 +291,7 @@ private fun NavGraphBuilder.rotasDaBuscaDeProfissionais(
                 estabelecimentoId = entrada.arguments?.getString("estabelecimentoId").orEmpty(),
                 servicoMembros = servicoMembros,
                 aoVoltar = { navController.popBackStack() },
+                aoAbrirFonte = { url -> abrirForaDoApp(intentParaPagina(url), AvisoDeAberturaExterna.semNavegador(url)) },
                 aoPreparar = { vaga ->
                     vaga.escolherFuncao(funcaoId)
                     horario?.let {

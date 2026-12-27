@@ -56,6 +56,23 @@ class MinhasVagasAcoesDaVagaTest {
     }
 
     @Test
+    fun `com a presenca de alguem confirmada a vaga nao pode mais ser cancelada, mesmo antes do inicio`() {
+        fun com(id: String, vararg posicoes: PosicaoNoPainelDto) =
+            vaga(id, "2026-11-12T21:00:00Z", "2026-11-13T03:00:00Z", estado = "preenchida").copy(posicoes = posicoes.toList())
+        fun posicao(estado: String, verificacao: String?) =
+            PosicaoNoPainelDto(id = "p-$estado-$verificacao", estado = estado, verificacao = verificacao, emAtraso = false)
+        val itens = itens(
+            com("presente", posicao("confirmada", null), posicao("confirmada", "verificado")),
+            com("cumprida", posicao("cumprida", null)),
+            com("esperando", posicao("confirmada", "pendente"), posicao("aberta", null)),
+        )
+
+        assertFalse(itens.getValue("presente").podeCancelar)
+        assertFalse(itens.getValue("cumprida").podeCancelar)
+        assertTrue(itens.getValue("esperando").podeCancelar)
+    }
+
+    @Test
     fun `so a vaga encerrada, cancelada ou com o fim no passado pode ser republicada`() {
         val itens = itens(
             vaga("futura", "2026-11-12T21:00:00Z", "2026-11-13T03:00:00Z"),

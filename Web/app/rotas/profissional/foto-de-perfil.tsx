@@ -1,18 +1,26 @@
 import { type SubmitEvent, useEffect, useRef, useState } from "react";
 import { Form, Link, redirect, useNavigation, useSubmit } from "react-router";
 
+import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
+import { ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { prepararFoto } from "../../foto/preparar";
 import { lerConfiguracaoDoApp } from "../../servidor/configuracao";
 import { fotoDesteAmbiente, fotoEnviarLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { type ClienteDaFoto, enviarFoto, lerFormularioDaFoto, lerFoto, removerFotos } from "../../servidor/profissional/foto";
 import { lerMeuPerfil } from "../../servidor/profissional/perfil";
+import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
+import { profissionalCadastro } from "../../textos/profissional-cadastro";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/foto-de-perfil";
 
 const t = textos.profissional.foto;
 const tp = textos.profissional.perfil;
 const tv = textos.profissional.vagas;
+
+/** O aviso de sucesso vem do endereço: o envio que cai depois dele abre a dúvida e o tira (ver `pwa/sem-internet.tsx`). */
+export const handle = { duvidaSemResposta: true };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -60,7 +68,7 @@ type Falha = keyof typeof t.falhas;
  * "remover" vale sempre; "enviar" só com a chave do Worker e o recurso ligado para a web (o servidor do Frila só recusa
  * quando está desligado em todas as plataformas, então quem confere a plataforma é a web).
  */
-export async function action({ context, request }: Route.ActionArgs): Promise<{ de: "enviar" | "remover"; falha: Falha }> {
+export async function action({ context, request }: Route.ActionArgs): Promise<{ de: "enviar" | "remover"; falha: Falha; duvida?: true }> {
   const sessao = exigirSessao(context);
   // Só o envio é multipart (remover é urlencoded): com a chave desligada, a foto é recusada sem o corpo ser lido.
   if (!fotoEnviarLigado() && request.headers.get("Content-Type")?.toLowerCase().startsWith("multipart/")) {
@@ -74,10 +82,11 @@ export async function action({ context, request }: Route.ActionArgs): Promise<{ 
   if (!cliente) return { de, falha: "indisponivel" };
 
   if (de === "remover") {
-    const feito = await removerFotos(cliente);
+    const envio = acompanharEnvio(cliente.api);
+    const feito = await removerFotos({ ...cliente, api: envio.api });
     if (feito.ok) throw redirect("/perfil/foto?feito=removida");
     if (feito.motivo === "sem_sessao") throw redirect("/entrar");
-    return { de, falha: feito.motivo };
+    return envio.comDuvida({ de, falha: feito.motivo });
   }
 
   if (formulario.get("intencao") !== "enviar") return { de, falha: "indisponivel" };
@@ -90,7 +99,7 @@ export async function action({ context, request }: Route.ActionArgs): Promise<{ 
   const feito = await enviarFoto(cliente, new Uint8Array(await arquivo.arrayBuffer()));
   if (feito.ok) throw redirect("/perfil/foto?feito=enviada");
   if (feito.motivo === "sem_sessao") throw redirect("/entrar");
-  return { de, falha: feito.motivo };
+  return { de, falha: feito.motivo, ...(feito.semResposta ? { duvida: true as const } : {}) };
 }
 
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
@@ -125,9 +134,10 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
 
   const indo = navegacao.formData?.get("intencao");
   const ocupado = preparando || navegacao.state !== "idle";
-  const falhaDoServidor = actionData !== dispensada && actionData?.de === "enviar" ? actionData.falha : null;
+  const certa = semDuvida(actionData);
+  const falhaDoServidor = actionData !== dispensada && certa?.de === "enviar" ? certa.falha : null;
   const falhaDoEnvio = ocupado ? null : (falhaLocal?.falha ?? falhaDoServidor);
-  const falhaDaRemocao = !ocupado && actionData?.de === "remover" ? actionData.falha : null;
+  const falhaDaRemocao = !ocupado && certa?.de === "remover" ? certa.falha : null;
   const situacao = !midia ? null : ligado ? t.estado[midia.estado as keyof typeof t.estado] : { titulo: t.guardada, texto: t.recursoDesligadoComFoto };
 
   useEffect(() => setPronto(true), []);
@@ -174,12 +184,13 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.foto} para="tela" avisos={["feito"]} />
       {estado !== "ok" ? (
         <>
           <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
           {estado === "sem_perfil" ? (
             <Link to="/perfil/cadastro" className={`${classeDoBotao} inline-flex items-center justify-center`}>
-              {textos.profissionalCadastro.abrir}
+              {profissionalCadastro.abrir}
             </Link>
           ) : null}
         </>
@@ -223,9 +234,9 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
                 />
               </label>
               {falhaDoEnvio ? (
-                <p key={falhaLocal?.vez ?? "servidor"} id="erro-da-foto" role="alert" className="font-semibold">
+                <ErroDoCampo key={falhaLocal?.vez ?? "servidor"} id="erro-da-foto">
                   {t.falhas[falhaDoEnvio]}
-                </p>
+                </ErroDoCampo>
               ) : null}
               <noscript>
                 <p className="font-semibold">{t.semJavaScript}</p>
@@ -243,9 +254,9 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
               {!ligado && !midia ? <p>{t.falhas.recurso_desligado}</p> : null}
               {ligado ? <p>{t.envioIndisponivel}</p> : null}
               {falhaDoEnvio ? (
-                <p role="alert" className="font-semibold">
+                <ErroGeral>
                   {t.falhas[falhaDoEnvio]}
-                </p>
+                </ErroGeral>
               ) : null}
             </>
           )}
@@ -265,9 +276,9 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
           ) : null}
           {/* Sem JavaScript o <details> volta fechado: o motivo da recusa fica à vista. */}
           {falhaDaRemocao ? (
-            <p role="alert" className="font-semibold">
+            <ErroGeral>
               {t.falhas[falhaDaRemocao]}
-            </p>
+            </ErroGeral>
           ) : null}
         </>
       )}

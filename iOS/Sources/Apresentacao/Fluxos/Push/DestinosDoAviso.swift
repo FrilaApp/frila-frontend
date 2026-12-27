@@ -51,8 +51,9 @@ enum BuscaDaVagaDoAviso: Equatable {
     }
 }
 
-/// A vaga de um aviso (#8). Se ainda dá para pegar, é o detalhe de sempre. Se não dá, é a tela de
-/// vaga indisponível, a não ser que a vaga já seja de quem tocou: aí o destino é o turno dela.
+/// A vaga aberta por um aviso (#8), pela aba Candidaturas ou pela lista de vagas. Se ainda dá para pegar, é o detalhe
+/// de sempre. Se não dá, é a tela de vaga indisponível, a não ser que a vaga já seja de quem tocou: aí o destino é o
+/// turno dela.
 struct DestinoDaVagaDoAviso<Conteudo: View>: View {
     @State private var detalhe: DetalheVagaViewModel
     @State private var busca = BuscaDaVagaDoAviso.pendente
@@ -61,10 +62,12 @@ struct DestinoDaVagaDoAviso<Conteudo: View>: View {
     private let candidatar: (CandidaturaViewModel) async -> Void
     private let voltarParaLista: () -> Void
     private let rotuloDoVoltar: String?
+    private let naoEncontradaNoDetalhe: Bool
     private let turno: (Turno) -> Conteudo
 
     /// `voltarParaLista` leva de volta à lista de onde a pessoa veio. No toque no push é a lista
     /// de vagas; quem abre a vaga pela aba Candidaturas volta para ela, e passa o rótulo do botão.
+    /// `naoEncontradaNoDetalhe`: o `404` fica no aviso do próprio detalhe, que é o que a lista de vagas mostra.
     init(
         vagaID: UUID,
         api: any ApiCliente,
@@ -72,6 +75,7 @@ struct DestinoDaVagaDoAviso<Conteudo: View>: View {
         candidatar: @escaping (CandidaturaViewModel) async -> Void,
         voltarParaLista: @escaping () -> Void,
         rotuloDoVoltar: String? = nil,
+        naoEncontradaNoDetalhe: Bool = false,
         @ViewBuilder turno: @escaping (Turno) -> Conteudo
     ) {
         _detalhe = State(initialValue: DetalheVagaViewModel(vagaID: vagaID, api: api))
@@ -80,11 +84,12 @@ struct DestinoDaVagaDoAviso<Conteudo: View>: View {
         self.candidatar = candidatar
         self.voltarParaLista = voltarParaLista
         self.rotuloDoVoltar = rotuloDoVoltar
+        self.naoEncontradaNoDetalhe = naoEncontradaNoDetalhe
         self.turno = turno
     }
 
     var body: some View {
-        if let motivo = IndisponibilidadeDaVaga(detalhe.estado) {
+        if let motivo {
             switch busca {
             case .pendente:
                 EstadoCarregando()
@@ -102,6 +107,11 @@ struct DestinoDaVagaDoAviso<Conteudo: View>: View {
                 AreaDeCandidatura(vaga: vaga, api: api, candidatar: candidatar)
             }
         }
+    }
+
+    private var motivo: IndisponibilidadeDaVaga? {
+        let motivo = IndisponibilidadeDaVaga(detalhe.estado)
+        return naoEncontradaNoDetalhe && motivo == .naoEncontrada ? nil : motivo
     }
 
     private var vaga: Vaga? {

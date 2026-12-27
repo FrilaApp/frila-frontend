@@ -16,6 +16,7 @@ public struct AreaDeCandidatura: View {
     /// Presente quando a área está presa ao rodapé do detalhe: o aviso vai para cima do botão, no rodapé.
     @Environment(AvisosDoDetalhe.self) private var quadro: AvisosDoDetalhe?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.abrirTurnoAceito) private var abrirTurno
     private let api: (any ApiCliente)?
     private let candidatar: (CandidaturaViewModel) async -> Void
 
@@ -33,7 +34,10 @@ public struct AreaDeCandidatura: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: FrilaEspaco.item) {
-            if let candidaturaID = viewModel.candidaturaPendente {
+            if let turnoID = viewModel.turnoConfirmado, let abrirTurno {
+                BotaoPrimario(verbatim: TextosChamadaDireta.verTurno) { abrirTurno(turnoID) }
+                    .accessibilityIdentifier("ver-meu-turno")
+            } else if let candidaturaID = viewModel.candidaturaPendente {
                 CandidaturaEnviada(candidaturaID: candidaturaID, api: api, compacta: true) {
                     viewModel.candidaturaRetirada()
                     retirouAgora = true
@@ -61,9 +65,11 @@ public struct AreaDeCandidatura: View {
         .task { await viewModel.conferirCandidatura() }
         .onChange(of: aviso, initial: true) { _, novo in quadro?.publicar(novo, de: Self.donoDosAvisos) }
         .onChange(of: viewModel.candidaturaPendente != nil, initial: true) { _, enviada in quadro?.candidaturaEnviada = enviada }
+        .onChange(of: viewModel.turnoConfirmado != nil, initial: true) { _, confirmado in quadro?.confirmado = confirmado }
         .onDisappear {
             quadro?.publicar(nil, de: Self.donoDosAvisos)
             quadro?.candidaturaEnviada = false
+            quadro?.confirmado = false
         }
     }
 

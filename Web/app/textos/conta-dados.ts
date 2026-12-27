@@ -45,7 +45,7 @@ export const contaDados = {
     excluirMesmoAssim: "Excluir mesmo assim",
     semApple:
       "Se excluir sem confirmar na Apple, o Frila pode continuar na lista do Iniciar sessão com a Apple. Para tirar, no iPhone: Ajustes, seu nome, Iniciar sessão com a Apple. No navegador: account.apple.com, Início de sessão e segurança, Iniciar sessão com a Apple.",
-    sessaoMudou: "Nada foi excluído: a conta ou a sessão neste navegador mudou depois que esta tela foi aberta. Confira e confirme de novo.",
+    sessaoMudou: "Esta conta não foi excluída: a conta ou a sessão neste navegador mudou depois que esta tela foi aberta. Confira e confirme de novo.",
     janelaDaAppleFechou: "Se a janela da Apple fechou sem você confirmar, sua conta NÃO foi excluída. Você pode tentar de novo.",
     voltaDaApple: {
       cancelada: "Você cancelou a confirmação na Apple. Sua conta não foi excluída.",

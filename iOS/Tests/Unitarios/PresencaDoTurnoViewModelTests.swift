@@ -544,6 +544,23 @@ struct PresencaDoTurnoViewModelTests {
         #expect(presenca.checkin == .naFila(.init(instante: cena.toque, distanciaMetros: 150, manual: false)))
     }
 
+    @Test("Chegada guardada sem internet: a folha do bloqueio não oferece cancelar, mesmo antes do início")
+    func chegadaGuardadaNoAvisoDoBloqueio() async throws {
+        let cena = try await Cena.montar()
+        let presenca = cena.viewModel(cena.leitor(a: 150))
+        let tela = MeuTurnoViewModel(turno: cena.turno, api: cena.api, relogio: cena.relogio, presenca: presenca)
+        let marcado = TurnoDePe(turno: cena.turno)
+        let daTela = CancelamentoDaTela.doProfissional(tela)
+        #expect(marcado.temBotaoDeCancelar(pelaTela: daTela, agora: cena.relogio.agora))
+
+        cena.api.semRede = true
+        await presenca.iniciar(.checkin)
+
+        #expect(marcado.daParaCancelar(agora: cena.relogio.agora), "para o servidor o turno nem começou")
+        #expect(!marcado.temBotaoDeCancelar(pelaTela: daTela, agora: cena.relogio.agora))
+        #expect(marcado.temBotaoDeCancelar(pelaTela: nil, agora: cena.relogio.agora), "fora da tela do turno, vale o servidor")
+    }
+
     @Test("Sem rede e sem GPS, o check-in manual também entra na fila, sem distância")
     func manualSemRede() async throws {
         let cena = try await Cena.montar()
@@ -715,6 +732,19 @@ struct PermissaoDeLocalizacaoDoAppTests {
         .deletingLastPathComponent()
 
     private static let chavesDeSempre = ["NSLocationAlwaysAndWhenInUseUsageDescription", "NSLocationAlwaysUsageDescription"]
+
+    @Test("O pedido de localização cita os três usos: check-in, código da casa e check-out")
+    func pedidoCitaTodosOsUsos() throws {
+        let chave = "NSLocationWhenInUseUsageDescription"
+        let base = try #require(Bundle.main.infoDictionary?[chave] as? String)
+        // O texto traduzido (InfoPlist.xcstrings) é o que o iPhone mostra; sem tradução, vale o do Info.plist.
+        let mostrado = try #require(Bundle.main.object(forInfoDictionaryKey: chave) as? String)
+        for texto in [base, mostrado] {
+            for uso in ["check-in", "código da casa", "check-out"] {
+                #expect(texto.contains(uso), "falta \(uso) em: \(texto)")
+            }
+        }
+    }
 
     @Test("O Info.plist do app instalado declara só a permissão 'ao usar', com a chave CheckIn, e nunca a 'sempre'")
     func infoPlistDoApp() throws {
@@ -911,5 +941,41 @@ struct TextosDaPresencaTests {
         #expect(comum.podeFazerCheckout)
         comum.definir(isentoDaJanela: false)
         #expect(!comum.podeFazerCheckout)
+    }
+
+    @Test("Conta de demonstração faz check-in e check-out num turno dias à frente; a conta comum espera a hora", arguments: [2, 14])
+    @MainActor
+    func contaDeDemonstracaoSemJanelaDoCheckin(diasAntes: Int) async throws {
+        let cena = try await Cena.montar()
+        func nova(isenta: Bool) -> ViewModel {
+            ViewModel(turno: cena.turno, api: cena.api, localizacao: cena.leitor(a: 50), fila: cena.fila, relogio: cena.relogio,
+                      pontoDaVaga: cena.ponto, isentoDaJanela: isenta)
+        }
+        let comum = nova(isenta: false), demo = nova(isenta: true)
+        cena.relogio.avancar(cena.turno.vaga.periodo.inicio.addingTimeInterval(Double(-diasAntes) * 86_400).timeIntervalSince(cena.relogio.agora))
+
+        #expect(!comum.podeFazerCheckin)
+        #expect(comum.checkinAntecipadoDemais)
+        await comum.iniciar(.checkin)
+        #expect(comum.checkin == .naoFeito)
+
+        #expect(demo.podeFazerCheckin)
+        #expect(!demo.checkinAntecipadoDemais)
+
+        // A tela também pode avisar depois de abrir, quando a conta chega.
+        comum.definir(isentoDaJanela: true)
+        #expect(comum.podeFazerCheckin)
+        #expect(!comum.checkinAntecipadoDemais)
+        comum.definir(isentoDaJanela: false)
+        #expect(!comum.podeFazerCheckin)
+
+        // O toque de verdade chega ao fim: a chegada fica registrada e a saída aparece em seguida.
+        await demo.iniciar(.checkin)
+        guard case .registrado = demo.checkin else {
+            Issue.record("a chegada devia ficar registrada: \(demo.checkin) \(demo.mensagemDeErro ?? "")")
+            return
+        }
+        #expect(!demo.podeFazerCheckin)
+        #expect(demo.podeFazerCheckout)
     }
 }

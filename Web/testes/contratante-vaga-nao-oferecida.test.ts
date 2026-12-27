@@ -47,8 +47,11 @@ it.each([
   ["lugar reaberto por atraso, a menos de 1 hora do fim", [QUEM_FALTOU, ABERTA], 3, 0.9],
   ["o servidor já tirou o lugar vazio", [lugar("cancelada")], 3, 0.5],
   ["quem estava no lugar saiu e ele não reabriu", [QUEM_FALTOU], 3, 0.5],
-])("%s, sem ninguém confirmado: Encerrada, com a frase, uma vez em cada tela", async (_caso, posicoes, comecou, acaba) => {
-  const { painel, vaga } = await telas(posicoes, comecou, acaba);
+  // D49: "Encerrar o turno" a menos de 1 hora do fim não reabre o lugar, e o servidor deixa a vaga como preenchida até o fim.
+  ["a casa encerrou o turno de quem não veio, a menos de 1 hora do fim", [QUEM_FALTOU], 0.3, 0.5, "preenchida"],
+  ["o mesmo, na vaga que nasceu de uma chamada", [QUEM_FALTOU], 0.3, 0.5, "preenchida", "chamada_direta"],
+])("%s, sem ninguém confirmado: Encerrada, com a frase, uma vez em cada tela", async (_caso, posicoes, comecou, acaba, estado?: string, origem?: string) => {
+  const { painel, vaga } = await telas(posicoes, comecou, acaba, origem, estado);
   expect(painel).toContain(`${situacao.encerrada} (1)`);
   for (const tela of [painel, vaga]) {
     expect(tela.split(FRASE)).toHaveLength(2);

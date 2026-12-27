@@ -165,6 +165,15 @@ describe("APP-01..08: documento nas rotas Web", () => {
     expect(conflito).toContain(emUso); expect(conflito).toContain("mailto:suporte@frilabr.com");
   });
 
+  it("429 limite_excedido ao informar documento mostra espera de uma hora com link do suporte", async () => {
+    mundo.env.LOGIN_DOCUMENTO = "ligado";
+    const dados = await carregarDocumento(args({}, "/app/conta/documento", true));
+    const html = await tela(Documento, dados, { erro: "limite_excedido" });
+    expect(html).toContain("Você tentou muitas vezes. Espere uma hora e tente de novo.");
+    expect(html).not.toContain("Não foi possível salvar o documento agora.");
+    expect(html).toContain("mailto:suporte@frilabr.com");
+  });
+
   it("middleware cobra logo após checkout e flag OFF não consulta minha_conta", async () => {
     mundo.env.LOGIN_DOCUMENTO = "ligado";
     const id = "11111111-1111-4111-8111-111111111111";

@@ -1,5 +1,5 @@
 import Foundation
-import FrilaApresentacao
+@testable import FrilaApresentacao
 @testable import FrilaDados
 import FrilaDominio
 import Testing
@@ -22,8 +22,12 @@ private actor ServidorDaBusca: FonteDaBuscaDeProfissionais {
     private var erroDaPagina: ErroDaApi?
     private(set) var paginasSeguintesPedidas = 0
     private let comMaisPaginas: Bool
+    /// Quantas pessoas a primeira página devolve.
+    private let quantos: Int
     /// F-040: recusa de vez (`422 campo_invalido`, nada criado) o pedido com este recado e o dessas pessoas.
     private let recadoRecusado: String?
+    /// Com `recadoRecusado`: só o pedido dessas pessoas é recusado (vazio, o de qualquer uma).
+    private let soDe: Set<UUID>
     private let recusar: Set<UUID>
     /// F-040: o pedido dessas pessoas termina incerto SEM criar nada (uma vez por pessoa).
     private var semRede: Set<UUID>
@@ -31,12 +35,15 @@ private actor ServidorDaBusca: FonteDaBuscaDeProfissionais {
     private let pedeRecorrencia: Set<UUID>
 
     init(segura: Bool = false, perdeAoAbrir: Bool = true, perder: Set<UUID> = [], comMaisPaginas: Bool = false,
-         recadoRecusado: String? = nil, recusar: Set<UUID> = [], semRede: Set<UUID> = [], pedeRecorrencia: Set<UUID> = []) {
+         recadoRecusado: String? = nil, soDe: Set<UUID> = [], recusar: Set<UUID> = [], semRede: Set<UUID> = [], pedeRecorrencia: Set<UUID> = [],
+         quantos: Int = 2) {
+        self.quantos = quantos
         self.segura = segura
         self.perdeAoAbrir = perdeAoAbrir
         self.perder = perder
         self.comMaisPaginas = comMaisPaginas
         self.recadoRecusado = recadoRecusado
+        self.soDe = soDe
         self.recusar = recusar
         self.semRede = semRede
         self.pedeRecorrencia = pedeRecorrencia
@@ -68,8 +75,7 @@ private actor ServidorDaBusca: FonteDaBuscaDeProfissionais {
             throw erroDaPagina ?? ErroDaApi(codigo: .cursorInvalido)
         }
         let base = filtro.funcaoID == DadosDaBusca.garcom ? 1 : 2
-        return PaginaBuscaProfissionais(itens: [DadosDaBusca.pessoa(base, funcaoID: filtro.funcaoID),
-                                                DadosDaBusca.pessoa(base + 1, funcaoID: filtro.funcaoID)],
+        return PaginaBuscaProfissionais(itens: (base..<base + quantos).map { DadosDaBusca.pessoa($0, funcaoID: filtro.funcaoID) },
                                         proximoCursor: comMaisPaginas ? "pagina-2" : nil)
     }
 
@@ -83,9 +89,11 @@ private actor ServidorDaBusca: FonteDaBuscaDeProfissionais {
            let aberta = abertas.first(where: { $0.funcaoID == trabalho.funcaoID && $0.periodo == trabalho.periodo }) {
             throw ErroDaApi(codigo: .trabalhoJaAberto, detalhes: aberta.vagaID.uuidString.lowercased())
         }
-        if recusar.contains(pedido.profissionalID) || (recadoRecusado != nil && pedido.recado == recadoRecusado) {
+        if recadoRecusado != nil, pedido.recado == recadoRecusado, soDe.isEmpty || soDe.contains(pedido.profissionalID) {
             throw ErroDaApi(codigo: .campoInvalido, detalhes: "recado")
         }
+        // Recusa definitiva de uma pessoa só, por outro campo: o recado é igual para todas e para o envio inteiro.
+        if recusar.contains(pedido.profissionalID) { throw ErroDaApi(codigo: .campoInvalido, detalhes: "vaga_id") }
         if pedeRecorrencia.contains(pedido.profissionalID) && !pedido.confirmoRecorrencia {
             throw ErroDaApi(codigo: .recorrenciaNaoConfirmada)
         }
@@ -402,7 +410,7 @@ struct BuscaUmTrabalhoPorServicoEHorarioTests {
         return false
     }
 
-    @Test("1º envio recusado de vez para TODOS (422 no recado), sem vaga: a busca fica livre e a correção sai com o trabalho e o recado novos")
+    @Test("1º envio com o recado recusado: para na 1ª pessoa, a frase aparece uma vez, a seleção fica e a correção sai com o que for novo")
     func recusaDefinitivaNoPrimeiroEnvioLiberaABusca() async throws {
         let servidor = ServidorDaBusca(recadoRecusado: "Recado recusado")
         let vm = BuscaDeProfissionaisViewModel(fonte: servidor, estabelecimentoID: casaID)
@@ -411,7 +419,10 @@ struct BuscaUmTrabalhoPorServicoEHorarioTests {
         vm.alternarSelecao(um)
         vm.alternarSelecao(dois)
         await vm.chamar(trabalho: try trabalho(inicio: sexta), recado: "Recado recusado")
-        #expect(recusadaDeVez(vm.resultadosDaChamada[um]) && recusadaDeVez(vm.resultadosDaChamada[dois]))
+        #expect(vm.avisoDoRecado == TextosDeRecusa.enviar)
+        #expect(vm.resultadosDaChamada.isEmpty, "a frase não se repete em cada pessoa")
+        #expect(await servidor.pedidos.count == 1, "o mesmo recado não vai para as outras")
+        #expect(vm.estaSelecionado(um) && vm.estaSelecionado(dois))
         #expect(await servidor.vagasCriadas().isEmpty)
         #expect(!vm.temEnvioRegistrado && vm.trabalhoEnviado == nil && vm.recadoEnviado == nil, "sem vaga: a tela abre a folha")
         let antes = await servidor.pedidos.count
@@ -424,8 +435,27 @@ struct BuscaUmTrabalhoPorServicoEHorarioTests {
         #expect(primeiro.trabalho?.valor == Dinheiro(centavos: 25_000), "sai o trabalho da folha corrigida, não o recusado")
         #expect(rodada.allSatisfy { $0.recado == "Recado corrigido" })
         #expect(enviada(vm.resultadosDaChamada[um]) != nil && enviada(vm.resultadosDaChamada[dois]) != nil)
+        #expect(vm.avisoDoRecado == nil)
         #expect(vm.trabalhoEnviado == corrigido && vm.recadoEnviado == "Recado corrigido")
         #expect(await servidor.vagasCriadas().count == 1)
+    }
+
+    @Test("Recado recusado depois de uma chamada enviada: quem já foi chamado continua chamado e a outra fica escolhida")
+    func recadoRecusadoNoMeio() async throws {
+        let um = DadosDaBusca.id(1), dois = DadosDaBusca.id(2)
+        let servidor = ServidorDaBusca(recadoRecusado: "Recado", soDe: [dois])
+        let vm = BuscaDeProfissionaisViewModel(fonte: servidor, estabelecimentoID: casaID)
+        try await buscar(vm, em: sexta)
+        for pessoa in [um, dois] { vm.alternarSelecao(pessoa) }
+        let doGarcom = try trabalho(inicio: sexta)
+
+        await vm.chamar(trabalho: doGarcom, recado: "Recado")
+
+        #expect(enviada(vm.resultadosDaChamada[um]) != nil)
+        #expect(vm.resultadosDaChamada[dois] == nil)
+        #expect([um, dois].allSatisfy(vm.estaSelecionado))
+        #expect(vm.avisoDoRecado == TextosDeRecusa.enviar)
+        #expect(vm.temEnvioRegistrado && vm.trabalhoEnviado == doGarcom, "há vaga: o trabalho guardado fica")
     }
 
     @Test("DINHEIRO: 1 só selecionado e ele termina INCERTO: o trabalho e o recado guardados ficam")
@@ -506,7 +536,7 @@ struct BuscaUmTrabalhoPorServicoEHorarioTests {
         await nova.chamar(trabalho: doGarcom, recado: "Recado recusado")
         let ultimo = try #require(await servidor.pedidos.last)
         #expect(ultimo.vagaID == vaga && ultimo.trabalho == nil, "a recusa veio no pedido pelo vaga_id")
-        #expect(recusadaDeVez(nova.resultadosDaChamada[dois]) && !nova.travadoPeloIncerto)
+        #expect(nova.avisoDoRecado != nil && nova.resultadosDaChamada[dois] == nil && !nova.travadoPeloIncerto)
         #expect(nova.temEnvioRegistrado && nova.trabalhoEnviado == doGarcom && nova.recadoEnviado == "Recado recusado")
     }
 
@@ -525,5 +555,221 @@ struct BuscaUmTrabalhoPorServicoEHorarioTests {
         #expect(recusadaDeVez(vm.resultadosDaChamada[um]) && !vm.travadoPeloIncerto, "agora a recusa é definitiva")
         #expect(await servidor.vagasCriadas().isEmpty)
         #expect(vm.temEnvioRegistrado && vm.trabalhoEnviado == doGarcom && vm.recadoEnviado == "Recado")
+    }
+
+    // MARK: - Correção do recado recusado (Revisor, lote 3)
+
+    @Test("DINHEIRO: A recebeu, B recusado, C não saiu; a correção manda só B e C, com o recado novo, a mesma vaga e a chave de B",
+          arguments: [false, true])
+    func correcaoSoParaQuemNaoRecebeu(refazendoABusca: Bool) async throws {
+        let um = DadosDaBusca.id(1), dois = DadosDaBusca.id(2), tres = DadosDaBusca.id(3)
+        let servidor = ServidorDaBusca(recadoRecusado: "Ruim", soDe: [dois], quantos: 3)
+        let vm = BuscaDeProfissionaisViewModel(fonte: servidor, estabelecimentoID: casaID)
+        try await buscar(vm, em: sexta)
+        for pessoa in [um, dois, tres] { vm.alternarSelecao(pessoa) }
+        let doGarcom = try trabalho(inicio: sexta)
+        await vm.chamar(trabalho: doGarcom, recado: "Ruim")
+        let vaga = try #require(enviada(vm.resultadosDaChamada[um])).vagaID
+        let antes = await servidor.pedidos
+        #expect(antes.map(\.profissionalID) == [um, dois] && vm.avisoDoRecado == TextosDeRecusa.enviar)
+
+        if refazendoABusca {
+            try await buscar(vm, em: sexta)
+            #expect(vm.avisoDoRecado == TextosDeRecusa.enviar, "a recusa é do envio guardado, não da tela")
+            #expect(enviada(vm.resultadosDaChamada[um]) != nil, "quem já recebeu volta marcado")
+            for pessoa in [um, dois, tres] { vm.alternarSelecao(pessoa) }
+        }
+        await vm.corrigirRecado("Bom \n")
+
+        let correcao = Array(await servidor.pedidos.dropFirst(antes.count))
+        #expect(correcao.map(\.profissionalID) == [dois, tres], "quem já recebeu não é chamado de novo")
+        #expect(correcao.allSatisfy { $0.recado == "Bom" && $0.vagaID == vaga && $0.trabalho == nil })
+        #expect(correcao.first?.chave == antes.last?.chave, "a chave de B não muda")
+        #expect(await servidor.vagasCriadas() == [vaga])
+        #expect(vm.avisoDoRecado == nil && vm.trabalhoEnviado == doGarcom && vm.recadoEnviado == "Bom")
+    }
+
+    @Test("DINHEIRO: resposta perdida e recusa na repetição; a correção sai com a mesma chave e cria uma chamada só")
+    func respostaPerdidaERecusaNaRepeticao() async throws {
+        let um = DadosDaBusca.id(1)
+        let servidor = ServidorDaBusca(recadoRecusado: "Ruim", semRede: [um])
+        let vm = BuscaDeProfissionaisViewModel(fonte: servidor, estabelecimentoID: casaID)
+        try await buscar(vm, em: sexta)
+        vm.alternarSelecao(um)
+        let doGarcom = try trabalho(inicio: sexta)
+        await vm.chamar(trabalho: doGarcom, recado: "Ruim")
+        await vm.reenviar()
+        #expect(vm.avisoDoRecado == TextosDeRecusa.enviar && !vm.travadoPeloIncerto && vm.temEnvioRegistrado)
+
+        await vm.corrigirRecado("Bom")
+
+        let pedidos = await servidor.pedidos
+        #expect(pedidos.count == 3 && Set(pedidos.map(\.chave)).count == 1, "a mesma chave do começo ao fim")
+        #expect(pedidos.last?.recado == "Bom" && pedidos.last?.trabalho == pedidos.first?.trabalho)
+        #expect(enviada(vm.resultadosDaChamada[um]) != nil && vm.avisoDoRecado == nil)
+        #expect(await servidor.vagasCriadas().count == 1)
+    }
+
+    @Test("A região e a recusa são do envio: outro horário não herda, e quem nem saiu vai com a região do 1º envio")
+    func regiaoERecusaSaoDoEnvio() async throws {
+        let um = DadosDaBusca.id(1), dois = DadosDaBusca.id(2)
+        let servidor = ServidorDaBusca(recadoRecusado: "Ruim", semRede: [um])
+        let vm = BuscaDeProfissionaisViewModel(fonte: servidor, estabelecimentoID: casaID)
+        vm.regiaoID = 1
+        try await buscar(vm, em: sexta)
+        for pessoa in [um, dois] { vm.alternarSelecao(pessoa) }
+        await vm.chamar(trabalho: try trabalho(inicio: sexta), recado: "Ruim")
+        await vm.reenviar()
+        #expect(vm.avisoDoRecado != nil)
+
+        vm.regiaoID = 2
+        try await buscar(vm, em: sabado)
+        #expect(vm.avisoDoRecado == nil && !vm.temEnvioRegistrado && vm.recadoEmCorrecao == nil)
+        vm.alternarSelecao(dois)
+        await vm.chamar(trabalho: try trabalho(inicio: sabado))
+        #expect(await servidor.pedidos.last?.regiaoID == 2)
+
+        vm.regiaoID = 3
+        try await buscar(vm, em: sexta)
+        #expect(vm.avisoDoRecado == TextosDeRecusa.enviar)
+        vm.alternarSelecao(dois)
+        await vm.corrigirRecado("Bom")
+        let ultimo = try #require(await servidor.pedidos.last)
+        #expect(ultimo.profissionalID == dois && ultimo.regiaoID == 1 && ultimo.recado == "Bom")
+    }
+
+    @Test("Fechar a folha de correção sem enviar mantém o aviso, a seleção e o que foi escrito, e nada sai")
+    func fecharACorrecaoMantemTudo() async throws {
+        let um = DadosDaBusca.id(1), dois = DadosDaBusca.id(2)
+        let servidor = ServidorDaBusca(recadoRecusado: "Ruim", soDe: [dois])
+        let vm = BuscaDeProfissionaisViewModel(fonte: servidor, estabelecimentoID: casaID)
+        try await buscar(vm, em: sexta)
+        for pessoa in [um, dois] { vm.alternarSelecao(pessoa) }
+        await vm.chamar(trabalho: try trabalho(inicio: sexta), recado: "Ruim")
+        #expect(vm.recadoEmCorrecao == "Ruim")
+        let antes = await servidor.pedidos.count
+
+        vm.escreverNaCorrecao("Ruim, mas pela metade")
+
+        #expect(vm.recadoEmCorrecao == "Ruim, mas pela metade" && vm.avisoDoRecado != nil)
+        #expect(vm.selecionados == [um, dois] && vm.recadoEnviado == "Ruim")
+        #expect(await servidor.pedidos.count == antes)
+        try await buscar(vm, em: sexta)
+        #expect(vm.recadoEmCorrecao == "Ruim, mas pela metade")
+    }
+
+    @Test("Depois da correção, quem faltava é recusado por outro motivo: o aviso do recado sai")
+    func outraRecusaDepoisDaCorrecaoTiraOAviso() async throws {
+        let um = DadosDaBusca.id(1), dois = DadosDaBusca.id(2)
+        let servidor = ServidorDaBusca(recadoRecusado: "Ruim", soDe: [dois], recusar: [dois])
+        let vm = BuscaDeProfissionaisViewModel(fonte: servidor, estabelecimentoID: casaID)
+        try await buscar(vm, em: sexta)
+        for pessoa in [um, dois] { vm.alternarSelecao(pessoa) }
+        await vm.chamar(trabalho: try trabalho(inicio: sexta), recado: "Ruim")
+        #expect(vm.avisoDoRecado != nil)
+
+        await vm.corrigirRecado("Bom")
+
+        #expect(recusadaDeVez(vm.resultadosDaChamada[dois]) && vm.avisoDoRecado == nil)
+    }
+
+    @Test("Vaga aberta com outros termos confirmados e recado recusado: a correção mostra o valor da vaga, não o digitado")
+    func correcaoMostraOValorDaVagaConfirmada() async throws {
+        let servidor = ServidorDaBusca(recadoRecusado: "Ruim")
+        let primeira = BuscaDeProfissionaisViewModel(fonte: servidor, estabelecimentoID: casaID)
+        try await buscar(primeira, em: sexta)
+        primeira.alternarSelecao(DadosDaBusca.id(1))
+        await primeira.chamar(trabalho: try trabalho(inicio: sexta))
+
+        let nova = BuscaDeProfissionaisViewModel(fonte: servidor, estabelecimentoID: casaID)
+        try await buscar(nova, em: sexta)
+        nova.alternarSelecao(DadosDaBusca.id(2))
+        await nova.chamar(trabalho: try trabalho(inicio: sexta, valor: 25_000), recado: "Ruim")
+        await nova.confirmarTermosDaVagaAberta()
+
+        #expect(nova.avisoDoRecado != nil && nova.valorDoEnvio == Dinheiro(centavos: DadosDaBusca.valor))
+    }
+
+    @Test("Folha de correção: só o tamanho do recado segura o envio, contado como o banco (a bandeira vale 2)")
+    func folhaDeCorrecaoContaComoOBanco() throws {
+        let folha = RascunhoDaChamadaDaBusca(correcaoDe: try trabalho(inicio: sexta), valor: Dinheiro(centavos: DadosDaBusca.valor),
+                                             recado: String(repeating: "a", count: 298) + "🇧🇷", aviso: TextosDeRecusa.enviar)
+        #expect(folha.podeEnviar && folha.avisoDoRecado == TextosDeRecusa.enviar)
+
+        folha.recado = String(repeating: "a", count: 299) + "🇧🇷"
+
+        #expect(folha.recado.count == 300 && folha.oQueFalta == TextosChamadaDireta.recadoLongo)
+    }
+
+    // MARK: - Quem já recebeu não sai de novo enquanto a tela existir
+
+    @Test("DINHEIRO: corrigir com só quem já recebeu não manda nada; refeita a busca, A não sai e B usa a mesma chave")
+    func corrigirComSoQuemRecebeuERefazer() async throws {
+        let um = DadosDaBusca.id(1), dois = DadosDaBusca.id(2), tres = DadosDaBusca.id(3)
+        let servidor = ServidorDaBusca(recadoRecusado: "Ruim", soDe: [dois], quantos: 3)
+        let vm = BuscaDeProfissionaisViewModel(fonte: servidor, estabelecimentoID: casaID)
+        try await buscar(vm, em: sexta)
+        for pessoa in [um, dois, tres] { vm.alternarSelecao(pessoa) }
+        await vm.chamar(trabalho: try trabalho(inicio: sexta), recado: "Ruim")
+        let antes = await servidor.pedidos
+        for pessoa in [dois, tres] { vm.alternarSelecao(pessoa) }
+        vm.escreverNaCorrecao("Bom")
+
+        await vm.corrigirRecado("Bom")
+
+        #expect(await servidor.pedidos.count == antes.count, "não há a quem mandar")
+        #expect(vm.avisoDoRecado == TextosDeRecusa.enviar && vm.recadoEmCorrecao == "Bom" && vm.recadoEnviado == "Ruim")
+
+        try await buscar(vm, em: sexta)
+        #expect(vm.avisoDoRecado != nil && vm.recadoEmCorrecao == "Bom")
+        for pessoa in [um, dois, tres] { vm.alternarSelecao(pessoa) }
+        await vm.corrigirRecado("Bom")
+
+        let depois = Array(await servidor.pedidos.dropFirst(antes.count))
+        #expect(depois.map(\.profissionalID) == [dois, tres])
+        #expect(depois.first?.chave == antes.last?.chave)
+    }
+
+    @Test("DINHEIRO: corrigir com B e C e refazer: quem recebeu não sai, e B segue com a mesma chave enquanto não recebeu")
+    func corrigirERefazerMantemAChaveDeQuemFalta() async throws {
+        let um = DadosDaBusca.id(1), dois = DadosDaBusca.id(2), tres = DadosDaBusca.id(3)
+        let servidor = ServidorDaBusca(recadoRecusado: "Ruim", soDe: [dois], recusar: [dois], quantos: 3)
+        let vm = BuscaDeProfissionaisViewModel(fonte: servidor, estabelecimentoID: casaID)
+        try await buscar(vm, em: sexta)
+        for pessoa in [um, dois, tres] { vm.alternarSelecao(pessoa) }
+        await vm.chamar(trabalho: try trabalho(inicio: sexta), recado: "Ruim")
+        let chaveDeB = await servidor.pedidos.last?.chave
+        await vm.corrigirRecado("Bom")
+        #expect(enviada(vm.resultadosDaChamada[tres]) != nil && recusadaDeVez(vm.resultadosDaChamada[dois]))
+        let antes = await servidor.pedidos.count
+
+        try await buscar(vm, em: sexta)
+        #expect(enviada(vm.resultadosDaChamada[um]) != nil && enviada(vm.resultadosDaChamada[tres]) != nil)
+        for pessoa in [um, dois, tres] { vm.alternarSelecao(pessoa) }
+        await vm.reenviar()
+
+        let depois = Array(await servidor.pedidos.dropFirst(antes))
+        #expect(depois.map(\.profissionalID) == [dois] && depois.first?.chave == chaveDeB)
+    }
+
+    @Test("Sem recusa nenhuma: refazer a busca e escolher quem já recebeu não chama de novo; outro horário é outra chamada")
+    func refazerNaoChamaDeNovoQuemRecebeu() async throws {
+        let um = DadosDaBusca.id(1), dois = DadosDaBusca.id(2)
+        let servidor = ServidorDaBusca()
+        let vm = BuscaDeProfissionaisViewModel(fonte: servidor, estabelecimentoID: casaID)
+        try await buscar(vm, em: sexta)
+        for pessoa in [um, dois] { vm.alternarSelecao(pessoa) }
+        await vm.chamar(trabalho: try trabalho(inicio: sexta))
+
+        try await buscar(vm, em: sexta)
+        for pessoa in [um, dois] {
+            #expect(enviada(vm.resultadosDaChamada[pessoa]) != nil)
+            vm.alternarSelecao(pessoa)
+        }
+        await vm.reenviar()
+        #expect(await servidor.pedidos.count == 2)
+
+        try await buscar(vm, em: sabado)
+        #expect(vm.resultadosDaChamada.isEmpty, "a marca é do serviço e horário")
     }
 }

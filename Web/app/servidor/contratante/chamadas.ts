@@ -6,10 +6,11 @@
 import type { Api } from "../api";
 import { type ChamadaResumo, listarChamadas } from "../profissional/chamadas";
 import { ehUuid } from "./publicar-vaga";
+import { faltaNaVaga } from "./vagas";
 
 const prazo = () => AbortSignal.timeout(8000);
 
-export type FalhaNaChamada = "indisponivel_agora" | "vaga_encerrada" | "selecao_sem_antecedencia" | "recurso_desligado" | "conta_suspensa" | "sem_permissao" | "nao_encontrada" | "sem_sessao" | "indisponivel";
+export type FalhaNaChamada = "indisponivel_agora" | "vaga_encerrada" | "selecao_sem_antecedencia" | "recurso_desligado" | "conta_suspensa" | "sem_permissao" | "nao_encontrada" | "sem_sessao" | "indisponivel" | "sem_endereco_ou_responsavel";
 export type GestoNaChamada = { ok: true } | { ok: false; motivo: FalhaNaChamada };
 
 function recusa(status: number, erro: { code?: string; details?: string | null } | undefined): FalhaNaChamada {
@@ -18,6 +19,7 @@ function recusa(status: number, erro: { code?: string; details?: string | null }
   if (status === 403) return erro?.details === "recurso_desligado" ? "recurso_desligado" : erro?.details === "conta_suspensa" ? "conta_suspensa" : "sem_permissao";
   if (status === 409) return erro?.code === "vaga_encerrada" ? "vaga_encerrada" : "indisponivel_agora";
   if (status === 422 && erro?.code === "selecao_sem_antecedencia") return "selecao_sem_antecedencia";
+  if (status === 422 && faltaNaVaga(erro)) return "sem_endereco_ou_responsavel";
   return "indisponivel";
 }
 

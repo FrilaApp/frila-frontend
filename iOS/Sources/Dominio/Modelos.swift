@@ -234,8 +234,8 @@ public struct ServicoOferecido: Codable, Hashable, Sendable {
         try exigir(duracaoTipicaH == nil || (unidade == .evento && duracaoTipicaH.map { (1...24).contains($0) } == true), "duracao_tipica_h")
         try exigir(atePessoas == nil || (unidade == .evento && atePessoas.map { (1...2000).contains($0) } == true), "ate_pessoas")
         try exigir(unidade == .porPessoa ? minimoPessoas.map { (1...2000).contains($0) } == true : minimoPessoas == nil, "minimo_pessoas")
-        try exigir(unidade == .pacote ? descricaoPacote.map { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.count <= 120 } == true : descricaoPacote == nil, "descricao_pacote")
-        try exigir((itensInclusos?.count ?? 0) <= 300, "inclui")
+        try exigir(unidade == .pacote ? descricaoPacote.map { !$0.aparadoParaEnvio.isEmpty && $0.tamanhoNoServidor <= 120 } == true : descricaoPacote == nil, "descricao_pacote")
+        try exigir((itensInclusos?.tamanhoNoServidor ?? 0) <= 300, "inclui")
         let ids = especialidadeIDs ?? []
         try exigir(ids.count <= 8 && Set(ids).count == ids.count, "especialidade_ids")
     }
@@ -1231,8 +1231,24 @@ public struct CancelamentoDaPosicao: Codable, Hashable, Sendable {
     public init(causa: CausaDoCancelamento, falta: Bool, motivo: String?, canceladaEm: Date) {
         self.causa = causa
         self.falta = falta
-        self.motivo = motivo
+        self.motivo = Self.semDadoDeSaude(motivo)
         self.canceladaEm = canceladaEm
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let campos = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(causa: try campos.decode(CausaDoCancelamento.self, forKey: .causa),
+                  falta: try campos.decode(Bool.self, forKey: .falta),
+                  motivo: try campos.decodeIfPresent(String.self, forKey: .motivo),
+                  canceladaEm: try campos.decode(Date.self, forKey: .canceladaEm))
+    }
+
+    /// A casa não vê dado de saúde: o motivo antigo "Problema de saúde" vira "Imprevisto pessoal", sem o detalhe que
+    /// vinha depois dos dois-pontos. Vale para o que chega do servidor e para o painel guardado no aparelho.
+    private static func semDadoDeSaude(_ motivo: String?) -> String? {
+        let antigo = motivo?.trimmingCharacters(in: .whitespacesAndNewlines)
+            .range(of: "Problema de saúde", options: [.anchored, .caseInsensitive, .diacriticInsensitive])
+        return antigo == nil ? motivo : "Imprevisto pessoal"
     }
 }
 
@@ -1309,8 +1325,25 @@ extension VagaNoPainel {
         return republicavelEmUrgencia > 0
     }
 
+    /// As posições que contam no total da vaga. O painel traz também a cancelada (para dizer a causa):
+    /// reaberta, o mesmo lugar viria duas vezes, e quem parou de procurar fechou os vazios. Vazia (vaga
+    /// cancelada, ou parou sem ninguém), a tela não mostra contagem: diz só o estado.
+    public var posicoesNaContagem: [PosicaoNoPainel] { posicoes.filter { $0.estado != .cancelada } }
+
     /// Quantas posições ainda esperam alguém.
     public var posicoesAbertas: Int { posicoes.count { $0.estado == .aberta } }
+
+    /// Nasceu de uma chamada direta e está sem ninguém: o servidor não a mostra a mais ninguém (0.2.55), e só chamar outra
+    /// pessoa ou publicar para todos a preenche.
+    public var soPorChamada: Bool {
+        vaga.origem == .chamadaDireta && estado == .publicada
+            && !posicoes.contains { $0.estado == .confirmada || $0.estado == .cumprida }
+    }
+
+    /// Por que caiu a última posição que alguém ocupou; `nil` se ninguém chegou a ocupar.
+    public var causaDaUltimaSaida: CausaDoCancelamento? {
+        posicoes.filter { $0.estado == .cancelada }.compactMap(\.cancelamento).max { $0.canceladaEm < $1.canceladaEm }?.causa
+    }
 
     /// A vaga de seleção com posição aberta a 24 h ou menos do início: a posição é reposta em
     /// urgência (`RegraDaSelecao`), e a casa não escolhe candidato nela.
@@ -1708,15 +1741,18 @@ public struct RecursosDoApp: Codable, Equatable, Sendable {
     public let buscaProfissionais: Bool
     /// Campo de CPF no cadastro profissional (contrato 0.2.124). Ausente vale desligado.
     public let documentoProfissionalObrigatorio: Bool
+    /// O texto "Para comparar" ao publicar a vaga (contrato 0.2.142). Desligado, o app nem pede a tabela.
+    public let valorSugerido: Bool
 
     public init(fotoDePerfil: Bool = false, chamadaDireta: Bool = false, perfilRico: Bool = false, checkinPorCodigo: Bool = false,
-                buscaProfissionais: Bool = false, documentoProfissionalObrigatorio: Bool = false) {
+                buscaProfissionais: Bool = false, documentoProfissionalObrigatorio: Bool = false, valorSugerido: Bool = false) {
         self.fotoDePerfil = fotoDePerfil
         self.chamadaDireta = chamadaDireta
         self.perfilRico = perfilRico
         self.checkinPorCodigo = checkinPorCodigo
         self.buscaProfissionais = buscaProfissionais && chamadaDireta
         self.documentoProfissionalObrigatorio = documentoProfissionalObrigatorio
+        self.valorSugerido = valorSugerido
     }
 
     /// Chave ausente vale `false` (contrato 0.2.54): um valor guardado antes de uma chave nova ainda se lê.
@@ -1728,6 +1764,7 @@ public struct RecursosDoApp: Codable, Equatable, Sendable {
         checkinPorCodigo = try c.decodeIfPresent(Bool.self, forKey: .checkinPorCodigo) ?? false
         buscaProfissionais = (try c.decodeIfPresent(Bool.self, forKey: .buscaProfissionais) ?? false) && chamadaDireta
         documentoProfissionalObrigatorio = try c.decodeIfPresent(Bool.self, forKey: .documentoProfissionalObrigatorio) ?? false
+        valorSugerido = try c.decodeIfPresent(Bool.self, forKey: .valorSugerido) ?? false
     }
 
     public static let desligados = RecursosDoApp()

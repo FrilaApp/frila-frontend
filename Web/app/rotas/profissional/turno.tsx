@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { registrarEvento } from "../../servidor/eventos";
@@ -10,9 +11,12 @@ import { avaliarACasa } from "../../servidor/profissional/avaliacao";
 import { distanciaDoFormulario, marcarChegada, marcarSaida, validarCodigo } from "../../servidor/profissional/presenca";
 import { avisarACaminho, cancelamentoDoTurno, desistirDoTurno, listarMeusTurnos } from "../../servidor/profissional/turnos";
 import { enderecoNaTela } from "../../servidor/removido";
+import { acompanharEnvio } from "../../servidor/sem-resposta";
+import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
+import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { textos } from "../../textos/pt-BR";
 import { FormularioDaAvaliacao } from "../avaliacao-do-turno";
-import { digitoSobrando, normalizarCodigoOtp } from "../passo-codigo-otp";
+import { digitoSobrando, normalizarCodigoOtp } from "../../componentes/codigo-otp";
 import type { Route } from "./+types/turno";
 import { FormularioDePresenca } from "./localizacao";
 
@@ -20,8 +24,11 @@ const t = textos.profissional.turno;
 const tt = textos.profissional.turnos;
 const tv = textos.profissional.vagas;
 
-/** A resposta desta tela é só uma mensagem: se a rede cai no envio seguinte, a antiga não volta (ver sem-internet.tsx). */
-export const handle = { respostaSoMensagem: true };
+/**
+ * A resposta desta tela é só uma mensagem: se a rede cai no envio seguinte, a antiga não volta (ver sem-internet.tsx). O
+ * envio sem resposta, o primeiro também, mostra a caixa de onde conferir, e não só a faixa.
+ */
+export const handle = { respostaSoMensagem: true, duvidaSemResposta: true };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -76,7 +83,8 @@ export async function loader({ context, params }: Route.LoaderArgs) {
 
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
-  const api = apiDoUsuario(sessao);
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
+  const api = envio.api;
   const formulario = await request.formData();
   const intencao = formulario.get("intencao");
   if (intencao === "avaliar") {
@@ -88,7 +96,7 @@ export async function action({ context, request }: Route.ActionArgs) {
     const avaliacao = resultado.ok ? ("registrada" as const) : resultado.motivo;
     if (avaliacao === "sem_sessao") throw redirect("/entrar");
     if (resultado.ok) registrarEvento(sessao, "avaliacao_enviada", { turno_id: String(formulario.get("turno_id") ?? "") });
-    return { avaliacao };
+    return envio.comDuvida({ avaliacao });
   }
   if (intencao === "chegar" || intencao === "validar" || intencao === "encerrar") {
     const turnoId = String(formulario.get("turno_id") ?? "");
@@ -122,18 +130,19 @@ export async function action({ context, request }: Route.ActionArgs) {
       : resultado.motivo === "sem_sessao"
         ? ("indisponivel" as const)
         : resultado.motivo;
-    return { presenca, ...deNovo };
+    return envio.comDuvida({ presenca, ...deNovo });
   }
   if (intencao === "desistir") {
-    const desistencia = await desistirDoTurno(api, String(formulario.get("posicao_id") ?? ""), String(formulario.get("motivo") ?? ""));
+    const motivo = String(formulario.get("motivo") ?? "");
+    const desistencia = await desistirDoTurno(api, String(formulario.get("posicao_id") ?? ""), motivo);
     const resultado = desistencia.ok ? (desistencia.falta ? ("desistiu_com_falta" as const) : ("desistiu" as const)) : desistencia.motivo;
     if (resultado === "sem_sessao") throw redirect("/entrar");
-    return { resultado };
+    return envio.comDuvida(resultado === "motivo_curto" || resultado === "motivo_recusado" ? { resultado, motivo } : { resultado });
   }
   const aviso = await avisarACaminho(api, String(formulario.get("turno_id") ?? ""));
   const resultado = aviso.ok ? ("a_caminho" as const) : aviso.motivo;
   if (resultado === "sem_sessao") throw redirect("/entrar");
-  return { resultado };
+  return envio.comDuvida({ resultado });
 }
 
 /** Os limites do contrato (`fazer_checkin`), como nos apps: até 200 m a chegada vale pela distância; o código pede 50 m. */
@@ -155,6 +164,9 @@ const AVISO_DO_ESTADO = {
 /** O próprio lugar do toque mostra o resultado: o campo do código, "Presença confirmada", "Saída registrada", "Sua resposta". */
 const JA_APARECE_ONDE_TOCOU = new Set<string>(["chegada", "verificada", "saida", "registrada"]);
 
+/** As respostas que não são recusa (presença, avaliação e envios do turno): o resto aparece como erro. */
+const DEU_CERTO = new Set<string>(["chegada", "chegada_sem_codigo", "verificada", "ja_confirmada", "saida", "registrada", "a_caminho", "desistiu", "desistiu_com_falta"]);
+
 /** Por quanto tempo a chegada libera o código da casa (contrato, `fazer_checkin`: 900 segundos). */
 const CHEGADA_LIBERA_O_CODIGO_MS = 900_000;
 
@@ -163,7 +175,9 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
   const { estado, turno } = loaderData;
   const enviando = useNavigation().state !== "idle";
   const semPosicao = actionData && "semPosicao" in actionData ? actionData.semPosicao : undefined;
-  const presenca = actionData && "presenca" in actionData && !semPosicao ? actionData.presenca : undefined;
+  // Sem a resposta do servidor, nada do que o envio faria é afirmado nem negado.
+  const certa = semDuvida(actionData);
+  const presenca = certa && "presenca" in certa && !semPosicao ? certa.presenca : undefined;
   // Com a tela parada além do prazo, a casa já não consegue gerar o código, e quem espera na porta precisa do botão.
   const [respostaVencida, setRespostaVencida] = useState<typeof actionData>();
   const fim = turno?.fim;
@@ -188,17 +202,22 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
   // Duas recusas iguais seguidas: com o mesmo elemento na tela, o leitor de tela fica mudo na segunda.
   const [recusas, setRecusas] = useState({ ultima: actionData, vez: 0 });
   if (recusas.ultima !== actionData) setRecusas({ ultima: actionData, vez: recusas.vez + 1 });
-  const avaliacao = actionData && "avaliacao" in actionData ? actionData.avaliacao : undefined;
-  const resultado = actionData && "resultado" in actionData ? actionData.resultado : undefined;
+  const avaliacao = certa && "avaliacao" in certa ? certa.avaliacao : undefined;
+  const resultado = certa && "resultado" in certa ? certa.resultado : undefined;
+  const erroDoMotivo = resultado === "motivo_recusado";
+  const mostrarMotivoNoCampo = erroDoMotivo && Boolean(turno?.podeDesistir);
+  const motivoDigitado = actionData && "motivo" in actionData ? actionData.motivo : "";
   const avisoDoTopo =
-    erroDoCodigo || chegadaVencida ? null : presenca ? t.presenca[presenca] : avaliacao ? t.avaliacao[avaliacao] : resultado ? t.resultado[resultado] : null;
+    erroDoCodigo || chegadaVencida || mostrarMotivoNoCampo ? null : presenca ? t.presenca[presenca] : avaliacao ? t.avaliacao[avaliacao] : resultado ? t.resultado[resultado] : null;
   // Os formulários ficam abaixo do aviso, e a página mantém a rolagem: sem isto, no celular o toque parecia não responder.
-  const aviso = useRef<HTMLParagraphElement>(null);
+  const aviso = useRef<HTMLParagraphElement & HTMLDivElement>(null);
+  const campoMotivo = useRef<HTMLTextAreaElement>(null);
   // Na nova chegada, o botão tocado some, e o campo do código fica acima dele.
   const jaAparece = !deNovo && JA_APARECE_ONDE_TOCOU.has(presenca ?? avaliacao ?? "");
   useEffect(() => {
-    if (actionData && !jaAparece && aviso.current) focarNoMeioDaTela(aviso.current);
-  }, [actionData, jaAparece]);
+    const alvo = mostrarMotivoNoCampo ? campoMotivo.current : !jaAparece ? aviso.current : null;
+    if (actionData && alvo) focarNoMeioDaTela(alvo);
+  }, [actionData, mostrarMotivoNoCampo, jaAparece]);
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
@@ -212,15 +231,23 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
       ) : (
         <>
           <h1 className="font-titulo text-3xl font-bold">{turno.funcao}</h1>
-          {avisoDoTopo ? (
+          <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.turno} para="tela" />
+          {avisoDoTopo && DEU_CERTO.has(presenca ?? avaliacao ?? resultado ?? "") ? (
             <p key={recusas.vez} ref={aviso} tabIndex={-1} role="status" className="font-semibold">
               {avisoDoTopo}
             </p>
+          ) : avisoDoTopo ? (
+            <ErroGeral key={recusas.vez} ref={aviso} tabIndex={-1}>
+              {avisoDoTopo}
+            </ErroGeral>
           ) : null}
           {resultado === "presenca_confirmada" ? (
-            <Link to={`/suporte/${turno.id}`} className={classeDoLink}>
-              {textos.suporte.link}
-            </Link>
+            <>
+              <p>{textos.suporte.depoisDaRecusa}</p>
+              <Link to={`/suporte/${turno.id}`} className={classeDoLink}>
+                {textos.suporte.link}
+              </Link>
+            </>
           ) : null}
           <dl className="rounded-cartao border border-borda bg-superficie p-4">
             <dt className="font-semibold">{t.quando}</dt>
@@ -291,9 +318,9 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
                     />
                   </label>
                   {erroDoCodigo ? (
-                    <p key={recusas.vez} id="erro-do-codigo" role="alert" className="font-semibold">
+                    <ErroDoCampo key={recusas.vez} id="erro-do-codigo">
                       {erroDoCodigo}
-                    </p>
+                    </ErroDoCampo>
                   ) : null}
                   <button type="submit" disabled={enviando} className={classeDoBotao}>
                     {enviando ? t.enviando : t.confirmarPresenca}
@@ -379,14 +406,22 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
                 {t.semDadoDeSaude}
               </p>
               <textarea
+                ref={campoMotivo}
                 id="motivo"
                 name="motivo"
                 required
                 minLength={3}
                 rows={3}
+                defaultValue={motivoDigitado}
+                aria-invalid={mostrarMotivoNoCampo ? true : undefined}
                 aria-describedby="regra-da-desistencia quem-le-o-motivo sem-dado-de-saude"
                 className="w-full rounded-controle border border-borda bg-superficie p-3 text-lg"
               />
+              {mostrarMotivoNoCampo ? (
+                <ErroDoCampo id="erro-do-motivo">
+                  {t.resultado.motivo_recusado}
+                </ErroDoCampo>
+              ) : null}
               <button type="submit" disabled={enviando} className={classeDoBotaoSecundario}>
                 {enviando ? t.enviando : t.desistir}
               </button>

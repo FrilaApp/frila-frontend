@@ -76,6 +76,7 @@ class TextosExclusaoDeContaParidadeIosTest {
     @Test
     fun `a tela final nao promete apagar tudo (so existe no Android)`() {
         assertEquals("Turnos cancelados: 2. Seu acesso foi apagado. Os outros dados saem ou ficam conforme a seção 6 da Política de Privacidade.", TextosExclusaoDeConta.concluidaResumo(2))
+        assertEquals("Seu acesso foi apagado. Os outros dados saem ou ficam conforme a seção 6 da Política de Privacidade.", TextosExclusaoDeConta.concluidaResumo(0))
         assertEquals("Sua conta foi excluída. Seu acesso foi apagado. Os outros dados saem ou ficam conforme a seção 6 da Política de Privacidade.", TextosExclusaoDeConta.CONCLUIDA_SEM_RESUMO)
     }
 }

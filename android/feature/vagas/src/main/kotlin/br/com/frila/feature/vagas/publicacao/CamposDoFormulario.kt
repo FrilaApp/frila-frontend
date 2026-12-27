@@ -18,16 +18,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.runtime.remember
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
+import br.com.frila.core.designsystem.componentes.FrilaSeletorDeDataDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -165,6 +165,7 @@ internal fun SeletorDeInstante(
     textoDeConfirmar: String,
     textoDeCancelar: String,
     aoMudar: (Instant) -> Unit,
+    agoraParaLimiteDeDias: Instant? = null,
 ) {
     var escolhendoData by rememberSaveable { mutableStateOf(false) }
     var escolhendoHora by rememberSaveable { mutableStateOf(false) }
@@ -208,21 +209,18 @@ internal fun SeletorDeInstante(
     }
 
     if (escolhendoData) {
-        val estadoDoSeletor = rememberDatePickerState(initialSelectedDateMillis = dataParaSeletorUtcMs(instante))
-        DatePickerDialog(
-            onDismissRequest = { escolhendoData = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        estadoDoSeletor.selectedDateMillis?.let { aoMudar(trocarData(instante, it)) }
-                        escolhendoData = false
-                    },
-                ) { Text(textoDeConfirmar) }
-            },
-            dismissButton = { TextButton(onClick = { escolhendoData = false }) { Text(textoDeCancelar) } },
-        ) {
-            DatePicker(state = estadoDoSeletor, title = { Text(rotuloData, modifier = Modifier.padding(FrilaEspacamento.bloco)) })
+        val datasSelecionaveis = remember(agoraParaLimiteDeDias) {
+            agoraParaLimiteDeDias?.let { datasSelecionaveisInicioVaga(it) } ?: DatePickerDefaults.AllDates
         }
+        FrilaSeletorDeDataDialog(
+            dataInicialUtcMs = dataParaSeletorUtcMs(instante),
+            aoConfirmar = { aoMudar(trocarData(instante, it)) },
+            aoFechar = { escolhendoData = false },
+            textoDeConfirmar = textoDeConfirmar,
+            textoDeCancelar = textoDeCancelar,
+            titulo = rotuloData,
+            datasSelecionaveis = datasSelecionaveis,
+        )
     }
 
     if (escolhendoHora) {

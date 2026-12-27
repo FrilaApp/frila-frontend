@@ -1,3 +1,5 @@
+import { TEXTO_RECUSADO_PUBLICAR } from "./texto-recusado";
+
 /**
  * Textos da escala em lote do lado da casa (3.3): um evento e várias vagas de uma vez. Os rótulos de cada vaga são os
  * do publicar vaga (`textos.contratante.publicar`); aqui ficam só os do evento, da lista de vagas e das recusas da escala.
@@ -23,7 +25,8 @@ export const contratanteEscala = {
   publicadaUma: "Escala publicada: 1 vaga. Os profissionais são avisados em até 30 segundos.",
   irAoPainel: "Ver no painel",
   erros: {
-    nome: "Dê um nome ao evento, de 3 a 100 letras, sem termos que não podem ser publicados.",
+    nome: "Dê um nome ao evento, de 3 a 100 letras.",
+    nomeRecusado: TEXTO_RECUSADO_PUBLICAR,
     data: "Informe o dia do evento.",
     posicoes: "Informe de 1 a 100 pessoas.",
     temErro: "Confira os campos marcados antes de publicar. Nada foi publicado.",

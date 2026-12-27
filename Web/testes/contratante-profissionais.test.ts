@@ -10,11 +10,11 @@ import { filtrarEOrdenar, lerFiltros } from "../app/rotas/contratante/profission
 import { caminhoDeVolta } from "../app/servidor/contratante/perfil-profissional";
 import { somarPorProfissional } from "../app/servidor/contratante/profissionais";
 import type { TurnoDaCasa } from "../app/servidor/contratante/turno/turnos";
-import { textos } from "../app/textos/pt-BR";
+import { contratanteProfissionais } from "../app/textos/contratante-profissionais";
 import textoDoWrangler from "../wrangler.jsonc?raw";
 import { argumentos, CASA, ok, OUTRA_CASA, recusa, redirecionamento } from "./contratante-apoio";
 
-const t = textos.contratanteProfissionais;
+const t = contratanteProfissionais;
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 const chave = vi.hoisted(() => ({ ligada: true }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, profissionaisDaCasaLigado: () => chave.ligada }));
@@ -359,11 +359,24 @@ describe("profissionais da casa: quem abre e a chave", () => {
     expect(semChave).not.toContain("/casa/profissionais");
   });
 
-  it("no wrangler.jsonc: ligada no teste e ausente em producao", () => {
+  it("no wrangler.jsonc: ligada no teste e em producao, onde só existem as variáveis desta lista", () => {
     const semComentarios = textoDoWrangler.replace(/^\/\*[\s\S]*?\*\//, "").replace(/^\s*\/\/.*$/gm, "");
     const config = JSON.parse(semComentarios) as { vars: Record<string, string>; env: { producao: { vars: Record<string, string> } } };
     expect(config.vars.PROFISSIONAIS_DA_CASA).toBe("ligado");
-    expect(config.env.producao.vars).not.toHaveProperty("PROFISSIONAIS_DA_CASA");
+    const { vars } = config.env.producao;
+    expect(vars.PROFISSIONAIS_DA_CASA).toBe("ligado");
+    // Pelos nomes, e não pelo valor: variável nova em producao, com o valor que for, só passa se alguém a puser aqui de propósito.
+    expect(Object.keys(vars).sort()).toEqual([
+      "AMBIENTE",
+      "APPLE_SERVICES_ID",
+      "GOOGLE_DIRETO_CLIENT_ID",
+      "IP_VISITANTE_HMAC_ID",
+      "PARAR_DE_PROCURAR",
+      "PROFISSIONAIS_DA_CASA",
+      "VAGA_PUBLICA_NO_INDICE",
+      "VALOR_PARA_COMPARAR",
+      "WEB_LIGADA",
+    ]);
   });
 });
 

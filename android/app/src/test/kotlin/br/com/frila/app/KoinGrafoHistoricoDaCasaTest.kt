@@ -1,5 +1,7 @@
 package br.com.frila.app
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import br.com.frila.core.localizacao.ProvedorDeLocalizacao
 import br.com.frila.core.rede.ServicoTurnos
 import br.com.frila.feature.perfil.EstadoHistorico
@@ -15,9 +17,14 @@ import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -43,6 +50,7 @@ class KoinGrafoHistoricoDaCasaTest : KoinTest {
 
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
     private val consultas = CopyOnWriteArrayList<String>()
+    private val viewModels = mutableListOf<ViewModel>()
 
     private val turnoJson = """
         [{"id": "t1", "posicao_id": "posicao-t1",
@@ -78,23 +86,28 @@ class KoinGrafoHistoricoDaCasaTest : KoinTest {
 
     @AfterEach
     fun depois() {
+        runBlocking {
+            viewModels.forEach { it.viewModelScope.coroutineContext[Job]?.cancelAndJoin() }
+            viewModels.clear()
+        }
         encerrarOsClientesDoTeste()
         stopKoin()
         Dispatchers.resetMain()
     }
 
     @Test
-    fun `com o id da casa o grafo le meus_turnos pelo estabelecimento_id e so oferece CSV`() {
-        val vm = get<HistoricoDeTurnosViewModel> { parametersOf("casa-1") }
+    fun `com o id da casa o grafo le meus_turnos pelo estabelecimento_id e so oferece CSV`() = runBlocking {
+        val vm = get<HistoricoDeTurnosViewModel> { parametersOf("casa-1") }.also { viewModels += it }
         val pasta = Files.createTempDirectory("hist-casa").toFile()
         try {
             vm.escolher(FormatoExportacao.PDF)
             vm.exportar(pasta)
-            // `exportar` lança em viewModelScope e a rede simulada responde em outra thread: espera o arquivo ou o fim com erro.
-            val limite = System.currentTimeMillis() + 5_000
-            while (vm.estado.value.arquivoParaCompartilhar == null && vm.estado.value.estado !is EstadoHistorico.Erro &&
-                vm.estado.value.estado != EstadoHistorico.SemTurnos && System.currentTimeMillis() < limite
-            ) Thread.sleep(20)
+            // `exportar` lança em viewModelScope e a rede simulada responde em outra thread: aguarda o término via StateFlow.
+            withTimeout(5_000) {
+                vm.estado.first {
+                    it.arquivoParaCompartilhar != null || it.estado is EstadoHistorico.Erro || it.estado == EstadoHistorico.SemTurnos
+                }
+            }
 
             assertEquals(listOf(FormatoExportacao.CSV), vm.formatosDisponiveis)
             assertTrue(consultas.any { it.contains("meus_turnos") && it.contains("estabelecimento_id=casa-1") }, "esperava estabelecimento_id=casa-1 em $consultas")
@@ -106,7 +119,7 @@ class KoinGrafoHistoricoDaCasaTest : KoinTest {
 
     @Test
     fun `sem o id o grafo entrega o historico do profissional, CSV e PDF`() {
-        val vm = get<HistoricoDeTurnosViewModel>()
+        val vm = get<HistoricoDeTurnosViewModel>().also { viewModels += it }
 
         assertEquals(listOf(FormatoExportacao.CSV, FormatoExportacao.PDF), vm.formatosDisponiveis)
     }

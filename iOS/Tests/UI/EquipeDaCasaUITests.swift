@@ -42,12 +42,13 @@ final class EquipeDaCasaUITests: XCTestCase {
         XCTAssertTrue(elemento("conta-tenho-um-convite", em: app).waitForExistence(timeout: Espera.aparecer), "As linhas da casa devem aparecer na Conta")
     }
 
-    /// Rola até o elemento ficar inteiro na tela, entre a barra e a base.
+    /// Rola até o elemento ficar inteiro na tela, entre a barra e a base, e tocável.
     private func trazer(_ elemento: XCUIElement, em app: XCUIApplication) {
+        _ = elemento.waitForExistence(timeout: Espera.aparecer)
         let janela = app.windows.firstMatch.frame
         for _ in 0..<14 {
             let quadro = elemento.frame
-            if elemento.exists, quadro.minY > 130, quadro.maxY < janela.height - 150 { return }
+            if elemento.exists, elemento.isHittable, quadro.minY > 130, quadro.maxY < janela.height - 150 { return }
             if elemento.exists, quadro.minY <= 130 { app.swipeDown(velocity: .slow) } else { app.swipeUp(velocity: .slow) }
         }
     }
@@ -217,17 +218,23 @@ final class EquipeDaCasaUITests: XCTestCase {
         tocar(app.buttons["equipe-confirmar-cancelar"])
         voltar(app)
 
-        tocar(elemento("conta-trocar-de-casa", em: app))
+        let trocarDeCasa = elemento("conta-trocar-de-casa", em: app)
+        trazer(trocarDeCasa, em: app)
+        tocar(trocarDeCasa)
         XCTAssertTrue(elemento("trocar-casa-30000000-0000-0000-0000-000000000001", em: app).waitForExistence(timeout: Espera.aparecer))
         capturar("trocar-de-casa", ax5: true)
         voltar(app)
 
-        tocar(elemento("conta-tenho-um-convite", em: app))
+        let tenhoConvite = elemento("conta-tenho-um-convite", em: app)
+        trazer(tenhoConvite, em: app)
+        tocar(tenhoConvite)
         XCTAssertTrue(elemento("convite-campo", em: app).waitForExistence(timeout: Espera.aparecer))
         capturar("tenho-um-convite", ax5: true)
         substituirTexto(app.textFields["convite-campo"], por: "oi")
         fecharTeclado(app)
-        tocar(app.buttons["convite-aceitar"])
+        let aceitar = app.buttons["convite-aceitar"]
+        trazer(aceitar, em: app)
+        tocar(aceitar)
         XCTAssertTrue(elemento("convite-erro", em: app).waitForExistence(timeout: Espera.aparecer))
         capturar("tenho-um-convite-invalido", ax5: true)
     }

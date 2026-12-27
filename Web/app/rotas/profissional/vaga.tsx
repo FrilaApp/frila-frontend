@@ -1,21 +1,28 @@
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { registrarEvento } from "../../servidor/eventos";
 import { exigirSessao } from "../../servidor/guarda";
 import { candidatar, listarMinhasCandidaturas, retirarCandidatura, situacoesDasCandidaturas } from "../../servidor/profissional/candidaturas";
-import { formatarDistancia, formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
+import { formatarDistanciaDaVaga, formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { listarMeusTurnos } from "../../servidor/profissional/turnos";
 import { aceitaCandidatura, lerVaga } from "../../servidor/profissional/vagas";
 import { enderecoNaTela, nomeNaTela, semMarca } from "../../servidor/removido";
+import { acompanharEnvio } from "../../servidor/sem-resposta";
+import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
+import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/vaga";
 
 const t = textos.profissional.vaga;
 const tv = textos.profissional.vagas;
 
-/** A resposta desta tela é só uma mensagem: se a rede cai no envio seguinte, a antiga não volta (ver sem-internet.tsx). */
-export const handle = { respostaSoMensagem: true };
+/**
+ * A resposta desta tela é só uma mensagem: se a rede cai no envio seguinte, a antiga não volta (ver sem-internet.tsx). O
+ * envio sem resposta, o primeiro também, mostra a caixa de onde conferir, e não só a faixa.
+ */
+export const handle = { respostaSoMensagem: true, duvidaSemResposta: true };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -54,6 +61,22 @@ export async function loader({ context, params }: Route.LoaderArgs) {
           .sort((a, b) => b.criada_em.localeCompare(a.criada_em))[0] ?? null)
       : null;
   const situacao = candidatura ? (await situacoesDasCandidaturas(api, [candidatura])).get(candidatura.id) : undefined;
+  const aberta = aceitaCandidatura(vaga);
+  let turnoId: string | null = situacao === "aceita" ? (candidatura?.turno_id ?? null) : null;
+  let turnoCanceladoId: string | null = situacao?.startsWith("cancelada") ? (candidatura?.turno_id ?? null) : null;
+  // Quando não há candidatura pendente nem aceita, confere se a pessoa já tem turno confirmado/cumprido nesta vaga
+  // (ex.: urgência, chamada direta, ou candidatura anterior retirada seguida de chamada direta).
+  if (candidatura?.estado !== "pendente" && candidatura?.estado !== "aceita") {
+    const meus = await listarMeusTurnos(api);
+    const nesta = meus.estado === "ok" ? meus.turnos.filter((turno) => turno.vaga.id === vaga.id) : [];
+    const turno = nesta.find(({ estado }) => estado === "confirmada") ?? nesta.find(({ estado }) => estado === "cumprida");
+    if (turno) {
+      if (!aberta || vaga.origem === "chamada_direta") throw redirect(`/turnos/${turno.id}`);
+      turnoId = turno.id;
+    } else if (!aberta) {
+      turnoCanceladoId = nesta.find(({ estado }) => estado === "cancelada")?.id ?? null;
+    }
+  }
   return {
     estado: "ok" as const,
     vaga: {
@@ -65,7 +88,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       valor: formatarValor(vaga.valor_centavos),
       local: enderecoNaTela(vaga.local),
       regiao: vaga.regiao_administrativa,
-      distancia: vaga.distancia_km === null || vaga.distancia_km === undefined ? null : formatarDistancia(vaga.distancia_km),
+      distancia: vaga.distancia_km === null || vaga.distancia_km === undefined ? null : formatarDistanciaDaVaga(vaga.distancia_km, vaga.endereco_liberado),
       responsavel: nomeNaTela(vaga.responsavel_local),
       traje: semMarca(vaga.traje),
       observacoes: semMarca(vaga.observacoes),
@@ -73,30 +96,36 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       modo: vaga.modo,
       posicoes: vaga.posicoes_abertas,
       oculta: vaga.oculta,
-      aceitaCandidatura: aceitaCandidatura(vaga),
+      aceitaCandidatura: aberta,
     },
     candidatura: candidatura ? { id: candidatura.id, estado: candidatura.estado, situacao: situacao ?? candidatura.estado } : null,
+    turnoId,
+    turnoCanceladoId,
   };
 }
 
 /** Candidatar-se ou retirar. Sempre um envio; a regra (corrida, elegibilidade) é do servidor. */
 export async function action({ context, params, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
-  const api = apiDoUsuario(sessao);
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
+  const api = envio.api;
   const formulario = await request.formData();
   if (formulario.get("intencao") === "retirar") {
     const retirada = await retirarCandidatura(api, String(formulario.get("candidatura_id") ?? ""));
     const motivo = retirada.ok ? ("retirada" as const) : retirada.motivo;
     if (retirada.ok) registrarEvento(sessao, "candidatura_retirada", { vaga_id: params.vagaId });
     if (motivo === "sem_sessao") throw redirect("/entrar");
-    return { resultado: motivo };
+    return envio.comDuvida({ resultado: motivo });
   }
   const candidatura = await candidatar(api, params.vagaId);
   const resultado = candidatura.ok ? candidatura.estado : candidatura.motivo;
   if (candidatura.ok) registrarEvento(sessao, "candidatura_enviada", { vaga_id: params.vagaId });
   if (resultado === "sem_sessao") throw redirect("/entrar");
-  return { resultado };
+  return envio.comDuvida({ resultado });
 }
+
+/** As respostas que não são recusa: o resto aparece como erro. */
+const DEU_CERTO = new Set<string>(["confirmada", "pendente", "retirada"]);
 
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
 const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao disabled:opacity-60";
@@ -123,11 +152,14 @@ function Linha({ rotulo, valor, ajuda }: { rotulo: string; valor: string; ajuda?
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function DetalheDaVaga({ loaderData, actionData }: Route.ComponentProps) {
   const { estado, vaga, candidatura } = loaderData;
+  const turnoId = "turnoId" in loaderData ? loaderData.turnoId : null;
+  const turnoCanceladoId = "turnoCanceladoId" in loaderData ? loaderData.turnoCanceladoId : null;
   const enviando = useNavigation().state !== "idle";
+  const certa = semDuvida(actionData);
   const pendente = candidatura?.estado === "pendente";
-  // Pode se candidatar: a vaga aceita e não há candidatura de pé (retirada pode voltar, como diz o contrato).
+  // Pode se candidatar: a vaga aceita e não há candidatura de pé nem turno confirmado (retirada pode voltar, como diz o contrato).
   const podeCandidatar =
-    vaga?.aceitaCandidatura === true && (!candidatura || candidatura.estado === "retirada" || candidatura.estado === "expirada");
+    !turnoId && vaga?.aceitaCandidatura === true && (!candidatura || candidatura.estado === "retirada" || candidatura.estado === "expirada");
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
@@ -150,7 +182,7 @@ export default function DetalheDaVaga({ loaderData, actionData }: Route.Componen
             <Linha rotulo={t.casa} valor={vaga.casa} />
             <Linha
               rotulo={t.onde}
-              valor={[vaga.local, vaga.regiao, vaga.distancia ? tv.distanciaDaVaga.replace("{distancia}", vaga.distancia) : null]
+              valor={[vaga.local, vaga.regiao, vaga.distancia]
                 .filter(Boolean)
                 .join(" · ")}
             />
@@ -164,12 +196,31 @@ export default function DetalheDaVaga({ loaderData, actionData }: Route.Componen
               valor={`${vaga.modo === "urgencia" ? tv.urgencia : tv.selecao} · ${tv.posicoes.replace("{n}", String(vaga.posicoes))}`}
             />
           </dl>
-          {actionData ? (
+          <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.vaga} para="tela" />
+          {certa && DEU_CERTO.has(certa.resultado) ? (
             <p role="status" className="font-semibold">
-              {t.resultado[actionData.resultado]}
+              {t.resultado[certa.resultado]}
             </p>
+          ) : certa ? (
+            <ErroGeral focar={certa}>{t.resultado[certa.resultado]}</ErroGeral>
           ) : null}
-          {candidatura ? <p>{t.suaCandidatura[candidatura.situacao]}</p> : null}
+          {turnoId ? (
+            <>
+              <p>{t.suaCandidatura.aceita}</p>
+              <Link to={`/turnos/${turnoId}`} className={classeDoLink}>
+                {textos.profissional.chamadas.verTurno}
+              </Link>
+            </>
+          ) : candidatura ? (
+            <>
+              <p>{t.suaCandidatura[candidatura.situacao]}</p>
+              {turnoCanceladoId ? (
+                <Link to={`/turnos/${turnoCanceladoId}`} className={classeDoLink}>
+                  {textos.profissional.chamadas.verTurno}
+                </Link>
+              ) : null}
+            </>
+          ) : null}
           {podeCandidatar ? (
             <Form method="post">
               <input type="hidden" name="intencao" value="candidatar" />
@@ -187,8 +238,17 @@ export default function DetalheDaVaga({ loaderData, actionData }: Route.Componen
               </button>
             </Form>
           ) : null}
-          {vaga.aceitaCandidatura || candidatura ? null : <p role="status">{t.fechada}</p>}
-          <Link to={`/denunciar?alvo=${vaga.casaId}`} className={classeDoLink}>
+          {vaga.aceitaCandidatura || candidatura ? null : (
+            <>
+              <p role="status">{t.fechada}</p>
+              {turnoCanceladoId ? (
+                <Link to={`/turnos/${turnoCanceladoId}`} className={classeDoLink}>
+                  {textos.profissional.chamadas.verTurno}
+                </Link>
+              ) : null}
+            </>
+          )}
+          <Link to={`/denunciar?alvo=${vaga.casaId}&vaga=${vaga.id}`} className={classeDoLink}>
             {textos.profissional.moderacao.link}
           </Link>
           <Link to="/candidaturas" className={classeDoLink}>

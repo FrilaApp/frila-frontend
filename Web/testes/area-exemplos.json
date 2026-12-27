@@ -1,0 +1,1017 @@
+{
+ "entrada": {
+  "precisa_de_codigo": {
+   "status": 200,
+   "corpo": {
+    "precisa_codigo": true,
+    "reenviar_em_segundos": 0,
+    "termo_aceito": false,
+    "termo_versao": "2026-12-26"
+   }
+  },
+  "dentro": {
+   "status": 200,
+   "corpo": {
+    "precisa_codigo": false,
+    "reenviar_em_segundos": 0,
+    "termo_aceito": true,
+    "termo_versao": "2026-12-26"
+   }
+  },
+  "texto_novo": {
+   "status": 200,
+   "corpo": {
+    "precisa_codigo": false,
+    "reenviar_em_segundos": 0,
+    "termo_aceito": false,
+    "termo_versao": "2027-01-15"
+   }
+  },
+  "exemplo": {
+   "status": 404,
+   "corpo": {
+    "code": "NOT_FOUND",
+    "message": "Requested function was not found"
+   }
+  }
+ },
+ "codigo": {
+  "enviado": {
+   "status": 200,
+   "corpo": {
+    "reenviar_em_segundos": 60
+   }
+  },
+  "exemplo": {
+   "status": 404,
+   "corpo": {
+    "code": "NOT_FOUND",
+    "message": "Requested function was not found"
+   }
+  },
+  "limite_excedido": {
+   "status": 429,
+   "corpo": {
+    "code": "limite_excedido",
+    "message": "limite_excedido",
+    "details": null,
+    "hint": null
+   }
+  },
+  "indisponivel": {
+   "status": 503,
+   "corpo": {
+    "code": "indisponivel",
+    "message": "indisponivel",
+    "details": null,
+    "hint": null
+   }
+  }
+ },
+ "codigo/confirmar": {
+  "entrou": {
+   "status": 200,
+   "corpo": {
+    "precisa_codigo": false,
+    "reenviar_em_segundos": 0,
+    "termo_aceito": false,
+    "termo_versao": "2026-12-26"
+   }
+  },
+  "exemplo": {
+   "status": 404,
+   "corpo": {
+    "code": "NOT_FOUND",
+    "message": "Requested function was not found"
+   }
+  },
+  "codigo_invalido": {
+   "status": 422,
+   "corpo": {
+    "code": "codigo_invalido",
+    "message": "codigo_invalido",
+    "details": null,
+    "hint": null
+   }
+  },
+  "campo_obrigatorio": {
+   "status": 422,
+   "corpo": {
+    "code": "campo_obrigatorio",
+    "message": "campo_obrigatorio",
+    "details": "codigo",
+    "hint": null
+   }
+  },
+  "campo_invalido": {
+   "status": 422,
+   "corpo": {
+    "code": "campo_invalido",
+    "message": "campo_invalido",
+    "details": "codigo",
+    "hint": null
+   }
+  },
+  "limite_excedido": {
+   "status": 429,
+   "corpo": {
+    "code": "limite_excedido",
+    "message": "limite_excedido",
+    "details": null,
+    "hint": null
+   }
+  }
+ },
+ "termo": {
+  "aceito": {
+   "status": 200,
+   "corpo": {
+    "precisa_codigo": false,
+    "reenviar_em_segundos": 0,
+    "termo_aceito": true,
+    "termo_versao": "2026-12-26"
+   }
+  },
+  "precisa_codigo": {
+   "status": 403,
+   "corpo": {
+    "code": "sem_permissao",
+    "message": "sem_permissao",
+    "details": "precisa_codigo",
+    "hint": null
+   }
+  },
+  "exemplo": {
+   "status": 404,
+   "corpo": {
+    "code": "NOT_FOUND",
+    "message": "Requested function was not found"
+   }
+  },
+  "campo_obrigatorio": {
+   "status": 422,
+   "corpo": {
+    "code": "campo_obrigatorio",
+    "message": "campo_obrigatorio",
+    "details": "termo_versao",
+    "hint": null
+   }
+  },
+  "campo_invalido": {
+   "status": 422,
+   "corpo": {
+    "code": "campo_invalido",
+    "message": "campo_invalido",
+    "details": "termo_versao",
+    "hint": null
+   }
+  }
+ },
+ "sair": {
+  "saiu": {
+   "status": 200,
+   "corpo": {
+    "precisa_codigo": true,
+    "reenviar_em_segundos": 0,
+    "termo_aceito": true,
+    "termo_versao": "2026-12-26"
+   }
+  },
+  "exemplo": {
+   "status": 404,
+   "corpo": {
+    "code": "NOT_FOUND",
+    "message": "Requested function was not found"
+   }
+  }
+ },
+ "fila": {
+  "com_casos": {
+   "status": 200,
+   "corpo": {
+    "atualizado_em": "2026-12-26T17:30:00Z",
+    "existe_caso_com_roteiro_proprio": false,
+    "casos": [
+     {
+      "id": "3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1",
+      "protocolo_curto": "3E94A1B6",
+      "motivo": "risco_seguranca",
+      "tipo": "denuncia",
+      "decidir_ate": "2026-12-26T18:20:00Z",
+      "vencido": false,
+      "prazo_por_lei_horas": null,
+      "com_voce": false,
+      "assumido_por": "Davi",
+      "assumido_em": "2026-12-26T16:20:00Z",
+      "posso_assumir": true,
+      "ultima_hora": true,
+      "decidido_por_mim": false
+     },
+     {
+      "id": "4f0d22b8-1a9c-4c33-8f10-6b7e5d2a9c40",
+      "protocolo_curto": "4F0D22B8",
+      "motivo": "discriminacao",
+      "tipo": "denuncia",
+      "decidir_ate": "2026-12-27T11:05:00Z",
+      "vencido": false,
+      "prazo_por_lei_horas": null,
+      "com_voce": false,
+      "assumido_por": null,
+      "assumido_em": null,
+      "posso_assumir": true,
+      "ultima_hora": false,
+      "decidido_por_mim": false
+     },
+     {
+      "id": "5d09e3c6-2b7f-4a15-9c02-8e4d1f6a3b27",
+      "protocolo_curto": "5D09E3C6",
+      "motivo": null,
+      "tipo": "contestacao",
+      "decidir_ate": "2026-12-30",
+      "vencido": false,
+      "prazo_por_lei_horas": null,
+      "com_voce": false,
+      "assumido_por": null,
+      "assumido_em": null,
+      "posso_assumir": false,
+      "ultima_hora": false,
+      "decidido_por_mim": true
+     }
+    ]
+   }
+  },
+  "vazia": {
+   "status": 200,
+   "corpo": {
+    "atualizado_em": "2026-12-26T17:30:00Z",
+    "existe_caso_com_roteiro_proprio": false,
+    "casos": []
+   }
+  },
+  "precisa_codigo": {
+   "status": 403,
+   "corpo": {
+    "code": "sem_permissao",
+    "message": "sem_permissao",
+    "details": "precisa_codigo",
+    "hint": null
+   }
+  },
+  "termo_pendente": {
+   "status": 403,
+   "corpo": {
+    "code": "sem_permissao",
+    "message": "sem_permissao",
+    "details": "termo_pendente",
+    "hint": null
+   }
+  },
+  "exemplo": {
+   "status": 404,
+   "corpo": {
+    "code": "NOT_FOUND",
+    "message": "Requested function was not found"
+   }
+  }
+ },
+ "caso": {
+  "livre": {
+   "status": 200,
+   "corpo": {
+    "situacao": "antes_de_assumir",
+    "id": "3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1",
+    "protocolo_curto": "3E94A1B6",
+    "motivo": "risco_seguranca",
+    "tipo": "denuncia",
+    "decidir_ate": "2026-12-26T18:20:00Z",
+    "vencido": false,
+    "prazo_por_lei_horas": null,
+    "com_voce": false,
+    "assumido_por": null,
+    "assumido_em": null,
+    "posso_assumir": true,
+    "ultima_hora": false,
+    "decidido_por_mim": false,
+    "versao": "7",
+    "volta_para_a_fila_em": "2026-12-26T18:30:00Z"
+   }
+  },
+  "com_outra_pessoa": {
+   "status": 200,
+   "corpo": {
+    "situacao": "antes_de_assumir",
+    "id": "3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1",
+    "protocolo_curto": "3E94A1B6",
+    "motivo": "risco_seguranca",
+    "tipo": "denuncia",
+    "decidir_ate": "2026-12-26T18:20:00Z",
+    "vencido": false,
+    "prazo_por_lei_horas": null,
+    "com_voce": false,
+    "assumido_por": "Bruno",
+    "assumido_em": "2026-12-26T15:10:00Z",
+    "posso_assumir": false,
+    "ultima_hora": false,
+    "decidido_por_mim": false,
+    "versao": "8",
+    "volta_para_a_fila_em": "2026-12-26T19:10:00Z"
+   }
+  },
+  "comigo_de_turno": {
+   "status": 200,
+   "corpo": {
+    "situacao": "comigo",
+    "id": "3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1",
+    "protocolo_curto": "3E94A1B6",
+    "motivo": "risco_seguranca",
+    "tipo": "denuncia",
+    "decidir_ate": "2026-12-26T18:20:00Z",
+    "vencido": false,
+    "prazo_por_lei_horas": null,
+    "com_voce": true,
+    "assumido_por": "Carla",
+    "assumido_em": "2026-12-26T14:00:00Z",
+    "posso_assumir": false,
+    "ultima_hora": false,
+    "decidido_por_mim": false,
+    "versao": "8",
+    "volta_para_a_fila_em": "2026-12-26T15:00:00Z",
+    "criada_em": "2026-12-25T18:20:00Z",
+    "caminho": "comum",
+    "relato": "Relato de exemplo: a escada do depósito está quebrada e mandaram subir com caixa pesada.",
+    "conteudo": {
+     "de_que_se_trata": null,
+     "campos": [],
+     "no_ar": null,
+     "vaga": null,
+     "turno": {
+      "funcao": "Auxiliar de cozinha",
+      "inicio": "2026-12-24T19:00:00Z",
+      "fim": "2026-12-25T01:00:00Z"
+     }
+    },
+    "denunciado": {
+     "nome": "Buffet de Faz de Conta",
+     "papel": "estabelecimento",
+     "conta_estado": "ativa",
+     "publicada_por": "Ivo Encenado"
+    },
+    "contestacao": null,
+    "tem_foto": false,
+    "falta_parada": false,
+    "houve_medida": false,
+    "feito_por_mim": [
+     {
+      "em": "2026-12-26T14:00:00Z",
+      "acao": "assumir",
+      "chave": "a1d4c7f0-55b2-4e8a-9d31-0c6b2f9e8a11"
+     }
+    ]
+   }
+  },
+  "comigo_de_vaga": {
+   "status": 200,
+   "corpo": {
+    "situacao": "comigo",
+    "id": "4f0d22b8-1a9c-4c33-8f10-6b7e5d2a9c40",
+    "protocolo_curto": "4F0D22B8",
+    "motivo": "discriminacao",
+    "tipo": "denuncia",
+    "decidir_ate": "2026-12-26T18:20:00Z",
+    "vencido": false,
+    "prazo_por_lei_horas": null,
+    "com_voce": true,
+    "assumido_por": "Carla",
+    "assumido_em": "2026-12-26T14:00:00Z",
+    "posso_assumir": false,
+    "ultima_hora": false,
+    "decidido_por_mim": false,
+    "versao": "8",
+    "volta_para_a_fila_em": "2026-12-26T15:00:00Z",
+    "criada_em": "2026-12-25T18:20:00Z",
+    "caminho": "conteudo",
+    "relato": "Relato de exemplo: a vaga diz que só aceita homem jovem.",
+    "conteudo": {
+     "de_que_se_trata": "texto_vaga",
+     "campos": [
+      {
+       "rotulo": "Observações",
+       "texto": "Texto de exemplo da vaga."
+      }
+     ],
+     "no_ar": true,
+     "turno": null,
+     "vaga": {
+      "funcao": "Garçom",
+      "inicio": "2026-12-27T21:00:00Z",
+      "fim": "2026-12-28T03:00:00Z",
+      "casa": "Bar Exemplo da Esquina",
+      "estado": "publicada",
+      "confirmados": 2,
+      "candidaturas_pendentes": 3
+     }
+    },
+    "denunciado": {
+     "nome": "Bar Exemplo da Esquina",
+     "papel": "estabelecimento",
+     "conta_estado": "ativa",
+     "publicada_por": "Hugo Simulado"
+    },
+    "contestacao": null,
+    "tem_foto": false,
+    "falta_parada": false,
+    "houve_medida": false,
+    "feito_por_mim": [
+     {
+      "em": "2026-12-26T14:00:00Z",
+      "acao": "assumir",
+      "chave": "a1d4c7f0-55b2-4e8a-9d31-0c6b2f9e8a11"
+     }
+    ]
+   }
+  },
+  "comigo_contestacao": {
+   "status": 200,
+   "corpo": {
+    "situacao": "comigo",
+    "id": "3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1",
+    "protocolo_curto": "5D09E3C6",
+    "motivo": null,
+    "tipo": "contestacao",
+    "decidir_ate": "2026-12-26T18:20:00Z",
+    "vencido": false,
+    "prazo_por_lei_horas": null,
+    "com_voce": true,
+    "assumido_por": "Carla",
+    "assumido_em": "2026-12-26T14:00:00Z",
+    "posso_assumir": false,
+    "ultima_hora": false,
+    "decidido_por_mim": false,
+    "versao": "8",
+    "volta_para_a_fila_em": "2026-12-26T15:00:00Z",
+    "criada_em": "2026-12-25T18:20:00Z",
+    "caminho": "contestacao",
+    "relato": null,
+    "conteudo": null,
+    "denunciado": null,
+    "contestacao": {
+     "texto": "Texto de exemplo da contestação.",
+     "suspensa_em": "2026-12-19T15:00:00Z",
+     "suspensa_por": "Carla",
+     "motivo_lido_pela_pessoa": "Agressão verbal durante um turno, contra a seção 8 dos Termos de Uso.",
+     "houve_cancelamento": true,
+     "suspensa_ate": null
+    },
+    "tem_foto": false,
+    "falta_parada": false,
+    "houve_medida": false,
+    "feito_por_mim": [
+     {
+      "em": "2026-12-26T14:00:00Z",
+      "acao": "assumir",
+      "chave": "a1d4c7f0-55b2-4e8a-9d31-0c6b2f9e8a11"
+     }
+    ]
+   }
+  },
+  "encerrado": {
+   "status": 200,
+   "corpo": {
+    "situacao": "encerrado",
+    "id": "3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1",
+    "protocolo_curto": "3E94A1B6",
+    "encerrado_por": "Bruno",
+    "encerrado_por_mim": false,
+    "encerrado_em": "2026-12-26T17:12:00Z"
+   }
+  },
+  "precisa_codigo": {
+   "status": 403,
+   "corpo": {
+    "code": "sem_permissao",
+    "message": "sem_permissao",
+    "details": "precisa_codigo",
+    "hint": null
+   }
+  },
+  "termo_pendente": {
+   "status": 403,
+   "corpo": {
+    "code": "sem_permissao",
+    "message": "sem_permissao",
+    "details": "termo_pendente",
+    "hint": null
+   }
+  },
+  "rota_inexistente": {
+   "status": 404,
+   "corpo": {
+    "code": "NOT_FOUND",
+    "message": "Requested function was not found"
+   }
+  },
+  "caso_nao_encontrado": {
+   "status": 404,
+   "corpo": {
+    "code": "nao_encontrado",
+    "message": "nao_encontrado",
+    "details": null,
+    "hint": null
+   }
+  },
+  "campo_obrigatorio": {
+   "status": 422,
+   "corpo": {
+    "code": "campo_obrigatorio",
+    "message": "campo_obrigatorio",
+    "details": "id",
+    "hint": null
+   }
+  },
+  "campo_invalido": {
+   "status": 422,
+   "corpo": {
+    "code": "campo_invalido",
+    "message": "campo_invalido",
+    "details": "id",
+    "hint": null
+   }
+  }
+ },
+ "caso/assumir": {
+  "assumido": {
+   "status": 200,
+   "corpo": {
+    "situacao": "comigo",
+    "id": "3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1",
+    "protocolo_curto": "3E94A1B6",
+    "motivo": "risco_seguranca",
+    "tipo": "denuncia",
+    "decidir_ate": "2026-12-26T18:20:00Z",
+    "vencido": false,
+    "prazo_por_lei_horas": null,
+    "com_voce": true,
+    "assumido_por": "Carla",
+    "assumido_em": "2026-12-26T14:00:00Z",
+    "posso_assumir": false,
+    "ultima_hora": false,
+    "decidido_por_mim": false,
+    "versao": "8",
+    "volta_para_a_fila_em": "2026-12-26T15:00:00Z",
+    "criada_em": "2026-12-25T18:20:00Z",
+    "caminho": "comum",
+    "relato": "Relato de exemplo: a escada do depósito está quebrada e mandaram subir com caixa pesada.",
+    "conteudo": {
+     "de_que_se_trata": null,
+     "campos": [],
+     "no_ar": null,
+     "vaga": null,
+     "turno": {
+      "funcao": "Auxiliar de cozinha",
+      "inicio": "2026-12-24T19:00:00Z",
+      "fim": "2026-12-25T01:00:00Z"
+     }
+    },
+    "denunciado": {
+     "nome": "Buffet de Faz de Conta",
+     "papel": "estabelecimento",
+     "conta_estado": "ativa",
+     "publicada_por": "Ivo Encenado"
+    },
+    "contestacao": null,
+    "tem_foto": false,
+    "falta_parada": false,
+    "houve_medida": false,
+    "feito_por_mim": [
+     {
+      "em": "2026-12-26T14:00:00Z",
+      "acao": "assumir",
+      "chave": "a1d4c7f0-55b2-4e8a-9d31-0c6b2f9e8a11"
+     }
+    ]
+   }
+  },
+  "precisa_codigo": {
+   "status": 403,
+   "corpo": {
+    "code": "sem_permissao",
+    "message": "sem_permissao",
+    "details": "precisa_codigo",
+    "hint": null
+   }
+  },
+  "termo_pendente": {
+   "status": 403,
+   "corpo": {
+    "code": "sem_permissao",
+    "message": "sem_permissao",
+    "details": "termo_pendente",
+    "hint": null
+   }
+  },
+  "rota_inexistente": {
+   "status": 404,
+   "corpo": {
+    "code": "NOT_FOUND",
+    "message": "Requested function was not found"
+   }
+  },
+  "caso_nao_encontrado": {
+   "status": 404,
+   "corpo": {
+    "code": "nao_encontrado",
+    "message": "nao_encontrado",
+    "details": null,
+    "hint": null
+   }
+  },
+  "caso_ja_assumido": {
+   "status": 409,
+   "corpo": {
+    "code": "caso_ja_assumido",
+    "message": "caso_ja_assumido",
+    "details": null,
+    "hint": null,
+    "caso": {
+     "situacao": "antes_de_assumir",
+     "id": "3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1",
+     "protocolo_curto": "3E94A1B6",
+     "motivo": "risco_seguranca",
+     "tipo": "denuncia",
+     "decidir_ate": "2026-12-26T18:20:00Z",
+     "vencido": false,
+     "prazo_por_lei_horas": null,
+     "com_voce": false,
+     "assumido_por": "Bruno",
+     "assumido_em": "2026-12-26T15:10:00Z",
+     "posso_assumir": false,
+     "ultima_hora": false,
+     "decidido_por_mim": false,
+     "versao": "8",
+     "volta_para_a_fila_em": "2026-12-26T19:10:00Z"
+    }
+   }
+  },
+  "caso_mudou": {
+   "status": 409,
+   "corpo": {
+    "code": "caso_mudou",
+    "message": "caso_mudou",
+    "details": null,
+    "hint": null,
+    "caso": {
+     "situacao": "antes_de_assumir",
+     "id": "3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1",
+     "protocolo_curto": "3E94A1B6",
+     "motivo": "risco_seguranca",
+     "tipo": "denuncia",
+     "decidir_ate": "2026-12-26T18:20:00Z",
+     "vencido": false,
+     "prazo_por_lei_horas": null,
+     "com_voce": false,
+     "assumido_por": null,
+     "assumido_em": null,
+     "posso_assumir": true,
+     "ultima_hora": false,
+     "decidido_por_mim": false,
+     "versao": "7",
+     "volta_para_a_fila_em": "2026-12-26T18:30:00Z"
+    }
+   }
+  },
+  "caso_encerrado": {
+   "status": 409,
+   "corpo": {
+    "code": "caso_encerrado",
+    "message": "caso_encerrado",
+    "details": null,
+    "hint": null,
+    "caso": {
+     "situacao": "encerrado",
+     "id": "3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1",
+     "protocolo_curto": "3E94A1B6",
+     "encerrado_por": "Bruno",
+     "encerrado_por_mim": false,
+     "encerrado_em": "2026-12-26T17:12:00Z"
+    }
+   }
+  },
+  "suspensao_decidida_por_voce": {
+   "status": 409,
+   "corpo": {
+    "code": "suspensao_decidida_por_voce",
+    "message": "suspensao_decidida_por_voce",
+    "details": null,
+    "hint": null,
+    "caso": {
+     "situacao": "antes_de_assumir",
+     "id": "3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1",
+     "protocolo_curto": "3E94A1B6",
+     "motivo": null,
+     "tipo": "contestacao",
+     "decidir_ate": "2026-12-30",
+     "vencido": false,
+     "prazo_por_lei_horas": null,
+     "com_voce": false,
+     "assumido_por": null,
+     "assumido_em": null,
+     "posso_assumir": false,
+     "ultima_hora": false,
+     "decidido_por_mim": true,
+     "versao": "2",
+     "volta_para_a_fila_em": "2026-12-26T20:00:00Z"
+    }
+   }
+  },
+  "campo_obrigatorio": {
+   "status": 422,
+   "corpo": {
+    "code": "campo_obrigatorio",
+    "message": "campo_obrigatorio",
+    "details": "chave",
+    "hint": null
+   }
+  },
+  "campo_invalido": {
+   "status": 422,
+   "corpo": {
+    "code": "campo_invalido",
+    "message": "campo_invalido",
+    "details": "id",
+    "hint": null
+   }
+  }
+ },
+ "caso/passar": {
+  "passado": {
+   "status": 200,
+   "corpo": {
+    "passado": true
+   }
+  },
+  "precisa_codigo": {
+   "status": 403,
+   "corpo": {
+    "code": "sem_permissao",
+    "message": "sem_permissao",
+    "details": "precisa_codigo",
+    "hint": null
+   }
+  },
+  "termo_pendente": {
+   "status": 403,
+   "corpo": {
+    "code": "sem_permissao",
+    "message": "sem_permissao",
+    "details": "termo_pendente",
+    "hint": null
+   }
+  },
+  "rota_inexistente": {
+   "status": 404,
+   "corpo": {
+    "code": "NOT_FOUND",
+    "message": "Requested function was not found"
+   }
+  },
+  "caso_nao_encontrado": {
+   "status": 404,
+   "corpo": {
+    "code": "nao_encontrado",
+    "message": "nao_encontrado",
+    "details": null,
+    "hint": null
+   }
+  },
+  "caso_nao_esta_com_voce": {
+   "status": 409,
+   "corpo": {
+    "code": "caso_nao_esta_com_voce",
+    "message": "caso_nao_esta_com_voce",
+    "details": null,
+    "hint": null,
+    "caso": {
+     "situacao": "antes_de_assumir",
+     "id": "3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1",
+     "protocolo_curto": "3E94A1B6",
+     "motivo": "risco_seguranca",
+     "tipo": "denuncia",
+     "decidir_ate": "2026-12-26T18:20:00Z",
+     "vencido": false,
+     "prazo_por_lei_horas": null,
+     "com_voce": false,
+     "assumido_por": "Bruno",
+     "assumido_em": "2026-12-26T15:10:00Z",
+     "posso_assumir": false,
+     "ultima_hora": false,
+     "decidido_por_mim": false,
+     "versao": "8",
+     "volta_para_a_fila_em": "2026-12-26T19:10:00Z"
+    }
+   }
+  },
+  "caso_mudou": {
+   "status": 409,
+   "corpo": {
+    "code": "caso_mudou",
+    "message": "caso_mudou",
+    "details": null,
+    "hint": null,
+    "caso": {
+     "situacao": "comigo",
+     "id": "3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1",
+     "protocolo_curto": "3E94A1B6",
+     "motivo": "risco_seguranca",
+     "tipo": "denuncia",
+     "decidir_ate": "2026-12-26T18:20:00Z",
+     "vencido": false,
+     "prazo_por_lei_horas": null,
+     "com_voce": true,
+     "assumido_por": "Carla",
+     "assumido_em": "2026-12-26T14:00:00Z",
+     "posso_assumir": false,
+     "ultima_hora": false,
+     "decidido_por_mim": false,
+     "versao": "8",
+     "volta_para_a_fila_em": "2026-12-26T15:00:00Z",
+     "criada_em": "2026-12-25T18:20:00Z",
+     "caminho": "comum",
+     "relato": "Relato de exemplo: a escada do depósito está quebrada e mandaram subir com caixa pesada.",
+     "conteudo": {
+      "de_que_se_trata": null,
+      "campos": [],
+      "no_ar": null,
+      "vaga": null,
+      "turno": {
+       "funcao": "Auxiliar de cozinha",
+       "inicio": "2026-12-24T19:00:00Z",
+       "fim": "2026-12-25T01:00:00Z"
+      }
+     },
+     "denunciado": {
+      "nome": "Buffet de Faz de Conta",
+      "papel": "estabelecimento",
+      "conta_estado": "ativa",
+      "publicada_por": "Ivo Encenado"
+     },
+     "contestacao": null,
+     "tem_foto": false,
+     "falta_parada": false,
+     "houve_medida": false,
+     "feito_por_mim": [
+      {
+       "em": "2026-12-26T14:00:00Z",
+       "acao": "assumir",
+       "chave": "a1d4c7f0-55b2-4e8a-9d31-0c6b2f9e8a11"
+      }
+     ]
+    }
+   }
+  },
+  "caso_encerrado": {
+   "status": 409,
+   "corpo": {
+    "code": "caso_encerrado",
+    "message": "caso_encerrado",
+    "details": null,
+    "hint": null,
+    "caso": {
+     "situacao": "encerrado",
+     "id": "3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1",
+     "protocolo_curto": "3E94A1B6",
+     "encerrado_por": "Bruno",
+     "encerrado_por_mim": false,
+     "encerrado_em": "2026-12-26T17:12:00Z"
+    }
+   }
+  },
+  "campo_obrigatorio": {
+   "status": 422,
+   "corpo": {
+    "code": "campo_obrigatorio",
+    "message": "campo_obrigatorio",
+    "details": "por_que",
+    "hint": null
+   }
+  },
+  "campo_invalido": {
+   "status": 422,
+   "corpo": {
+    "code": "campo_invalido",
+    "message": "campo_invalido",
+    "details": "por_que",
+    "hint": null
+   }
+  }
+ },
+ "caso/mostrar-quem-denunciou": {
+  "com_nome": {
+   "status": 200,
+   "corpo": {
+    "nome": "Vera Fantasia"
+   }
+  },
+  "conta_excluida": {
+   "status": 200,
+   "corpo": {
+    "nome": null
+   }
+  },
+  "precisa_codigo": {
+   "status": 403,
+   "corpo": {
+    "code": "sem_permissao",
+    "message": "sem_permissao",
+    "details": "precisa_codigo",
+    "hint": null
+   }
+  },
+  "termo_pendente": {
+   "status": 403,
+   "corpo": {
+    "code": "sem_permissao",
+    "message": "sem_permissao",
+    "details": "termo_pendente",
+    "hint": null
+   }
+  },
+  "rota_inexistente": {
+   "status": 404,
+   "corpo": {
+    "code": "NOT_FOUND",
+    "message": "Requested function was not found"
+   }
+  },
+  "caso_nao_encontrado": {
+   "status": 404,
+   "corpo": {
+    "code": "nao_encontrado",
+    "message": "nao_encontrado",
+    "details": null,
+    "hint": null
+   }
+  },
+  "caso_nao_esta_com_voce": {
+   "status": 409,
+   "corpo": {
+    "code": "caso_nao_esta_com_voce",
+    "message": "caso_nao_esta_com_voce",
+    "details": null,
+    "hint": null,
+    "caso": {
+     "situacao": "antes_de_assumir",
+     "id": "3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1",
+     "protocolo_curto": "3E94A1B6",
+     "motivo": "risco_seguranca",
+     "tipo": "denuncia",
+     "decidir_ate": "2026-12-26T18:20:00Z",
+     "vencido": false,
+     "prazo_por_lei_horas": null,
+     "com_voce": false,
+     "assumido_por": "Bruno",
+     "assumido_em": "2026-12-26T15:10:00Z",
+     "posso_assumir": false,
+     "ultima_hora": false,
+     "decidido_por_mim": false,
+     "versao": "8",
+     "volta_para_a_fila_em": "2026-12-26T19:10:00Z"
+    }
+   }
+  },
+  "caso_encerrado": {
+   "status": 409,
+   "corpo": {
+    "code": "caso_encerrado",
+    "message": "caso_encerrado",
+    "details": null,
+    "hint": null,
+    "caso": {
+     "situacao": "encerrado",
+     "id": "3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1",
+     "protocolo_curto": "3E94A1B6",
+     "encerrado_por": "Bruno",
+     "encerrado_por_mim": false,
+     "encerrado_em": "2026-12-26T17:12:00Z"
+    }
+   }
+  },
+  "campo_obrigatorio": {
+   "status": 422,
+   "corpo": {
+    "code": "campo_obrigatorio",
+    "message": "campo_obrigatorio",
+    "details": "motivo",
+    "hint": null
+   }
+  },
+  "campo_invalido": {
+   "status": 422,
+   "corpo": {
+    "code": "campo_invalido",
+    "message": "campo_invalido",
+    "details": "id",
+    "hint": null
+   }
+  }
+ }
+}

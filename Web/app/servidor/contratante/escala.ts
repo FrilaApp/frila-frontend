@@ -6,8 +6,17 @@
  */
 import type { components } from "../../contrato/tipos.gerado";
 import type { Api } from "../api";
+import { chaveDerivada } from "../chave-derivada";
 import type { CadastroDaCasa } from "./casa";
-import { CAMPOS_DA_VAGA, type CampoDaVaga, lerFormularioDaVaga, type ProblemaDoCampo, type ValoresDaVaga, type VagaLida } from "./publicar-vaga";
+import {
+  CAMPOS_DA_VAGA,
+  type CampoDaVaga,
+  dataInicioDentroDoLimite,
+  lerFormularioDaVaga,
+  type ProblemaDoCampo,
+  type ValoresDaVaga,
+  type VagaLida,
+} from "./publicar-vaga";
 
 export type NovaEscala = components["schemas"]["NovaEscala"];
 
@@ -51,16 +60,22 @@ export function valoresDaEscala(formulario: FormData): ValoresDaEscala {
 
 export type LeituraDaEscala = { ok: true; evento: { nome: string; data: string }; itens: VagaLida[] } | { ok: false; erros: ErrosDaEscala };
 
-/** Só confere se dá para montar o pedido; o resto (nome curto demais, soma de posições, antecedência) é do servidor. */
-export function lerFormularioDaEscala(valores: ValoresDaEscala): LeituraDaEscala {
+/** Só confere se dá para montar o pedido (e, quando `limitarDataInicioEm` é passado, o teto de 60 dias em cada data). */
+export function lerFormularioDaEscala(
+  valores: ValoresDaEscala,
+  opcoes?: { limitarDataInicioEm?: Date },
+): LeituraDaEscala {
   const erros: ErrosDaEscala = { evento: {}, itens: valores.itens.map(() => ({})) };
   if (!valores.nome) erros.evento.nome = "obrigatorio";
   if (!valores.data) erros.evento.data = "obrigatorio";
   else if (!/^\d{4}-\d{2}-\d{2}$/.test(valores.data)) erros.evento.data = "invalido";
+  else if (opcoes?.limitarDataInicioEm && !dataInicioDentroDoLimite(valores.data, opcoes.limitarDataInicioEm)) {
+    erros.evento.data = "alem_do_limite";
+  }
 
   const itens: VagaLida[] = [];
   valores.itens.forEach((item, i) => {
-    const lido = lerFormularioDaVaga(item);
+    const lido = lerFormularioDaVaga(item, opcoes);
     if (lido.ok) itens.push(lido.vaga);
     else erros.itens[i] = lido.erros;
     // Na escala, cada vaga vai até 100 pessoas (na vaga avulsa, até 200).
@@ -137,10 +152,10 @@ function traduzir(code: string, details: string | null | undefined): ResultadoDa
 }
 
 /** Publica tudo ou nada. A mesma `chave` devolve a mesma escala: reenviar não cria outra nem avisa de novo. */
-export async function publicarEscala(api: Api | null, escala: NovaEscala): Promise<ResultadoDaEscala> {
+export async function publicarEscala(api: Api | null, escala: NovaEscala, identidade: string): Promise<ResultadoDaEscala> {
   if (!api) return { ok: false, motivo: "indisponivel" };
   try {
-    const { data, error, response } = await api.POST("/rpc/publicar_escala", { body: escala, signal: AbortSignal.timeout(PRAZO_DA_ESCALA_MS) });
+    const { data, error, response } = await api.POST("/rpc/publicar_escala", { body: { ...escala, chave: await chaveDerivada(escala.chave.toLowerCase(), identidade) }, signal: AbortSignal.timeout(PRAZO_DA_ESCALA_MS) });
     if (data) return { ok: true, eventoId: data.evento_id, vagas: data.vagas.length };
     if (response.status === 401) return { ok: false, motivo: "sem_sessao" };
     if (response.status === 403) return { ok: false, motivo: error?.details === "conta_suspensa" ? "conta_suspensa" : "sem_permissao" };

@@ -11,12 +11,15 @@ public final class CacheDeLeituras: @unchecked Sendable {
     /// O detalhe usado só para o responsável e o ponto (que quase não mudam) vale por este prazo.
     static let validade: TimeInterval = 300
 
-    private struct Detalhe { let vaga: Vaga; let salvoEm: Date }
+    /// `doTurno`: lido por quem já está confirmado. Só esse serve ao turno, porque antes da confirmação o ponto da casa
+    /// com CPF vem aproximado.
+    private struct Detalhe { let vaga: Vaga; let salvoEm: Date; let doTurno: Bool }
+    private struct Pedido: Hashable { let vagaID: UUID; let doTurno: Bool }
 
     private let trava = NSLock()
     private var detalhes: [UUID: Detalhe] = [:]
     private var listas: [String: [VagaNaLista]] = [:]
-    private var detalhesEmVoo: [UUID: Task<Vaga, Error>] = [:]
+    private var detalhesEmVoo: [Pedido: Task<Vaga, Error>] = [:]
     private var epocaAtual: UInt64 = 0
     private let agora: @Sendable () -> Date
     private let defaults: UserDefaults?
@@ -43,29 +46,30 @@ public final class CacheDeLeituras: @unchecked Sendable {
         trava.withLock { detalhes[id]?.vaga }
     }
 
-    /// Detalhe dentro da validade; senão busca. Pedidos iguais ao mesmo tempo viram um só.
+    /// O detalhe para o turno: dentro da validade e lido pelo turno; senão busca. Pedidos iguais ao mesmo tempo viram um só.
     public func detalhe(id: UUID, buscar: @escaping @Sendable () async throws -> Vaga) async throws -> Vaga {
-        try await detalhe(id: id, aceitandoGuardado: true, buscar: buscar)
+        try await detalhe(id: id, doTurno: true, buscar: buscar)
     }
 
     /// Sempre vai à rede, mas junta com um pedido igual que já esteja em voo.
     public func detalheAtual(id: UUID, buscar: @escaping @Sendable () async throws -> Vaga) async throws -> Vaga {
-        try await detalhe(id: id, aceitandoGuardado: false, buscar: buscar)
+        try await detalhe(id: id, doTurno: false, buscar: buscar)
     }
 
     private func detalhe(
         id: UUID,
-        aceitandoGuardado: Bool,
+        doTurno: Bool,
         buscar: @escaping @Sendable () async throws -> Vaga
     ) async throws -> Vaga {
         enum Caminho { case guardado(Vaga), emVoo(Task<Vaga, Error>), novo(Task<Vaga, Error>, UInt64) }
+        let pedido = Pedido(vagaID: id, doTurno: doTurno)
         let caminho = trava.withLock { () -> Caminho in
-            if aceitandoGuardado, let d = detalhes[id], agora().timeIntervalSince(d.salvoEm) < Self.validade {
+            if doTurno, let d = detalhes[id], d.doTurno, agora().timeIntervalSince(d.salvoEm) < Self.validade {
                 return .guardado(d.vaga)
             }
-            if let voo = detalhesEmVoo[id] { return .emVoo(voo) }
+            if let voo = detalhesEmVoo[pedido] { return .emVoo(voo) }
             let tarefa = Task { try await buscar() }
-            detalhesEmVoo[id] = tarefa
+            detalhesEmVoo[pedido] = tarefa
             return .novo(tarefa, epocaAtual)
         }
         switch caminho {
@@ -76,14 +80,14 @@ public final class CacheDeLeituras: @unchecked Sendable {
                 let vaga = try await tarefa.value
                 trava.withLock {
                     if epoca == epocaAtual {
-                        detalhes[id] = Detalhe(vaga: vaga, salvoEm: agora())
+                        detalhes[id] = Detalhe(vaga: vaga, salvoEm: agora(), doTurno: doTurno)
                     }
-                    if detalhesEmVoo[id] == tarefa { detalhesEmVoo[id] = nil }
+                    if detalhesEmVoo[pedido] == tarefa { detalhesEmVoo[pedido] = nil }
                 }
                 return vaga
             } catch {
                 trava.withLock {
-                    if detalhesEmVoo[id] == tarefa { detalhesEmVoo[id] = nil }
+                    if detalhesEmVoo[pedido] == tarefa { detalhesEmVoo[pedido] = nil }
                 }
                 throw error
             }

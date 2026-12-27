@@ -1,9 +1,20 @@
 // Prova de ponta a ponta da entrada (entrar, continuar logado, renovar, sair), contra um Worker ligado ao Supabase
 // de dev, com a conta de demonstração. Não imprime e-mail, código nem token: só o que aconteceu.
 //
-// Uso (com `npx vite preview --port 4317` rodando, ou contra a prévia):
+// Prova local com vite preview (da pasta Web):
+// 1. Rode scripts/gerar-dev-vars.sh antes de acrescentar IP_VISITANTE_HMAC e EMAILS_DE_DEMONSTRACAO
+//    ao .dev.vars ignorado pelo Git. O gerador sobrescreve o arquivo. Use a chave correspondente
+//    ao IP_VISITANTE_HMAC_ID do ambiente de teste e a lista de contas sintéticas vigente.
+// 2. Rode FRILA_PROVA_LOCAL=1 npm run build e depois npx vite preview --port 4317.
+//    O build copia os valores para build/server/.dev.vars. Refaça o build ao mudar a lista.
+// 3. Use a mesma lista no arquivo de e-mails, separada por vírgulas, sem aspas nem espaços.
+//    Confirme com o responsável pelo ambiente as contas em DEMONSTRACAO_EMAILS, a janela
+//    DEMONSTRACAO_ATIVA_ATE e o código atual. Um 404 sozinho não identifica uma conta antiga.
+//    Para as provas de profissional e turno, confirme também a conta da casa.
+//
+// Uso com o preview rodando:
 //   node scripts/prova-da-entrada.mjs http://localhost:4317 <arquivo com EMAILS_DE_DEMONSTRACAO=...> <arquivo com o código>
-// Os dois arquivos ficam FORA do repositório.
+// Os dois arquivos de entrada ficam FORA do repositório.
 import { readFileSync } from "node:fs";
 const BASE = process.argv[2];
 const vars = Object.fromEntries(readFileSync(process.argv[3], "utf8").split("\n").filter(Boolean).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));

@@ -94,6 +94,14 @@ export async function cabecalhosDoIpAnonimo(
   return montarCabecalhosIp(chaves, visitante, "anon", carimbo);
 }
 
+/**
+ * Os 3 cabeçalhos do aviso de quem não tem conta (contrato 0.2.155): `v1|<ip>|<carimbo>|notificar_conteudo|<chave>`, sem
+ * usuário, e só vale nessa operação. `null` sem segredo, id ou IP: o aviso vai sem a origem e é aceito do mesmo jeito.
+ */
+export async function cabecalhosDoIpDoAviso(chaves: ChavesDoIp, visitante: string | null, chave: string, carimbo: number = Math.floor(Date.now() / 1000)): Promise<Record<string, string> | null> {
+  return montarCabecalhosIp(chaves, visitante, `notificar_conteudo|${chave.toLowerCase()}`, carimbo);
+}
+
 /** O token que o Authorization da chamada leva, ou `null` (sem `Bearer`). */
 function tokenDaChamada(autorizacao: string | null): string | null {
   const achado = /^Bearer (.+)$/.exec(autorizacao ?? "");

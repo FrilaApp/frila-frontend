@@ -1,3 +1,5 @@
+import { TEXTO_RECUSADO_PUBLICAR } from "./texto-recusado";
+
 /** Textos do cadastro do profissional em passos na web (2.8). Os nomes dos campos seguem os do app. */
 export const profissionalCadastro = {
   tituloDaAba: "Criar o perfil · Frila",
@@ -70,6 +72,7 @@ export const profissionalCadastro = {
     perfil_incompativel: "Esta área é de quem trabalha nos turnos. A sua conta é de contratante.",
     verPerfil: "Ver o meu perfil",
   },
+  mudouDepoisDaDuvida: "Você mudou funções, ponto ou horários. Se o envio sem resposta chegou, o perfil fica como foi enviado daquela vez.",
   erros: {
     semFuncao: "Selecione ao menos uma função.",
     funcoes: "Uma das funções marcadas não pôde ser usada. Marque de novo.",
@@ -90,7 +93,9 @@ export const profissionalCadastro = {
       valor: "Confira o valor: de R$ 10 a R$ 10.000.",
       horas: "Confira as horas incluídas na diária: de 4 a 12.",
       pessoas: "Confira o mínimo de pessoas: de 1 a 2.000.",
-      pacote: "Revise a descrição do pacote: até 120 caracteres, sem contato nem Pix.",
+      pacote: "Escreva a descrição do pacote com até 120 letras.",
+      pacoteRecusado: TEXTO_RECUSADO_PUBLICAR,
+      variosPacotes: "Confira a descrição de cada pacote.",
       muitos: "Dá para oferecer até 10 serviços. Deixe os outros como \"Não oferecer por enquanto\".",
       outro: "Revise os serviços selecionados.",
     },

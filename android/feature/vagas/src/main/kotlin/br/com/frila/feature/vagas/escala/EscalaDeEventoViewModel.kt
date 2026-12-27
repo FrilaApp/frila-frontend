@@ -9,9 +9,14 @@ import br.com.frila.core.rede.EventoDaEscalaDto
 import br.com.frila.core.rede.FuncaoDto
 import br.com.frila.core.rede.ItemEscalaDto
 import br.com.frila.core.rede.NovaEscalaDto
+import br.com.frila.core.rede.ValorParaCompararDto
 import br.com.frila.feature.vagas.publicacao.EstabelecimentoDaVaga
 import br.com.frila.feature.vagas.publicacao.FUSO_DA_VAGA
+import br.com.frila.feature.vagas.publicacao.LeituraParaComparar
 import br.com.frila.feature.vagas.publicacao.ModoDaVaga
+import br.com.frila.feature.vagas.publicacao.TextosPublicarVaga
+import br.com.frila.feature.vagas.publicacao.dataMaximaInicioVaga
+import br.com.frila.feature.vagas.publicacao.inicioDentroDoLimiteDeDias
 import br.com.frila.feature.vagas.publicacao.lerCentavos
 import java.time.Duration
 import java.time.Instant
@@ -140,9 +145,15 @@ class EscalaDeEventoViewModel(
     escopo: CoroutineScope? = null,
     /** A escala pendente de cada casa, acima da tela: ver [GuardaDaEscala]. Sem ela, a pendência some com o view model. */
     private val guarda: GuardaDaEscala? = null,
+    /** `ServicoVagas.valoresParaComparar`, já sabendo se o recurso `valor_sugerido` está ligado; sem ele não há tabela. */
+    lerValoresParaComparar: suspend () -> List<ValorParaCompararDto> = { emptyList() },
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
+
+    /** A tabela da convenção coletiva desta visita, fora do estado do formulário ([LeituraParaComparar]). */
+    val paraComparar = LeituraParaComparar(escopoDeTrabalho, lerValoresParaComparar)
+
     private var proximoId = 0
 
     /** O endereço da casa, onde o evento acontece (vem do cadastro; a tela só o mostra). */
@@ -406,6 +417,9 @@ class EscalaDeEventoViewModel(
                 put(CampoDoEvento.ESTABELECIMENTO, TextosEscala.ESTABELECIMENTO_CAMPO)
             }
             if (estado.nome.trim().length !in NOME_MIN..NOME_MAX) put(CampoDoEvento.NOME, TextosEscala.NOME_CAMPO)
+            if (estado.data.isAfter(dataMaximaInicioVaga(estado.agora))) {
+                put(CampoDoEvento.DATA, TextosPublicarVaga.HORARIO_INICIO_LIMITE_DIAS_CAMPO)
+            }
         }
         val itens = buildMap<Int, Map<CampoDoItem, String>> {
             estado.itens.forEach { item ->
@@ -425,6 +439,8 @@ class EscalaDeEventoViewModel(
         if (estado.funcoes.none { it.id == item.funcaoId }) put(CampoDoItem.FUNCAO, TextosEscala.FUNCAO_CAMPO)
         if (!item.inicio.isAfter(estado.agora)) {
             put(CampoDoItem.INICIO, TextosEscala.QUANDO_CAMPO_INICIO)
+        } else if (!inicioDentroDoLimiteDeDias(item.inicio, estado.agora)) {
+            put(CampoDoItem.INICIO, TextosPublicarVaga.HORARIO_INICIO_LIMITE_DIAS_CAMPO)
         } else if (item.modo == ModoDaVaga.SELECAO && !estado.selecaoDisponivel(item)) {
             // O relógio que vale é o do servidor; esta conferência só poupa a viagem.
             put(CampoDoItem.INICIO, TextosEscala.SELECAO_SEM_ANTECEDENCIA_CAMPO)

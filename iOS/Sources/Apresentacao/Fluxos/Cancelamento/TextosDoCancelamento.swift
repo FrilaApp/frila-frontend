@@ -8,6 +8,10 @@ enum TextosDoCancelamento {
     static let tituloVaga = String(localized: "Cancelar vaga", bundle: bundleApresentacao)
     static let motivoTitulo = String(localized: "Qual é o motivo?", bundle: bundleApresentacao)
     static let motivoObrigatorio = String(localized: "Escolha um motivo para continuar.", bundle: bundleApresentacao)
+    /// Texto do jurídico, palavra por palavra.
+    static let aCasaVeOMotivo = String(localized: "A casa vê o motivo que você escolher e o que você escrever. Se for assédio, ameaça ou medo, escolha \"Imprevisto pessoal\", não escreva detalhes e conte o caso em Denunciar.", bundle: bundleApresentacao)
+    /// Texto do jurídico, palavra por palavra: fica à vista junto do campo livre.
+    static let semDadosDeSaude = String(localized: "Não escreva dados de saúde.", bundle: bundleApresentacao)
     static let detalhesTitulo = String(localized: "Quer explicar melhor? (opcional)", bundle: bundleApresentacao)
     static let detalhesObrigatorios = String(localized: "Descreva o motivo (pelo menos 3 caracteres)", bundle: bundleApresentacao)
     static let placeholderDetalhes = String(localized: "Descreva o motivo do cancelamento", bundle: bundleApresentacao)
@@ -53,7 +57,6 @@ enum TextosDoCancelamento {
     static let vagaJaFechada = String(localized: "Esta vaga já foi cancelada ou encerrada.", bundle: bundleApresentacao)
     // Provisório, até o texto final do #20: o filtro de termos da diretriz 1.2 recusou o motivo
     // (`422 campo_invalido`, `details: motivo`). Mandar de novo não adianta; é preciso reescrever.
-    static let motivoRecusado = String(localized: "O motivo tem termos que o Frila não aceita. Reescreva com outras palavras e confirme de novo.", bundle: bundleApresentacao)
 
     static func titulo(lado: LadoDoCancelamento, alvo: AlvoDoCancelamento) -> String {
         switch (lado, alvo) {
@@ -65,7 +68,6 @@ enum TextosDoCancelamento {
 
     static func motivo(_ motivo: MotivoDeCancelamento) -> String {
         switch motivo {
-        case .saude: String(localized: "Problema de saúde", bundle: bundleApresentacao)
         case .imprevistoPessoal: String(localized: "Imprevisto pessoal", bundle: bundleApresentacao)
         case .deslocamento: String(localized: "Não consigo chegar ao local", bundle: bundleApresentacao)
         case .outroCompromisso: String(localized: "Surgiu outro compromisso", bundle: bundleApresentacao)
@@ -118,7 +120,7 @@ enum TextosDoCancelamento {
         switch erro.codigo {
         case .posicaoNaoCancelavel: posicaoNaoCancelavel
         case .vagaEncerrada: vagaJaFechada
-        case .campoInvalido where erro.detalhes == "motivo": motivoRecusado
+        case .campoInvalido where erro.detalhes == "motivo": TextosDeRecusa.enviar
         default: MensagemDoErroAPI.texto(erro)
         }
     }

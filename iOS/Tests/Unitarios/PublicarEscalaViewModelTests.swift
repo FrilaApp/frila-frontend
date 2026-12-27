@@ -2,6 +2,7 @@
 @testable import FrilaDados
 import Foundation
 import FrilaDominio
+import SwiftUI
 import Testing
 
 /// O que a API de mentira recebeu e o que ela vai responder, na ordem das chamadas.
@@ -111,6 +112,29 @@ struct PublicarEscalaViewModelTests {
         #expect(vm.resultado != nil)
     }
 
+    @Test("Na escala, o mesmo campo: colar troca o valor, o que passa do máximo não entra, e é esse o enviado")
+    func campoDoValorNaEscala() async throws {
+        let servidor = ServidorDeEscala([.success(publicada())])
+        let vm = try modelo(servidor)
+        preenchido(vm)
+        let primeira = vm.vagas[0].id
+        let tela = try #require(CampoDoValorEmJanela(Binding(
+            get: { vm.vagas[0].valorTexto }, set: { novo in vm.atualizar(primeira) { $0.valorTexto = novo } }
+        )))
+        defer { tela.fechar() }
+
+        tela.colar("R$ 1.500,00")
+        tela.colar("R$ 1.000.000,00")
+        tela.selecionarTudo()
+        tela.tecla("5")
+        tela.colar("178.50")
+
+        #expect(tela.campo.text == "R$\u{00A0}178,50")
+        #expect(vm.vagas[0].valorCentavos == 17_850)
+        await vm.publicar()
+        #expect(await servidor.recebidas.map { $0.vagas.first?.valor.centavos } == [17_850])
+    }
+
     @Test("B-124: zero não ganha aviso novo; a regra do valor obrigatório continua, e nada vai ao servidor")
     func valorZeroSemAvisoNovo() async throws {
         let servidor = ServidorDeEscala([.success(publicada())])
@@ -152,6 +176,30 @@ struct PublicarEscalaViewModelTests {
         #expect(vaga.modo == .urgencia && vaga.responsavelLocal.isEmpty)
         #expect(vaga.refeicao == false && vaga.transporte == false && vaga.materialProprio == false)
         #expect(vaga.traje.isEmpty && vaga.observacoes.isEmpty)
+    }
+
+    @Test("Texto recusado na escala: a frase única no campo que o servidor apontou",
+          arguments: ["traje", "observacoes", "responsavel_local"])
+    func textoRecusadoNaVaga(_ campo: String) async throws {
+        let servidor = ServidorDeEscala([.failure(ErroDaApi(codigo: .campoInvalido, detalhes: "vagas[0].\(campo)"))])
+        let vm = try modelo(servidor)
+        preenchido(vm)
+
+        await vm.publicar()
+
+        let marcas = try #require(vm.erros.vagas[vm.vagas[0].id])
+        #expect(Array(marcas.values) == [TextosDeRecusa.publicar])
+    }
+
+    @Test("Nome do evento recusado pelo servidor leva a frase única, não a do tamanho")
+    func nomeDoEventoRecusado() async throws {
+        let servidor = ServidorDeEscala([.failure(ErroDaApi(codigo: .campoInvalido, detalhes: "evento.nome"))])
+        let vm = try modelo(servidor)
+        preenchido(vm)
+
+        await vm.publicar()
+
+        #expect(vm.erros.evento[.nome] == TextosDeRecusa.publicar)
     }
 
     @Test("Formulário vazio: cada campo faltante é marcado, a mensagem geral diz que nada foi publicado, e a API não é chamada")

@@ -1,8 +1,11 @@
 import { useEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
+import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { sairDaEquipe } from "../../servidor/profissional/equipe";
 import { dataCivil, dataDoInstante, protocoloCurto } from "../../servidor/protocolo";
 import {
@@ -12,12 +15,17 @@ import {
   pedirRevisaoDoDespacho,
   RELATO_MINIMO,
 } from "../../servidor/profissional/por-que-recebo-vagas";
+import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
+import { profissionalCadastro } from "../../textos/profissional-cadastro";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/por-que-recebo-vagas";
 
 const t = textos.profissional.porQueRecebo;
 const tv = textos.profissional.vagas;
-const tc = textos.profissionalCadastro.horarios;
+const tc = profissionalCadastro.horarios;
+
+/** O aviso de sucesso vem do endereço: o envio que cai depois dele abre a dúvida e o tira (ver `pwa/sem-internet.tsx`). */
+export const handle = { duvidaSemResposta: true };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -59,18 +67,19 @@ export async function loader({ context, request }: Route.LoaderArgs) {
  */
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
   const formulario = await request.formData();
   if (formulario.get("intencao") === "sair") {
-    const saida = await sairDaEquipe(apiDoUsuario(sessao), String(formulario.get("estabelecimento_id") ?? ""));
+    const saida = await sairDaEquipe(envio.api, String(formulario.get("estabelecimento_id") ?? ""));
     if (saida.ok) throw redirect("/por-que-recebo-vagas?saiu=1#criterio-equipes");
     if (saida.motivo === "nao_esta_na_equipe") throw redirect("/por-que-recebo-vagas?saiu=ja#criterio-equipes");
     if (saida.motivo === "sem_sessao") throw redirect("/entrar");
-    return { falhaAoSair: saida.motivo };
+    return envio.comDuvida({ falhaAoSair: saida.motivo });
   }
-  const resultado = await pedirRevisaoDoDespacho(apiDoUsuario(sessao), String(formulario.get("relato") ?? ""));
+  const resultado = await pedirRevisaoDoDespacho(envio.api, String(formulario.get("relato") ?? ""));
   if (resultado.ok) return { resultado: "enviado" as const };
   if (resultado.motivo === "sem_sessao") throw redirect("/entrar");
-  return { resultado: resultado.motivo };
+  return envio.comDuvida({ resultado: resultado.motivo });
 }
 
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
@@ -127,8 +136,9 @@ export default function PorQueReceboVagas({ loaderData, actionData }: Route.Comp
   const navegacao = useNavigation();
   const enviando = navegacao.state !== "idle";
   const saindoDe = enviando && navegacao.formData?.get("intencao") === "sair" ? navegacao.formData.get("estabelecimento_id") : null;
-  const resultado = actionData && "resultado" in actionData ? actionData.resultado : undefined;
-  const falhaAoSair = actionData && "falhaAoSair" in actionData ? actionData.falhaAoSair : undefined;
+  const certa = semDuvida(actionData);
+  const resultado = certa && "resultado" in certa ? certa.resultado : undefined;
+  const falhaAoSair = certa && "falhaAoSair" in certa ? certa.falhaAoSair : undefined;
   // A casa sai da lista e o botão tocado some junto: o foco vai para o aviso do que aconteceu.
   const avisoDaEquipe = useRef<HTMLParagraphElement>(null);
   const quantasEquipes = criterios?.equipes.length ?? 0;
@@ -139,12 +149,13 @@ export default function PorQueReceboVagas({ loaderData, actionData }: Route.Comp
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.porQueRecebo} para="tela" avisos={["saiu"]} />
       {estado !== "ok" || !criterios ? (
         <>
           <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
           {estado === "sem_perfil" ? (
             <Link to="/perfil/cadastro" className={`${classeDoBotao} inline-flex items-center justify-center`}>
-              {textos.profissionalCadastro.abrir}
+              {profissionalCadastro.abrir}
             </Link>
           ) : null}
         </>
@@ -174,15 +185,15 @@ export default function PorQueReceboVagas({ loaderData, actionData }: Route.Comp
             <h2 id="criterio-equipes" className="font-semibold">
               {t.secaoEquipes}
             </h2>
-            {aviso && !falhaAoSair ? (
+            {aviso && certa === actionData && !falhaAoSair ? (
               <p ref={avisoDaEquipe} tabIndex={-1} role="status" className="font-semibold">
                 {aviso}
               </p>
             ) : null}
             {falhaAoSair ? (
-              <p role="alert" className="font-semibold">
+              <ErroGeral focar={actionData}>
                 {t.saida.falhas[falhaAoSair]}
-              </p>
+              </ErroGeral>
             ) : null}
             {criterios.equipes.length === 0 ? (
               <p>{t.semEquipes}</p>
@@ -208,9 +219,9 @@ export default function PorQueReceboVagas({ loaderData, actionData }: Route.Comp
               {t.secaoContestar}
             </h2>
             {resultado && resultado !== "enviado" ? (
-              <p role="alert" className="font-semibold">
+              <ErroGeral focar={actionData}>
                 {resultado === "ja_aberta" ? t.jaAberta : t.resultado[resultado]}
-              </p>
+              </ErroGeral>
             ) : null}
             {criterios.contestacao ? (
               <>

@@ -129,6 +129,14 @@ class ExclusaoDeContaViewModel(
         }.also { leituraDosTurnos = it }
     }
 
+    /** Só o toque no aviso de falha libera outra consulta. A abertura continua reaproveitando a leitura anterior. */
+    fun tentarNovamenteTurnos() {
+        val atual = _estado.value
+        if (atual.turnosFuturos != TurnosFuturosDaExclusao.Indisponivel || atual.excluindo || atual.concluida) return
+        leituraDosTurnos = null
+        carregarTurnos()
+    }
+
     fun alterarConfirmacao(confirmou: Boolean) {
         _estado.update { if (it.excluindo || it.concluida) it else it.copy(confirmouConsequencias = confirmou) }
     }

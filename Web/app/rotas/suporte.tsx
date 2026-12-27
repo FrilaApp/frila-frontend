@@ -1,15 +1,25 @@
+import { useRef } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../componentes/envio-em-duvida";
+import { AvisoDeMudanca, useMudouDepoisDaDuvida } from "../componentes/mudou-depois-da-duvida";
+import { identidadeDoSuporte, incertasDoFormulario } from "../identidade-do-envio";
+import { acompanharEnvio } from "../servidor/sem-resposta";
+import { ErroGeral } from "../componentes/erro-de-formulario";
 import { apiDoUsuario } from "../servidor/deste-ambiente";
 import { exigirSessao } from "../servidor/guarda";
 import { formatarPeriodo } from "../servidor/profissional/formato";
 import { dataCivil, protocoloCurto } from "../servidor/protocolo";
 import { abrirSuporte, CATEGORIAS, emailDoSuporte, lerTurnoDoSuporte, type TurnoDoSuporte } from "../servidor/suporte";
 import { enderecoNaTela } from "../servidor/removido";
+import { duvidaNaConta } from "../textos/envio-em-duvida-pessoa";
 import { textos } from "../textos/pt-BR";
 import type { Route } from "./+types/suporte";
 
 const t = textos.suporte;
+
+/** O primeiro envio que cai também deixa dúvida: o pedido pode ter chegado. */
+export const handle = { duvidaSemResposta: true, camposDaQueda: ["categoria"] };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -36,13 +46,20 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 
 export async function action({ context, params, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
-  const api = apiDoUsuario(sessao);
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
+  const api = envio.api;
   const formulario = await request.formData();
   const chave = String(formulario.get("chave") ?? "");
   const categoria = String(formulario.get("categoria") ?? "");
-  const aberto = await abrirSuporte(api, params.turnoId, categoria, chave);
+  const identidade = identidadeDoSuporte(params.turnoId, formulario);
+  const aberto = await abrirSuporte(api, params.turnoId, categoria, chave, identidade);
   if (!aberto.ok && aberto.motivo === "sem_sessao") throw redirect("/entrar");
-  if (!aberto.ok) return { resultado: aberto.motivo === "sem_sessao" ? ("indisponivel" as const) : aberto.motivo, chave };
+  if (!aberto.ok) {
+    // Esta tentativa sai da lista se agora ganhou resposta, e volta se continuar sem.
+    const incertas = incertasDoFormulario(formulario).filter((antes) => antes !== identidade);
+    if (envio.semResposta()) incertas.push(identidade);
+    return envio.comDuvida({ resultado: aberto.motivo === "sem_sessao" ? ("indisponivel" as const) : aberto.motivo, chave, ...(incertas.length > 0 ? { incertas } : {}) });
+  }
   const casa = casaDoEndereco(request);
   const turno = await lerTurnoDoSuporte(api, params.turnoId, casa);
   const dados = typeof turno === "string" ? { funcao: "", outraParte: "", horario: "", local: "" } : resumo(turno);
@@ -61,8 +78,14 @@ const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-6 text-xl fon
 export default function Suporte({ loaderData, actionData }: Route.ComponentProps) {
   const { estado, turno, casa } = loaderData;
   const enviando = useNavigation().state !== "idle";
+  const formulario = useRef<HTMLFormElement>(null);
+  const ultimo = useUltimoEnvio();
+  const identidadeDe = (envio: FormData) => identidadeDoSuporte(turno?.id ?? "", envio);
+  const caida = emDuvida(actionData) && ultimo ? identidadeDe(ultimo) : undefined;
+  const mudanca = useMudouDepoisDaDuvida(formulario, actionData, caida, (atual, incerta) => identidadeDe(atual) !== incerta);
   const feito = actionData && "email" in actionData && actionData.email ? actionData : null;
-  const recusa = actionData && "resultado" in actionData ? actionData.resultado : null;
+  const certa = semDuvida(actionData);
+  const recusa = certa && "resultado" in certa ? certa.resultado : null;
   const chave = (actionData && "chave" in actionData && actionData.chave) || loaderData.chave;
   const voltar = casa ? `/casa/turnos/${turno?.id ?? ""}?casa=${casa}` : `/turnos/${turno?.id ?? ""}`;
   return (
@@ -79,10 +102,11 @@ export default function Suporte({ loaderData, actionData }: Route.ComponentProps
         </a>
       </section>
       {estado === "nao_encontrado" ? <p>{t.naoEncontrado}</p> : estado !== "ok" ? <p role="alert">{t.indisponivel}</p> : null}
+      <EnvioEmDuvida resposta={actionData} pendente={mudanca.pendente} frase={duvidaNaConta.suporte} />
       {recusa ? (
-        <p role="alert" className="font-semibold">
+        <ErroGeral focar={actionData}>
           {t.resultado[recusa]}
-        </p>
+        </ErroGeral>
       ) : null}
       {recusa === "conta_suspensa" ? (
         <Link to="/conta/suspensa" className={classeDoLink}>
@@ -103,7 +127,8 @@ export default function Suporte({ loaderData, actionData }: Route.ComponentProps
           </pre>
         </section>
       ) : turno ? (
-        <Form method="post" className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
+        <Form ref={formulario} method="post" onChange={mudanca.ler} className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
+          {mudanca.incertas.length > 0 ? <input type="hidden" name="incertas" value={JSON.stringify(mudanca.incertas)} /> : null}
           <p className="font-semibold">
             {turno.funcao} · {turno.outraParte}
           </p>
@@ -120,6 +145,7 @@ export default function Suporte({ loaderData, actionData }: Route.ComponentProps
           <input type="hidden" name="chave" value={chave} />
           <p className="text-sm text-tinta-suave">{t.comoFunciona}</p>
           <p className="text-sm text-tinta-suave">{t.avisoDoPrazo}</p>
+          {mudanca.mudou ? <AvisoDeMudanca texto={duvidaNaConta.suporteMudou} /> : null}
           <button type="submit" disabled={enviando} className={classeDoBotao}>
             {enviando ? t.enviando : t.registrar}
           </button>

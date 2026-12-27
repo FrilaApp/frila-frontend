@@ -18,6 +18,9 @@ public protocol ExclusaoDeContaPorta: Sendable {
     /// `codigoDaApple` é o `authorization_code` de uma autorização nova da Apple, para o servidor
     /// revogar o acesso (contrato 0.2.125, App Store 5.1.1(v)). Vale uma vez: só vive na memória e
     /// nunca vai para log. Sem ele, a exclusão é a mesma.
+    ///
+    /// Falha que não prova que a conta continua de pé é conferida antes: lança `ContaJaExcluida` ou
+    /// `ExclusaoNaoConfirmada`, e só depois o erro do contrato.
     func excluirConta(conta: UUID, codigoDaApple: String?) async throws -> ExclusaoDeConta
 
     /// Encerra a sessão deste aparelho só se ela ainda for de `conta`. Sessão de outra fica.
@@ -34,6 +37,16 @@ extension ExclusaoDeContaPorta {
 
 /// A conta que confirmou a exclusão não é mais a do aparelho, ou a sessão acabou: nada foi mandado.
 public struct SessaoDaExclusaoMudou: Error, Equatable, Sendable {
+    public init() {}
+}
+
+/// O pedido falhou ou a resposta se perdeu, e a conferência mostrou que a conta já não existe: é sucesso, sem o resumo.
+public struct ContaJaExcluida: Error, Equatable, Sendable {
+    public init() {}
+}
+
+/// O pedido pode ter chegado ao servidor, e não deu para conferir a conta: a tela não afirma nem que sim nem que não.
+public struct ExclusaoNaoConfirmada: Error, Equatable, Sendable {
     public init() {}
 }
 

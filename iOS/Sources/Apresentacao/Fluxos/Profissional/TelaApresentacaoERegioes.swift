@@ -80,7 +80,7 @@ public struct TelaApresentacaoERegioes: View {
             .accessibilityIdentifier("campo-sobre-mim")
 
             contador(
-                total: viewModel.sobreMim.count,
+                total: viewModel.sobreMim.tamanhoNoServidor,
                 limite: ApresentacaoERegioesViewModel.limiteSobreMim
             )
             .accessibilityIdentifier("contador-sobre-mim")
@@ -133,7 +133,7 @@ public struct TelaApresentacaoERegioes: View {
             .accessibilityIdentifier("campo-onde-trabalhei")
 
             contador(
-                total: viewModel.ondeTrabalhei.count,
+                total: viewModel.ondeTrabalhei.tamanhoNoServidor,
                 limite: ApresentacaoERegioesViewModel.limiteOndeTrabalhei
             )
             .accessibilityIdentifier("contador-onde-trabalhei")

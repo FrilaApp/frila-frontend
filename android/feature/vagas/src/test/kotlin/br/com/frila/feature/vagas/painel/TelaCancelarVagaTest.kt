@@ -100,19 +100,50 @@ class TelaCancelarVagaTest {
     }
 
     @Test
+    fun `a casa le Nao escreva dados de saude logo acima do campo livre, e nao o aviso de quem desiste`() {
+        cancelar(EstadoCancelarVaga(aviso = "x"))
+
+        val aviso = rule.onNodeWithText("Não escreva dados de saúde.").assertIsDisplayed()
+        val campo = rule.onNodeWithText(TextosCancelarVaga.DETALHES_OPCIONAIS).assertIsDisplayed()
+        assertTrue(aviso.getUnclippedBoundsInRoot().bottom <= campo.getUnclippedBoundsInRoot().top)
+        assertEquals(0, rule.onAllNodesWithText("A casa vê o motivo", substring = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
     fun `com motivo o Confirmar liga, o motivo fica marcado e a recusa aparece em texto`() {
         var confirmou = 0
         cancelar(
-            EstadoCancelarVaga(aviso = "x", motivo = MotivoDeCancelamentoDaVaga.OUTRO, detalhes = "Obra", erro = TextosCancelarVaga.VAGA_JA_FECHADA),
+            EstadoCancelarVaga(aviso = "x", motivo = MotivoDeCancelamentoDaVaga.OUTRO, detalhes = "Obra", erro = TextosCancelarVaga.FALHA_GENERICA),
             aoConfirmar = { confirmou++ },
         )
 
         rule.onNodeWithText(TextosCancelarVaga.MOTIVO_OUTRO).assertIsSelected()
         rule.onNodeWithText(TextosCancelarVaga.DETALHES_OBRIGATORIOS).assertIsDisplayed()
-        rule.onNodeWithText(TextosCancelarVaga.VAGA_JA_FECHADA).assertIsDisplayed()
+        rule.onNodeWithText(TextosCancelarVaga.FALHA_GENERICA).assertIsDisplayed()
         rule.onNodeWithText(TextosCancelarVaga.CONFIRMAR).assertIsEnabled().assertHeightIsAtLeast(FrilaMetricas.alvoMinimo).performClick()
 
         assertEquals(1, confirmou)
+    }
+
+    @Test
+    fun `depois da recusa sem volta a tela so mostra a recusa e Fechar`() {
+        var fechou = 0
+        cancelar(
+            EstadoCancelarVaga(
+                aviso = "Faltam menos de 1 h para o início. ${TextosCancelarVaga.EFEITO}",
+                motivo = MotivoDeCancelamentoDaVaga.PROBLEMA_NO_LOCAL,
+                erro = TextosCancelarVaga.PRESENCA_CONFIRMADA,
+            ),
+            aoFechar = { fechou++ },
+        )
+
+        rule.onNodeWithText(TextosCancelarVaga.PRESENCA_CONFIRMADA).assertIsDisplayed()
+        assertEquals(0, contar(TextosCancelarVaga.CONFIRMAR))
+        assertEquals(0, contar(TextosCancelarVaga.VOLTAR))
+        assertEquals(0, contar(TextosCancelarVaga.MOTIVO_TITULO))
+        assertEquals(0, contar("Faltam menos de 1 h para o início. ${TextosCancelarVaga.EFEITO}"))
+        rule.onNodeWithText(TextosCancelarVaga.FECHAR).assertHeightIsAtLeast(FrilaMetricas.alvoMinimo).performClick()
+        assertEquals(1, fechou)
     }
 
     @Test
