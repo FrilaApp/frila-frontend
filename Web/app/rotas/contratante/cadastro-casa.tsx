@@ -6,6 +6,7 @@ import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { lerRegioes } from "../../servidor/contratante/busca";
 import { type CampoDaCasa, cadastrarCasa, lerFormularioDaCasa, lerPonto, TIPOS, type ValoresDaCasa, valoresDoFormulario } from "../../servidor/contratante/cadastro-casa";
 import { lerMinhasCasas } from "../../servidor/contratante/casa";
+import { mascararDocumento } from "../../servidor/documento";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
@@ -66,7 +67,7 @@ export async function action({ context, request }: Route.ActionArgs): Promise<{ 
   if (resultado.motivo === "limite_excedido") return volta({ geral: textos.documento.erros.limite_excedido });
   if (resultado.motivo === "sem_confirmacao") return volta({ geral: t.semConfirmacao.corpo }, "sem_confirmacao");
   if (resultado.motivo !== "campo") return volta({ geral: t.erros[resultado.motivo] });
-  // Aqui o documento já tem 11 ou 14 números: recusado, o problema é o número, e não o tamanho.
+  // Aqui o documento já passou pelo formato: recusado, o problema é o que foi digitado, e não o tamanho.
   if (resultado.campo === "documento") return volta({ geral: t.erros.documentoRecusado, documento: t.erros.documentoRecusadoNoCampo });
   const naoAceito = resultado.tipo === "invalido" ? { nome: t.erros.nomeNaoAceito, endereco: t.erros.enderecoNaoAceito }[resultado.campo as "nome" | "endereco"] : undefined;
   return volta({ geral: t.erros.temErro, [resultado.campo]: naoAceito ?? t.erros[resultado.campo] });
@@ -150,7 +151,8 @@ export default function CadastroDaCasa({ loaderData, actionData }: Route.Compone
             <span id="ajuda-documento" className="text-sm font-normal text-tinta-suave">
               {t.ajudaDoDocumento}
             </span>
-            <input name="documento" type="text" inputMode="numeric" required autoComplete="off" defaultValue={valores.documento} className={classeDoCampo} {...sobre(erros, "documento", "ajuda-documento")} />
+            <input name="documento" type="text" autoCapitalize="characters" spellCheck={false} required autoComplete="off" defaultValue={mascararDocumento(valores.documento)}
+              onBlur={(evento) => { evento.currentTarget.value = mascararDocumento(evento.currentTarget.value); }} className={classeDoCampo} {...sobre(erros, "documento", "ajuda-documento")} />
             <ErroDoCampo id="erro-documento">{erros.documento}</ErroDoCampo>
           </label>
 

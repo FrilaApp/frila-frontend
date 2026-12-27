@@ -5,7 +5,7 @@ export const contratanteCadastro = {
   abrir: "Cadastrar uma casa",
   nome: "Nome do estabelecimento",
   documento: "CNPJ ou CPF",
-  ajudaDoDocumento: "Só números, ou do jeito que está no documento.",
+  ajudaDoDocumento: "Do jeito que está no documento. O CNPJ pode ter letras.",
   tipo: "Tipo do estabelecimento",
   escolhaOTipo: "Escolha o tipo",
   tipos: {
@@ -50,7 +50,7 @@ export const contratanteCadastro = {
   },
   erros: {
     nome: "Informe o nome do estabelecimento.",
-    documento: "Informe um CNPJ (14 números) ou CPF (11 números).",
+    documento: "Informe um CNPJ (14 caracteres) ou CPF (11 números).",
     tipo: "Escolha o tipo do estabelecimento.",
     endereco: "Informe o endereço.",
     // Preenchido e recusado pelo servidor (filtro de texto): pedir para "informar" diria que o campo está vazio.

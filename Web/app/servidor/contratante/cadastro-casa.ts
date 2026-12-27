@@ -5,6 +5,7 @@
  */
 import type { components } from "../../contrato/tipos.gerado";
 import type { Api } from "../api";
+import { formatoDocumentoValido, normalizarDocumento } from "../documento";
 
 export type NovaCasa = components["schemas"]["NovoEstabelecimento"];
 export type TipoDeCasa = components["schemas"]["TipoEstabelecimento"];
@@ -33,8 +34,8 @@ export function valoresDoFormulario(formulario: FormData): ValoresDaCasa {
   const texto = (campo: string) => String(formulario.get(campo) ?? "").trim();
   return {
     nome: texto("nome"),
-    // Só os dígitos: aceita "12.345.678/0001-90" ou "123.456.789-01".
-    documento: texto("documento").replace(/\D/g, ""),
+    // Sem a máscara e em maiúsculas: o CNPJ pode ter letras, o CPF não.
+    documento: normalizarDocumento(texto("documento")),
     tipo: texto("tipo"),
     endereco: texto("endereco"),
     regiao_administrativa: texto("regiao_administrativa"),
@@ -60,7 +61,7 @@ export function lerFormularioDaCasa(valores: ValoresDaCasa, regioes: readonly st
   const erros: Partial<Record<CampoDaCasa, "obrigatorio" | "invalido" | ProblemaDoPonto>> = {};
   if (!valores.nome) erros.nome = "obrigatorio";
   if (!valores.documento) erros.documento = "obrigatorio";
-  else if (valores.documento.length !== 11 && valores.documento.length !== 14) erros.documento = "invalido";
+  else if (!formatoDocumentoValido(valores.documento)) erros.documento = "invalido";
   if (!TIPOS.includes(valores.tipo as TipoDeCasa)) erros.tipo = valores.tipo ? "invalido" : "obrigatorio";
   if (!valores.endereco) erros.endereco = "obrigatorio";
   if (!valores.regiao_administrativa) erros.regiao_administrativa = "obrigatorio";
