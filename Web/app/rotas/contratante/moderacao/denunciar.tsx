@@ -65,5 +65,5 @@ export default function DenunciarProfissional({ loaderData, actionData }: Route.
   const textosDaTela = loaderData.aceite ? { ...t, sobreBloquear: t.sobreBloquearComAceite } : t;
   const casa = loaderData.casa ? `?casa=${loaderData.casa}` : "";
   const bloquearEm = loaderData.alvo ? enderecoDeBloquear("/casa/denunciar", loaderData.alvo, loaderData.casa) : null;
-  return <TelaDeDenuncia dados={loaderData} resposta={actionData} t={volta ? { ...textosDaTela, voltar: textos.contratantePerfil.voltar } : textosDaTela} bloqueadosEm={`/casa/bloqueados${casa}`} turnosEm={`/casa/turnos${casa}`} voltarPara={volta ?? `/casa/turnos${casa}`} bloquearEm={bloquearEm} />;
+  return <TelaDeDenuncia dados={loaderData} resposta={actionData} t={volta ? { ...textosDaTela, voltar: textos.contratantePerfil.voltar } : textosDaTela} bloqueadosEm={`/casa/bloqueados${casa}`} turnosEm={`/casa/turnos${casa}`} voltarPara={volta ?? `/casa/turnos${casa}`} bloquearEm={bloquearEm} sobreBloquearNaCaixa={loaderData.aceite === true} />;
 }

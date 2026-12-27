@@ -165,6 +165,12 @@ describe("telas do bloqueio (profissional)", () => {
       expect(casa(false, soBloquear)).toContain(antes);
       expect(casa(false, soBloquear)).not.toContain(aprovada);
     }
+    // Ligado, quem marca a caixa lê a frase antes de enviar (e o botão de só bloquear tem a dele). Desligado, a caixa fica como era.
+    const ligado = casa(true, false);
+    expect(ligado.split(aprovada)).toHaveLength(3);
+    expect(ligado.indexOf('id="sobre-bloquear"')).toBeGreaterThan(ligado.indexOf("Bloquear este profissional também"));
+    expect(ligado.indexOf(aprovada)).toBeLessThan(ligado.indexOf(textos.contratanteModeracao.enviar));
+    expect(casa(false, false)).not.toContain("sobre-bloquear");
   });
 
   it("item 2: frase exata T13 no alto da lista de bloqueados aparece só quando a lista não está vazia", async () => {
