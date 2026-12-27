@@ -102,3 +102,26 @@ it.each([
   expect(vaga).not.toContain("Motivo:");
   expect(vaga).not.toContain(marca);
 });
+
+it.each([
+  ["dois espaços", "Problema de  saúde: consulta"],
+  ["quebra de linha", "Problema\nde\nsaúde: febre"],
+  ["espaço que não quebra", "Problema\u00A0de\u00A0saúde: exame"],
+  ["espaços e tabulação misturados", "\u00A0Problema \t de\r\n saúde: detalhe"],
+  ["caractere invisível no meio da palavra", "Pro\u200Bblema\u200C de\u200D sa\u2060ú\uFEFFde: detalhe"],
+])("o motivo de saúde não aparece para a casa, mesmo com espaços a mais (%s)", async (_caso, motivo) => {
+  const { vaga } = await telas("publicada", [
+    lugar("cancelada", "Bia", { causa: "profissional", falta: false, motivo, cancelada_em: "2026-11-17T06:31:00Z" }),
+  ]);
+  const secaoLugares = /<section[^>]*aria-labelledby="titulo-lugares".*?<\/section>/s.exec(vaga)?.[0] ?? "";
+  expect(secaoLugares).toContain("Motivo: Imprevisto pessoal");
+  expect(secaoLugares).not.toMatch(/saúde|consulta|febre|exame|detalhe/i);
+});
+
+it("motivo comprido sem espaço quebra dentro do cartão no celular (wrap-anywhere)", async () => {
+  const comprido = "A".repeat(200);
+  const { vaga } = await telas("publicada", [
+    lugar("cancelada", "Bia", { causa: "profissional", falta: false, motivo: comprido, cancelada_em: "2026-11-17T06:31:00Z" }),
+  ]);
+  expect(vaga).toMatch(new RegExp(`<p[^>]*class="[^"]*\\bwrap-anywhere\\b[^"]*"[^>]*>Motivo: ${comprido}</p>`));
+});
