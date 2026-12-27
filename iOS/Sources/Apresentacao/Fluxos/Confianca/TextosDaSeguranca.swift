@@ -51,6 +51,8 @@ enum TextosDaSeguranca {
         case .discriminacao: String(localized: "Discriminação", bundle: bundleApresentacao)
         case .riscoSeguranca: String(localized: "Risco à segurança", bundle: bundleApresentacao)
         case .outro: String(localized: "Outro", bundle: bundleApresentacao)
+        case .conteudoIntimo: String(localized: "Imagem ou texto íntimo sem autorização", bundle: bundleApresentacao)
+        case .violenciaMulher: String(localized: "Violência contra a mulher", bundle: bundleApresentacao)
         }
     }
 }

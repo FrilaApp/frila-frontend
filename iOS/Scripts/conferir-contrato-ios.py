@@ -281,22 +281,11 @@ def conferir_rpcs(
 
 
 # Enums do contrato ainda não consumidos pelo app iOS.
-ENUMS_NAO_CONSUMIDOS_PELO_APP = {
-    "ConteudoDenunciado": "Contrato até 0.2.142: o que foi denunciado; pendente de adoção no app iOS.",
-    "PapelDeQuemAvisa": "Contrato até 0.2.142: papel de quem avisa sobre um conteúdo; pendente de adoção no app iOS.",
-    "PareceMenor": "Contrato até 0.2.142: se a pessoa da imagem parece menor; pendente de adoção no app iOS.",
-    "RepresentacaoDeQuemAvisa": "Contrato até 0.2.142: em nome de quem se avisa; pendente de adoção no app iOS.",
-}
+ENUMS_NAO_CONSUMIDOS_PELO_APP: dict[str, str] = {}
 
 # Casos novos de enums que o app já usa, ainda não adotados: {"Enum": {"caso": "motivo"}}. Até a
-# adoção, o app lê o caso como valor desconhecido. Vazio desde a F12b, que adotou `TipoRegistro.codigo`.
-CASOS_DE_ENUM_NAO_CONSUMIDOS_PELO_APP: dict[str, dict[str, str]] = {
-    # O app só envia o motivo; nenhuma resposta o devolve, então um caso a mais não chega a decodificar.
-    "MotivoDenuncia": {
-        "conteudo_intimo": "Contrato 0.2.139: chave `denuncia_urgente`; pendente de adoção no app iOS.",
-        "violencia_mulher": "Contrato 0.2.139: chave `denuncia_urgente`; pendente de adoção no app iOS.",
-    },
-}
+# adoção, o app lê o caso como valor desconhecido.
+CASOS_DE_ENUM_NAO_CONSUMIDOS_PELO_APP: dict[str, dict[str, str]] = {}
 
 
 def conferir_enums(doc: dict, swift_enums: dict[str, set[str]]) -> tuple[list[str], list[str]]:
@@ -405,8 +394,13 @@ def conferir_erros(
                 snake = re.sub(r"(?<!^)(?=[A-Z])", "_", m.group(1)).lower()
                 codigos_swift.add(snake)
 
-    # Códigos de erro estáveis do contrato de operações ainda não consumidas pelo app iOS: nenhum hoje.
+    # Códigos de erro estáveis do contrato de operações ainda não consumidas pelo app iOS.
     CODIGOS_ERRO_NAO_CONSUMIDOS_PELO_APP: dict[str, str] = {}
+    CODIGOS_ERRO_NAO_CONSUMIDOS_PELO_APP.update({
+        cod: "Contrato 0.2.152: área da equipe, que só a web tem."
+        for cod in ("caso_encerrado", "caso_ja_assumido", "caso_mudou", "caso_nao_esta_com_voce", "precisa_codigo",
+                    "suspensao_decidida_por_voce", "termo_pendente")
+    })
 
     for cod in sorted(codigos_swift & CODIGOS_ERRO_NAO_CONSUMIDOS_PELO_APP.keys()):
         erros.append(f"Código de erro '{cod}' está na lista de pendentes e o app já o tem: tire da lista")
@@ -513,18 +507,16 @@ def conferir_dtos(
         ),
         "VagaPublica": "Resposta de vaga_publica (0.2.100); só a web lê, o app não consome.",
         "SituacaoDaDenuncia": "Resposta de acompanhar_denuncia (até 0.2.142); pendente de adoção no app iOS.",
+        **{
+            nome: "Contrato 0.2.152: área da equipe, que só a web tem."
+            for nome in ("EquipeAcaoFeita", "EquipeCasoAberto", "EquipeCasoAntes", "EquipeCasoEncerrado", "EquipeCasoNaFila",
+                         "EquipeCasoPassado", "EquipeCodigoPedido", "EquipeContestacao", "EquipeConteudo", "EquipeDenunciado",
+                         "EquipeEntrada", "EquipeFila", "EquipeQuemDenunciou", "EquipeTurno", "EquipeVaga")
+        },
     }
 
     # 5.3 Exceções documentadas para campos não mapeados no app (P6 e descontinuações)
     EXCECOES_OPCIONAIS_DOCUMENTADAS = {
-        # Contrato até 0.2.142, pendentes de adoção: opcionais que o app ignora ao decodificar.
-        "Protocolo": {
-            "conteudo_oculto": "Denúncia que esconde na hora (até 0.2.142); pendente de adoção no app iOS.",
-            "decidir_ate": "Prazo da decisão da denúncia (até 0.2.142); pendente de adoção no app iOS.",
-        },
-        "RecursosDoApp": {
-            "denuncia_urgente": "Contrato 0.2.139; pendente de adoção no app iOS.",
-        },
         "Vaga": {
             "distancia_faixa": "Distância em faixa (até 0.2.142); pendente de adoção no app iOS.",
             "endereco_liberado": "Endereço liberado só a quem pode ver (até 0.2.142); pendente de adoção no app iOS.",
@@ -644,6 +636,10 @@ def conferir_dtos(
                 elif schema_name == "RecursosDoApp" and campo == "perfil_rico":
                     avisos.append(
                         f"DTO {dto_name} (schema {schema_name}): campo extra '{campo}' tolerado por exceção documentada (Aditivo 0.2.60 para feature flag perfil_rico)"
+                    )
+                elif schema_name == "RecursosDoApp" and campo == "aceite_do_bloqueio":
+                    avisos.append(
+                        f"DTO {dto_name} (schema {schema_name}): campo extra '{campo}' tolerado até o contrato 0.2.156 ser publicado"
                     )
                 else:
                     extras_reais.add(campo)

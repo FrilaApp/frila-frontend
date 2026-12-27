@@ -19,6 +19,8 @@ struct LeituraDosTurnosDePe: Identifiable, Sendable {
     let turnos: [TurnoDePe]
     /// `false`: alguma leitura falhou ou demorou, e pode haver turno que não está na lista.
     let completa: Bool
+    /// A folha mostra a frase da regra do bloqueio, e o toque em Bloquear a aceita.
+    var mostraRegra = false
 
     /// Sem turno e com tudo lido, a confirmação é a de sempre.
     var pedeAviso: Bool { !turnos.isEmpty || !completa }

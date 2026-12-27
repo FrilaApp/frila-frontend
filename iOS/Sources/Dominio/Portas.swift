@@ -216,9 +216,19 @@ public struct Denuncia: Codable, Equatable, Sendable {
     public let chamadaID: UUID?
     /// 0.2.139: a vaga de onde a denúncia saiu. Ela tem de ser da casa denunciada; senão, 422 `campo_invalido` (`vaga_id`).
     public let vagaID: UUID?
+    /// 0.2.139: só nos dois motivos com prazo em lei.
+    public let conteudo: ConteudoDenunciado?
+    public let papel: PapelDeQuemAvisa?
+    public let representacao: RepresentacaoDeQuemAvisa?
+    public let pareceMenor: PareceMenor?
 
     public init(alvo: Alvo, turnoID: UUID? = nil, motivo: MotivoDenuncia, relato: String, chave: UUID, midiaID: UUID? = nil,
-                chamadaID: UUID? = nil, vagaID: UUID? = nil) {
+                chamadaID: UUID? = nil, vagaID: UUID? = nil, conteudo: ConteudoDenunciado? = nil,
+                papel: PapelDeQuemAvisa? = nil, representacao: RepresentacaoDeQuemAvisa? = nil, pareceMenor: PareceMenor? = nil) {
+        self.conteudo = conteudo
+        self.papel = papel
+        self.representacao = representacao
+        self.pareceMenor = pareceMenor
         self.alvo = alvo
         self.turnoID = turnoID
         self.motivo = motivo
@@ -690,6 +700,8 @@ public protocol ApiCliente: TurnoRepositorio, Sendable {
     /// do outro perfil (profissional bloqueia estabelecimento, e contratante, profissional); alvo do
     /// mesmo perfil é `campoInvalido`, com `alvo_tipo` no detalhe.
     func bloquear(_ alvo: Alvo) async throws -> Bloqueio
+    /// `regraDoBloqueio`: a versão da frase que a tela mostrou. `nil` quando ela não apareceu.
+    func bloquear(_ alvo: Alvo, regraDoBloqueio: String?) async throws -> Bloqueio
     /// Lista os bloqueios ativos criados pelo chamador (decisão A8 da PO, RF26, RN10).
     /// Devolve do mais recente para o mais antigo, sem expor o id de conta da outra parte.
     /// Lista vazia quando não houver bloqueios ativos.
@@ -984,4 +996,9 @@ public protocol TelemetryReporter: Sendable {
 public struct TelemetryNula: TelemetryReporter {
     public init() {}
     public func registrarErroDaApi(codigo: String, rpc: String, duracao: Duration) async {}
+}
+
+public extension ApiCliente {
+    /// Quem não sabe registrar o aceite bloqueia do mesmo jeito: o aceite nunca impede o bloqueio.
+    func bloquear(_ alvo: Alvo, regraDoBloqueio: String?) async throws -> Bloqueio { try await bloquear(alvo) }
 }

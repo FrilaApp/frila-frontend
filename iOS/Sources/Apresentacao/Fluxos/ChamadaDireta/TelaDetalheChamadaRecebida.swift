@@ -73,7 +73,7 @@ private struct ConteudoDaChamadaRecebida: View {
                 case .recusada:
                     AvisoFrila(verbatim: TextosChamadaDireta.chamadaRecusadaAviso, tom: .informativo)
                     // Recusar não tira o direito de denunciar ou bloquear quem chamou (CD-RF12, CD-S13).
-                    if let detalhe = viewModel.detalhe { acoesDeSeguranca(detalhe.outraParte, chamadaID: detalhe.id) }
+                    if let detalhe = viewModel.detalhe { acoesDeSeguranca(detalhe.outraParte, chamadaID: detalhe.id, vagaID: detalhe.vagaID) }
                 case let .detalhe(detalhe):
                     conteudoChamada(detalhe)
                 case .nada:
@@ -247,7 +247,7 @@ private struct ConteudoDaChamadaRecebida: View {
                 .accessibilityIdentifier("etiqueta-bloqueio-chamada")
         }
 
-        acoesDeSeguranca(detalhe.outraParte, chamadaID: detalhe.id)
+        acoesDeSeguranca(detalhe.outraParte, chamadaID: detalhe.id, vagaID: detalhe.vagaID)
     }
 
     private func rotulo(_ texto: String) -> some View {
@@ -274,8 +274,8 @@ private struct ConteudoDaChamadaRecebida: View {
 
     /// CD-RF12: denúncia e bloqueio também a partir da chamada, sobre quem chamou. A denúncia leva o id da chamada
     /// (0.2.71, A-001).
-    private func acoesDeSeguranca(_ quemChamou: PerfilPublico, chamadaID: UUID) -> some View {
-        AcoesDeSeguranca(perfil: quemChamou, chamadaID: chamadaID, api: viewModel.api, bloqueios: bloqueios,
+    private func acoesDeSeguranca(_ quemChamou: PerfilPublico, chamadaID: UUID, vagaID: UUID) -> some View {
+        AcoesDeSeguranca(perfil: quemChamou, chamadaID: chamadaID, vagaDoConteudo: vagaID, api: viewModel.api, bloqueios: bloqueios,
                          identificadorDenunciar: "denunciar-chamada", identificadorBloquear: "bloquear-chamada",
                          identificadorConfirmarBloqueio: "confirmar-bloqueio-chamada")
             .id(quemChamou.id)

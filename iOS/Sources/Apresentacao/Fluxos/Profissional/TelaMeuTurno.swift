@@ -159,6 +159,7 @@ public struct TelaMeuTurno: View {
             AcoesDeSeguranca(
                 perfil: viewModel.turno.contraparte,
                 turnoID: viewModel.turno.id,
+                vagaDoConteudo: viewModel.turno.vaga.id,
                 api: viewModel.api,
                 bloqueios: bloqueios,
                 cancelamentoDaTela: .doProfissional(viewModel)

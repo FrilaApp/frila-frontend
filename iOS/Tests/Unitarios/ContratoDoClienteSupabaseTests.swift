@@ -130,6 +130,39 @@ struct ContratoDoClienteSupabaseTests {
         return try #require(JSONSerialization.jsonObject(with: corpo) as? NSDictionary)
     }
 
+    // MARK: Aceite da regra do bloqueio
+
+    private static let alvoDoBloqueio = Alvo(tipo: .profissional, id: UUID(uuidString: "20000000-0000-0000-0000-000000000001")!)
+    private static let bloqueioFeito = Data(#"{"alvo_tipo":"profissional","alvo_id":"20000000-0000-0000-0000-000000000001","criado_em":"2026-10-09T20:52:31Z"}"#.utf8)
+
+    private var corposDoBloqueio: [NSDictionary] {
+        BackendDeContrato.requisicoes.filter { $0.rota == "/rest/v1/rpc/bloquear" }
+            .compactMap { $0.corpo.flatMap { try? JSONSerialization.jsonObject(with: $0) as? NSDictionary } }
+    }
+
+    @Test("bloquear leva regra_do_bloqueio só quando a frase apareceu; sem ela, o campo não vai")
+    func bloqueioComEsemAFrase() async throws {
+        let cliente = try cliente()
+        BackendDeContrato.preparar(["/rest/v1/rpc/bloquear": .init(corpo: Self.bloqueioFeito)])
+        _ = try await cliente.bloquear(Self.alvoDoBloqueio)
+        _ = try await cliente.bloquear(Self.alvoDoBloqueio, regraDoBloqueio: RegraDoBloqueio.versao)
+        #expect(corposDoBloqueio.map { $0["regra_do_bloqueio"] as? String } == [nil, "2026-12-27"])
+        #expect(corposDoBloqueio.first?.allKeys.count == 2)
+    }
+
+    @Test("Servidor sem o parâmetro (PGRST202): o bloqueio é repetido uma vez sem ele; outra recusa não repete",
+          arguments: [("PGRST202", 2), ("PGRST100", 1)])
+    func bloqueioEmServidorSemOParametro(codigo: String, pedidos: Int) async throws {
+        let cliente = try cliente()
+        let recusa = Data(#"{"code":"\#(codigo)","message":"x","details":null,"hint":null}"#.utf8)
+        BackendDeContrato.preparar(["/rest/v1/rpc/bloquear": .init(status: 404, corpo: recusa)])
+        await #expect(throws: ErroDaApi.self) {
+            _ = try await cliente.bloquear(Self.alvoDoBloqueio, regraDoBloqueio: RegraDoBloqueio.versao)
+        }
+        #expect(corposDoBloqueio.count == pedidos)
+        if pedidos == 2 { #expect(corposDoBloqueio.last?["regra_do_bloqueio"] == nil) }
+    }
+
     // MARK: Presença (RN08, RN09)
 
     @Test("fazer_checkin sem GPS manda distancia_m nulo e registrado_em, e lê o registro verificado")

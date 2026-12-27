@@ -945,8 +945,18 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     }
 
     public func bloquear(_ alvo: Alvo) async throws -> Bloqueio {
-        let resposta: ContratoAPI.BloqueioDTO = try await rpc("bloquear", params: ContratoAPI.Bloquear(alvo))
-        return resposta.dominio()
+        try await bloquear(alvo, regraDoBloqueio: nil)
+    }
+
+    public func bloquear(_ alvo: Alvo, regraDoBloqueio: String?) async throws -> Bloqueio {
+        do {
+            let resposta: ContratoAPI.BloqueioDTO = try await rpc(
+                "bloquear", params: ContratoAPI.Bloquear(alvo, regraDoBloqueio: regraDoBloqueio))
+            return resposta.dominio()
+        } catch let erro as ErroDaApi where regraDoBloqueio != nil && erro.codigoOriginal == "PGRST202" {
+            // Servidor sem o parâmetro: o bloqueio vai sem ele, uma vez.
+            return try await bloquear(alvo, regraDoBloqueio: nil)
+        }
     }
 
     public func bloqueios() async throws -> [ItemBloqueio] {

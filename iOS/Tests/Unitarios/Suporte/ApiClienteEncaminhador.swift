@@ -188,6 +188,8 @@ class ApiClienteEncaminhador: ApiCliente, @unchecked Sendable {
     }
     func denunciar(_ denuncia: Denuncia) async throws -> Protocolo { try await base.denunciar(denuncia) }
     func bloquear(_ alvo: Alvo) async throws -> Bloqueio { try await base.bloquear(alvo) }
+    /// Os dublês que só trocam o `bloquear` de cima continuam valendo para quem bloqueia com a regra.
+    func bloquear(_ alvo: Alvo, regraDoBloqueio: String?) async throws -> Bloqueio { try await bloquear(alvo) }
     func bloqueios() async throws -> [ItemBloqueio] { try await base.bloqueios() }
     func desbloquear(_ alvo: Alvo) async throws -> Bloqueio { try await base.desbloquear(alvo) }
     func situacaoDaConta() async throws -> SituacaoDaConta { try await base.situacaoDaConta() }
