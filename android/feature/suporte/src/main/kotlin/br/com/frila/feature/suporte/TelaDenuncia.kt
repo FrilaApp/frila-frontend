@@ -195,7 +195,7 @@ fun ConteudoDenuncia(
     if (estado.dialogoBloqueioAberto) {
         DialogoDeConfirmacao(
             titulo = TextosSuporte.BLOQUEIO_TITULO,
-            mensagem = TextosSuporte.efeitoBloqueio(alvoTipo),
+            mensagem = TextosSuporte.efeitoBloqueio(alvoTipo, estado.regraNoDialogo),
             comRegraDoBloqueio = estado.regraNoDialogo,
             textoConfirmar = TextosSuporte.BLOQUEIO_CONFIRMAR,
             aoConfirmar = aoConfirmarBloqueio,

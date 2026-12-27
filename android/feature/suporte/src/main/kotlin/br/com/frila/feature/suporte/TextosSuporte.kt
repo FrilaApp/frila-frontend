@@ -51,14 +51,24 @@ object TextosSuporte {
             "Ele vale para a equipe de hoje do estabelecimento e, se houver, para outros estabelecimentos em que essas pessoas estejam. " +
             "Você pode desfazer quando quiser no seu perfil."
 
-    fun efeitoBloqueio(alvoTipo: TipoDeAlvo): String =
-        if (alvoTipo == TipoDeAlvo.ESTABELECIMENTO) BLOQUEIO_EFEITO_ESTABELECIMENTO else BLOQUEIO_EFEITO
+    /** T13 (casa, antes de bloquear um profissional), com a regra ligada: texto exato do mesmo documento. */
+    const val BLOQUEIO_EFEITO_CASA =
+        "Enquanto o bloqueio durar, vocês não se cruzam em novas vagas, buscas, candidaturas e chamadas. " +
+            "O bloqueio vale para todos os estabelecimentos em que você está na equipe, enquanto você estiver nela. " +
+            "Outra pessoa da equipe também pode desfazer."
+
+    fun efeitoBloqueio(alvoTipo: TipoDeAlvo, comRegra: Boolean): String = when {
+        alvoTipo == TipoDeAlvo.ESTABELECIMENTO -> BLOQUEIO_EFEITO_ESTABELECIMENTO
+        comRegra -> BLOQUEIO_EFEITO_CASA
+        else -> BLOQUEIO_EFEITO
+    }
     const val CANCELAR = "Cancelar"
-    const val REGRA_ANTES_DOS_TERMOS =
+    const val REGRA_DO_BLOQUEIO =
         "O bloqueio não cancela turno já confirmado. Ele pode alcançar outros estabelecimentos com pessoas em comum e, " +
-            "no bloqueio feito por um estabelecimento, outra pessoa da equipe também pode desfazer. Ao bloquear, você aceita esta regra dos "
+            "no bloqueio feito por um estabelecimento, outra pessoa da equipe também pode desfazer."
+    const val ACEITE_ANTES_DOS_TERMOS = "Ao bloquear, você aceita esta regra dos "
     const val TERMOS_DE_USO = "Termos de Uso"
-    const val REGRA_DEPOIS_DOS_TERMOS = " (seção 8)."
+    const val ACEITE_DEPOIS_DOS_TERMOS = " (seção 8)."
     const val INDISPONIVEL = "Perfil indisponível"
     const val ERRO_SEM_REDE = "Sem conexão. Verifique sua internet e tente novamente."
     const val ERRO_DADOS = "Não foi possível enviar estes dados. Confira as informações e tente novamente."

@@ -82,6 +82,33 @@ class RegraDoBloqueioTest {
         assertEquals(listOf("de-sempre", "com-regra"), pedidos)
     }
 
+    /** Abre a confirmação e confere que o primeiro parágrafo é [esperado], e nenhum dos outros. */
+    private fun textoDaConfirmacao(alvo: TipoDeAlvo, regra: (suspend (String, String) -> BloqueioDto)?, esperado: String) {
+        val vm = BloqueioDeAlvoViewModel(
+            alvoTipo = alvo,
+            alvoId = "a",
+            bloquear = deSempre,
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+            bloquearComRegra = regra,
+        )
+        rule.setContent { FrilaTheme { AcoesDeSeguranca(nome = "Ana", viewModel = vm, aoDenunciar = {}) } }
+
+        rule.onNodeWithTag("seguranca-bloquear").performClick()
+
+        listOf(TextosSuporte.BLOQUEIO_EFEITO, TextosSuporte.BLOQUEIO_EFEITO_CASA, TextosSuporte.BLOQUEIO_EFEITO_ESTABELECIMENTO).forEach {
+            if (it == esperado) rule.onNodeWithText(it).assertExists() else rule.onNodeWithText(it).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun casaComARegraLeOTextoDaEquipe() = textoDaConfirmacao(TipoDeAlvo.PROFISSIONAL, comRegra, TextosSuporte.BLOQUEIO_EFEITO_CASA)
+
+    @Test
+    fun casaSemARegraLeOTextoDeSempre() = textoDaConfirmacao(TipoDeAlvo.PROFISSIONAL, null, TextosSuporte.BLOQUEIO_EFEITO)
+
+    @Test
+    fun estabelecimentoComARegraNaoMuda() = textoDaConfirmacao(TipoDeAlvo.ESTABELECIMENTO, comRegra, TextosSuporte.BLOQUEIO_EFEITO_ESTABELECIMENTO)
+
     @Test
     fun aFraseApareceAoTocarEmBloquearComOsTermos() {
         val vm = avulso(comRegra)
@@ -92,8 +119,8 @@ class RegraDoBloqueioTest {
         rule.onNodeWithTag("regra-do-bloqueio").assertIsDisplayed()
         rule.onNodeWithText(
             "O bloqueio não cancela turno já confirmado. Ele pode alcançar outros estabelecimentos com pessoas em comum e, " +
-                "no bloqueio feito por um estabelecimento, outra pessoa da equipe também pode desfazer. " +
-                "Ao bloquear, você aceita esta regra dos Termos de Uso (seção 8).",
-        ).assertIsDisplayed()
+                "no bloqueio feito por um estabelecimento, outra pessoa da equipe também pode desfazer.",
+        ).assertExists()
+        rule.onNodeWithText("Ao bloquear, você aceita esta regra dos Termos de Uso (seção 8).").assertIsDisplayed()
     }
 }
