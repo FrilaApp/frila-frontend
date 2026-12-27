@@ -660,7 +660,7 @@ class TelaDetalheVagaTest {
                     TelaDetalheVaga(
                         viewModel = viewModel,
                         verificarPermissaoNotificacao = { false },
-                        aoNavegarParaConfirmada = { _ -> navegacoesConfirmadas++ },
+                        aoNavegarParaConfirmada = { _, _ -> navegacoesConfirmadas++ },
                     )
                 }
                 if (passo < 0) Unit

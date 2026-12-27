@@ -242,6 +242,7 @@ class DetalheVagaViewModel(
                     statusCandidatura = StatusCandidatura.ENVIANDO,
                     mensagem = null,
                     navegarParaConfirmada = false,
+                    turnoDoAceiteId = null,
                     ehConflitoHorario = false,
                     ehVagaPreenchida = false,
                     ehVagaEncerrada = false,
@@ -285,6 +286,7 @@ class DetalheVagaViewModel(
                     it.copy(
                         statusCandidatura = if (confirmada) StatusCandidatura.CONFIRMADA else StatusCandidatura.PENDENTE,
                         candidaturaPendenteId = if (confirmada) null else resultado.candidaturaId,
+                        turnoDoAceiteId = if (confirmada) resultado.turnoId?.takeIf { it.isNotBlank() } else null,
                         // Quem acabou de conseguir (ou pedir) o turno não vê "não está mais disponível", nem se a leitura chegou antes.
                         indisponivel = false,
                         mensagem = if (confirmada) {

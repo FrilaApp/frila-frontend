@@ -34,11 +34,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -83,6 +85,7 @@ import br.com.frila.core.localizacao.criarIntentConfiguracoesGps
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 
 /** Estados do turno em que o check-in ainda pode ser feito (RF13). */
@@ -130,11 +133,14 @@ fun TelaMeusTurnos(
 
     // Fica aqui, e não na lista, para quem voltar do cancelamento achar o turno onde o deixou.
     val posicaoDaLista = rememberLazyListState()
-    var focoInicialAplicado by rememberSaveable(turnoId) { mutableStateOf(focoInicialJaConsumido) }
+    var focoInicialAplicado by key(turnoId) {
+        rememberSaveable { mutableStateOf(focoInicialJaConsumido) }
+    }
     var indiceAlvoParaFocar by remember(turnoId) { mutableStateOf<Int?>(null) }
     var cartaoAlvoPosicionado by remember(turnoId) { mutableStateOf(false) }
     val focoDoTurnoAlvo = remember(turnoId) { FocusRequester() }
     val consumoExternoAtual by rememberUpdatedState(aoConsumirFocoInicial)
+    val estadoAtual by rememberUpdatedState(estado)
 
     fun consumirFocoInicial() {
         if (!focoInicialAplicado) {
@@ -160,39 +166,40 @@ fun TelaMeusTurnos(
         }
     }
 
-    LaunchedEffect(
-        turnoId,
-        focoInicialAplicado,
-        estado.status,
-        estado.abaSelecionada,
-        estado.agendados,
-        estado.historicoCompleto,
-        estado.historicoPaginado,
-        estado.carregandoMaisHistorico,
-    ) {
+    LaunchedEffect(turnoId, focoInicialAplicado, estado.status) {
         if (turnoId.isNullOrBlank() || focoInicialAplicado || estado.status != StatusMeusTurnos.SUCESSO) {
             return@LaunchedEffect
         }
-        val emAgendados = estado.agendados.any { it.turnoId == turnoId }
-        val emHistorico = !emAgendados && estado.historicoCompleto.any { it.turnoId == turnoId }
+        val inicial = estadoAtual
+        val emAgendados = inicial.agendados.any { it.turnoId == turnoId }
+        val emHistorico = !emAgendados && inicial.historicoCompleto.any { it.turnoId == turnoId }
         if (!emAgendados && !emHistorico) return@LaunchedEffect
 
         val abaAlvo = if (emAgendados) AbaDeTurnos.AGENDADOS else AbaDeTurnos.HISTORICO
-        if (estado.abaSelecionada != abaAlvo) {
+        if (estadoAtual.abaSelecionada != abaAlvo) {
             viewModel.aoSelecionarAba(abaAlvo)
-            return@LaunchedEffect
+            snapshotFlow { estadoAtual.abaSelecionada }.first { it == abaAlvo }
         }
 
-        val indice = estado.itensDaAbaAtual.indexOfFirst { it.turnoId == turnoId }
-        if (indice < 0) {
-            if (abaAlvo == AbaDeTurnos.HISTORICO && estado.temMaisHistorico && !estado.carregandoMaisHistorico) {
+        while (true) {
+            val atual = estadoAtual
+            val indice = atual.itensDaAbaAtual.indexOfFirst { it.turnoId == turnoId }
+            if (indice >= 0) {
+                withFrameNanos { }
+                posicaoDaLista.scrollToItem(indice)
+                indiceAlvoParaFocar = indice
+                break
+            }
+            if (abaAlvo != AbaDeTurnos.HISTORICO || !atual.temMaisHistorico) break
+            if (!atual.carregandoMaisHistorico) {
                 viewModel.carregarMaisHistorico()
             }
-            return@LaunchedEffect
+            snapshotFlow { estadoAtual }.first { novo ->
+                novo.itensDaAbaAtual.any { it.turnoId == turnoId } ||
+                    (!novo.carregandoMaisHistorico && novo.paginaHistorico > atual.paginaHistorico) ||
+                    !novo.temMaisHistorico
+            }
         }
-
-        posicaoDaLista.scrollToItem(indice)
-        indiceAlvoParaFocar = indice
     }
 
     LaunchedEffect(turnoId, focoInicialAplicado, indiceAlvoParaFocar, cartaoAlvoPosicionado) {

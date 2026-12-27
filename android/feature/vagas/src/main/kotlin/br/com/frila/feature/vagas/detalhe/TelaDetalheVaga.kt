@@ -119,7 +119,7 @@ fun TelaDetalheVaga(
     aoResultadoPermissao: (Boolean) -> Unit = {},
     /** Nulo (o padrão) deixa a tela sem a barra de topo: quem a abre ainda volta pelo gesto do sistema. */
     aoVoltar: (() -> Unit)? = null,
-    aoNavegarParaConfirmada: ((VagaAbertaDto) -> Unit)? = null,
+    aoNavegarParaConfirmada: ((VagaAbertaDto, String?) -> Unit)? = null,
     aoNavegarParaConflito: ((VagaAbertaDto) -> Unit)? = null,
     aoNavegarParaVagaPreenchida: ((VagaAbertaDto) -> Unit)? = null,
     aoNavegarParaVagaEncerrada: ((VagaAbertaDto) -> Unit)? = null,
@@ -139,10 +139,11 @@ fun TelaDetalheVaga(
     val aoNavegarAtual by rememberUpdatedState(aoNavegarParaConfirmada)
     val aoResultadoAtual by rememberUpdatedState(aoResultadoPermissao)
     val vagaConfirmadaAtual by rememberUpdatedState(estado.vagaComOLugarLido)
+    val turnoDoAceiteAtual by rememberUpdatedState(estado.turnoDoAceiteId)
     val concluirNavegacaoConfirmada = {
         if (aguardandoPermissaoParaConfirmada) {
             aguardandoPermissaoParaConfirmada = false
-            aoNavegarAtual?.invoke(vagaConfirmadaAtual)
+            aoNavegarAtual?.invoke(vagaConfirmadaAtual, turnoDoAceiteAtual)
         }
     }
 
@@ -168,7 +169,7 @@ fun TelaDetalheVaga(
                 aguardandoPermissaoParaConfirmada = true
                 dialogoPermissaoVisivel = true
             } else {
-                aoNavegarAtual?.invoke(vagaConfirmadaAtual)
+                aoNavegarAtual?.invoke(vagaConfirmadaAtual, turnoDoAceiteAtual)
             }
         }
         if (estado.ehConflitoHorario && viewModel.consumirNavegacaoParaConflitoHorario()) {

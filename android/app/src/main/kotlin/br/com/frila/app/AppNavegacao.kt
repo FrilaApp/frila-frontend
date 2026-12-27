@@ -248,14 +248,17 @@ object Rotas {
     const val CRIAR_PERFIL = "criar_perfil"
 
     // Paridade iOS - Lote A (#6, #7, #8, #9, #10, #27)
-    const val TURNO_CONFIRMADO = "turno_confirmado/{vagaId}"
+    const val TURNO_CONFIRMADO = "turno_confirmado/{vagaId}?turnoId={turnoId}"
     const val CONFLITO_HORARIO = "conflito_horario/{vagaId}"
     const val VAGA_PREENCHIDA = "vaga_preenchida/{vagaId}"
     const val VAGA_ENCERRADA = "vaga_encerrada/{vagaId}"
     const val FUNCAO_INCOMPATIVEL = "funcao_incompativel/{vagaId}"
     const val AVALIACAO_DO_CONTRATANTE = "avaliacao_contratante/{turnoId}?estabelecimentoId={estabelecimentoId}"
 
-    fun turnoConfirmado(vagaId: String) = "turno_confirmado/$vagaId"
+    fun turnoConfirmado(vagaId: String, turnoId: String? = null): String {
+        val base = "turno_confirmado/$vagaId"
+        return if (turnoId.isNullOrBlank()) base else "$base?turnoId=${Uri.encode(turnoId)}"
+    }
     fun conflitoHorario(vagaId: String) = "conflito_horario/$vagaId"
     fun vagaPreenchida(vagaId: String) = "vaga_preenchida/$vagaId"
     fun vagaEncerrada(vagaId: String) = "vaga_encerrada/$vagaId"
@@ -1089,8 +1092,8 @@ fun AppNavegacao(
                                 viewModel = viewModel,
                                 aoVoltar = voltarDoDetalhe,
                                 aoAbrirPerfilDaCasa = { navController.navigate(Rotas.perfilDaCasa(it)) },
-                                aoNavegarParaConfirmada = { vagaConfirmada ->
-                                    navegarComVaga(navController, Rotas.turnoConfirmado(vagaConfirmada.id), vagaConfirmada)
+                                aoNavegarParaConfirmada = { vagaConfirmada, turnoId ->
+                                    navegarComVaga(navController, Rotas.turnoConfirmado(vagaConfirmada.id, turnoId), vagaConfirmada)
                                 },
                                 aoNavegarParaConflito = { vagaConflito ->
                                     navegarComVaga(navController, Rotas.conflitoHorario(vagaConflito.id), vagaConflito)
@@ -1148,8 +1151,8 @@ fun AppNavegacao(
                                 viewModel = viewModel,
                                 aoVoltar = voltarDoDetalhe,
                                 aoAbrirPerfilDaCasa = { navController.navigate(Rotas.perfilDaCasa(it)) },
-                                aoNavegarParaConfirmada = { vagaConfirmada ->
-                                    navegarComVaga(navController, Rotas.turnoConfirmado(vagaConfirmada.id), vagaConfirmada)
+                                aoNavegarParaConfirmada = { vagaConfirmada, turnoId ->
+                                    navegarComVaga(navController, Rotas.turnoConfirmado(vagaConfirmada.id, turnoId), vagaConfirmada)
                                 },
                                 aoNavegarParaConflito = { vagaConflito ->
                                     navegarComVaga(navController, Rotas.conflitoHorario(vagaConflito.id), vagaConflito)
@@ -1201,9 +1204,19 @@ fun AppNavegacao(
                 }
             }
 
-            composable(Rotas.TURNO_CONFIRMADO) { entrada ->
+            composable(
+                route = Rotas.TURNO_CONFIRMADO,
+                arguments = listOf(
+                    navArgument("turnoId") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
+            ) { entrada ->
                 RotaProtegida(guardaBiometrico) {
                     val vagaId = entrada.arguments?.getString("vagaId").orEmpty()
+                    val turnoId = entrada.arguments?.getString("turnoId")?.takeIf { it.isNotBlank() }
                     val vaga = vagaDaPilha(navController, entrada, vagaId)
                     // Quem recebe no local (`responsavel_local`), pelo cache do detalhe da vaga (o contato da candidatura é descontinuado).
                     // Falhou ou veio em branco: a tela mostra o nome da casa, como o iOS.
@@ -1216,8 +1229,10 @@ fun AppNavegacao(
                             vaga = vaga,
                             quemRecebe = lidoDaVaga?.valor,
                             enderecoLiberado = lidoDaVaga?.endereco,
+                            temTurnoEspecifico = turnoId != null,
                             aoVerMeusTurnos = {
-                                navController.navigate(Rotas.MEUS_TURNOS) {
+                                val destino = if (turnoId != null) Rotas.turnoAviso(turnoId) else Rotas.MEUS_TURNOS
+                                navController.navigate(destino) {
                                     popUpTo(Rotas.FEED) { saveState = true }
                                     launchSingleTop = true
                                 }
@@ -1317,12 +1332,23 @@ fun AppNavegacao(
                     // I1PonzKJ: o turno de uma casa que o profissional bloqueou nesta sessão diz isso (estado: bloquear com a lista aberta também vale).
                     val estabelecimentosBloqueados = alvosBloqueadosDaSessao().idsDeEstabelecimentos()
 
+                    // Se outro link reutilizou esta mesma entrada via launchSingleTop, o NavBackStackEntry mantém o ViewModel
+                    // e o SaveableStateHolder; guardamos o último id no savedStateHandle para segurar o estado antigo até recarregar
+                    // e lermos o consumo por turnoId sem herdar o estado salvo do turno anterior.
+                    val chaveUltimoTurno = "turno_aviso_ultimo_turno_id"
+                    var aguardandoNovaCarga by remember(turnoId) {
+                        val anterior = entrada.savedStateHandle.get<String>(chaveUltimoTurno)
+                        mutableStateOf(anterior != null && anterior != turnoId)
+                    }
+
                     LaunchedEffect(turnoId) {
+                        entrada.savedStateHandle[chaveUltimoTurno] = turnoId
                         viewModel.carregar()
+                        aguardandoNovaCarga = false
                     }
 
                     val chaveConsumoFoco = "turno_aviso_foco_consumido_$turnoId"
-                    var focoInicialConsumido by rememberSaveable(turnoId) {
+                    var focoInicialConsumido by remember(turnoId) {
                         mutableStateOf(entrada.savedStateHandle.get<Boolean>(chaveConsumoFoco) == true)
                     }
                     val consumirFocoInicial = {
@@ -1330,7 +1356,8 @@ fun AppNavegacao(
                         entrada.savedStateHandle[chaveConsumoFoco] = true
                     }
 
-                    when (estado.status) {
+                    val statusEfetivo = if (aguardandoNovaCarga) StatusMeusTurnos.CARREGANDO else estado.status
+                    when (statusEfetivo) {
                         StatusMeusTurnos.CARREGANDO -> {
                             Box(
                                 modifier = Modifier.fillMaxSize(),

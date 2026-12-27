@@ -77,6 +77,40 @@ class TelaTurnoConfirmadoTest {
     }
 
     @Test
+    fun comTurnoEspecificoExibeBotaoVerMeuTurno() {
+        compose.setContent {
+            FrilaTheme {
+                TelaTurnoConfirmado(
+                    vaga = vagaDeExemplo,
+                    temTurnoEspecifico = true,
+                    aoVerMeusTurnos = {},
+                    aoVoltarAoFeed = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Ver meu turno").assertIsDisplayed()
+        compose.onNodeWithText("Ver meus turnos").assertDoesNotExist()
+    }
+
+    @Test
+    fun semTurnoEspecificoExibeBotaoVerMeusTurnos() {
+        compose.setContent {
+            FrilaTheme {
+                TelaTurnoConfirmado(
+                    vaga = vagaDeExemplo,
+                    temTurnoEspecifico = false,
+                    aoVerMeusTurnos = {},
+                    aoVoltarAoFeed = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Ver meus turnos").assertIsDisplayed()
+        compose.onNodeWithText("Ver meu turno").assertDoesNotExist()
+    }
+
+    @Test
     fun fallbackDeQuemRecebeUsaNomeDoEstabelecimento() {
         compose.setContent {
             FrilaTheme {

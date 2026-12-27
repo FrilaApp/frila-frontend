@@ -321,4 +321,82 @@ class TelaMeusTurnosFocoTest {
         compose.onNodeWithTag("cartao-turno-h-12").assertDoesNotExist()
         compose.onNodeWithTag("cartao-turno-h-2").assertIsDisplayed()
     }
+
+    @Test
+    fun `com MeusTurnosViewModel real carrega paginas ate turno cancelado antigo no historico e rola com foco`() {
+        fun dto(id: String, estado: String, inicio: String, fim: String) = """
+            {
+              "id": "$id",
+              "posicao_id": "pos-$id",
+              "vaga": {
+                "id": "vaga-$id",
+                "funcao": "garçom",
+                "local": "SCS Quadra 2, Bloco B",
+                "regiao_administrativa": "Plano Piloto",
+                "inicio_em": "$inicio",
+                "fim_em": "$fim",
+                "valor_centavos": 18000
+              },
+              "contraparte": {
+                "id": "e1",
+                "tipo": "estabelecimento",
+                "nome": "Bar Ciclo",
+                "reputacao": {"positivas": 1, "total": 1, "turnos_considerados": 1, "turnos_realizados": 1}
+              },
+              "contato_visivel_ate": null,
+              "a_caminho_em": null,
+              "checkin_em": null,
+              "checkin_tipo": null,
+              "checkin_distancia_m": null,
+              "checkin_confirmado_em": null,
+              "checkout_em": null,
+              "checkout_distancia_m": null,
+              "verificacao": "pendente",
+              "valor_acordado_centavos": 18000,
+              "pode_avaliar": false,
+              "estado": "$estado",
+              "avaliacao": null,
+              "cancelamento": ${if (estado == "cancelada") """{"causa":"contratante_cancelou","falta":false,"cancelada_em":"2026-12-28T12:00:00Z"}""" else "null"}
+            }
+        """.trimIndent()
+
+        val lista = buildList {
+            add(dto("ag-1", "confirmada", "2027-01-27T21:00:00Z", "2027-01-28T01:00:00Z"))
+            (1..24).forEach { i ->
+                add(dto("h-$i", "cancelada", "2026-12-29T13:00:00Z", "2026-12-29T15:00:00Z"))
+            }
+            add(dto("h-antigo-cancelado", "cancelada", "2027-01-07T13:00:00Z", "2027-01-07T15:00:00Z"))
+        }
+        val turnosJson = lista.joinToString(prefix = "[", postfix = "]")
+        val cliente = ClienteSupabase(
+            "https://frila.supabase.co",
+            "chave-teste",
+            engine = MockEngine {
+                respond(
+                    turnosJson,
+                    io.ktor.http.HttpStatusCode.OK,
+                    io.ktor.http.headersOf(io.ktor.http.HttpHeaders.ContentType, "application/json"),
+                )
+            },
+        )
+        val vm = MeusTurnosViewModel(servicoTurnos = ServicoTurnos(cliente))
+        vm.carregar()
+
+        compose.setContent {
+            FrilaTheme {
+                TelaMeusTurnos(viewModel = vm, criarCheckinViewModel = { criarCheckin(it.turnoId) }, turnoId = "h-antigo-cancelado")
+            }
+        }
+
+        compose.waitUntil(5_000) {
+            vm.estado.value.status != StatusMeusTurnos.CARREGANDO
+        }
+        org.junit.Assert.assertEquals("erro=${vm.estado.value.mensagemErro}", StatusMeusTurnos.SUCESSO, vm.estado.value.status)
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithTag("cartao-turno-h-antigo-cancelado").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Histórico").assertIsSelected()
+        compose.onNodeWithTag("cartao-turno-h-antigo-cancelado").assertIsDisplayed()
+        compose.onNodeWithTag("cartao-turno-h-antigo-cancelado").assertIsFocused()
+    }
 }
