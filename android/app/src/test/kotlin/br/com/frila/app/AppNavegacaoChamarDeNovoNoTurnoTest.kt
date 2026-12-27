@@ -209,7 +209,10 @@ class AppNavegacaoChamarDeNovoNoTurnoTest {
 
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("chamar-de-novo-pr1").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("chamar-de-novo-pr1").performScrollTo().assertIsDisplayed().performClick()
-        rule.waitUntil(5_000) { nav.currentDestination?.route == RotasChamadaCasa.CHAMAR }
+        rule.waitUntil(5_000) {
+            nav.currentDestination?.route == RotasChamadaCasa.CHAMAR &&
+                rule.onAllNodesWithText(TextosChamadaCasa.PREENCHIDO_COM_ULTIMA_VAGA).fetchSemanticsNodes().isNotEmpty()
+        }
 
         val anterior = vagasRecebidas.single()
         assertNotNull(anterior)
@@ -217,9 +220,6 @@ class AppNavegacaoChamarDeNovoNoTurnoTest {
         assertEquals(18_500L, anterior?.valorCentavos)
         assertEquals(Instant.parse("2026-11-09T21:00:00Z"), anterior?.inicio)
         assertEquals(Instant.parse("2026-11-10T02:00:00Z"), anterior?.fim)
-        rule.waitUntil(5_000) {
-            rule.onAllNodesWithText(TextosChamadaCasa.PREENCHIDO_COM_ULTIMA_VAGA).fetchSemanticsNodes().isNotEmpty()
-        }
         rule.onNodeWithText(TextosChamadaCasa.PREENCHIDO_COM_ULTIMA_VAGA).assertIsDisplayed()
         rule.onNodeWithText("Barman").assertIsDisplayed()
     }

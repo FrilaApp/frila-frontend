@@ -417,7 +417,7 @@ internal fun RotaTurnoDoContratante(
             val codigoDaCasa = codigoDaCasaDoTurno(checkinPorCodigoHabilitado, atual.contexto.turnoId) { tentativa++ }
             // L2-6: só com a presença verificada (a condição de `incluir_na_equipe`; o servidor confere de novo), como o iOS.
             // O bloco entra na própria tela do turno, depois da chegada.
-            val profissional = estadoTurno.contexto.profissional?.takeIf { estadoTurno.contexto.verificacao == "verificado" }
+            val profissional = atual.contexto.profissional?.takeIf { atual.contexto.verificacao == "verificado" }
             // I1PonzKJ: quem a casa bloqueou nesta sessão não se inclui na equipe (D-14 do iOS), e a tela diz que foi bloqueado.
             val bloqueados = alvosBloqueadosDaSessao()
             val profissionalBloqueado = atual.contexto.profissional?.let { bloqueados.bloqueia(it) } == true
