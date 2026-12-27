@@ -177,6 +177,7 @@ final class CapturasR3UITests: XCTestCase {
             self.trazerParaAFaixaLivre(app.buttons["fazer-checkout"], em: app)
             self.capturar("r3-presenca-checkout-botao-padrao")
             tocar(app.buttons["fazer-checkout"])
+            tocar(app.alerts.buttons["Confirmar check-out"])
             XCTAssertTrue(app.descendants(matching: .any)["checkout-situacao"].waitForExistence(timeout: Espera.aparecer))
         }
     }
@@ -189,6 +190,7 @@ final class CapturasR3UITests: XCTestCase {
             self.trazerParaAFaixaLivre(app.buttons["fazer-checkout"], em: app)
             self.capturar("r3-presenca-checkout-botao-ax5")
             tocar(app.buttons["fazer-checkout"])
+            tocar(app.alerts.buttons["Confirmar check-out"])
             XCTAssertTrue(app.descendants(matching: .any)["checkout-situacao"].waitForExistence(timeout: Espera.aparecer))
         }
     }
