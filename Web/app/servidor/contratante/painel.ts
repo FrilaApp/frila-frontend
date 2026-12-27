@@ -188,7 +188,7 @@ export function motivoSemDadoDeSaude(motivo: string | null | undefined): string 
   const limpo = semMarcaDeTexto(motivo)?.trim();
   if (!limpo) return null;
   // Junta todo tipo de espaço (inclui quebra de linha e espaço que não quebra) antes de comparar.
-  const comparavel = limpo.normalize("NFD").replace(/\p{Mn}+/gu, "").replace(/[\s\u00A0\p{Zs}]+/gu, " ").trim().toLowerCase();
+  const comparavel = limpo.normalize("NFD").replace(/\p{Mn}+/gu, "").replace(/\p{Cf}+/gu, "").replace(/[\s\u00A0\p{Zs}]+/gu, " ").trim().toLowerCase();
   return comparavel.startsWith("problema de saude") ? MOTIVO_NO_LUGAR_DE_SAUDE : limpo;
 }
 

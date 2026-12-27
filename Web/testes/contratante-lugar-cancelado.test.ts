@@ -108,6 +108,7 @@ it.each([
   ["quebra de linha", "Problema\nde\nsaúde: febre"],
   ["espaço que não quebra", "Problema\u00A0de\u00A0saúde: exame"],
   ["espaços e tabulação misturados", "\u00A0Problema \t de\r\n saúde: detalhe"],
+  ["caractere invisível no meio da palavra", "Pro\u200Bblema\u200C de\u200D sa\u2060ú\uFEFFde: detalhe"],
 ])("o motivo de saúde não aparece para a casa, mesmo com espaços a mais (%s)", async (_caso, motivo) => {
   const { vaga } = await telas("publicada", [
     lugar("cancelada", "Bia", { causa: "profissional", falta: false, motivo, cancelada_em: "2026-11-17T06:31:00Z" }),
