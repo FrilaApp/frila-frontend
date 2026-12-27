@@ -136,9 +136,9 @@ public final class SegurancaViewModel {
     /// Antes de enviar um recado que pouca gente leu.
     public var avisaPoucaGente: Bool { motivo?.urgente == true && conteudo == .recadoChamada }
 
-    /// Chamada ao abrir a folha, antes de ela aparecer: o que ela mostra não muda debaixo do dedo. Não faz pedido.
+    /// Chamada ao abrir a folha, antes de ela aparecer: o que ela mostra não muda debaixo do dedo.
     public func lerRecursos() async {
-        recursos = await api.recursosDaSessao()
+        recursos = await api.recursosParaAbrir()
     }
 
     /// A pergunta da idade vale nos dois motivos com prazo em lei e, por qualquer motivo, na denúncia da foto (0.2.143).
@@ -267,5 +267,14 @@ final class PerfilPublicoViewModel {
         catch let erro as ErroDaApi where erro.codigo == .naoEncontrado { estado = .indisponivel }
         catch let erro as ErroDaApi where erro.codigo == .semRede { estado = .falha(TextosDaSeguranca.semRede) }
         catch { estado = .falha(TextosDaSeguranca.erro) }
+    }
+}
+
+extension ApiCliente {
+    /// A configuração já lida na sessão, sem pedido novo. Só quando nenhuma leitura deu certo (abertura sem internet) é
+    /// que se tenta de novo, na hora de usar, sem esperar além de 2 segundos. `nil`: segue como desligado.
+    func recursosParaAbrir() async -> RecursosDoApp? {
+        if let lidos = await recursosDaSessao() { return lidos }
+        return try? await PrazoDaAbertura.esperar(.seconds(2)) { try await self.configuracaoDoApp().recursos }
     }
 }

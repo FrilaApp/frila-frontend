@@ -76,7 +76,7 @@ struct ContratoDoClienteSupabaseTests {
 
     private func cliente(
         _ armazenamento: ArmazenamentoDeSessaoEmMemoria = ArmazenamentoDeSessaoEmMemoria(),
-        tentativas: ArmazenamentoDeSessaoEmMemoria? = nil
+        tentativas: TentativasEmMemoria? = nil
     ) throws -> SupabaseApiCliente {
         let configuracao = URLSessionConfiguration.ephemeral
         configuracao.protocolClasses = [BackendDeContrato.self]
@@ -179,7 +179,7 @@ struct ContratoDoClienteSupabaseTests {
 
     @Test("Sem resposta e com o app reaberto, o mesmo relato leva a mesma chave (A, B, A); confirmado, a chave é esquecida")
     func chaveDaDenunciaSemResposta() async throws {
-        let guarda = ArmazenamentoDeSessaoEmMemoria()
+        let guarda = TentativasEmMemoria()
         let a = "Relato A com mais de dez letras.", b = "Relato B com mais de dez letras."
         var app = try cliente(tentativas: guarda)
         try await entrar(app, como: Self.contaA)
@@ -187,7 +187,7 @@ struct ContratoDoClienteSupabaseTests {
         _ = try? await app.denunciar(denuncia(a))
         _ = try? await app.denunciar(denuncia(b))
         let primeiras = chavesEnviadas
-        let guardado = try #require(try guarda.retrieve(key: Self.contaA.uuidString))
+        let guardado = try #require(try guarda.ler(conta: Self.contaA.uuidString))
         #expect(!String(decoding: guardado, as: UTF8.self).contains("Relato"))
 
         app = try cliente(tentativas: guarda)
@@ -198,7 +198,32 @@ struct ContratoDoClienteSupabaseTests {
         #expect(chavesEnviadas.first == primeiras.first)
         #expect(chavesEnviadas.last != primeiras.first, "confirmada, a denúncia seguinte é outra")
         await app.sair(tokenFCM: nil)
-        #expect(try guarda.retrieve(key: Self.contaA.uuidString) == nil)
+        #expect(try guarda.ler(conta: Self.contaA.uuidString) == nil)
+    }
+
+    @Test("Sessão vencida apaga as chaves da conta")
+    func sessaoVencidaApagaAsChaves() async throws {
+        let guarda = TentativasEmMemoria()
+        let app = try cliente(tentativas: guarda)
+        try await entrar(app, como: Self.contaA)
+        BackendDeContrato.preparar(["/rest/v1/rpc/denunciar": .init(status: 500, corpo: Data("{}".utf8))])
+        _ = try? await app.denunciar(denuncia("Relato A com mais de dez letras."))
+        #expect(try guarda.ler(conta: Self.contaA.uuidString) != nil)
+        let vencida = Data(#"{"code":"PGRST301","message":"x","details":null,"hint":null}"#.utf8)
+        BackendDeContrato.preparar(["/rest/v1/rpc/denunciar": .init(status: 401, corpo: vencida)])
+        _ = try? await app.denunciar(denuncia("Relato A com mais de dez letras."))
+        #expect(try guarda.ler(conta: Self.contaA.uuidString) == nil)
+    }
+
+    @Test("Sem conseguir guardar a chave, a denúncia não sai")
+    func semGuardarAChaveNadaSai() async throws {
+        let guarda = TentativasEmMemoria()
+        guarda.falharAoGravar = true
+        let app = try cliente(tentativas: guarda)
+        try await entrar(app, como: Self.contaA)
+        BackendDeContrato.preparar([:])
+        await #expect(throws: ErroDaApi.self) { _ = try await app.denunciar(denuncia("Relato A com mais de dez letras.")) }
+        #expect(chavesEnviadas.isEmpty)
     }
 
     // MARK: Presença (RN08, RN09)

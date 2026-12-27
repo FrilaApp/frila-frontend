@@ -11,16 +11,19 @@ private final class ApiQueAnota: ApiClienteEncaminhador, @unchecked Sendable {
     var denuncias: [Denuncia] { trava.withLock { recebidas } }
     var regrasRecebidas: [String?] { trava.withLock { regras } }
     var semConfiguracao = false
+    /// A abertura do app não conseguiu ler, mas a rede já voltou.
+    var semLeituraNaSessao = false
     private var pedidos = 0
     var pedidosDeConfiguracao: Int { trava.withLock { pedidos } }
 
     override func configuracaoDoApp() async throws -> ConfiguracaoApp {
         trava.withLock { pedidos += 1 }
+        if semConfiguracao { throw ErroDaApi(codigo: .semRede) }
         return try await base.configuracaoDoApp()
     }
 
     override func recursosDaSessao() async -> RecursosDoApp? {
-        semConfiguracao ? nil : await base.recursosDaSessao()
+        semConfiguracao || semLeituraNaSessao ? nil : await base.recursosDaSessao()
     }
 
     override func denunciar(_ denuncia: Denuncia) async throws -> Protocolo {
@@ -195,6 +198,15 @@ struct DenunciaUrgenteEBloqueioTests {
         await bloqueados.lerRecursos()
         #expect(model.urgenteLigada && bloqueados.mostraRegraDoBloqueio)
         #expect(api.pedidosDeConfiguracao == 0)
+    }
+
+    @Test("Sem leitura na sessão, abrir a folha tenta de novo e os motivos aparecem")
+    func leituraPerdidaNaAbertura() async throws {
+        let api = api(urgente: true)
+        api.semLeituraNaSessao = true
+        let model = try await modelo(api)
+        #expect(model.urgenteLigada)
+        #expect(api.pedidosDeConfiguracao == 1)
     }
 
     @Test("A regra do bloqueio só vai quando a frase apareceu", arguments: [true, false])

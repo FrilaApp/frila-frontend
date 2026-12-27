@@ -26,7 +26,7 @@ public final class BloqueiosViewModel {
     public private(set) var mostraRegraDoBloqueio = false
 
     func lerRecursos() async {
-        mostraRegraDoBloqueio = await api.recursosDaSessao()?.aceiteDoBloqueio == true
+        mostraRegraDoBloqueio = await api.recursosParaAbrir()?.aceiteDoBloqueio == true
     }
 
     let api: any ApiCliente

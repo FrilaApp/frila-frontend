@@ -38,7 +38,7 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         sessaoHTTP: URLSession,
         armazenamentoDaSessao: ArmazenamentoDeSessaoEmMemoria? = nil,
         armazenamentoDeDispositivo: (any ArmazenamentoDeDeviceToken)? = nil,
-        tentativasDeDenuncia: (any AuthLocalStorage)? = nil,
+        tentativasDeDenuncia: (any ArmazenamentoDasTentativas)? = nil,
         fimDaExclusaoNoServidor: Duration = .seconds(12)
     ) {
         // A sessão de autenticação fica no Keychain só deste aparelho (`SessaoNoKeychainDoAparelho`):
@@ -48,9 +48,8 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         } else {
             .init(storage: SessaoNoKeychainDoAparelho(), autoRefreshToken: true, emitLocalSessionAsInitialSession: true)
         }
-        let guardaDasTentativas: any AuthLocalStorage = tentativasDeDenuncia
-            ?? (armazenamentoDaSessao != nil ? ArmazenamentoDeSessaoEmMemoria()
-                : SessaoNoKeychainDoAparelho(servico: "com.frila.org.app.denuncia"))
+        let guardaDasTentativas: any ArmazenamentoDasTentativas = tentativasDeDenuncia
+            ?? (armazenamentoDaSessao != nil ? TentativasEmMemoria() : TentativasNoKeychain())
         self.tentativasDeDenuncia = TentativasDeDenuncia(armazenamento: guardaDasTentativas)
         self.armazenamentoDeDispositivo = armazenamentoDeDispositivo
             ?? (armazenamentoDaSessao != nil ? ArmazenamentoDeDeviceTokenEmMemoria() : DispositivoNoKeychainDoAparelho())
@@ -950,7 +949,12 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
 
     public func denunciar(_ denuncia: Denuncia) async throws -> Protocolo {
         let conta = cliente.auth.currentSession?.user.id
-        let chave = conta.map { tentativasDeDenuncia.reservar(denuncia, conta: $0) } ?? denuncia.chave
+        let chave: UUID
+        do {
+            chave = try conta.map { try tentativasDeDenuncia.reservar(denuncia, conta: $0) } ?? denuncia.chave
+        } catch {
+            throw ErroDaApi(codigo: .desconhecido, codigoOriginal: "chave_nao_guardada", nadaFoiEnviado: true)
+        }
         do {
             let resposta: ContratoAPI.ProtocoloDTO = try await rpc("denunciar", params: ContratoAPI.Denunciar(denuncia.comChave(chave)))
             let protocolo = try converter { try resposta.dominio() }
@@ -1190,6 +1194,8 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         guard let sessaoUsada else { return .semSessaoNaChamada }
         guard let atual = cliente.auth.currentSession?.accessToken else { return .jaEncerrada }
         guard atual == sessaoUsada else { return .sessaoTrocada }
+        // Quem entrar de novo nesta conta não herda a chave de um envio antigo sem resposta.
+        if let conta = cliente.auth.currentSession?.user.id { tentativasDeDenuncia.limpar(conta: conta) }
         do {
             // No supabase-swift 2.55.2 o escopo local também chama `POST /logout`, depois de remover a
             // sessão e emitir `.signedOut`. Falha nessa chamada não desfaz a remoção; o estado real é
