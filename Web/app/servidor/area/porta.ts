@@ -32,5 +32,8 @@ function erroDaRecusa(resposta: Extract<Resposta<unknown>, { tipo: "recusa" }>):
   return erro ? { erro } : {};
 }
 
+/** A releitura pede o código ou o termo. Depois de um envio sem resposta, isso não o desmente: a dúvida vem antes. */
+export const pedeEntrada = (resposta: Resposta<unknown>) => resposta.tipo === "recusa" && (resposta.detalhe === "precisa_codigo" || resposta.detalhe === "termo_pendente");
+
 /** A chave deste envio está no que a pessoa já fez: foi ele que o servidor gravou. */
 export const feitoPorEsteEnvio = (caso: VisaoDoCaso, chave: string) => caso.situacao === "comigo" && caso.feito_por_mim.some((item) => item.chave === chave);

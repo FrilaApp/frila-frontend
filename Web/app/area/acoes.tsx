@@ -139,6 +139,14 @@ const Lista = ({ titulo, frases }: { titulo: string; frases: readonly string[] }
   </section>
 );
 
+/** O que será gravado, como foi escrito: a conferência mostra com ou sem e-mail, e também o que só a equipe lê. */
+const Gravado = ({ titulo, texto }: { titulo: string; texto?: string }) => (
+  <section className="flex flex-col gap-1">
+    <h2 className="text-xl font-bold">{titulo}</h2>
+    <p className="whitespace-pre-line break-words text-lg">{texto}</p>
+  </section>
+);
+
 const Emails = ({ emails, para = t.emailParaACasa }: { emails: PreviaNaTela["emails"]; para?: string }) => (
   <>
     {emails.map((email) => (
@@ -217,6 +225,8 @@ function Conferir({ caso, acao, previa, envio }: { caso: Aberto; acao: AcaoNaTel
         {preencher(soTexto ? t.oTexto : t.aVaga, { funcao: vaga.funcao, quando: vaga.quando })}
         {caso.casa ? `, ${caso.casa}` : ""}
       </p>
+      <Gravado titulo={t.regraEscolhida} texto={textosDaArea.regras[acao.campos.regra as keyof typeof textosDaArea.regras]} />
+      <Gravado titulo={t.voceViu} texto={acao.campos.frase} />
       <Lista titulo={t.vaiAcontecer} frases={acontece} />
       <section className="flex flex-col gap-3">
         <h2 className="text-xl font-bold">{t.quemAvisado}</h2>
@@ -264,6 +274,7 @@ function ConferirReexibir({ caso, acao, previa, envio }: { caso: Aberto; acao: A
         {preencher(soTexto ? t.oTexto : t.aVaga, { funcao: vaga.funcao, quando: vaga.quando })}
         {caso.casa ? `, ${caso.casa}` : ""}
       </p>
+      <Gravado titulo={t.seuMotivo} texto={acao.campos.por_que} />
       <Lista titulo={t.vaiAcontecer} frases={acontece} />
       <section className="flex flex-col gap-3">
         <h2 className="text-xl font-bold">{t.quemAvisado}</h2>
@@ -303,6 +314,7 @@ function ConferirSeparar({ acao, previa, envio }: { acao: AcaoNaTela; previa: Pr
       <input type="hidden" name="versao" value={previa.versao} />
       <input type="hidden" name="confirmacao" value={previa.confirmacao} />
       <CamposEscondidos campos={acao.campos} qualVaga={false} />
+      <Gravado titulo={t.voceViu} texto={acao.campos.o_que_viu} />
       <Lista titulo={t.vaiAcontecer} frases={[previa.saiDoAr ? t.saiDoAr : t.nadaSaiDoAr, ...t.separarAcontece]} />
       <div className="flex flex-col gap-2">
         <label htmlFor="palavra" className="font-semibold">
@@ -413,11 +425,7 @@ function ConferirEncerrar({ caso, acao, previa, envio }: { caso: Aberto; acao: A
         <h2 className="text-xl font-bold">{t.suaConclusao}</h2>
         <p className="text-lg">{t.conclusoes[acao.campos.conclusao as keyof typeof t.conclusoes]}</p>
       </section>
-      {/* Sempre, e não só dentro do e-mail: sem envio automático não há e-mail, e o motivo é gravado do mesmo jeito. */}
-      <section className="flex flex-col gap-1">
-        <h2 className="text-xl font-bold">{t.seuMotivo}</h2>
-        <p className="whitespace-pre-line break-words text-lg">{acao.campos.frase}</p>
-      </section>
+      <Gravado titulo={t.seuMotivo} texto={acao.campos.frase} />
       {perigo ? <p className="font-semibold">{perigo}</p> : null}
       {resumo.passou24h ? <ErroGeral titulo={t.passou24h} /> : null}
       {resumo.sugereInformacao ? <p className="font-semibold">{t.sugereInformacao}</p> : null}

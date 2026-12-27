@@ -322,6 +322,8 @@ export const textosDaArea = {
     perigoJaMarcado: "Há perigo no relato, já marcado: o prazo de análise é de 24 horas.",
     suaConclusao: "Sua conclusão",
     seuMotivo: "Seu motivo",
+    voceViu: "O que você viu",
+    regraEscolhida: "Regra escolhida",
     perigoMarcadoAgora: "Há perigo no relato: você marcou. O prazo de análise passa a ser de 24 horas.",
     perigoNaoMarcado: "Perigo no relato: não marcado.",
     saiDaFila: "O caso sai da fila e não abre de novo.",

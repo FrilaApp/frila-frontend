@@ -17,7 +17,7 @@ import { chamarArea, type Entrada, type Fila, type Resposta, type VisaoDoCaso } 
 import { agirNoConteudo, type AcaoNaTela, type FeitoNaTela, INTENCOES_NO_CONTEUDO } from "./acoes";
 import type { CasoEncerradoNaFila, CasoSeparado } from "./aviso-de-passado";
 import { filaNaTela, type FilaNaTela } from "./fila";
-import { feitoPorEsteEnvio, foraDaArea, lerCaso, type Porta, recusaDoCaso } from "./porta";
+import { feitoPorEsteEnvio, foraDaArea, lerCaso, pedeEntrada, type Porta, recusaDoCaso } from "./porta";
 
 export type DadosDaArea = { titulo: string } & (
   | { tela: "codigo"; reenviar: number }
@@ -146,12 +146,14 @@ async function agirNoCaso(porta: Porta, id: string, intencao: string, formulario
     }
     // Sem resposta: ler o caso diz se foi este envio que o assumiu. Estar com a pessoa não basta: pode ter sido outro.
     const agora = await lerCaso(porta, id);
+    if (pedeEntrada(agora)) return { duvida: "assumir" };
     if (agora.tipo === "recusa" && agora.detalhe) return recusaDoCaso(agora);
     return agora.tipo === "ok" && feitoPorEsteEnvio(agora.dados, chave) ? {} : { erro: "assumir_sem_resposta" };
   }
   if (intencao === "passar") {
     const volta = await passarOCaso(porta, id, versao, formulario);
-    if (volta === null || volta === "passado" || formulario.get("por_que") !== "conheco") return volta;
+    // A tela da dúvida não leva nada do caso: vale também para quem conhece.
+    if (volta === null || volta === "passado" || "duvida" in volta || formulario.get("por_que") !== "conheco") return volta;
     // Quem conhece não recebe o caso de volta, nem o que viria na recusa.
     return { erro: volta.erro, conheco: true, ...(volta.talvezPassou ? { talvezPassou: true as const } : {}) };
   }
@@ -171,7 +173,7 @@ async function agirNoCaso(porta: Porta, id: string, intencao: string, formulario
   return {};
 }
 
-async function passarOCaso(porta: Porta, id: string, versao: string, formulario: FormData): Promise<RetornoDaArea | "passado" | null> {
+async function passarOCaso(porta: Porta, id: string, versao: string, formulario: FormData): Promise<RetornoDaArea | "passado" | { duvida: "passar" } | null> {
   const { ambiente, acesso } = porta;
   const porQue = String(formulario.get("por_que") ?? "");
   if (!MOTIVOS_PARA_PASSAR.includes(porQue)) return { erro: "escolha" };
@@ -188,6 +190,7 @@ async function passarOCaso(porta: Porta, id: string, versao: string, formulario:
   }
   const agora = await lerCaso(porta, id);
   if (agora.tipo === "ok" && agora.dados.situacao === "comigo" && feitoPorEsteEnvio(agora.dados, chave)) return "passado";
+  if (pedeEntrada(agora)) return { duvida: "passar" };
   const volta = semConfirmacaoDePassar(agora);
   return volta && { ...volta, talvezPassou: true };
 }
