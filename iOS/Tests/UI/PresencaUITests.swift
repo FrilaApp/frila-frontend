@@ -72,7 +72,7 @@ final class PresencaUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Avaliar turno"].exists)
     }
 
-    /// D03: quem chega antes faz o check-in, e a saída só aparece quando o turno começa (o servidor recusa antes disso).
+    /// Quem chega antes faz o check-in, e a saída só aparece quando o turno começa (o servidor recusa antes disso).
     private func semCheckoutAntesDoInicio(ax5: Bool) {
         let app = abrirMeuTurno(localizacao: "perto", argumentos: ax5 ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : [])
         fazerCheckinComPermissao(app)

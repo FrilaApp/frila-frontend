@@ -724,7 +724,7 @@ struct PresencaDoTurnoViewModelTests {
         #expect(vm.podeFazerCheckout)
     }
 
-    // MARK: D03: a saída só depois do início
+    // MARK: A saída só depois do início
 
     @Test("Antes do início não há check-out, nem pelo toque; no início exato ele abre")
     func checkoutSoDepoisDoInicio() async throws {
