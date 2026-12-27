@@ -5,6 +5,7 @@ import java.text.Normalizer
 private const val MOTIVO_ANTIGO_DE_SAUDE = "problema de saude"
 private const val MOTIVO_NO_LUGAR = "Imprevisto pessoal"
 private val ACENTOS = Regex("\\p{Mn}+")
+private val INVISIVEIS = Regex("\\p{Cf}+")
 private val ESPACOS = Regex("[\\s\\u00A0\\p{Zs}]+")
 
 /**
@@ -15,6 +16,7 @@ fun motivoSemDadoDeSaude(motivo: String?): String? {
     val visivel = semMarcaDeTexto(motivo) ?: return null
     val comparavel = Normalizer.normalize(visivel, Normalizer.Form.NFD)
         .replace(ACENTOS, "")
+        .replace(INVISIVEIS, "")
         .replace(ESPACOS, " ")
         .trim()
         .lowercase()
