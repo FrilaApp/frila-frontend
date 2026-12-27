@@ -9,10 +9,8 @@ public final class PreferenciasChamadaViewModel {
     public var pausadoAte: Date
     public var antecedenciaMinimaH: Int = 6
     public var aceitaDe: QuemPodeChamar = .todos
-    /// "Aceito chamadas diretas" (0.2.88): põe o profissional na busca. Só vai ao servidor depois que a pessoa mexe nele.
-    public var aceitaChamadas: Bool = false {
-        didSet { if aceitaChamadas != oldValue { aceitaChamadasMexido = true } }
-    }
+    /// "Aceito chamadas diretas" (0.2.88): põe o profissional na busca.
+    public var aceitaChamadas: Bool = false
     /// O que ainda impede de aparecer na busca, como o servidor devolveu na última resposta.
     public private(set) var pendenciasParaBusca: [PendenciaParaBusca] = []
     /// A chave `busca_profissionais` do servidor: desligada, a tela não mostra "Aceito chamadas diretas".
@@ -30,7 +28,10 @@ public final class PreferenciasChamadaViewModel {
     // TODO texto do Fabrício: troca a versão quando o texto da busca mudar.
     public static let versaoDoTextoDaBusca = "busca-1"
 
-    private var aceitaChamadasMexido = false
+    /// O que o servidor tinha na última leitura ou gravação que deu certo. A pausa e o aceite só vão quando a tela
+    /// termina diferente disto: reenviar o que não mudou desfaz o que foi posto em outro aparelho.
+    private var pausaNoServidor: Date?
+    private var aceitaNoServidor = false
     private let api: any ApiCliente
     private let agora: @Sendable () -> Date
     private let formatador = FormatadorFrila()
@@ -47,11 +48,20 @@ public final class PreferenciasChamadaViewModel {
     /// Ligou "Aceito chamadas diretas" e nada falta: aparece na busca.
     public var apareceNaBusca: Bool { aceitaChamadas && pendenciasParaBusca.isEmpty }
 
+    /// A pausa vai ao servidor como o dia de Brasília; a hora não conta.
+    private var calendarioDeBrasilia: Calendar {
+        var calendario = Calendar(identifier: .gregorian)
+        calendario.timeZone = TimeZone(identifier: "America/Sao_Paulo")!
+        return calendario
+    }
+
+    private var pausaMudou: Bool {
+        guard pausarChamadas, let pausaNoServidor else { return pausarChamadas != (pausaNoServidor != nil) }
+        return !calendarioDeBrasilia.isDate(pausadoAte, inSameDayAs: pausaNoServidor)
+    }
+
     public var textoRetomadaPausa: String {
-        let fuso = TimeZone(identifier: "America/Sao_Paulo")!
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = fuso
-        let diaSeguinte = cal.date(byAdding: .day, value: 1, to: pausadoAte) ?? pausadoAte
+        let diaSeguinte = calendarioDeBrasilia.date(byAdding: .day, value: 1, to: pausadoAte) ?? pausadoAte
         let dataTexto = formatador.data(diaSeguinte)
         return "A retomada ocorre às 00:00 (horário de Brasília) de \(dataTexto)."
     }
@@ -81,8 +91,7 @@ public final class PreferenciasChamadaViewModel {
         }
     }
 
-    /// Mostra o que o servidor tem. `aceitaChamadas` não conta como mexido pela pessoa: só vai de
-    /// volta ao servidor depois que ela mexer nele.
+    /// Mostra o que o servidor tem e guarda a pausa e o aceite para comparar na hora de gravar.
     private func aplicar(_ preferencias: PreferenciaChamadas) {
         aceitaDeQuemJaTrabalhou = preferencias.aceitaDeQuemJaTrabalhou
         if let pausa = preferencias.pausadoAte {
@@ -91,10 +100,11 @@ public final class PreferenciasChamadaViewModel {
         } else {
             pausarChamadas = false
         }
+        pausaNoServidor = preferencias.pausadoAte
         antecedenciaMinimaH = preferencias.antecedenciaMinimaH
         aceitaDe = preferencias.aceitaDe
         aceitaChamadas = preferencias.aceitaChamadas
-        aceitaChamadasMexido = false
+        aceitaNoServidor = preferencias.aceitaChamadas
         pendenciasParaBusca = preferencias.pendenciasParaBusca
     }
 
@@ -106,14 +116,16 @@ public final class PreferenciasChamadaViewModel {
         defer { salvando = false }
 
         do {
+            let mandaPausa = pausaMudou
+            let mandaAceite = aceitaChamadas != aceitaNoServidor
             let alteracao = AlteracaoPreferenciaChamadas(
                 aceitaDeQuemJaTrabalhou: aceitaDeQuemJaTrabalhou,
-                pausadoAte: pausarChamadas ? pausadoAte : nil,
-                removerPausa: !pausarChamadas,
+                pausadoAte: mandaPausa && pausarChamadas ? pausadoAte : nil,
+                removerPausa: mandaPausa && !pausarChamadas,
                 antecedenciaMinimaH: antecedenciaMinimaH,
                 aceitaDe: aceitaDe,
-                aceitaChamadas: aceitaChamadasMexido ? aceitaChamadas : nil,
-                versaoTextoBusca: aceitaChamadasMexido && aceitaChamadas ? Self.versaoDoTextoDaBusca : nil
+                aceitaChamadas: mandaAceite ? aceitaChamadas : nil,
+                versaoTextoBusca: mandaAceite && aceitaChamadas ? Self.versaoDoTextoDaBusca : nil
             )
             let atualizado = try await api.definirPreferenciaChamadas(alteracao)
             aplicar(atualizado)
