@@ -574,7 +574,8 @@ private struct FolhaDeChamadaDaBusca: View {
                     Button { fechar() } label: { Text(verbatim: TextosBuscaDeProfissionais.fechar) }
                 }
             }
-            .frilaBarraOkNoTeclado(quando: campoEmFoco == .valor || escrevendoORecado) { campoEmFoco = nil }
+            // Em todo campo: a barra declarada e vazia ainda reserva a altura dela, e o rodapé subia por cima do campo.
+            .frilaBarraOkNoTeclado { campoEmFoco = nil }
         }
         .frilaKeyboardDismissScope()
     }

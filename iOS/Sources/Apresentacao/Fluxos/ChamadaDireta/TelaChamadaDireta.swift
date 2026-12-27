@@ -94,7 +94,8 @@ public struct TelaChamadaDireta: View {
             }
             .rodapeAncoradoSe(formularioVisivel && !tamanhoDoTexto.isAccessibilitySize) { rodape }
             .frilaSegueAEscrita(rolagem, escrevendo: escrevendoORecado, texto: viewModel.recado, alvo: AlvoDaEscrita.ultimaLinha)
-            .frilaBarraOkNoTeclado(quando: escrevendoORecado) { campoEmFoco = nil }
+            // Em todo campo: a barra declarada e vazia ainda reserva a altura dela, e o rodapé subia por cima do campo.
+            .frilaBarraOkNoTeclado { campoEmFoco = nil }
         }
         .alert(Text(verbatim: TextosChamadaDireta.j7Titulo), isPresented: $viewModel.mostrarJ7) {
             Button(role: .cancel) { viewModel.mostrarJ7 = false } label: { Text("Cancelar", bundle: bundleApresentacao) }
