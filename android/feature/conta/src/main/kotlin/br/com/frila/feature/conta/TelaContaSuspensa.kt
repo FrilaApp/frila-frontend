@@ -33,10 +33,10 @@ import br.com.frila.core.designsystem.tema.FrilaTipo
 /**
  * Bloqueio de conta suspensa (RN13, `403 sem_permissao` com `details: conta_suspensa`; paridade
  * com `TelaContaSuspensa.swift`). Não há navegação para fora da tela além de falar com o suporte,
- * excluir a conta ou sair dela: a conta suspensa não usa o app.
+ * exportar os próprios dados, excluir a conta ou sair dela.
  *
- * Tela de leitura com uma ação (a contestação, no [contestacao]): título, o aviso, o motivo e a data em
- * um cartão e, no fim, o suporte e o "Sair da conta" como ações discretas, uma por linha. Sem desenho do
+ * A tela mostra o aviso, o motivo e a data, a [contestacao] e, no fim, as ações de suporte,
+ * exportação, exclusão e saída, uma por linha. Sem desenho do
  * Fabrício (extrapolada do mesmo sistema).
  *
  * [motivo] e [desde] vêm de quem chama, já formatados, e somem quando nulos. [emailSuporte] também vem
@@ -54,6 +54,7 @@ fun TelaContaSuspensa(
     desde: String? = null,
     /** "Excluir conta", antes do "Sair da conta", como no iOS. Quem chama abre a tela de exclusão. Nulo: sem a ação. */
     aoExcluirConta: (() -> Unit)? = null,
+    itemExportarDados: (@Composable () -> Unit)? = null,
     contestacao: (@Composable () -> Unit)? = null,
 ) {
     val cores = FrilaTema.cores
@@ -115,6 +116,7 @@ fun TelaContaSuspensa(
                     texto = TextosContaSuspensa.BOTAO_SUPORTE,
                     aoClicar = { aoContatarSuporte(emailSuporte) },
                 )
+                itemExportarDados?.invoke()
                 aoExcluirConta?.let { excluir ->
                     AcaoDiscreta(
                         texto = TextosContaSuspensa.BOTAO_EXCLUIR,
