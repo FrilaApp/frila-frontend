@@ -389,19 +389,22 @@ describe("rota perfil/foto", () => {
 
 describe("pedir nova análise da foto", () => {
   const recusada = (extra: object = {}) => midia("m5", "recusada", { motivo_recusa: "foto_inadequada", enviada_em: "2026-12-20T10:00:00Z", pode_pedir_nova_analise: true, ...extra });
-  const pedir = () => new URLSearchParams({ intencao: "nova_analise" });
+  const pedir = (mostrada = "m5") => new URLSearchParams({ intencao: "nova_analise", mostrada });
   const pedidos = () => chamados().filter((c) => c === "pedir_nova_analise_midia").length;
   beforeEach(() => {
     mundo.respostas.minhas_midias = () => Response.json([aprovada, recusada()]);
     mundo.respostas.pedir_nova_analise_midia = () => Response.json(midia("m5", "em_analise"));
   });
 
-  it.each(["recusada", "nao_publicada"])("%s e o servidor diz que cabe: o botão aparece, sem o identificador da foto", async (estado) => {
+  /** O campo que o formulário de agora leva, lido do HTML como o navegador sem JavaScript enviaria. */
+  const mostradaNaTela = async () => /name="mostrada" value="([^"]*)"/.exec(await html())?.[1] ?? "";
+
+  it.each(["recusada", "nao_publicada"])("%s e o servidor diz que cabe: o botão aparece, com a foto que a tela mostra", async (estado) => {
     mundo.respostas.minhas_midias = () => Response.json([recusada({ estado })]);
     const tela = await html();
     expect(tela).toContain(t.pedirNovaAnalise);
     expect(tela).toContain('name="intencao" value="nova_analise"');
-    expect(tela).not.toContain("m5");
+    expect(tela).toContain('name="mostrada" value="m5"');
     expect(tela).not.toContain(t.falarComSuporte);
     expect(tela.includes(t.naoPublicadaComNovaAnalise)).toBe(estado === "nao_publicada");
   });
@@ -434,7 +437,33 @@ describe("pedir nova análise da foto", () => {
     expect(pedidos()).toBe(0);
   });
 
-  it("o fluxo inteiro: pede a da foto mais recente, volta com o aviso e a foto em análise", async () => {
+  it.each([
+    ["outra foto enviada de outro aparelho", () => [aprovada, recusada({ id: "m6", enviada_em: "2026-12-21T10:00:00Z" }), recusada()]],
+    ["outra conta entrou no mesmo navegador", () => [recusada({ id: "outra" })]],
+    ["a foto foi removida", () => []],
+  ])("%s entre abrir a tela e pedir: nada é gasto", async (_qual, lista) => {
+    const daTelaAntiga = await mostradaNaTela();
+    expect(daTelaAntiga).toBe("m5");
+    mundo.respostas.minhas_midias = () => Response.json(lista());
+    expect(await enviar(argumentos(pedir(daTelaAntiga)))).toEqual({ de: "nova_analise", falha: "mudou" });
+    expect(pedidos()).toBe(0);
+    // A tela volta com a foto de agora, e o novo pedido é sobre ela.
+    if (lista().length > 0) expect(await mostradaNaTela()).not.toBe(daTelaAntiga);
+  });
+
+  it("formulário sem o campo, ou com um identificador inventado, não pede nada", async () => {
+    for (const corpo of [new URLSearchParams({ intencao: "nova_analise" }), pedir("inventado")]) {
+      expect(await enviar(argumentos(corpo))).toEqual({ de: "nova_analise", falha: "mudou" });
+    }
+    expect(pedidos()).toBe(0);
+  });
+
+  it("o servidor sem a operação (404 PGRST202) é indisponibilidade, e não perda do direito", async () => {
+    mundo.respostas.pedir_nova_analise_midia = recusa(404, "PGRST202");
+    expect(await enviar(argumentos(pedir()))).toEqual({ de: "nova_analise", falha: "indisponivel" });
+  });
+
+  it("o fluxo inteiro: pede a da foto mostrada, volta com o aviso e a foto em análise", async () => {
     expect(await resultado(enviar(argumentos(pedir())))).toBe("/perfil/foto?feito=analise");
     expect(corpoDe("pedir_nova_analise_midia")).toEqual({ midia_id: "m5" });
     mundo.respostas.minhas_midias = () => Response.json([aprovada, recusada({ estado: "em_analise", pode_pedir_nova_analise: false })]);

@@ -89,7 +89,7 @@ export async function action({ context, request }: Route.ActionArgs): Promise<{ 
     if (ligado === null) return { de, falha: "indisponivel" };
     if (!ligado) return { de, falha: "recurso_desligado" };
     const envio = acompanharEnvio(cliente.api);
-    const feito = await pedirNovaAnalise({ ...cliente, api: envio.api });
+    const feito = await pedirNovaAnalise({ ...cliente, api: envio.api }, String(formulario.get("mostrada") ?? ""));
     if (feito.ok) throw redirect("/perfil/foto?feito=analise");
     if (feito.motivo === "sem_sessao") throw redirect("/entrar");
     return envio.comDuvida({ de, falha: feito.motivo });
@@ -154,7 +154,7 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
   const falhaDaRemocao = !ocupado && certa?.de === "remover" ? certa.falha : null;
   const falhaDaAnalise = !ocupado && certa?.de === "nova_analise" ? certa.falha : null;
   const semAprovacao = ligado && (midia?.estado === "recusada" || midia?.estado === "nao_publicada");
-  const cabeAnalise = semAprovacao && midia?.novaAnalise === true;
+  const cabeAnalise = semAprovacao && midia?.novaAnalise !== undefined;
   const situacao = !midia ? null : ligado ? t.estado[midia.estado as keyof typeof t.estado] : { titulo: t.guardada, texto: t.recursoDesligadoComFoto };
 
   useEffect(() => setPronto(true), []);
@@ -229,10 +229,11 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
             {situacao ? <p>{cabeAnalise && midia?.estado === "nao_publicada" ? t.naoPublicadaComNovaAnalise : situacao.texto}</p> : null}
             {ligado && midia?.estado === "recusada" && midia.motivo ? <p>{t.motivos[midia.motivo]}</p> : null}
             {foto && publicada && midia?.estado !== "aprovada" ? <p className="text-sm text-tinta-suave">{t.anteriorVale}</p> : null}
-            {/* Sem JavaScript funciona igual: é um formulário sem campo nenhum da pessoa. */}
+            {/* Sem JavaScript funciona igual: é um formulário sem campo nenhum para a pessoa preencher. */}
             {cabeAnalise ? (
               <Form method="post" action="/perfil/foto" className="flex flex-col">
                 <input type="hidden" name="intencao" value="nova_analise" />
+                <input type="hidden" name="mostrada" value={midia?.novaAnalise} />
                 <button type="submit" disabled={ocupado} className={classeDoSecundario}>
                   {indo === "nova_analise" ? t.pedindoNovaAnalise : t.pedirNovaAnalise}
                 </button>

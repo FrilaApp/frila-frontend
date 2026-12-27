@@ -330,6 +330,7 @@ export const profissional = {
       dimensoes: "Essa foto passou do tamanho máximo e não foi enviada. Tente outra foto.",
       recusada_pelo_servidor: "Essa foto não pôde ser enviada. Tente outra foto.",
       nao_cabe: "Não dá mais para pedir nova análise dessa foto.",
+      mudou: "Sua foto mudou desde que esta tela abriu. Nada foi pedido: confira a foto antes de pedir a análise.",
       recurso_desligado: "Fotos de perfil estão indisponíveis por enquanto. Quando voltarem, você poderá enviar a sua.",
       envio_indisponivel: "Por enquanto, não dá para enviar foto pela web.",
       nao_gravada: "A foto não foi gravada. Escolha a foto de novo.",
