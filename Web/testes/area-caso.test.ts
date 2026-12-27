@@ -522,8 +522,8 @@ describe("o caso aberto", () => {
     expect(tela.texto()).toContain(RELATO);
     expect(tela.texto()).toContain(t.noTurno);
     expect(tela.texto()).toContain(t.feitos.assumir);
-    expect(tela.botoes()).toEqual(expect.arrayContaining([t.passar, t.mostrar, textosDaArea.acoes.encerrar]));
-    for (const depois of ["Ocultar", "Suspender", "Pedir mais informação"]) expect(tela.texto()).not.toContain(depois);
+    expect(tela.botoes()).toEqual(expect.arrayContaining([t.passar, t.mostrar, textosDaArea.acoes.encerrar, textosDaArea.acoes.pedirInformacao]));
+    for (const depois of ["Ocultar", "Suspender"]) expect(tela.texto()).not.toContain(depois);
   });
 
   it("vaga: os campos como foram denunciados e quem publicou", async () => {
@@ -1587,7 +1587,7 @@ describe("decidir e encerrar: a tela", () => {
     expect(await tela.tocarNoLink(t.voltar)).toEqual({ impedido: true, trocouPor: ["/equipe?aviso=encerrar-em-duvida"] });
   });
 
-  it.each(["assumir", "passar", "ocultar", "reexibir", "separar", "encerrar"] as const)("na dúvida do servidor sobre %s, o caminho é a fila", async (acao) => {
+  it.each(["assumir", "passar", "ocultar", "reexibir", "separar", "encerrar", "informacao", "marcacao"] as const)("na dúvida do servidor sobre %s, o caminho é a fila", async (acao) => {
     const tela = await abrirCaso({ titulo: textosDaArea.tituloDaAba, tela: `${acao}_em_duvida` });
     expect(tela.links()).toEqual([t.voltar]);
     expect((await tela.tocarNoLink(t.voltar)).trocouPor).toEqual(["/equipe"]);
@@ -1612,5 +1612,222 @@ describe("decidir e encerrar: a tela", () => {
     const tela = await abrirPasso(doCaso);
     await tela.enviar("conferir_encerrar", await encerrar("conferir_encerrar", marcado as Record<string, string>));
     expect(tela.texto()).toContain(frase);
+  });
+});
+
+/** Pedir mais informação (contrato 0.2.156): o caso continua aberto e com a pessoa. */
+const FALTA = `${MARCA}: em que parte do turno isso aconteceu`;
+const informar = (intencao: string, mais: Record<string, string> = {}) => agir({ intencao, versao: "8", confirmacao: "c-4", o_que_falta: FALTA, ...mais });
+const marcar = () => agir({ intencao: "ja_enviei_informacao", versao: "8" });
+/** O caso com um pedido de informação, na situação dada. */
+const PEDIDO = (situacao: string, marcado: string | null = null) => ({ pedido_de_informacao: { pedido_em: "2026-12-26T14:20:00Z", o_que_falta: "quem mais estava por perto", situacao, enviado_a_mao_em: marcado } });
+const comFeito = (chave: unknown, acao: string) => ({ status: 200, corpo: { ...turno().corpo, feito_por_mim: [{ em: "2026-12-26T14:20:00Z", acao, chave }] } });
+
+describe("pedir mais informação: o que o Worker pede", () => {
+  beforeEach(() => {
+    respostas["caso/informacao/conferir"] = de3("caso/informacao/conferir", "automatico");
+    respostas["caso/informacao"] = de3("caso/informacao", "saindo");
+    respostas["caso/informacao/ja-enviei"] = de3("caso/informacao/ja-enviei", "registrado");
+  });
+
+  it("sem dizer o que falta, nada é conferido", async () => {
+    await expect(informar("conferir_informacao", { o_que_falta: "  " })).resolves.toMatchObject({ acao: { nome: "informacao", erros: { o_que_falta: "falta" } } });
+    expect(operacoes()).toEqual(["caso"]);
+  });
+
+  it("conferir manda só o que o contrato pede, e o perigo só quando marcado", async () => {
+    const volta = await informar("conferir_informacao");
+    await informar("conferir_informacao", { perigo_no_relato: "1" });
+    expect(enviado("caso/informacao/conferir")).toEqual([
+      { id: ID, versao: "8", o_que_falta: FALTA },
+      { id: ID, versao: "8", o_que_falta: FALTA, perigo_no_relato: true },
+    ]);
+    expect(volta.acao?.previa).toMatchObject({ confirmacao: "3f92c7a1d5e8", envio: "automatico", emails: [{ assunto: "[Frila] Protocolo 3E94A1B6" }], decidirAte: "Decidir até segunda, 04/01" });
+  });
+
+  it.each([
+    ["curta", "curta"],
+    ["com_contato", "revela_contato"],
+    ["com_nome", "revela_nome"],
+    ["campo_obrigatorio", "falta"],
+  ])("campo recusado (%s): o erro vai ao campo, com o que foi escrito", async (recusa, erro) => {
+    const corpo = de3("caso/informacao/conferir", recusa);
+    respostas["caso/informacao/conferir"] = { ...corpo, corpo: { ...(corpo.corpo as object), ...(recusa === "campo_obrigatorio" ? { details: "o_que_falta" } : {}) } };
+    await expect(informar("conferir_informacao")).resolves.toMatchObject({ acao: { campos: { o_que_falta: FALTA }, erros: { o_que_falta: erro } } });
+  });
+
+  it.each([
+    ["ja_respondida", "ja_respondida"],
+    ["conta_excluida", "conta_excluida"],
+    ["prazo_de_analise_vencido", "fora_do_prazo"],
+    ["previa_mudou", "previa_mudou"],
+    ["acao_nao_cabe", "acao_nao_cabe"],
+  ])("confirmação recusada (%s): frase própria e o que foi escrito volta", async (recusa, erro) => {
+    respostas["caso/informacao"] = de3("caso/informacao", recusa);
+    await expect(informar("informacao")).resolves.toMatchObject({ erro, acao: { campos: { o_que_falta: FALTA } } });
+  });
+
+  it.each([
+    ["saindo", "automatico", "na_fila"],
+    ["a_mao", "a_mao", "a_mao"],
+  ])("pedido registrado (%s): diz como está o e-mail", async (resposta, envio, situacao) => {
+    respostas["caso/informacao"] = de3("caso/informacao", resposta);
+    await expect(informar("informacao")).resolves.toEqual({ feito: { nome: "informacao", hora: "11:20", envio, situacao } });
+    expect(enviado("caso/informacao")).toEqual([{ id: ID, versao: "8", o_que_falta: FALTA, confirmacao: "c-4", chave: expect.stringMatching(/^[0-9a-f-]{36}$/) as string }]);
+  });
+
+  it("sem resposta: só a chave no caso diz que foi feito", async () => {
+    respostas["caso/informacao"] = falha;
+    await expect(informar("informacao")).resolves.toEqual({ erro: "informacao_sem_resposta", rascunho: { o_que_falta: FALTA } });
+    respostas.caso = comFeito(enviado("caso/informacao")[0]?.chave, "pedir_informacao");
+    await expect(informar("informacao")).resolves.toMatchObject({ feito: { nome: "informacao", envio: null } });
+  });
+
+  it("já enviei: um passo, com a mesma chave no toque repetido", async () => {
+    await expect(marcar()).resolves.toEqual({ feito: { nome: "marcacao", hora: "11:40" } });
+    await marcar();
+    const [a, b] = enviado("caso/informacao/ja-enviei");
+    expect(a).toEqual({ id: ID, versao: "8", chave: expect.stringMatching(/^[0-9a-f-]{36}$/) as string });
+    expect(b).toEqual(a);
+  });
+
+  it("já enviei recusado ou sem resposta: não diz que ficou marcado sem a chave no caso", async () => {
+    respostas["caso/informacao/ja-enviei"] = de3("caso/informacao/ja-enviei", "ja_respondida");
+    await expect(marcar()).resolves.toMatchObject({ erro: "ja_respondida" });
+    respostas["caso/informacao/ja-enviei"] = falha;
+    await expect(marcar()).resolves.toEqual({ erro: "marcacao_sem_resposta" });
+    respostas.caso = comFeito(enviado("caso/informacao/ja-enviei")[0]?.chave, "ja_enviei_informacao");
+    await expect(marcar()).resolves.toMatchObject({ feito: { nome: "marcacao" } });
+  });
+
+  it.each([
+    ["informacao", () => ((respostas["caso/informacao"] = falha), informar("informacao"))],
+    ["marcacao", () => ((respostas["caso/informacao/ja-enviei"] = falha), marcar())],
+  ])("sem resposta e a releitura pede o código: a dúvida de %s vem antes, em tela neutra", async (acao, enviar) => {
+    respostas.caso = de("caso", "precisa_codigo");
+    const volta = (await enviar().catch((erro: unknown) => erro)) as Response;
+    expect(volta.status).toBe(302);
+    expect(volta.headers.get("Location")).toBe(`/equipe?aviso=${acao}-em-duvida`);
+    expect(volta.headers.get("X-Remix-Reload-Document")).toBe("true");
+  });
+
+  it.each([
+    ["conferir", () => informar("conferir_informacao")],
+    ["mudar", () => informar("abrir_informacao")],
+    ["erro de campo", () => informar("conferir_informacao", { o_que_falta: "" })],
+    ["recusa", () => ((respostas["caso/informacao"] = de3("caso/informacao", "previa_mudou")), informar("informacao"))],
+    ["sem resposta", () => ((respostas["caso/informacao"] = falha), informar("informacao"))],
+  ])("%s: quem perdeu o caso, ou não deu para ler, não recebe o que escreveu", async (_caminho, tocar) => {
+    for (const leitura of [outraPessoa(), falha]) {
+      respostas.caso = leitura;
+      const volta = await tocar();
+      expect(volta.acao).toBeUndefined();
+      expect(JSON.stringify(volta)).not.toContain(MARCA);
+    }
+  });
+});
+
+describe("pedir mais informação: a tela", () => {
+  beforeEach(() => void (respostas["caso/informacao"] = de3("caso/informacao", "saindo")));
+  const caso = (mais: Record<string, unknown> = {}) => dadosDo("comigo_de_turno", mais);
+  const abrirPasso = async (mais: Record<string, unknown> = {}) => {
+    respostas.caso = { status: 200, corpo: { ...turno().corpo, ...mais } };
+    const tela = await abrirCaso(caso(mais));
+    await tela.enviar("abrir_informacao", await agir({ intencao: "abrir_informacao" }));
+    return tela;
+  };
+  const conferido = async (previa = "automatico", mais: Record<string, unknown> = {}) => {
+    respostas["caso/informacao/conferir"] = de3("caso/informacao/conferir", previa);
+    const tela = await abrirPasso(mais);
+    await tela.enviar("conferir_informacao", await informar("conferir_informacao"));
+    return tela;
+  };
+
+  it("o botão aparece na denúncia dentro do prazo, sem pedido que tenha saído", async () => {
+    for (const com of [caso(), caso(PEDIDO("a_mao")), caso(PEDIDO("falhou"))]) {
+      expect((await abrirCaso(com)).botoes()).toContain(a.pedirInformacao);
+      await desmontar();
+    }
+    for (const sem of [dadosDo("comigo_contestacao"), caso({ caminho: "foto" }), caso({ vencido: true }), caso(PEDIDO("na_fila")), caso(PEDIDO("enviado")), caso(PEDIDO("a_mao", "2026-12-26T14:40:00Z"))]) {
+      expect((await abrirCaso(sem)).botoes()).not.toContain(a.pedirInformacao);
+      await desmontar();
+    }
+  });
+
+  it("o pedido feito aparece no caso, e só o que não saiu oferece marcar", async () => {
+    for (const situacao of ["a_mao", "falhou", "sem_confirmacao"]) {
+      const tela = await abrirCaso(caso(PEDIDO(situacao)));
+      for (const trecho of [t.pedido.titulo, "quem mais estava por perto", t.pedido.situacoes[situacao as "a_mao"], a.marqueDepois]) expect(tela.texto()).toContain(trecho);
+      expect(tela.botoes()).toContain(a.jaEnviei);
+      expect(tela.semCampos(a.jaEnviei)).toBe(true);
+      await desmontar();
+    }
+    for (const com of [PEDIDO("enviado"), PEDIDO("na_fila"), PEDIDO("a_mao", "2026-12-26T14:40:00Z")]) {
+      expect((await abrirCaso(caso(com))).botoes()).not.toContain(a.jaEnviei);
+      await desmontar();
+    }
+    expect((await abrirCaso(caso(PEDIDO("a_mao", "2026-12-26T14:40:00Z")))).texto()).toContain("Marcado como enviado pelo suporte");
+  });
+
+  it("primeiro passo: o caso continua aberto, o prazo aparece e a marca de perigo é de discriminação e outro motivo", async () => {
+    const risco = await abrirPasso();
+    expect(risco.texto()).toContain(a.continuaAberto);
+    expect(risco.texto()).toContain("Decidir até");
+    expect(risco.texto()).toContain(a.oQueFaltaAjuda);
+    expect(risco.texto()).not.toContain(a.perigo);
+    await desmontar();
+    expect((await abrirPasso({ motivo: "outro" })).texto()).toContain(a.perigoAjuda);
+  });
+
+  it("conferir mostra o que vai ser pedido, o e-mail inteiro e o botão que envia", async () => {
+    const tela = await conferido("automatico", { motivo: "discriminacao" });
+    for (const trecho of [a.confiraPedido, a.seuPedido, FALTA, a.perigoNaoMarcado, a.soQuemDenunciou, a.emailParaQuemDenunciou, "faltam informações para decidir", "Decidir até segunda, 04/01"]) expect(tela.texto()).toContain(trecho);
+    expect(tela.botoes()).toContain(a.enviarPedido);
+    expect(tela.semCampos(a.enviarPedido)).toBe(true);
+    await tela.enviar("informacao", await informar("informacao"), caso(PEDIDO("na_fila")));
+    expect(tela.texto()).toContain("Pedido registrado às 11:20");
+    expect(tela.texto()).toContain(a.pedidoDepois.na_fila);
+    expect(tela.texto()).toContain(a.casoSegueAberto);
+  });
+
+  it("sem envio automático, nem o botão nem o que vem depois dizem que foi enviado", async () => {
+    respostas["caso/informacao"] = de3("caso/informacao", "a_mao");
+    const tela = await conferido("a_mao");
+    expect(tela.texto()).toContain(a.semEnvioAoPedir.a_mao);
+    expect(tela.texto()).toContain(FALTA);
+    expect(tela.botoes()).toContain(a.registrarPedido);
+    expect(tela.botoes()).not.toContain(a.enviarPedido);
+    await tela.enviar("informacao", await informar("informacao"), caso(PEDIDO("a_mao")));
+    expect(tela.texto()).toContain(a.pedidoDepois.a_mao);
+    expect(tela.texto()).not.toContain(a.pedidoDepois.enviado);
+    expect(tela.botoes()).toContain(a.jaEnviei);
+  });
+
+  it("a conexão cai ao pedir ou ao marcar: dúvida e o caminho para conferir", async () => {
+    const tela = await conferido();
+    await tela.enviar("informacao", "cai");
+    expect(tela.texto()).toContain(a.informarDuvida.titulo);
+    expect(tela.links()).toContain(a.verComoEsta);
+    expect(tela.botoes()).not.toContain(a.enviarPedido);
+    await desmontar();
+    const marcando = await abrirCaso(caso(PEDIDO("a_mao")));
+    await marcando.enviar("ja_enviei_informacao", "cai");
+    expect(marcando.texto()).toContain(a.marcarDuvida.titulo);
+    expect(marcando.links()).toContain(a.verComoEsta);
+  });
+
+  it("a sugestão do encerrar leva ao pedido, depois do botão final, e só quando dá para pedir", async () => {
+    respostas["caso/encerrar/conferir"] = de3("caso/encerrar/conferir", "nao_confirmado");
+    const tela = await abrirCaso(caso());
+    await tela.enviar("conferir_encerrar", await encerrar("conferir_encerrar"));
+    // O primeiro botão do formulário é o do "Enter": não pode ser o do pedido.
+    const botoes = tela.botoes();
+    expect(botoes.indexOf(a.encerrarEEnviar)).toBeLessThan(botoes.indexOf(a.pedirAntes));
+    await tela.enviar("abrir_informacao", await agir({ intencao: "abrir_informacao" }));
+    expect(tela.texto()).toContain(a.oQueFalta);
+    await desmontar();
+    const semPedir = await abrirCaso(caso(PEDIDO("enviado")));
+    await semPedir.enviar("conferir_encerrar", await encerrar("conferir_encerrar"));
+    expect(semPedir.botoes()).not.toContain(a.pedirAntes);
   });
 });

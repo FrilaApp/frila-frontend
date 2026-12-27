@@ -69,7 +69,12 @@ export type RetornoDaArea = {
     | "ocultar_sem_resposta"
     | "reexibir_sem_resposta"
     | "sem_medida"
-    | "falta_exige_medida";
+    | "falta_exige_medida"
+    | "informacao_sem_resposta"
+    | "marcacao_sem_resposta"
+    | "ja_respondida"
+    | "conta_excluida"
+    | "fora_do_prazo";
   /** O passo de uma ação de dois passos, com o que foi escrito. */
   acao?: AcaoNaTela;
   /** O que a ação confirmada fez. */

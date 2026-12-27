@@ -11,6 +11,7 @@ export type ConteudoNaTela = {
   campos: { rotulo: string; texto: string }[];
 };
 
+type Perigo = { pedePerigo: boolean; perigoMarcado: boolean };
 type Cabecalho = { protocolo: string; motivo: string; foto: boolean; contestacao: boolean; prazo: PrazoNaTela };
 
 export type CasoNaTela =
@@ -46,7 +47,11 @@ export type CasoNaTela =
       /** O que está fora do ar por decisão da equipe nas vagas deste caso. */
       ocultado: { vaga: string; oQue: "vaga" | "texto"; rotulo: string; desde: string }[];
       /** Dá para decidir e encerrar, e o que o primeiro passo precisa saber. */
-      encerrar: false | { faltaParada: boolean; houveMedida: boolean; pedePerigo: boolean; perigoMarcado: boolean };
+      encerrar: false | ({ faltaParada: boolean; houveMedida: boolean } & Perigo);
+      /** Dá para pedir mais informação a quem denunciou. */
+      informacao: false | Perigo;
+      /** O último pedido; `faltaMarcar`: o Frila não enviou, e ninguém disse que enviou pelo suporte. */
+      pedido: null | { quando: string; oQueFalta: string; estado: string; faltaMarcar: boolean };
       suspensao: { quando: string; motivo: string } | null;
       feito: { hora: string; texto: string }[];
     })
@@ -75,9 +80,33 @@ function cabeOcultar(caso: CasoAberto): false | "vaga" | "qual_vaga" {
 /** Foto e contestação têm outro caminho; imagem íntima e violência contra a mulher são de retirar ou manter. */
 function cabeEncerrar(caso: CasoAberto) {
   if (caso.tipo !== "denuncia" || caso.caminho === "foto" || caso.motivo === "conteudo_intimo" || caso.motivo === "violencia_mulher") return false;
-  // Nos outros motivos a linha do 190 já vai sempre.
-  const pedePerigo = (caso.motivo === "discriminacao" || caso.motivo === "outro") && caso.perigo_no_relato !== true;
-  return { faltaParada: caso.falta_parada, houveMedida: caso.houve_medida, pedePerigo, perigoMarcado: caso.perigo_no_relato === true };
+  return { faltaParada: caso.falta_parada, houveMedida: caso.houve_medida, ...perigoDe(caso) };
+}
+
+/** Nos outros motivos a linha do 190 já vai sempre. */
+const perigoDe = (caso: CasoAberto): Perigo => ({
+  pedePerigo: (caso.motivo === "discriminacao" || caso.motivo === "outro") && caso.perigo_no_relato !== true,
+  perigoMarcado: caso.perigo_no_relato === true,
+});
+
+const naoSaiu = (pedido: NonNullable<CasoAberto["pedido_de_informacao"]>) => !pedido.enviado_a_mao_em && ["a_mao", "falhou", "sem_confirmacao"].includes(pedido.situacao);
+
+/** Só na denúncia, dentro do prazo de análise. Um pedido que saiu não se repete; o que não saiu pode ser trocado. */
+function cabeInformar(caso: CasoAberto): false | Perigo {
+  const pedido = caso.pedido_de_informacao;
+  if (caso.tipo !== "denuncia" || caso.caminho === "foto" || caso.vencido || (pedido && !naoSaiu(pedido))) return false;
+  return perigoDe(caso);
+}
+
+function pedidoNaTela(caso: CasoAberto, agora: Date) {
+  const pedido = caso.pedido_de_informacao;
+  if (!pedido) return null;
+  return {
+    quando: t.pedido.quando.replace("{quando}", quando(pedido.pedido_em, agora)),
+    oQueFalta: pedido.o_que_falta,
+    estado: pedido.enviado_a_mao_em ? t.pedido.marcado.replace("{quando}", quando(pedido.enviado_a_mao_em, agora)) : (t.pedido.situacoes[pedido.situacao] ?? t.pedido.situacoes.sem_confirmacao),
+    faltaMarcar: naoSaiu(pedido),
+  };
 }
 
 /** O que foi feito, e como está o último e-mail daquela ação. */
@@ -166,6 +195,8 @@ export function casoNaTela(visao: VisaoDoCaso, agora: Date): CasoNaTela {
     temVaga: Boolean(visao.conteudo?.vaga),
     ocultar: cabeOcultar(visao),
     encerrar: cabeEncerrar(visao),
+    informacao: cabeInformar(visao),
+    pedido: pedidoNaTela(visao, agora),
     ocultado: (visao.ocultado ?? []).map((item) => ({
       vaga: item.vaga,
       oQue: item.o_que,

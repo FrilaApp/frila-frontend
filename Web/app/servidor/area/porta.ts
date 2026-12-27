@@ -11,7 +11,7 @@ export const foraDaArea = (resposta: Resposta<unknown>) => resposta.tipo === "re
 export const lerCaso = (porta: Porta, id: string) => chamarArea<VisaoDoCaso>(porta.ambiente, porta.acesso, "caso", { id });
 
 /** Recusas que têm frase própria na tela, com o mesmo nome do código. */
-const RECUSAS_COM_FRASE = ["caso_mudou", "ja_oculto", "nao_oculto", "vaga_nao_se_oculta", "conteudo_em_denuncia", "previa_mudou", "acao_nao_cabe", "sem_medida", "falta_exige_medida"] as const;
+const RECUSAS_COM_FRASE = ["caso_mudou", "ja_oculto", "nao_oculto", "vaga_nao_se_oculta", "conteudo_em_denuncia", "previa_mudou", "acao_nao_cabe", "sem_medida", "falta_exige_medida", "ja_respondida", "conta_excluida"] as const;
 
 /**
  * O que os envios de um caso têm em comum depois da recusa. `null`: rota que não existe. A recusa que tira o caso da
@@ -28,6 +28,7 @@ function erroDaRecusa(resposta: Extract<Resposta<unknown>, { tipo: "recusa" }>):
   if (resposta.codigo === "caso_encerrado") return { erro: "encerrado" };
   if (resposta.status === 404 || resposta.codigo === "caso_nao_esta_com_voce") return { erro: "nao_esta_com_voce" };
   if (resposta.codigo === "caso_ja_assumido") return { erro: "ja_assumido" };
+  if (resposta.codigo === "acao_nao_cabe" && resposta.detalhe === "prazo") return { erro: "fora_do_prazo" };
   const erro = RECUSAS_COM_FRASE.find((codigo) => codigo === resposta.codigo);
   return erro ? { erro } : {};
 }

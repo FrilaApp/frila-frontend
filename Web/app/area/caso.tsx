@@ -277,6 +277,15 @@ function Aberto({ caso, envio, aoDizerQueConhece, rascunho }: { caso: Extract<Ca
               </div>
             </Secao>
           ) : null}
+          {caso.pedido ? (
+            <Secao titulo={t.pedido.titulo}>
+              <div className={`${cartao} flex flex-col gap-2`}>
+                <p className="text-sm text-tinta-suave">{caso.pedido.quando}</p>
+                <p className="whitespace-pre-line break-words">{caso.pedido.oQueFalta}</p>
+                <p className="font-semibold">{caso.pedido.estado}</p>
+              </div>
+            </Secao>
+          ) : null}
           {caso.denunciado ? (
             <Secao titulo={t.quem}>
               <div className={`${cartao} flex flex-col gap-1`}>
@@ -297,6 +306,8 @@ function Aberto({ caso, envio, aoDizerQueConhece, rascunho }: { caso: Extract<Ca
           {caso.foto ? <p>{t.fotoSemDecisao}</p> : null}
           <NoAr caso={caso} envio={envio} rascunho={rascunho} />
           {caso.encerrar ? <Abrir intencao="abrir_encerrar" rotulo={textosDaArea.acoes.encerrar} envio={envio} estilo={botao} campos={{}} /> : null}
+          {caso.pedido?.faltaMarcar ? <MarcarEnviado versao={caso.versao} envio={envio} /> : null}
+          {caso.informacao ? <Abrir intencao="abrir_informacao" rotulo={textosDaArea.acoes.pedirInformacao} envio={envio} estilo={link} campos={rascunho?.o_que_falta ? { o_que_falta: rascunho.o_que_falta } : {}} /> : null}
           <Passar versao={caso.versao} envio={envio} aoDizerQueConhece={aoDizerQueConhece} secundario={Boolean(caso.encerrar)} />
           {caso.contestacao ? null : <Abrir intencao="abrir_separar" rotulo={textosDaArea.acoes.crianca} envio={envio} estilo={link} campos={rascunho?.o_que_viu ? { o_que_viu: rascunho.o_que_viu } : {}} />}
           {caso.feito.length > 0 ? (
@@ -328,6 +339,16 @@ function VerComoEsta() {
 /** O que a ação confirmada fez, e como está o e-mail. */
 function Feito({ feito }: { feito: NonNullable<RetornoDaArea["feito"]> }) {
   const acoes = textosDaArea.acoes;
+  if (feito.nome === "marcacao") return <Caixa titulo={preencher(acoes.pedidoMarcado, { hora: feito.hora })} />;
+  if (feito.nome === "informacao") {
+    const situacao = feito.envio === "a_mao" || feito.envio === "sem_destinatario" ? feito.envio : feito.situacao;
+    return (
+      <Caixa titulo={preencher(acoes.pedidoRegistrado, { hora: feito.hora })}>
+        {situacao ? <p>{acoes.pedidoDepois[situacao]}</p> : null}
+        <p>{acoes.casoSegueAberto}</p>
+      </Caixa>
+    );
+  }
   const soTexto = feito.oQue === "texto";
   const ocultou = feito.nome === "ocultar";
   const titulo = ocultou ? (soTexto ? acoes.textoOculto : acoes.vagaOculta) : soTexto ? acoes.textoDevolvido : feito.oferece ? acoes.vagaVoltou : acoes.vagaDeixouOculta;
@@ -355,11 +376,26 @@ function Abrir({ intencao, rotulo, envio, estilo, campos, qualVaga = false }: { 
   );
 }
 
+/** "Já enviei pelo suporte", de um toque só: o Frila não envia nada, só anota. */
+function MarcarEnviado({ versao, envio }: { versao: string; envio: EnvioDoCaso }) {
+  const { pathname } = useLocation();
+  const acoes = textosDaArea.acoes;
+  return (
+    <Form method="post" action={pathname} data-sem-campos className="flex flex-col gap-2">
+      <p className="text-sm text-tinta-suave">{acoes.marqueDepois}</p>
+      <input type="hidden" name="versao" value={versao} />
+      <button type="submit" name="intencao" value="ja_enviei_informacao" disabled={envio.enviando} className={botaoSecundario}>
+        {envio.enviando && envio.enviado === "ja_enviei_informacao" ? acoes.marcando : acoes.jaEnviei}
+      </button>
+    </Form>
+  );
+}
+
 /** Ocultar e reexibir: o que há no ar para tirar, e o que a equipe tirou e pode devolver. */
 function NoAr({ caso, envio, rascunho }: { caso: Extract<CasoNaTela, { situacao: "comigo" }>; envio: EnvioDoCaso; rascunho?: Campos }) {
   const acoes = textosDaArea.acoes;
   // O que sobrou de uma ação não entra no formulário de outra.
-  const deOcultar = rascunho && !rascunho.por_que && !rascunho.o_que_viu && !rascunho.conclusao ? rascunho : {};
+  const deOcultar = rascunho && !rascunho.por_que && !rascunho.o_que_viu && !rascunho.conclusao && !rascunho.o_que_falta ? rascunho : {};
   return (
     <>
       {caso.ocultar ? <Abrir intencao="abrir_ocultar" rotulo={acoes.abrirOcultar} envio={envio} estilo={botaoSecundario} campos={deOcultar} qualVaga={caso.ocultar === "qual_vaga"} /> : null}
@@ -401,6 +437,8 @@ export function aviso(caso: CasoNaTela | null, envio: EnvioDoCaso): { titulo: st
   if (caiuEm?.startsWith("conferir_") || erro === "conferir_sem_resposta") return acoes.naoConferiu;
   if (caiuEm === "ocultar" || erro === "ocultar_sem_resposta") return { ...acoes.ocultarDuvida, saida: <VerComoEsta /> };
   if (caiuEm === "reexibir" || erro === "reexibir_sem_resposta") return { ...acoes.reexibirDuvida, saida: <VerComoEsta /> };
+  if (caiuEm === "informacao" || erro === "informacao_sem_resposta") return { ...acoes.informarDuvida, saida: <VerComoEsta /> };
+  if (caiuEm === "ja_enviei_informacao" || erro === "marcacao_sem_resposta") return { ...acoes.marcarDuvida, saida: <VerComoEsta /> };
   if (erro && erro in acoes.recusas) return acoes.recusas[erro as keyof typeof acoes.recusas];
   return null;
 }
@@ -557,7 +595,7 @@ export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: En
     );
   const caixa = aviso(caso, envio);
   // Sem confirmação do que grava, a pessoa olha o caso antes de tocar de novo.
-  const confirmando = envio.caiu && (envio.enviado === "ocultar" || envio.enviado === "reexibir");
+  const confirmando = envio.caiu && ["ocultar", "reexibir", "informacao"].includes(envio.enviado);
   if (passo.current && !confirmando && caso.situacao === "comigo") return <TelaDaAcao caso={caso} acao={passo.current} envio={envio} aviso={caixa} />;
   return (
     <>

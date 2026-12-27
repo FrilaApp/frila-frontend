@@ -22,6 +22,8 @@ export function casoUsavel(caso: unknown): caso is VisaoDoCaso {
   if (caso.situacao === "antes_de_assumir") return true;
   if (caso.situacao !== "comigo" || !instantes(caso, "criada_em") || !Array.isArray(caso.feito_por_mim) || !textosOuNulos(caso, "relato")) return false;
   if (caso.ocultado !== undefined && !(Array.isArray(caso.ocultado) && caso.ocultado.every((item) => objeto(item) && textos(item, "vaga", "o_que", "funcao") && instantes(item, "em", "inicio")))) return false;
+  const pedido = caso.pedido_de_informacao ?? null;
+  if (!nuloOu(pedido, (p) => textos(p, "o_que_falta", "situacao") && instantes(p, "pedido_em") && (p.enviado_a_mao_em === null || instantes(p, "enviado_a_mao_em")))) return false;
   return (
     caso.feito_por_mim.every((item) => objeto(item) && textos(item, "acao") && instantes(item, "em")) &&
     nuloOu(caso.denunciado, (d) => textos(d, "papel", "conta_estado") && textosOuNulos(d, "nome", "publicada_por")) &&

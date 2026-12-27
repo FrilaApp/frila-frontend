@@ -437,7 +437,7 @@ describe("o caso encerrado", () => {
 });
 
 describe("a dúvida vence o código, o termo e o sucesso de outra aba", () => {
-  const AVISOS = ["assumir", "passar", "ocultar", "reexibir", "separar", "encerrar"].flatMap((acao) => ["precisa_codigo", "termo_pendente"].map((falta) => [acao, falta] as const));
+  const AVISOS = ["assumir", "passar", "ocultar", "reexibir", "separar", "encerrar", "informacao", "marcacao"].flatMap((acao) => ["precisa_codigo", "termo_pendente"].map((falta) => [acao, falta] as const));
 
   const ID = "3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1";
   const MARCA = "FraseQueNaoPodeSobrar";
