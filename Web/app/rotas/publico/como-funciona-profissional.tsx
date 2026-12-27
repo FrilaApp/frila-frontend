@@ -45,7 +45,7 @@ export default function ComoFuncionaProfissional({ loaderData }: Route.Component
           {t.acao}
         </Link>
       </p>
-      <RodapePublico linkDaAppStore={c.linkDaAppStore} />
+      <RodapePublico condicoes={c} />
     </main>
   );
 }

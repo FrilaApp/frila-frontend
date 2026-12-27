@@ -7,7 +7,7 @@ import { contextoDaSessao } from "../contexto";
 import { PRIVACIDADE, TERMOS } from "../paginas-publicas";
 import { lerConfiguracaoDesteAmbiente, lerLinkDaAppStore } from "../servidor/abertura";
 import { lerMinhaConta } from "../servidor/conta";
-import { apiDoUsuario } from "../servidor/deste-ambiente";
+import { apiDoUsuario, paginaSemContaLigada } from "../servidor/deste-ambiente";
 import { condicoesPublicas } from "../servidor/publico";
 import { publico } from "../textos/publico";
 import { contaDados } from "../textos/conta-dados";
@@ -38,7 +38,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
     // Só o que a tela mostra: o token fica no servidor.
     entrou: sessao ? { email: sessao.email, conta } : null,
     // Para a página de quem não entrou: o que o marketing deixa mostrar com os recursos ligados.
-    condicoes: condicoesPublicas(leitura, linkDaAppStore),
+    condicoes: condicoesPublicas(leitura, linkDaAppStore, paginaSemContaLigada()),
     termosPendentes,
     termosVersao: VERSAO_DOS_TERMOS,
     aceiteFalhou: url.searchParams.get("termos") === "falhou",

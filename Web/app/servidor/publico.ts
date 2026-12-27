@@ -11,13 +11,16 @@ export type CondicoesPublicas = {
   equipe: false;
   /** O `url_da_loja` da linha "ios" da configuração; sem ela, o botão não aparece (nada fixo no código). */
   linkDaAppStore: string | null;
+  /** A página de denúncia sem conta está ligada (`DENUNCIA_SEM_CONTA`): sem ela, o rodapé não leva a um 404. */
+  denunciaSemConta: boolean;
 };
 
-export function condicoesPublicas(leitura: LeituraDaConfiguracao, linkDaAppStore: string | null = null): CondicoesPublicas {
+export function condicoesPublicas(leitura: LeituraDaConfiguracao, linkDaAppStore: string | null = null, denunciaSemConta = false): CondicoesPublicas {
   const recursos = leitura.estado === "ok" ? leitura.configuracao.recursos : undefined;
   return {
     chamadaDireta: recursos?.chamada_direta === true && recursos.busca_profissionais === true,
     equipe: false,
+    denunciaSemConta,
     linkDaAppStore: linkDaAppStore && /^https:\/\/apps\.apple\.com\//.test(linkDaAppStore) ? linkDaAppStore : null,
   };
 }

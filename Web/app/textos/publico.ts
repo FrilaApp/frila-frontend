@@ -210,6 +210,8 @@ export const publico = {
     termos: "Termos de Uso",
     privacidade: "Política de Privacidade",
     comunidade: "Regras da Comunidade",
+    // Texto aprovado, o mesmo do rodapé do site. Só aparece com a página de denúncia sem conta ligada.
+    denunciaSemConta: "Denunciar imagem íntima ou violência contra a mulher",
     appStore: "Baixar na App Store",
     entrar: "Entrar",
     local: "Frila · Distrito Federal, Brasil",
