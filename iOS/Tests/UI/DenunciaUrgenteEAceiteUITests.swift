@@ -141,17 +141,20 @@ final class DenunciaUrgenteEAceiteUITests: XCTestCase {
             app.swipeUp(velocity: .slow)
         }
         capturar("bloqueio-regra")
-        // O toque no centro de um link quebrado em várias linhas pode cair fora dele: o endereço é conferido no
-        // tamanho padrão.
         let termos = app.links["Termos de Uso"].firstMatch
-        XCTAssertTrue(termos.exists)
-        if !ax5 {
-            tocar(termos)
-            app.activate()
-            let url = app.descendants(matching: .any)["ultima-url-aberta"].firstMatch
-            XCTAssertTrue(url.waitForExistence(timeout: Espera.aparecer))
-            XCTAssertEqual(url.value as? String, "https://frilabr.com/termos")
+        for _ in 0..<12 where !(termos.isHittable && termos.frame.midY < app.windows.firstMatch.frame.height * 0.7) {
+            app.swipeUp(velocity: .slow)
         }
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        capturar("bloqueio-link")
+        let quadro = termos.frame
+        print("LINK \(sufixo) quadro=\(quadro) regra=\(regra.frame)")
+        // Um toque só, num ponto do texto do link.
+        termos.tap()
+        app.activate()
+        let url = app.descendants(matching: .any)["ultima-url-aberta"].firstMatch
+        XCTAssertTrue(url.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertEqual(url.value as? String, "https://frilabr.com/termos", "quadro do link: \(quadro)")
         rolarAteVer(confirmar, em: app)
         capturar("bloqueio-regra-botao")
         tocar(confirmar)
