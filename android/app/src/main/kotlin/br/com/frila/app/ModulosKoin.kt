@@ -889,13 +889,15 @@ internal fun moduloFeaturesCom(
      */
     viewModel {
         val perfil = get<ServicoPerfil>()
+        val vagas = get<ServicoVagas>()
         FuncoesEHorariosViewModel(
             carregarPerfil = perfil::obterMeuPerfilProfissional,
-            carregarFuncoes = get<ServicoVagas>()::listarFuncoes,
+            carregarFuncoes = vagas::listarFuncoes,
             criarPerfil = perfil::criarPerfilProfissional,
             atualizarPerfil = perfil::atualizarPerfilProfissional,
             // Sem perfil, a tela o cria já com o ponto base, como o iOS (#1434).
             opcoesDePontoBase = GeocodificadorDfOffline.REGIOES_ADMINISTRATIVAS.map { OpcaoDePontoBase(it.nome, it.centroide) },
+            resolverFuncoes = vagas::resolverServico,
         )
     }
     /**
