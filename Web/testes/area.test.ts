@@ -467,6 +467,22 @@ describe("a dúvida vence o código, o termo e o sucesso de outra aba", () => {
   });
 });
 
+describe("sem JavaScript, a tela grande também aparece", () => {
+  /** O React separa em pedaço escondido o que passa de uns 12 kB, e quem o mostra é um script. */
+  const RELATO = "Frase longa do relato de teste. ".repeat(900);
+
+  it.each([
+    ["um caso com relato longo", "equipe/3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1", () => (respostas.caso = { status: 200, corpo: { ...(de("caso", "comigo_de_turno").corpo as object), relato: RELATO } }), "Frase longa do relato de teste."],
+    ["a fila cheia", "equipe", () => (respostas.fila = { status: 200, corpo: { ...(de("fila", "com_casos").corpo as object), casos: Array.from({ length: 60 }, (_, n) => ({ ...(de("fila", "com_casos").corpo as { casos: object[] }).casos[0], id: `3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d${String(n).padStart(3, "0")}` })) } }), "Fila"],
+  ])("%s vem no lugar, e não escondida à espera de script", async (_qual, caminho, preparar, trecho) => {
+    preparar();
+    const { status, corpo } = await pagina(caminho);
+    expect(status).toBe(200);
+    expect(corpo).not.toMatch(/<div hidden(="")? id="S:/);
+    expect(corpo.slice(0, corpo.indexOf("<script"))).toContain(trecho);
+  });
+});
+
 describe("o caso separado", () => {
   it.each([
     ["com o conteúdo fora do ar", "2-1140", false],

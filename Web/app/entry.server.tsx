@@ -1,4 +1,3 @@
-import { isbot } from "isbot";
 import { renderToReadableStream } from "react-dom/server";
 import type { EntryContext } from "react-router";
 import { ServerRouter } from "react-router";
@@ -29,10 +28,12 @@ export default async function handleRequest(
   }
 
   let shellRendered = false;
-  const userAgent = request.headers.get("user-agent");
 
   const body = await renderToReadableStream(<ServerRouter context={routerContext} url={request.url} nonce={nonce} />, {
     nonce,
+    // O React manda escondido, à espera de um script, o pedaço de `Suspense` que passa de uns 12 kB. A área da equipe
+    // vem num só, e sem JavaScript a tela grande ficava em branco.
+    progressiveChunkSize: Number.POSITIVE_INFINITY,
     signal: AbortSignal.timeout(streamTimeout + 1000),
     onError(error: unknown) {
       responseStatusCode = 500;
@@ -44,10 +45,8 @@ export default async function handleRequest(
   });
   shellRendered = true;
 
-  // Robô de busca espera a página inteira.
-  if (userAgent && isbot(userAgent)) {
-    await body.allReady;
-  }
+  // A página vai inteira, também para quem não roda script: nenhuma tela usa dado adiado.
+  await body.allReady;
 
   return new Response(body, { headers: responseHeaders, status: responseStatusCode });
 }
