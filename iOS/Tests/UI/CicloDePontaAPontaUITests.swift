@@ -100,7 +100,8 @@ final class CicloDePontaAPontaUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = [
             "-FRILA_SCENARIO", "success",
-            "-FRILA_LOCALIZACAO", "negada"
+            "-FRILA_LOCALIZACAO", "negada",
+            "-FRILA_TURNO_JA_COMECOU"
         ]
         AjudanteDeLancamentoUITests.preparar(app)
         app.launch()

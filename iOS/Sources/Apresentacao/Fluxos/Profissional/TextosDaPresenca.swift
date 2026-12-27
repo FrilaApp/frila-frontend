@@ -83,6 +83,8 @@ extension TextosDoProfissional {
         }
 
         static let foraDaJanela = String(localized: "O registro só pode ser feito de 60 minutos antes do início até o fim previsto do turno.", bundle: bundleApresentacao)
+        /// `fora_da_janela` com `antes_do_inicio` no check-out (0.2.130). O mesmo texto do Android.
+        static let checkoutAntesDoInicio = String(localized: "O turno ainda não começou. Você pode fazer o check-out a partir do horário de início.", bundle: bundleApresentacao)
         static let relogioAdiantado = String(localized: "O relógio do aparelho parece adiantado. Ajuste a data e a hora e tente de novo.", bundle: bundleApresentacao)
         static let falhaAoGuardar = String(localized: "Sem conexão, e não foi possível guardar o registro neste aparelho. Tente de novo.", bundle: bundleApresentacao)
         static let falhaAoEnviar = String(localized: "Não foi possível enviar o registro. Tente de novo.", bundle: bundleApresentacao)

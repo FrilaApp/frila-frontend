@@ -2,6 +2,7 @@ import Foundation
 @testable import FrilaApresentacao
 @testable import FrilaDados
 import FrilaDominio
+import Observation
 import Testing
 
 private typealias ViewModel = PresencaDoTurnoViewModel
@@ -165,13 +166,13 @@ private struct Cena {
     }
 
     /// A tela reaberta depois de um check-in verificado: o check-in existe no servidor e o turno
-    /// já vem de Meus turnos com ele gravado. É o ponto de partida do check-out.
+    /// já vem de Meus turnos com ele gravado. É o ponto de partida do check-out: 4 minutos depois do início.
     @MainActor
     func comCheckinFeito(_ leitor: LeitorDeLocalizacaoSimulado) async -> ViewModel {
         let chegada = viewModel(self.leitor(a: 20))
         await chegada.iniciar(.checkin)
         let instante = relogio.agora
-        relogio.avancar(4 * 60)
+        relogio.avancar(14 * 60)
         let comCheckin = Turno(
             id: turno.id, posicaoID: turno.posicaoID, vaga: turno.vaga, contraparte: turno.contraparte,
             contatoVisivelAte: turno.contatoVisivelAte,
@@ -202,7 +203,6 @@ struct PresencaDoTurnoViewModelTests {
         #expect(vm.etapa == .parada)
         #expect(vm.mensagemDeErro == nil)
         #expect(!vm.podeFazerCheckin)
-        #expect(vm.podeFazerCheckout)
     }
 
     @Test("Check-in a 350 m não é enviado: oferece o manual, que vai sem distância e fica aguardando confirmação")
@@ -647,8 +647,8 @@ struct PresencaDoTurnoViewModelTests {
         cena.api.semRede = true
 
         await vm.iniciar(.checkin)
+        cena.relogio.avancar(14 * 60)
         #expect(vm.podeFazerCheckout)
-        cena.relogio.avancar(4 * 60)
         await vm.iniciar(.checkout)
 
         cena.api.semRede = false
@@ -720,8 +720,94 @@ struct PresencaDoTurnoViewModelTests {
 
         #expect(vm.aguardandoConfirmacao)
         #expect(!vm.podeFazerCheckin)
+        cena.relogio.avancar(10 * 60)
         #expect(vm.podeFazerCheckout)
     }
+
+    // MARK: D03: a saída só depois do início
+
+    @Test("Antes do início não há check-out, nem pelo toque; no início exato ele abre")
+    func checkoutSoDepoisDoInicio() async throws {
+        let cena = try await Cena.montar()
+        let vm = cena.viewModel(cena.leitor(a: 20))
+        await vm.iniciar(.checkin)
+        #expect(vm.verificacao == .verificado)
+
+        cena.relogio.avancar(10 * 60 - 1)
+        #expect(!vm.podeFazerCheckout)
+        await vm.iniciar(.checkout)
+        #expect(cena.api.checkouts.isEmpty)
+        #expect(vm.checkout == .naoFeito)
+
+        cena.relogio.avancar(1)
+        #expect(cena.relogio.agora == cena.turno.vaga.periodo.inicio)
+        #expect(vm.podeFazerCheckout)
+        await vm.iniciar(.checkout)
+        #expect(cena.api.checkouts.count == 1)
+    }
+
+    @Test("Com a tela aberta antes do início, a espera avisa a tela na hora em que o turno começa")
+    func checkoutApareceSozinho() async throws {
+        let cena = try await Cena.montar()
+        let vm = cena.viewModel(cena.leitor(a: 20))
+        await vm.iniciar(.checkin)
+        let avisou = Aviso()
+        withObservationTracking { _ = vm.podeFazerCheckout } onChange: { avisou.marcar() }
+
+        let relogio = cena.relogio
+        let passos = Passos()
+        await vm.esperarOInicio { passo in
+            passos.anotar(passo)
+            relogio.avancar(passo)
+        }
+
+        #expect(passos.todos.allSatisfy { $0 >= 1 && $0 <= 30 })
+        #expect(passos.todos.reduce(0, +) == 10 * 60)
+        #expect(avisou.marcado, "sem o aviso a tela não se redesenha")
+        #expect(vm.podeFazerCheckout)
+    }
+
+    @Test("Voltar ao app depois do início mostra o check-out sem esperar o passo")
+    func checkoutAoVoltarParaOApp() async throws {
+        let cena = try await Cena.montar()
+        let vm = cena.viewModel(cena.leitor(a: 20))
+        await vm.iniciar(.checkin)
+        let avisou = Aviso()
+        withObservationTracking { _ = vm.podeFazerCheckout } onChange: { avisou.marcar() }
+        vm.conferirInicio()
+        #expect(!avisou.marcado, "antes da hora nada muda")
+        cena.relogio.avancar(10 * 60)
+        vm.conferirInicio()
+        #expect(avisou.marcado)
+        #expect(vm.podeFazerCheckout)
+    }
+
+    @Test("Recusa do check-out: antes do início tem o texto dela; as outras seguem com o geral", arguments: [
+        ("antes_do_inicio", "O turno ainda não começou. Você pode fazer o check-out a partir do horário de início."),
+        (nil, TextosDoProfissional.Presenca.foraDaJanela),
+    ] as [(String?, String)])
+    func recusaDoCheckout(detalhes: String?, mensagem: String) async throws {
+        let cena = try await Cena.montar()
+        let vm = await cena.comCheckinFeito(cena.leitor(a: 20))
+        cena.api.erro = ErroDaApi(codigo: .foraDaJanela, detalhes: detalhes)
+        await vm.iniciar(.checkout)
+        #expect(vm.mensagemDeErro == mensagem)
+        #expect(vm.checkout == .naoFeito)
+    }
+}
+
+private final class Aviso: @unchecked Sendable {
+    private let trava = NSLock()
+    private var valor = false
+    var marcado: Bool { trava.withLock { valor } }
+    func marcar() { trava.withLock { valor = true } }
+}
+
+private final class Passos: @unchecked Sendable {
+    private let trava = NSLock()
+    private var valores: [TimeInterval] = []
+    var todos: [TimeInterval] { trava.withLock { valores } }
+    func anotar(_ passo: TimeInterval) { trava.withLock { valores.append(passo) } }
 }
 
 @Suite("Permissão de localização do app (#17)")
@@ -802,7 +888,7 @@ struct TextosDaPresencaTests {
             Textos.motivoPermissaoNegada, Textos.motivoAproximada, Textos.motivoSemSinal, Textos.motivoImprecisa,
             Textos.motivoEnderecoIndisponivel, Textos.manualExplicacao, Textos.checkinManual,
             Textos.saidaSemLocalizacaoExplicacao, Textos.saidaSemLocalizacao, Textos.tentarGPS, Textos.abrirAjustes,
-            Textos.foraDaJanela, Textos.relogioAdiantado, Textos.falhaAoGuardar, Textos.falhaAoEnviar,
+            Textos.foraDaJanela, Textos.checkoutAntesDoInicio, Textos.relogioAdiantado, Textos.falhaAoGuardar, Textos.falhaAoEnviar,
             Textos.naoVerificadaAviso,
         ]
         let interpolados = [
