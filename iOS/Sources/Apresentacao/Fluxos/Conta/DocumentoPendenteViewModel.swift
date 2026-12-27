@@ -161,7 +161,7 @@ public final class DocumentoPendenteViewModel {
     }
 
     /// Validação local de formato ASCII; dígitos verificadores e titularidade ficam no servidor.
-    private static func documentoTemFormato(_ texto: String, perfil: PerfilConta?) -> Bool {
+    static func documentoTemFormato(_ texto: String, perfil: PerfilConta?) -> Bool {
         var valores: [UInt32] = []
         for escalar in texto.unicodeScalars {
             switch escalar.value {

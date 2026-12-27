@@ -60,6 +60,25 @@ struct CadastroEstabelecimentoTests {
         }
     }
 
+    @Test("CNPJ com letras: aceito em maiúsculas nas 12 primeiras posições; as 2 últimas só número, e o CPF segue só número")
+    func cnpjComLetras() async {
+        let vm = CadastroEstabelecimentoViewModel { _ in throw ErroDaApi(codigo: .desconhecido) }
+        vm.documentoFormatado = "12.abc.345/01de-35"
+        #expect(vm.documento == "12ABC34501DE35")
+        #expect(vm.documentoFormatado == "12.ABC.345/01DE-35")
+        vm.atualizarDocumento("12ABC34501DEXY35")
+        #expect(vm.documento == "12ABC34501DE35")
+        vm.atualizarDocumento("12ABC")
+        #expect(vm.documentoFormatado == "12.ABC")
+        preencher(vm)
+        vm.atualizarDocumento("12ABC34501D")
+        await vm.salvar()
+        #expect(vm.erro == .campo(.documento, .invalido), "11 caracteres com letra não é CPF nem CNPJ")
+        vm.atualizarDocumento("12ABC34501DE35")
+        await vm.salvar()
+        #expect(vm.erro != .campo(.documento, .invalido))
+    }
+
     @Test("Validação de documento recusa tamanhos diferentes de 11 e 14 dígitos")
     func validacaoDocumento() async {
         for docInvalido in ["", "1", "1234567890", "123456789012", "1234567890123"] {

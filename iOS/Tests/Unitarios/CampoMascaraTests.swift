@@ -239,7 +239,7 @@ final class CampoMascaraTests: XCTestCase {
         janela.makeKeyAndVisible()
         tela.view.layoutIfNeeded()
         defer { janela.isHidden = true }
-        let campo = try XCTUnwrap(camposDeTexto(em: tela.view).first { $0.placeholder == "Só números" })
+        let campo = try XCTUnwrap(camposDeTexto(em: tela.view).first { $0.placeholder == "CNPJ ou CPF" })
         try verificar(campo)
     }
 
