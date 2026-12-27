@@ -9,6 +9,14 @@ private func vagaDoDuble(_ api: ApiClienteEmMemoria) async throws -> Vaga {
     return try await api.detalheDaVaga(id: aberta.id)
 }
 
+/// A vaga como o servidor a manda antes da confirmação, numa casa que esconde o endereço.
+private func escondida(_ vaga: Vaga) -> Vaga {
+    Vaga(id: vaga.id, estabelecimento: vaga.estabelecimento, funcao: vaga.funcao, periodo: vaga.periodo,
+         local: "Endereço após a confirmação", regiaoAdministrativa: vaga.regiaoAdministrativa, ponto: vaga.ponto,
+         valor: vaga.valor, posicoes: vaga.posicoes, posicoesAbertas: vaga.posicoesAbertas, inclusos: vaga.inclusos,
+         responsavelLocal: "Informado após a confirmação", modo: vaga.modo, estado: vaga.estado, publicadoEm: vaga.publicadoEm)
+}
+
 private func falhando(_ erro: ErroDaApi) -> @Sendable (UUID) async throws -> ResultadoCandidatura {
     { _ in throw erro }
 }
@@ -53,6 +61,18 @@ struct CandidaturaViewModelTests {
         guard case .concluida(.confirmada) = novaTentativa.estado else {
             Issue.record("A nova tentativa deveria confirmar: \(novaTentativa.estado)"); return
         }
+    }
+
+    @Test("Depois de confirmar, a vaga é relida: quem recebe e o endereço não ficam os escondidos")
+    func releDepoisDeConfirmar() async throws {
+        let api = ApiClienteEmMemoria()
+        let real = try await vagaDoDuble(api)
+        let vm = CandidaturaViewModel(vaga: escondida(real), api: api)
+
+        await RoteadorDoProfissional().candidatar(viewModel: vm)
+
+        #expect(vm.vaga.responsavelLocal == real.responsavelLocal)
+        #expect(vm.vaga.local == real.local)
     }
 
     @Test("Confirmada: devolve o turno da confirmação, sem contato")
@@ -177,7 +197,7 @@ struct CandidaturaViewModelTests {
         sinal.yield()
         await envio.value
 
-        guard case let .resultado(vaga: vagaDoResultado, resultado: .confirmada) = roteador.caminho.last else {
+        guard case let .resultado(vaga: vagaDoResultado, resultado: .confirmada, comDadosDaConfirmacao: _) = roteador.caminho.last else {
             Issue.record("esperado rota de resultado confirmada: \(roteador.caminho)"); return
         }
         #expect(vagaDoResultado.id == vaga.id)

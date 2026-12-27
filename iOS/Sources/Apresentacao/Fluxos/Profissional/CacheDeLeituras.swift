@@ -56,6 +56,21 @@ public final class CacheDeLeituras: @unchecked Sendable {
         try await detalhe(id: id, doTurno: false, buscar: buscar)
     }
 
+    /// Depois de uma ação que muda o que a vaga mostra (a confirmação): sempre um pedido novo, e o que ainda estiver em
+    /// voo, pedido antes dela, não grava por cima.
+    public func detalheDepoisDeMudar(id: UUID, buscar: @escaping @Sendable () async throws -> Vaga) async throws -> Vaga {
+        let epoca = trava.withLock {
+            detalhesEmVoo[Pedido(vagaID: id, doTurno: true)] = nil
+            detalhesEmVoo[Pedido(vagaID: id, doTurno: false)] = nil
+            return epocaAtual
+        }
+        let vaga = try await buscar()
+        trava.withLock {
+            if epoca == epocaAtual { detalhes[id] = Detalhe(vaga: vaga, salvoEm: agora(), doTurno: false) }
+        }
+        return vaga
+    }
+
     private func detalhe(
         id: UUID,
         doTurno: Bool,
@@ -79,7 +94,7 @@ public final class CacheDeLeituras: @unchecked Sendable {
             do {
                 let vaga = try await tarefa.value
                 trava.withLock {
-                    if epoca == epocaAtual {
+                    if epoca == epocaAtual, detalhesEmVoo[pedido] == tarefa {
                         detalhes[id] = Detalhe(vaga: vaga, salvoEm: agora(), doTurno: doTurno)
                     }
                     if detalhesEmVoo[pedido] == tarefa { detalhesEmVoo[pedido] = nil }

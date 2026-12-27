@@ -67,7 +67,10 @@ public enum EstadoDaCandidatura: Equatable, Sendable {
 /// e o botão fica desabilitado. Não entra na fila de sessão do cliente: um 409 não encerra sessão.
 @MainActor @Observable
 public final class CandidaturaViewModel {
-    public let vaga: Vaga
+    /// A vaga como a tela a conhece; depois de confirmar, relida, para trazer o que só sai com a confirmação.
+    public private(set) var vaga: Vaga
+    /// `false` quando a releitura depois de confirmar falhou: o resultado não mostra o que pode estar escondido.
+    public private(set) var dadosDaConfirmacaoLidos = true
     public private(set) var estado: EstadoDaCandidatura = .ocioso
     /// A candidatura pendente da conta nesta vaga de seleção. `Vaga` não diz se quem chama já se
     /// candidatou (lacuna do contrato): o view model cruza com `minhas_candidaturas` pelo id da vaga.
@@ -80,6 +83,7 @@ public final class CandidaturaViewModel {
     private let enviar: @Sendable (UUID) async throws -> ResultadoCandidatura
     private let minhasPendentes: (@Sendable () async throws -> [Candidatura])?
     private let meusTurnos: (@Sendable () async throws -> [Turno])?
+    private let relerVaga: (@Sendable (UUID) async throws -> Vaga)?
     private let telemetria: RegistradorDeTelemetria?
     private var jaEmitiuEnvio = false
 
@@ -89,6 +93,9 @@ public final class CandidaturaViewModel {
             candidatar: { try await api.candidatar(vagaID: $0) },
             minhasPendentes: { try await api.minhasCandidaturas(estado: .pendente) },
             meusTurnos: { try await api.meusTurnos() },
+            relerVaga: { id in
+                try await CacheDeLeituras.compartilhado.detalheDepoisDeMudar(id: id) { try await api.detalheDaVaga(id: id) }
+            },
             telemetria: telemetria ?? RegistradorDeTelemetria(api: api)
         )
     }
@@ -98,12 +105,14 @@ public final class CandidaturaViewModel {
         candidatar: @escaping @Sendable (UUID) async throws -> ResultadoCandidatura,
         minhasPendentes: (@Sendable () async throws -> [Candidatura])? = nil,
         meusTurnos: (@Sendable () async throws -> [Turno])? = nil,
+        relerVaga: (@Sendable (UUID) async throws -> Vaga)? = nil,
         telemetria: RegistradorDeTelemetria? = nil
     ) {
         self.vaga = vaga
         self.enviar = candidatar
         self.minhasPendentes = minhasPendentes
         self.meusTurnos = meusTurnos
+        self.relerVaga = relerVaga
         self.telemetria = telemetria
     }
 
@@ -165,7 +174,19 @@ public final class CandidaturaViewModel {
             candidaturaPendente = candidaturaID
             retirouAgora = false
         }
+        if case .confirmada = resultado { await relerDepoisDeConfirmar() }
         estado = .concluida(resultado)
+    }
+
+    /// O endereço e quem recebe podem chegar escondidos antes da confirmação: relê antes de mostrar o resultado.
+    private func relerDepoisDeConfirmar() async {
+        guard let relerVaga else { return }
+        let id = vaga.id
+        if let atual = try? await PrazoDaAbertura.esperar(PrazoDaAbertura.padrao, { try await relerVaga(id) }) {
+            vaga = atual
+        } else {
+            dadosDaConfirmacaoLidos = false
+        }
     }
 
     /// Depois de um resultado que fica no detalhe (não encontrada, falha ou outra em andamento), deixa tentar de novo.
