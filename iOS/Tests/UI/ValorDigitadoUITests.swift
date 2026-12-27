@@ -109,14 +109,8 @@ final class ValorDigitadoUITests: XCTestCase {
         XCTAssertTrue(aviso.waitForNonExistence(timeout: Espera.aparecer))
         fecharTecladoPeloOk(app)
 
-        let porHora = app.buttons["Por hora"]
-        trazerParaAJanela(porHora, em: app, tentativas: 12)
-        tocar(porHora)
-        XCTAssertTrue(app.sliders["valor-vaga-campo"].waitForExistence(timeout: Espera.aparecer), "Por hora segue com a barra")
-        XCTAssertFalse(app.textFields["valor-vaga-campo"].exists)
-        tocar(app.buttons["Por turno"])
-        XCTAssertTrue(campo.waitForExistence(timeout: Espera.aparecer))
-        XCTAssertEqual(valorMostrado(campo), "R$ 178,50", "cada modo guarda o seu valor")
+        XCTAssertFalse(app.buttons["Por hora"].exists, "o servidor só aceita o valor do turno")
+        XCTAssertEqual(valorMostrado(campo), "R$ 178,50")
         capturar("valor-com-centavos", em: app)
     }
 
@@ -232,5 +226,61 @@ final class ValorDigitadoUITests: XCTestCase {
                       "o aviso inteiro e parado: \(aviso.frame), cabeçalho \(fimDoCabecalho(app)), rodapé \(publicar.frame.minY)")
 
         tocarNasVagas(em: app, somas: ("10.000", "5.000"), rolando: true)
+    }
+
+    // MARK: - Só aparece o que o servidor aceita
+
+    /// Sem "Por hora" e sem experiência; o nome da casa é só para leitura.
+    private func conferirSoOQueVaiNoPedido(ax5: Bool) {
+        let sufixo = ax5 ? "-ax5" : ""
+        let app = abrirFormulario(["-FRILA_MODO_CLARO"]
+            + (ax5 ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : []))
+        let rodape = app.buttons["publicar-vaga-botao"]
+
+        let casa = app.staticTexts["estabelecimento-vaga-campo"]
+        XCTAssertTrue(casa.waitForExistence(timeout: Espera.aparecer), "o nome da casa é texto")
+        XCTAssertFalse(casa.label.isEmpty)
+        XCTAssertFalse(app.textFields["estabelecimento-vaga-campo"].exists, "e não se edita")
+        XCTAssertTrue(app.textFields["endereco-vaga-campo"].exists, "o endereço segue editável")
+        XCTAssertFalse(app.staticTexts["Experiência desejada"].exists)
+        trazerAcimaDoRodape(casa, rodape: rodape, em: app)
+        XCTAssertLessThanOrEqual(casa.frame.maxX, app.windows.firstMatch.frame.maxX, "o nome cabe na largura")
+        capturar("so-o-que-vai-vaga\(sufixo)", em: app)
+
+        let passoValor = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Passo 03'")).firstMatch
+        tocar(passoValor)
+        let campo = app.textFields["valor-vaga-campo"]
+        XCTAssertTrue(campo.waitForExistence(timeout: Espera.aparecer))
+        trazerAcimaDoRodape(campo, rodape: rodape, em: app)
+        XCTAssertFalse(app.buttons["Por hora"].exists)
+        XCTAssertFalse(app.buttons["Por turno"].exists)
+        capturar("so-o-que-vai-valor\(sufixo)", em: app)
+    }
+
+    func testPublicarVagaSoMostraOQueVaiNoPedido() { conferirSoOQueVaiNoPedido(ax5: false) }
+    func testPublicarVagaSoMostraOQueVaiNoPedidoEmAX5() { conferirSoOQueVaiNoPedido(ax5: true) }
+
+    /// A lista de funções acaba na última função do servidor.
+    func testARoletaDeFuncaoNaoOfereceFuncaoNova() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FRILA_SCENARIO", "contratante", "-FRILA_CACHE_VAZIO_UI_TEST", "-FRILA_MODO_CLARO"]
+        app.launch()
+        tocar(app.buttons["publicar-vaga-entrada"], timeout: 15)
+        XCTAssertTrue(esperarFormularioDePublicarVaga(app))
+        let funcao = app.descendants(matching: .any)["funcao-vaga-picker"]
+        let roleta = app.descendants(matching: .any)["funcao-vaga-roleta"]
+        for _ in 0..<3 where !roleta.exists {
+            tocar(funcao)
+            _ = roleta.waitForExistence(timeout: 3)
+        }
+        XCTAssertTrue(roleta.exists, "a roleta de função abre")
+        // Girar além do fim volta para a função já escolhida, e isso recolhe a roleta: para assim que chega à última.
+        var parada = ""
+        for _ in 0..<5 where roleta.exists && !["Zelador", "Nova função"].contains(parada) {
+            roleta.swipeUp(velocity: .fast)
+            if roleta.exists { parada = roleta.value as? String ?? "" }
+        }
+        capturar("so-o-que-vai-roleta-fim", em: app)
+        XCTAssertEqual(parada, "Zelador", "a lista acaba na última função do servidor")
     }
 }

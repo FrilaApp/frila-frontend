@@ -125,7 +125,8 @@ func ajustarValorPorTurno(_ app: XCUIApplication, para valor: Int, file: StaticS
     XCTAssertTrue(campo.waitForExistence(timeout: Espera.aparecer), "o campo do valor deve existir", file: file, line: line)
     trazerParaAJanela(campo, em: app)
     esperarEstabilizacaoDeFrame(campo, timeout: 3)
-    campo.tap()
+    // O campo pode parar em parte atrás do rodapé, onde o toque não dá foco.
+    tocarNoVisivel(campo, em: app, acimaDe: app.buttons["publicar-vaga-botao"], file: file, line: line)
     XCTAssertTrue(esperarFocoDoTeclado(campo, timeout: 3), "o campo do valor deveria receber o teclado", file: file, line: line)
     campo.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 9) + "\(valor)00")
     fecharTecladoPeloOk(app)

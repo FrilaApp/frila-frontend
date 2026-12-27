@@ -351,6 +351,8 @@ public struct FrilaCoupledRolePicker: View {
     public let confirmedStyle: FrilaConfirmedFieldStyle
     /// Nil: seções soltas. Com estilo: as duas seções num grupo, campos como recorte.
     public let groupStyle: FrilaPickerGroupStyle?
+    /// Falso tira "Nova categoria" e "Nova função" das roletas: só dá para escolher o que já existe.
+    private let permiteCriar: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.frilaOutsideTapCoordinator) private var outsideTapCoordinator
@@ -463,8 +465,10 @@ public struct FrilaCoupledRolePicker: View {
         isDark: Bool = false,
         onSelectionChanged: (() -> Void)? = nil,
         confirmedStyle: FrilaConfirmedFieldStyle = .solid,
-        groupStyle: FrilaPickerGroupStyle? = nil
+        groupStyle: FrilaPickerGroupStyle? = nil,
+        permiteCriar: Bool = true
     ) {
+        self.permiteCriar = permiteCriar
         self.confirmedStyle = confirmedStyle
         self.groupStyle = groupStyle
         self.axis = axis
@@ -1090,7 +1094,7 @@ public struct FrilaCoupledRolePicker: View {
 
     // MARK: - Itens da Roleta de Categoria
 
-    private var categoryWheelItems: [FrilaWheelItem] {
+    var categoryWheelItems: [FrilaWheelItem] {
         var items: [FrilaWheelItem] = []
 
         // Linha 1: "Todas"
@@ -1107,7 +1111,7 @@ public struct FrilaCoupledRolePicker: View {
         }
 
         // Ação final: Nova categoria
-        items.append(FrilaWheelItem(id: "action_add_category", title: "Nova categoria", iconName: "plus.circle", isSelectable: false, isAction: true))
+        if permiteCriar { items.append(FrilaWheelItem(id: "action_add_category", title: "Nova categoria", iconName: "plus.circle", isSelectable: false, isAction: true)) }
 
         return items
     }
@@ -1178,7 +1182,7 @@ public struct FrilaCoupledRolePicker: View {
         Self.category(withID: id, customCategories: customCategories)
     }
 
-    private var roleWheelItems: [FrilaWheelItem] {
+    var roleWheelItems: [FrilaWheelItem] {
         var items: [FrilaWheelItem] = []
 
         // Linha 0: slot neutro (marca discreta), sem texto nem aparência de botão
@@ -1206,7 +1210,7 @@ public struct FrilaCoupledRolePicker: View {
         }
 
         // Ação final: Nova função
-        items.append(FrilaWheelItem(id: "action_add_role", title: "Nova função", iconName: "plus.circle", isSelectable: false, isAction: true))
+        if permiteCriar { items.append(FrilaWheelItem(id: "action_add_role", title: "Nova função", iconName: "plus.circle", isSelectable: false, isAction: true)) }
 
         return items
     }
