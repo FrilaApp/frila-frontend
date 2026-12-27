@@ -12,9 +12,9 @@ import { ErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../componentes/foco-no-erro";
 import { PRIVACIDADE } from "../paginas-publicas";
 import { ambienteDoSupabase } from "../servidor/ambiente";
-import { avisar, type CampoDoAviso, type ErrosDoAviso, lerValores, PERFIS, TAMANHOS, type Valores } from "../servidor/denuncia-sem-conta";
+import { avisar, type CampoDoAviso, type ErrosDoAviso, lerValores, ONDE_ESTA, PERFIS, TAMANHOS, type Valores } from "../servidor/denuncia-sem-conta";
 import { chavesDoIpDesteAmbiente, paginaSemContaLigada } from "../servidor/deste-ambiente";
-import { CONTEUDOS, IDADES, MOTIVOS_URGENTES, PAPEIS, REPRESENTACOES } from "../servidor/profissional/moderacao";
+import { IDADES, MOTIVOS_URGENTES, PAPEIS, REPRESENTACOES } from "../servidor/profissional/moderacao";
 import { denunciaSemConta as t } from "../textos/denuncia-sem-conta";
 import { denunciaUrgente as u } from "../textos/denuncia-urgente";
 import { envioEmDuvida } from "../textos/envio-em-duvida";
@@ -23,8 +23,9 @@ import type { Route } from "./+types/denunciar-imagem-intima";
 
 export const handle = { duvidaSemResposta: true };
 
+/** Sem `noindex`: ligada, a página tem de ser achada; desligada, é 404. */
 export function meta() {
-  return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
+  return [{ title: t.tituloDaAba }];
 }
 
 function soLigada() {
@@ -53,6 +54,8 @@ export async function action({ request }: Route.ActionArgs) {
 
 const link = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
 const ESCONDE = "supports-[selector(:has(*))]:hidden";
+/** A lei pede o telefone e os canais: a página oficial traz os outros. */
+const CANAIS_DO_180 = "https://www.gov.br/mulheres/pt-br/ligue180";
 const AUTOCOMPLETAR: Partial<Record<CampoDoAviso, string>> = { nome: "name", email: "email" };
 
 /** `maxLength` não vai: ele corta o que se cola sem avisar. O teto é conferido no envio, com o erro no campo. */
@@ -119,6 +122,10 @@ export default function DenunciarImagemIntima({ loaderData, actionData }: Route.
           <a href="tel:180" className={link}>
             {textos.profissional.moderacao.ligar180}
           </a>
+          {/* Em outra aba, para não se perder o que foi escrito. */}
+          <a href={CANAIS_DO_180} target="_blank" rel="noreferrer" className={link}>
+            {t.outrosCanais180}
+          </a>
         </p>
       </section>
       {recebido ? (
@@ -149,13 +156,13 @@ export default function DenunciarImagemIntima({ loaderData, actionData }: Route.
           <Form method="post" className="group/denuncia flex flex-col gap-5">
             <input type="hidden" name="envio" value={envio} />
             <Grupo nome="motivo" titulo={t.motivo} valores={MOTIVOS_URGENTES} rotulos={u.motivos} marcado={valores.motivo} obrigatorio erro={erro("motivo")} />
-            <Grupo nome="conteudo" titulo={u.oQue} ajuda={t.ajudaDoConteudo} valores={CONTEUDOS} rotulos={u.conteudos} marcado={valores.conteudo} erro={erro("conteudo")} />
-            <Grupo nome="papel" titulo={u.quemE} valores={PAPEIS} rotulos={u.papeisNoIntimo} marcado={valores.papel} obrigatorio erro={erro("papel")} />
+            <Grupo nome="conteudo" titulo={u.oQue} ajuda={t.ajudaDoConteudo} valores={ONDE_ESTA} rotulos={{ ...u.conteudos, nao_sei: t.naoSei }} marcado={valores.conteudo} erro={erro("conteudo")} />
+            <Grupo nome="papel" titulo={u.quemE} valores={PAPEIS} rotulos={t.papeis} marcado={valores.papel} obrigatorio erro={erro("papel")} />
             <div className={`flex flex-col gap-2 ${ESCONDE} group-has-[[data-abre=quem]:checked]/denuncia:flex`}>
               <Grupo nome="representacao" titulo={u.comoRepresenta} valores={REPRESENTACOES} rotulos={u.representacoes} marcado={valores.representacao} erro={erro("representacao")} />
             </div>
             <Grupo nome="parece_menor" titulo={u.idade} ajuda={u.ajudaDaIdade} valores={IDADES} rotulos={u.idades} marcado={valores.parece_menor} erro={erro("parece_menor")} />
-            <Campo nome="nome" rotulo={t.nome} valor={valores.nome} erro={erro("nome")} obrigatorio />
+            <Campo nome="nome" rotulo={t.nome} ajuda={t.ajudaDoNome} valor={valores.nome} erro={erro("nome")} obrigatorio />
             <Campo nome="email" rotulo={t.email} ajuda={t.ajudaDoEmail} tipo="email" valor={valores.email} erro={erro("email")} obrigatorio />
             <Grupo nome="perfil_tipo" titulo={t.perfilTipo} valores={PERFIS} rotulos={t.perfis} marcado={valores.perfil_tipo} erro={erro("perfil_tipo")} />
             <Campo nome="perfil_nome" rotulo={t.perfilNome} ajuda={t.ajudaDoPerfilNome} valor={valores.perfil_nome} erro={erro("perfil_nome")} />
@@ -167,9 +174,10 @@ export default function DenunciarImagemIntima({ loaderData, actionData }: Route.
             </div>
             <p className="text-sm text-tinta-suave">
               {t.usoDosDados}{" "}
-              <a href={PRIVACIDADE} className="underline underline-offset-4">
+              <a href={PRIVACIDADE} target="_blank" rel="noreferrer" className="underline underline-offset-4">
                 {t.politica}
               </a>
+              .
             </p>
             <button type="submit" disabled={enviando} className="min-h-12 w-full rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao disabled:opacity-60">
               {enviando ? t.enviando : t.enviar}

@@ -2,6 +2,7 @@ import type { MiddlewareFunction } from "react-router";
 
 import { contextoDaSessao, contextoDoAuth, contextoDoEnvio } from "../contexto";
 import { destinoDocumentoPendente } from "./pendencia-documento";
+import { paginaForaDaSessao } from "./fora-da-sessao";
 import { apiDoUsuario, authDesteAmbiente } from "./deste-ambiente";
 import { BASE } from "./porteiro";
 import { lerClaimsDoToken, resolverSessao, respostaJaGravaSessao } from "./sessao";
@@ -23,6 +24,7 @@ const PERMITIDOS_COM_SENHA_PENDENTE = new Set([
  * Se o JWT validado carregar `app_metadata.precisa_definir_senha = true`, redireciona para `/app/definir-senha` até concluir.
  */
 export const middlewareDeSessao: MiddlewareFunction<Response> = async ({ request, context }, next) => {
+  if (paginaForaDaSessao(request)) return next();
   const auth = authDesteAmbiente();
   const { sessao, cookies, auth: respostaDoAuth } = await resolverSessao(request, auth);
   context.set(contextoDaSessao, sessao);

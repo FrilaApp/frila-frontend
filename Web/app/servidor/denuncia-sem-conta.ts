@@ -10,21 +10,26 @@ import { CONTEUDOS, IDADES, MOTIVOS_URGENTES, PAPEIS, protocoloCurto, REPRESENTA
 import { cabecalhosDoIpDoAviso, type ChavesDoIp } from "./saida-rest";
 
 export const PERFIS = ["profissional", "estabelecimento"] as const;
+/** Onde está o conteúdo. `nao_sei` só existe nesta operação (contrato 0.2.155): não quer dizer que está fora do Frila. */
+export const ONDE_ESTA = [...CONTEUDOS, "nao_sei"] as const;
 /** Mínimo e máximo de cada campo escrito. */
 export const TAMANHOS = { nome: [2, 120], email: [3, 254], perfil_nome: [0, 120], regiao: [0, 60], link: [0, 300], relato: [10, 2000] } as const;
 export const CAMPOS_DO_AVISO = ["motivo", "conteudo", "papel", "representacao", "parece_menor", "nome", "email", "perfil_tipo", "perfil_nome", "regiao", "link", "relato"] as const;
 export type CampoDoAviso = (typeof CAMPOS_DO_AVISO)[number];
-export type ErroDoAviso = "falta" | "escolha" | "curto" | "longo" | "email" | "nomeOuLink" | "invalido";
+export type ErroDoAviso = "falta" | "escolha" | "curto" | "longo" | "email" | "invalido";
 export type Valores = Partial<Record<CampoDoAviso, string>>;
 export type ErrosDoAviso = Partial<Record<CampoDoAviso, ErroDoAviso>>;
 export type ResultadoDoAviso = { tipo: "recebido"; protocolo: string; menor: boolean } | { tipo: "confira"; erros: ErrosDoAviso } | { tipo: "falha" };
 
 const PRAZO_MS = 10_000;
-const ESCOLHAS: Partial<Record<CampoDoAviso, readonly string[]>> = { motivo: MOTIVOS_URGENTES, conteudo: CONTEUDOS, papel: PAPEIS, representacao: REPRESENTACOES, parece_menor: IDADES, perfil_tipo: PERFIS };
+const ESCOLHAS: Partial<Record<CampoDoAviso, readonly string[]>> = { motivo: MOTIVOS_URGENTES, conteudo: ONDE_ESTA, papel: PAPEIS, representacao: REPRESENTACOES, parece_menor: IDADES, perfil_tipo: PERFIS };
 
 export function lerValores(formulario: FormData): Valores {
   return Object.fromEntries(CAMPOS_DO_AVISO.map((campo) => [campo, String(formulario.get(campo) ?? "").replace(/\r\n?/g, "\n").trim()]).filter(([, valor]) => valor));
 }
+
+/** Como o contrato conta: pontos de código, e não as unidades do JavaScript (um emoji é um caractere). */
+const caracteres = (texto: string) => [...texto].length;
 
 export function conferirValores(valores: Valores): ErrosDoAviso {
   const erros: ErrosDoAviso = {};
@@ -37,20 +42,19 @@ export function conferirValores(valores: Valores): ErrosDoAviso {
   for (const [campo, [minimo, maximo]] of Object.entries(TAMANHOS) as [keyof typeof TAMANHOS, readonly [number, number]][]) {
     const valor = valores[campo] ?? "";
     if (!valor && minimo > 0) erros[campo] = "falta";
-    else if (valor && valor.length < minimo) erros[campo] = "curto";
-    else if (valor.length > maximo) erros[campo] = "longo";
+    else if (valor && caracteres(valor) < minimo) erros[campo] = "curto";
+    else if (caracteres(valor) > maximo) erros[campo] = "longo";
   }
   if (!erros.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valores.email ?? "")) erros.email = "email";
-  if (!valores.perfil_nome && !valores.link) erros.perfil_nome = "nomeOuLink";
   return erros;
 }
 
 /**
  * O que vai ao servidor, sem a chave. É a única montagem: o envio usa este corpo e a chave sai dele. O que ficou vazio não
- * vai; a representação, só a de quem representa. Sem dizer onde está, vai `nenhum`: ninguém precisa acertar o lugar.
+ * vai; a representação, só a de quem representa. Sem dizer onde está, vai `nao_sei`: ninguém precisa acertar o lugar.
  */
 export function corpoDoAviso(valores: Valores) {
-  const { representacao, conteudo = "nenhum", ...resto } = valores;
+  const { representacao, conteudo = "nao_sei", ...resto } = valores;
   return { ...resto, conteudo, ...(resto.papel === "representante" ? { representacao } : {}) };
 }
 

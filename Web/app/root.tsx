@@ -14,6 +14,7 @@ import { avisarFimDaSessao } from "./pwa/sessao-nas-abas";
 import "./letra-grande.css";
 import "./botao-desligado.css";
 import { lerAparencia } from "./servidor/aparencia";
+import { paginaForaDaSessao } from "./servidor/fora-da-sessao";
 import { middlewareDeSessao } from "./servidor/middleware-de-sessao";
 import { textos } from "./textos/pt-BR";
 
@@ -29,8 +30,10 @@ export const clientMiddleware: Route.ClientMiddlewareFunction[] = [segurarQuedaD
 export function loader({ request, context }: Route.LoaderArgs) {
   // Página sem sessão: as outras abas deste navegador precisam saber que ela acabou. O Auth fora do ar não prova isso, e
   // a tela de "sem conexão" é guardada na instalação, então não diz como a sessão está agora.
-  const acabou = !context.get(contextoDaSessao) && context.get(contextoDoAuth) !== "indisponivel" && !new URL(request.url).pathname.endsWith("/sem-conexao");
-  return { aparencia: lerAparencia(request), ...(acabou ? { semSessao: true as const } : {}) };
+  // A página que não olha a sessão também não afirma nada sobre ela, nem limpa a assinatura dos avisos.
+  const foraDaSessao = paginaForaDaSessao(request);
+  const acabou = !foraDaSessao && !context.get(contextoDaSessao) && context.get(contextoDoAuth) !== "indisponivel" && !new URL(request.url).pathname.endsWith("/sem-conexao");
+  return { aparencia: lerAparencia(request), ...(acabou ? { semSessao: true as const } : {}), ...(foraDaSessao ? { foraDaSessao } : {}) };
 }
 
 export const links: Route.LinksFunction = () => [
@@ -79,13 +82,13 @@ export default function App() {
   // servidor, fica, e a pergunta se repete no foco, na volta da rede e quando a página volta à vista.
   const emEntrar = useLocation().pathname === "/entrar";
   useEffect(() => {
-    if (dados?.semSessao && !emEntrar) return;
+    if (dados?.foraDaSessao || (dados?.semSessao && !emEntrar)) return;
     const limpar = () => void import("./pwa/assinatura").then((modulo) => modulo.limpar()).catch(() => {});
     const quando = ["focus", "online", "visibilitychange"]; // o último: no app instalado, o foco pode não disparar
     limpar();
     quando.forEach((evento) => window.addEventListener(evento, limpar));
     return () => quando.forEach((evento) => window.removeEventListener(evento, limpar));
-  }, [dados?.semSessao, emEntrar]);
+  }, [dados?.foraDaSessao, dados?.semSessao, emEntrar]);
   return (
     <>
       <AvisoSemInternet />

@@ -66,14 +66,41 @@ describe("a página", () => {
   it("abre sem sessão, com os dois motivos, 190 e 180, sem o motivo do cancelamento e sem corte calado", () => {
     const pagina = desenhar();
     expect(opcoes(pagina, "motivo")).toEqual(["conteudo_intimo", "violencia_mulher"]);
-    expect(opcoes(pagina, "conteudo")).toEqual(["foto_perfil", "texto_perfil", "texto_vaga", "recado_chamada", "nome", "nenhum"]);
+    expect(opcoes(pagina, "conteudo")).toEqual(["foto_perfil", "texto_perfil", "texto_vaga", "recado_chamada", "nome", "nenhum", "nao_sei"]);
     expect(opcoes(pagina, "papel")).toEqual(["vitima", "representante", "outra_pessoa"]);
-    for (const trecho of ['href="tel:190"', 'href="tel:180"', t.titulo, t.intro, u.ajudaDaIdade, t.usoDosDados]) expect(pagina).toContain(trecho);
+    for (const trecho of ['href="tel:190"', 'href="tel:180"', t.titulo, t.intro, u.ajudaDaIdade]) expect(pagina).toContain(trecho);
     expect(pagina).not.toMatch(/maxlength/i);
     expect(pagina).not.toContain("cancelamento");
     // Quem não sabe onde está não é obrigado a marcar.
     expect(pagina).not.toMatch(/<input(?=[^>]*name="conteudo")[^>]*required/);
-    expect(rota.meta()).toContainEqual({ name: "robots", content: "noindex" });
+    for (const campo of ["perfil_nome", "link"]) expect(pagina).not.toMatch(new RegExp(`<input(?=[^>]*name="${campo}")[^>]*required`));
+  });
+
+  it("diz os textos aprovados", () => {
+    const pagina = desenhar();
+    for (const trecho of [
+      ">É sobre mim<",
+      ">Represento a pessoa<",
+      ">Outra pessoa<",
+      ">Não sei<",
+      "Se não souber, marque \"Não sei\" ou deixe em branco.",
+      "Nome do perfil no Frila (opcional)",
+      "Como aparece no perfil. Se não souber o nome nem tiver o link, conte abaixo o que lembrar.",
+      "De 10 a 2.000 caracteres. Se não tiver o nome nem o link, diga onde e quando viu e de quem é o conteúdo.",
+      "Não contamos a quem publicou quem fez a denúncia.",
+      "Usamos o seu nome, e-mail, relato e endereço de internet (IP) para analisar o aviso, responder a você e evitar abuso. O IP fica guardado por 6 meses. O nome, o e-mail e o relato, por 12 meses depois da decisão. Esses prazos só aumentam se a lei ou uma autoridade exigir. Quem publicou não fica sabendo quem avisou, salvo se a lei ou uma autoridade obrigar. Veja os seus direitos na ",
+    ]) expect(pagina.replace(/&#x27;/g, "'")).toContain(trecho);
+    expect(pagina).not.toContain("pessoa exposta");
+  });
+
+  it("os outros canais do 180 e a Política abrem em outra aba, para não se perder o que foi escrito", () => {
+    const pagina = desenhar();
+    expect(pagina).toMatch(/<a href="https:\/\/www\.gov\.br\/mulheres\/pt-br\/ligue180" target="_blank" rel="noreferrer"[^>]*>Outros canais do Ligue 180<\/a>/);
+    expect(pagina).toMatch(/<a href="https:\/\/frilabr\.com\/privacidade" target="_blank" rel="noreferrer"[^>]*>Política de Privacidade<\/a>\./);
+  });
+
+  it("ligada, a página pode ser achada pelos buscadores; desligada, ela nem existe", () => {
+    expect(rota.meta()).toEqual([{ title: t.tituloDaAba }]);
   });
 
   it("cada grupo que o CSS abre aponta uma marca que existe", () => {
@@ -97,14 +124,42 @@ describe("o envio", () => {
     expect(resto).toEqual({ motivo, conteudo: "foto_perfil", papel: "vitima", parece_menor: "nao_sei", nome: "Pessoa Sintética", email: "p@example.com", perfil_tipo: "profissional", perfil_nome: "Perfil Sintético", regiao: "Plano Piloto", relato: RELATO });
   });
 
-  it("sem dizer onde está, vai `nenhum`; o que ficou vazio não vai; a representação de quem não representa não vai", async () => {
+  it("sem dizer onde está, vai `nao_sei`; o que ficou vazio não vai; a representação de quem não representa não vai", async () => {
     await enviar({ conteudo: "", representacao: "advogado", regiao: "   ", link: "" });
-    expect(enviados[0]?.corpo).toMatchObject({ conteudo: "nenhum" });
+    expect(enviados[0]?.corpo).toMatchObject({ conteudo: "nao_sei" });
     for (const campo of ["representacao", "regiao", "link", "parece_menor", "perfil_tipo"]) expect(enviados[0]?.corpo).not.toHaveProperty(campo);
   });
 
-  it("o link basta no lugar do nome do perfil", async () => {
-    expect(await enviar({ perfil_nome: "", link: "https://frilabr.com/app/v/abc" })).toMatchObject({ tipo: "recebido" });
+  it.each(["nao_sei", "nenhum"])("marcado %s, vai como foi marcado", async (conteudo) => {
+    await enviar({ conteudo });
+    expect(enviados[0]?.corpo.conteudo).toBe(conteudo);
+  });
+
+  it("sem o nome do perfil e sem o link, o relato basta", async () => {
+    expect(await enviar({ perfil_nome: "", link: "" })).toMatchObject({ tipo: "recebido" });
+    for (const campo of ["perfil_nome", "link"]) expect(enviados[0]?.corpo).not.toHaveProperty(campo);
+  });
+
+  // O contrato conta caracteres (pontos de código), e um emoji é um só, embora ocupe dois no JavaScript.
+  it.each([
+    ["relato", `${"a".repeat(1999)}\u{1F600}`],
+    ["nome", `${"a".repeat(119)}\u{1F600}`],
+    ["regiao", `${"a".repeat(59)}\u{1F600}`],
+    ["perfil_nome", `${"a".repeat(119)}\u{1F600}`],
+    ["link", `${"a".repeat(299)}\u{1F600}`],
+  ])("%s no teto com um emoji passa, inteiro", async (campo, valor) => {
+    expect(await enviar({ [campo]: valor })).toMatchObject({ tipo: "recebido" });
+    expect(enviados[0]?.corpo[campo]).toBe(valor);
+  });
+
+  it.each([
+    ["relato", `${"a".repeat(8)}\u{1F600}`, "curto"],
+    ["relato", `${"a".repeat(2000)}\u{1F600}`, "longo"],
+    ["nome", "\u{1F600}", "curto"],
+    ["nome", `${"a".repeat(120)}\u{1F600}`, "longo"],
+  ])("%s com emoji, fora do limite (%s): %s", async (campo, valor, erro) => {
+    expect(await enviar({ [campo]: valor })).toMatchObject({ tipo: "confira", erros: { [campo]: erro } });
+    expect(enviados).toHaveLength(0);
   });
 
   it.each([
@@ -117,7 +172,6 @@ describe("o envio", () => {
     ["nome", { nome: "P" }, "curto"],
     ["email", { email: "" }, "falta"],
     ["email", { email: "sem-arroba" }, "email"],
-    ["perfil_nome", { perfil_nome: "" }, "nomeOuLink"],
     ["relato", { relato: "curto" }, "curto"],
     ["relato", { relato: "a".repeat(2001) }, "longo"],
     ["nome", { nome: "a".repeat(121) }, "longo"],
@@ -198,7 +252,7 @@ describe("o recibo", () => {
   it("protocolo e o que fazer, sem dizer se achou ou se saiu do ar, nem com resposta a mais", async () => {
     servidor.mockResolvedValue(json({ protocolo: PROTOCOLO, criada_em: "2026-12-27T12:00:00Z", conteudo_oculto: true }));
     const pagina = desenhar(await enviar());
-    expect(pagina).toContain("Recebemos o seu aviso, protocolo 6F1C2A4E. Uma pessoa da equipe vai olhar com prioridade. Guarde este número.");
+    expect(pagina).toContain("Recebemos o seu aviso, protocolo 6F1C2A4E. Uma pessoa da equipe vai olhar com prioridade. A resposta, ou o pedido de algum dado que faltar, vai para o seu e-mail. Guarde este número.");
     expect(pagina).toContain(u.emPerigo);
     expect(pagina).not.toContain("saiu do ar");
     expect(pagina).not.toContain("<form");
@@ -222,7 +276,7 @@ describe("servidor fora do ar ou sem resposta", () => {
     servidor.mockImplementation(resposta);
     const falha = await enviar();
     const pagina = desenhar(falha);
-    for (const trecho of [envioEmDuvida.titulo, t.falha, 'href="tel:180"', 'href="tel:190"', 'href="mailto:suporte@frilabr.com"']) expect(pagina).toContain(trecho);
+    for (const trecho of [envioEmDuvida.titulo, "Tente de novo. Se não der, escreva para suporte@frilabr.com, sem mandar a imagem. Em perigo, ligue 190. Para violência contra a mulher, ligue 180, a qualquer hora.", 'href="tel:180"', 'href="tel:190"', 'href="mailto:suporte@frilabr.com"']) expect(pagina).toContain(trecho);
     expect(pagina).not.toContain("Recebemos");
     // Sem JavaScript: volta o que é curto, com o número da página; o relato não.
     expect(falha.valores).toMatchObject({ nome: "Pessoa Sintética", perfil_nome: "Perfil Sintético" });
