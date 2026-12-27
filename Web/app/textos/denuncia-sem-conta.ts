@@ -3,8 +3,8 @@
  * o recibo do "Sim" e o que diz que o relato não volta já existem nas telas de denúncia e vêm de lá.
  */
 export const denunciaSemConta = {
-  tituloDaAba: "Denunciar imagem íntima · Frila",
-  titulo: "Denunciar imagem íntima",
+  tituloDaAba: "Denunciar imagem íntima ou violência contra a mulher · Frila",
+  titulo: "Denunciar imagem íntima ou violência contra a mulher",
   intro: "Não precisa ter conta. Vale para imagem ou texto íntimo e para violência contra a mulher.",
   motivo: "O que aconteceu?",
   ajudaDoConteudo: 'Se não souber, marque "Não sei" ou deixe em branco.',
@@ -40,5 +40,7 @@ export const denunciaSemConta = {
   },
   falha: "Tente de novo. Se não der, escreva para suporte@frilabr.com, sem mandar a imagem. Em perigo, ligue 190. Para violência contra a mulher, ligue 180, a qualquer hora.",
   // Igual para todos: nunca diz se o conteúdo foi achado.
-  recibo: "Recebemos o seu aviso, protocolo {protocolo}. Uma pessoa da equipe vai olhar com prioridade. A resposta, ou o pedido de algum dado que faltar, vai para o seu e-mail. Guarde este número.",
+  recibo: "Recebemos o seu aviso, protocolo {protocolo}. Uma pessoa da equipe vai olhar com prioridade. {email} Guarde este número.",
+  // À parte porque o servidor nem sempre manda o e-mail: esta é a frase que muda quando houver o texto novo.
+  reciboDoEmail: "A resposta, ou o pedido de algum dado que faltar, vai para o seu e-mail.",
 };
