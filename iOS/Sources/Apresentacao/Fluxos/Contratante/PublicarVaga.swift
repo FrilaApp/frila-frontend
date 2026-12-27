@@ -607,6 +607,8 @@ struct CampoValorVaga: UIViewRepresentable {
     var emEdicao: Binding<Bool>? = nil
     /// Chamado no toque do "OK", antes de o teclado sair.
     var aoConfirmar: (() -> Void)? = nil
+    /// Chamado quando o campo perde o teclado, por qualquer caminho.
+    var aoSair: (() -> Void)? = nil
     @Environment(\.isEnabled) private var habilitado
 
     /// R$ 999.999,99. O que passar disso é ignorado e o valor que estava continua.
@@ -649,6 +651,7 @@ struct CampoValorVaga: UIViewRepresentable {
         context.coordinator.texto = $texto
         context.coordinator.emEdicao = emEdicao
         context.coordinator.aoConfirmar = aoConfirmar
+        context.coordinator.aoSair = aoSair
         campo.isEnabled = habilitado
         let formatado = Self.formatarCentavos(Int(texto.filter(\.isNumber)) ?? 0)
         if campo.text != formatado { campo.text = formatado }
@@ -659,11 +662,15 @@ struct CampoValorVaga: UIViewRepresentable {
         var texto: Binding<String>
         var emEdicao: Binding<Bool>?
         var aoConfirmar: (() -> Void)?
+        var aoSair: (() -> Void)?
 
         init(texto: Binding<String>) { self.texto = texto }
 
         func textFieldDidBeginEditing(_ campo: UITextField) { emEdicao?.wrappedValue = true }
-        func textFieldDidEndEditing(_ campo: UITextField) { emEdicao?.wrappedValue = false }
+        func textFieldDidEndEditing(_ campo: UITextField) {
+            emEdicao?.wrappedValue = false
+            aoSair?()
+        }
 
         // O campo sempre mostra "R$ 0,00"; um toque à esquerda deixa o cursor antes do "R$". Sem seleção, dígito novo
         // entra no fim e apagar tira o último, onde quer que esteja o cursor; com texto selecionado, valem para ele.

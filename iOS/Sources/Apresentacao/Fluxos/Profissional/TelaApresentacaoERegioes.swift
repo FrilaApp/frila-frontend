@@ -203,11 +203,14 @@ public struct TelaApresentacaoERegioes: View {
                 CampoFrila(verbatim: TextosApresentacaoERegioes.cursoPrompt, texto: $viewModel.novoCursoTexto, emFoco: campoEmFoco == .novoCurso)
                     .focused($campoEmFoco, equals: .novoCurso)
                     .accessibilityIdentifier("campo-novo-curso")
+                    .frilaFormField(id: "apresentacao-novo-curso", isFocused: campoEmFoco == .novoCurso, onDismiss: { campoEmFoco = nil })
 
                 BotaoSecundario(verbatim: TextosApresentacaoERegioes.adicionarCurso) {
                     viewModel.adicionarCurso()
                 }
                 .accessibilityIdentifier("botao-adicionar-curso")
+                // O toque vale no botão mesmo com o teclado aberto, em vez de só o fechar.
+                .frilaKeyboardPassThrough(id: "apresentacao-adicionar-curso")
             }
 
             if let erro = viewModel.erroCursos {
@@ -304,6 +307,7 @@ public struct TelaApresentacaoERegioes: View {
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityIdentifier("botao-salvar-apresentacao")
+        .frilaKeyboardPassThrough(id: "apresentacao-salvar")
     }
 
     // MARK: - Componentes de Apoio
@@ -354,6 +358,7 @@ public struct TelaApresentacaoERegioes: View {
         }
         .background(FrilaCor.superficieDoCampo, in: forma)
         .overlay(forma.strokeBorder(destacado ? FrilaCor.texto : FrilaCor.bordaDoCampo, lineWidth: destacado ? 2 : 1))
+        .frilaFormField(id: "apresentacao-\(campo)", isFocused: campoEmFoco == campo, onDismiss: { campoEmFoco = nil })
         .frilaAlvoDaUltimaLinha(campo)
     }
 

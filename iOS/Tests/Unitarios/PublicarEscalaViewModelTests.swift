@@ -91,6 +91,36 @@ struct PublicarEscalaViewModelTests {
         )
     }
 
+    @Test("A marca do valor fica enquanto se digita e sai quando o campo perde o teclado com um valor válido")
+    func marcaDoValorSaiAoDeixarOCampo() throws {
+        let vm = try modelo(ServidorDeEscala([]))
+        preenchido(vm)
+        let primeira = vm.vagas[0].id
+        vm.atualizar(primeira) { $0.valorTexto = "" }
+        #expect(!vm.validar())
+
+        vm.atualizar(primeira) { $0.valorTexto = "0" }
+        vm.saiuDoValor(primeira)
+        #expect(vm.erros.vagas[primeira]?[.valor] != nil, "zero continua recusado")
+
+        vm.atualizar(primeira) { $0.valorTexto = "16000" }
+        #expect(vm.erros.vagas[primeira]?[.valor] != nil, "enquanto se digita a marca fica, para o campo não pular")
+        vm.saiuDoValor(primeira)
+        #expect(vm.erros.vagas[primeira]?[.valor] == nil)
+    }
+
+    @Test("A recusa do valor pelo servidor não sai só por entrar e sair do campo")
+    func recusaDoValorPeloServidorFicaSemMudanca() async throws {
+        let recusa = ErroDaApi(codigo: .campoInvalido, detalhes: "vagas[0].valor_centavos")
+        let vm = try modelo(ServidorDeEscala([.failure(recusa)]))
+        preenchido(vm)
+        let primeira = vm.vagas[0].id
+        await vm.publicar()
+
+        vm.saiuDoValor(primeira)
+        #expect(vm.erros.vagas[primeira]?[.valor] != nil)
+    }
+
     @Test("B-124: o aviso sai só fora da faixa (as bordas não avisam), só naquela vaga, e a escala é publicada com o valor digitado", arguments: [
         ("4999", "Valor muito baixo."), ("5000", nil), ("200000", nil), ("200001", "Valor muito alto, confira."),
     ] as [(String, String?)])
