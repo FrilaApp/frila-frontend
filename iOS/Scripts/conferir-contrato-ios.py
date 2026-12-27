@@ -632,10 +632,6 @@ def conferir_dtos(
                     avisos.append(
                         f"DTO {dto_name} (schema {schema_name}): campo extra '{campo}' tolerado por exceção documentada (Aditivo 0.2.60 para feature flag perfil_rico)"
                     )
-                elif schema_name == "RecursosDoApp" and campo == "aceite_do_bloqueio":
-                    avisos.append(
-                        f"DTO {dto_name} (schema {schema_name}): campo extra '{campo}' tolerado até o contrato 0.2.156 ser publicado"
-                    )
                 else:
                     extras_reais.add(campo)
             if extras_reais:

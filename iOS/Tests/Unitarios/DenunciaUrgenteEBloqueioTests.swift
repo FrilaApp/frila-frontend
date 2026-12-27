@@ -11,10 +11,16 @@ private final class ApiQueAnota: ApiClienteEncaminhador, @unchecked Sendable {
     var denuncias: [Denuncia] { trava.withLock { recebidas } }
     var regrasRecebidas: [String?] { trava.withLock { regras } }
     var semConfiguracao = false
+    private var pedidos = 0
+    var pedidosDeConfiguracao: Int { trava.withLock { pedidos } }
 
     override func configuracaoDoApp() async throws -> ConfiguracaoApp {
-        if semConfiguracao { throw ErroDaApi(codigo: .semRede) }
+        trava.withLock { pedidos += 1 }
         return try await base.configuracaoDoApp()
+    }
+
+    override func recursosDaSessao() async -> RecursosDoApp? {
+        semConfiguracao ? nil : await base.recursosDaSessao()
     }
 
     override func denunciar(_ denuncia: Denuncia) async throws -> Protocolo {
@@ -31,6 +37,7 @@ private final class ApiQueAnota: ApiClienteEncaminhador, @unchecked Sendable {
 @MainActor @Suite("Denúncia com prazo em lei e aceite do bloqueio, dos dois lados da chave")
 struct DenunciaUrgenteEBloqueioTests {
     private let relato = "Relato com informação suficiente."
+    private let fotoDaCasa = UUID()
 
     private func api(urgente: Bool = false, aceite: Bool = false) -> ApiQueAnota {
         ApiQueAnota(base: ApiClienteEmMemoria(denunciaUrgente: urgente, aceiteDoBloqueio: aceite))
@@ -40,8 +47,16 @@ struct DenunciaUrgenteEBloqueioTests {
         try #require(try await api.vagasAbertas(.todas).first).estabelecimento
     }
 
-    private func modelo(_ api: ApiQueAnota, chamadaID: UUID? = nil, vagaDoConteudo: UUID? = nil) async throws -> SegurancaViewModel {
-        let model = SegurancaViewModel(perfil: try await casa(api), chamadaID: chamadaID, vagaDoConteudo: vagaDoConteudo,
+    /// A casa com a foto que a tela mostrou.
+    private func casaComFoto(_ api: ApiQueAnota) async throws -> PerfilPublico {
+        let casa = try await casa(api)
+        return PerfilPublico(id: casa.id, tipo: casa.tipo, nome: casa.nome, reputacao: casa.reputacao, fotoID: fotoDaCasa)
+    }
+
+    private func modelo(_ api: ApiQueAnota, chamadaID: UUID? = nil, vagaDoConteudo: UUID? = nil,
+                        comFoto: Bool = false) async throws -> SegurancaViewModel {
+        let perfil = comFoto ? try await casaComFoto(api) : try await casa(api)
+        let model = SegurancaViewModel(perfil: perfil, chamadaID: chamadaID, vagaDoConteudo: vagaDoConteudo,
                                        api: api, bloqueios: BloqueiosDaSessao())
         await model.lerRecursos()
         model.relato = relato
@@ -69,8 +84,8 @@ struct DenunciaUrgenteEBloqueioTests {
         let api = api(urgente: true)
         let semVagaNemChamada = try await modelo(api)
         #expect(semVagaNemChamada.motivos == [.conteudoIntimo, .violenciaMulher, .assedio, .discriminacao, .riscoSeguranca, .outro])
-        #expect(semVagaNemChamada.conteudos == [.fotoPerfil, .nome, .nenhum])
-        let comTudo = try await modelo(api, chamadaID: UUID(), vagaDoConteudo: UUID())
+        #expect(semVagaNemChamada.conteudos == [.nome, .nenhum], "sem a foto identificada, a opção não aparece")
+        let comTudo = try await modelo(api, chamadaID: UUID(), vagaDoConteudo: UUID(), comFoto: true)
         #expect(comTudo.conteudos == [.fotoPerfil, .textoVaga, .recadoChamada, .nome, .nenhum])
     }
 
@@ -145,6 +160,41 @@ struct DenunciaUrgenteEBloqueioTests {
         await outro.denunciar()
         #expect(api.denuncias.last?.chamadaID == chamada)
         #expect(api.denuncias.last?.vagaID == nil)
+    }
+
+    @Test("Denúncia de foto pelo motivo com prazo leva o foto_id que a tela mostrou")
+    func fotoComPrazo() async throws {
+        let api = api(urgente: true)
+        let model = try await modelo(api, comFoto: true)
+        model.motivo = .conteudoIntimo
+        model.conteudo = .fotoPerfil
+        model.papelIntimo = .vitima
+        await model.denunciar()
+        #expect(api.denuncias.last?.midiaID == fotoDaCasa)
+    }
+
+    @Test("Foto denunciada por motivo comum: a idade é perguntada e vai, com a chave ligada", arguments: [true, false])
+    func idadeNaFotoComum(ligada: Bool) async throws {
+        let api = api(urgente: ligada)
+        let model = try await modelo(api, comFoto: true)
+        model.motivo = .assedio
+        #expect(!model.perguntaIdade)
+        model.sobreAFoto = true
+        #expect(model.perguntaIdade == ligada)
+        model.pareceMenor = .sim
+        await model.denunciar()
+        #expect(api.denuncias.last?.pareceMenor == (ligada ? .sim : nil))
+        #expect(model.avisouDeMenor == ligada)
+    }
+
+    @Test("Abrir a folha e o bloqueio não pede a configuração; sem leitura na sessão, as telas são as de sempre")
+    func semPedidoNovo() async throws {
+        let api = api(urgente: true, aceite: true)
+        let model = try await modelo(api)
+        let bloqueados = BloqueiosViewModel(api: api)
+        await bloqueados.lerRecursos()
+        #expect(model.urgenteLigada && bloqueados.mostraRegraDoBloqueio)
+        #expect(api.pedidosDeConfiguracao == 0)
     }
 
     @Test("A regra do bloqueio só vai quando a frase apareceu", arguments: [true, false])

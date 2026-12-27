@@ -199,6 +199,7 @@ class ApiClienteEncaminhador: ApiCliente, @unchecked Sendable {
 
     // Aplicativo e dispositivo
     func configuracaoDoApp() async throws -> ConfiguracaoApp { try await base.configuracaoDoApp() }
+    func recursosDaSessao() async -> RecursosDoApp? { await base.recursosDaSessao() }
     func definirPreferenciaChamadas(_ preferencias: AlteracaoPreferenciaChamadas) async throws -> PreferenciaChamadas { try await base.definirPreferenciaChamadas(preferencias) }
     func registrarDispositivo(tokenFCM: String) async throws -> Dispositivo { try await base.registrarDispositivo(tokenFCM: tokenFCM) }
     /// Passa pelo `registrarDispositivo(tokenFCM:)` deste dublê, como fazia a extensão da porta: quem

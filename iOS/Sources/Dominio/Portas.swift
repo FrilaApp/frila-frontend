@@ -725,6 +725,8 @@ public protocol ApiCliente: TurnoRepositorio, Sendable {
 
     // Aplicativo e dispositivo
     func configuracaoDoApp() async throws -> ConfiguracaoApp
+    /// Os recursos da última configuração lida nesta sessão do app, sem pedido novo. `nil`: ainda não houve leitura.
+    func recursosDaSessao() async -> RecursosDoApp?
     /// A cada abertura com sessão e sempre que o token mudar. Reenviar o mesmo token só renova a
     /// data; o token que era de outra conta passa para quem chamou (troca de conta no mesmo
     /// aparelho). Token em branco é `campoObrigatorio`, e com menos de 20 caracteres,
@@ -1001,4 +1003,5 @@ public struct TelemetryNula: TelemetryReporter {
 public extension ApiCliente {
     /// Quem não sabe registrar o aceite bloqueia do mesmo jeito: o aceite nunca impede o bloqueio.
     func bloquear(_ alvo: Alvo, regraDoBloqueio: String?) async throws -> Bloqueio { try await bloquear(alvo) }
+    func recursosDaSessao() async -> RecursosDoApp? { nil }
 }

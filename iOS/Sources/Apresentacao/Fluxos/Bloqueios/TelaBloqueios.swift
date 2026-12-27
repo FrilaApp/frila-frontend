@@ -82,7 +82,6 @@ public struct TelaBloqueios: View {
         .navigationTitle(Text(verbatim: TextosBloqueios.titulo))
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
-        .task { await viewModel.lerRecursos() }
         .task { await viewModel.carregar() }
         .refreshable { await viewModel.carregar() }
         .accessibilityIdentifier("tela-bloqueios")
@@ -154,13 +153,14 @@ public struct TelaBloqueios: View {
 
     /// Com o aviso ligado, bloquear de novo confere os turnos de pé, como o primeiro bloqueio.
     private func pedirBloqueioDeNovo(_ item: ItemBloqueio) {
-        let comRegra = viewModel.mostraRegraDoBloqueio
-        guard AvisoDeTurnosNoBloqueio.ligado || comRegra else {
-            itemABloquearDeNovo = item
-            return
-        }
-        lendoTurnos = true
         Task {
+            await viewModel.lerRecursos()
+            let comRegra = viewModel.mostraRegraDoBloqueio
+            guard AvisoDeTurnosNoBloqueio.ligado || comRegra else {
+                itemABloquearDeNovo = item
+                return
+            }
+            lendoTurnos = true
             var aviso = await LeituraDosTurnosDePe.antesDeBloquear(alvo: item.alvo, api: viewModel.api)
             lendoTurnos = false
             if comRegra {

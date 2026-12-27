@@ -75,7 +75,8 @@ struct ContratoDoClienteSupabaseTests {
     private static let registradoEm = ContratoAPI.instante("2026-10-09T20:52:31Z")!
 
     private func cliente(
-        _ armazenamento: ArmazenamentoDeSessaoEmMemoria = ArmazenamentoDeSessaoEmMemoria()
+        _ armazenamento: ArmazenamentoDeSessaoEmMemoria = ArmazenamentoDeSessaoEmMemoria(),
+        tentativas: ArmazenamentoDeSessaoEmMemoria? = nil
     ) throws -> SupabaseApiCliente {
         let configuracao = URLSessionConfiguration.ephemeral
         configuracao.protocolClasses = [BackendDeContrato.self]
@@ -85,6 +86,7 @@ struct ContratoDoClienteSupabaseTests {
             telemetria: TelemetryNula(),
             sessaoHTTP: URLSession(configuration: configuracao),
             armazenamentoDaSessao: armazenamento,
+            tentativasDeDenuncia: tentativas,
             fimDaExclusaoNoServidor: .zero
         )
     }
@@ -161,6 +163,42 @@ struct ContratoDoClienteSupabaseTests {
         }
         #expect(corposDoBloqueio.count == pedidos)
         if pedidos == 2 { #expect(corposDoBloqueio.last?["regra_do_bloqueio"] == nil) }
+    }
+
+    // MARK: Chave da denúncia sem resposta
+
+    private func denuncia(_ relato: String) -> Denuncia {
+        Denuncia(alvo: Self.alvoDoBloqueio, motivo: .assedio, relato: relato, chave: UUID())
+    }
+
+    private var chavesEnviadas: [String] {
+        BackendDeContrato.requisicoes.filter { $0.rota == "/rest/v1/rpc/denunciar" }
+            .compactMap { $0.corpo.flatMap { try? JSONSerialization.jsonObject(with: $0) as? NSDictionary } }
+            .compactMap { $0["chave"] as? String }
+    }
+
+    @Test("Sem resposta e com o app reaberto, o mesmo relato leva a mesma chave (A, B, A); confirmado, a chave é esquecida")
+    func chaveDaDenunciaSemResposta() async throws {
+        let guarda = ArmazenamentoDeSessaoEmMemoria()
+        let a = "Relato A com mais de dez letras.", b = "Relato B com mais de dez letras."
+        var app = try cliente(tentativas: guarda)
+        try await entrar(app, como: Self.contaA)
+        BackendDeContrato.preparar(["/rest/v1/rpc/denunciar": .init(status: 500, corpo: Data("{}".utf8))])
+        _ = try? await app.denunciar(denuncia(a))
+        _ = try? await app.denunciar(denuncia(b))
+        let primeiras = chavesEnviadas
+        let guardado = try #require(try guarda.retrieve(key: Self.contaA.uuidString))
+        #expect(!String(decoding: guardado, as: UTF8.self).contains("Relato"))
+
+        app = try cliente(tentativas: guarda)
+        try await entrar(app, como: Self.contaA)
+        BackendDeContrato.preparar(["/rest/v1/rpc/denunciar": .init(corpo: try FixturesDoContrato.dados("protocolo"))])
+        _ = try await app.denunciar(denuncia(a))
+        _ = try await app.denunciar(denuncia(a))
+        #expect(chavesEnviadas.first == primeiras.first)
+        #expect(chavesEnviadas.last != primeiras.first, "confirmada, a denúncia seguinte é outra")
+        await app.sair(tokenFCM: nil)
+        #expect(try guarda.retrieve(key: Self.contaA.uuidString) == nil)
     }
 
     // MARK: Presença (RN08, RN09)

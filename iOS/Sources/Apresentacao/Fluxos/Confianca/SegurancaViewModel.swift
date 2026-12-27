@@ -126,17 +126,25 @@ public final class SegurancaViewModel {
 
     /// Só o que existe no caminho por onde a pessoa chegou.
     public var conteudos: [ConteudoDenunciado] {
-        guard alvo.tipo == .estabelecimento else { return [.fotoPerfil, .textoPerfil, .nome, .nenhum] }
-        return [.fotoPerfil] + (vagaDoConteudo == nil ? [] : [.textoVaga]) + (chamadaID == nil ? [] : [.recadoChamada])
+        // Sem a foto identificada o app não sabe dizer qual ela é, e não a oferece.
+        let foto: [ConteudoDenunciado] = fotoID == nil ? [] : [.fotoPerfil]
+        guard alvo.tipo == .estabelecimento else { return foto + [.textoPerfil, .nome, .nenhum] }
+        return foto + (vagaDoConteudo == nil ? [] : [.textoVaga]) + (chamadaID == nil ? [] : [.recadoChamada])
             + [.nome, .nenhum]
     }
 
     /// Antes de enviar um recado que pouca gente leu.
     public var avisaPoucaGente: Bool { motivo?.urgente == true && conteudo == .recadoChamada }
 
+    /// Chamada ao abrir a folha, antes de ela aparecer: o que ela mostra não muda debaixo do dedo. Não faz pedido.
     public func lerRecursos() async {
-        guard recursos == nil else { return }
-        recursos = await api.recursosNoPrazo()
+        recursos = await api.recursosDaSessao()
+    }
+
+    /// A pergunta da idade vale nos dois motivos com prazo em lei e, por qualquer motivo, na denúncia da foto (0.2.143).
+    public var perguntaIdade: Bool {
+        guard urgenteLigada, let motivo else { return false }
+        return motivo.urgente || (sobreAFoto && fotoID != nil)
     }
 
     public var relatoValido: Bool { relato.trimmingCharacters(in: .whitespacesAndNewlines).count >= 10 }
@@ -164,14 +172,16 @@ public final class SegurancaViewModel {
         } else {
             faltam = []
         }
-        let midiaID = sobreAFoto && !urgente ? fotoID : nil
+        // Vai o `foto_id` que a tela mostrou: sem ele, o servidor valeria a foto que estiver no ar na hora.
+        let midiaID = (urgente ? conteudo == .fotoPerfil : sobreAFoto) ? fotoID : nil
+        let idade = perguntaIdade ? pareceMenor : nil
         func montar(chave: UUID) -> Denuncia {
             // No texto da vaga, a vaga é o que se denuncia; fora dele, é só o vínculo de sempre.
             let vaga = urgente && conteudo == .textoVaga ? vagaDoConteudo : midiaID == nil ? vagaID : nil
             return Denuncia(alvo: alvo, turnoID: turnoID, motivo: motivo, relato: texto, chave: chave, midiaID: midiaID,
                             chamadaID: urgente && conteudo != .recadoChamada ? nil : chamadaID, vagaID: vaga,
                             conteudo: urgente ? conteudo : nil, papel: papel, representacao: representacao,
-                            pareceMenor: urgente ? pareceMenor : nil)
+                            pareceMenor: idade)
         }
         // A tentativa pode ter perdido a vaga recusada: com a mesma chave ou sem ela, é a mesma denúncia.
         if tentativa.map({ montar(chave: $0.chave).semVaga != $0.semVaga }) ?? true {
@@ -257,13 +267,5 @@ final class PerfilPublicoViewModel {
         catch let erro as ErroDaApi where erro.codigo == .naoEncontrado { estado = .indisponivel }
         catch let erro as ErroDaApi where erro.codigo == .semRede { estado = .falha(TextosDaSeguranca.semRede) }
         catch { estado = .falha(TextosDaSeguranca.erro) }
-    }
-}
-
-extension ApiCliente {
-    /// Os interruptores, sem esperar além de 2 segundos: as telas que os usam trazem ações que não podem demorar.
-    /// `nil`: não deu para ler, e vale desligado.
-    func recursosNoPrazo() async -> RecursosDoApp? {
-        try? await PrazoDaAbertura.esperar(.seconds(2)) { try await self.configuracaoDoApp().recursos }
     }
 }

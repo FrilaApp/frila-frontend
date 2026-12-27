@@ -59,7 +59,12 @@ struct AcoesDeSeguranca: View {
                     .accessibilityIdentifier("erro-bloqueio")
             }
 
-            Button { denunciando = true } label: { Text(verbatim: TextosDaSeguranca.denunciar) }
+            Button {
+                Task {
+                    await model.lerRecursos()
+                    denunciando = true
+                }
+            } label: { Text(verbatim: TextosDaSeguranca.denunciar) }
                 .buttonStyle(.frilaAcaoDiscreta)
                 .accessibilityLabel(Text(verbatim: "\(TextosDaSeguranca.denunciar) \(nomeAlvo)"))
                 .accessibilityIdentifier(identificadorDenunciar)
@@ -87,8 +92,6 @@ struct AcoesDeSeguranca: View {
                 Task { await model.bloquear(comAFrase: leitura.mostraRegra) }
             }
         }
-        // Antes de a folha abrir, para os motivos não mudarem de lugar com ela já na tela.
-        .task { await model.lerRecursos() }
         .sheet(isPresented: $denunciando) {
             FolhaDeDenuncia(model: model)
                 .presentationCornerRadius(FrilaRaio.folha)
@@ -98,14 +101,15 @@ struct AcoesDeSeguranca: View {
 
     /// Com o aviso ligado, antes de confirmar lê os turnos de pé com o alvo (no máximo 2 segundos).
     private func pedirBloqueio() {
-        // Com a regra, a confirmação é sempre a folha: o alerta do sistema não leva o link dos Termos.
-        let comRegra = model.mostraRegraDoBloqueio
-        guard AvisoDeTurnosNoBloqueio.ligado || comRegra else {
-            confirmandoBloqueio = true
-            return
-        }
-        lendoTurnos = true
         Task {
+            await model.lerRecursos()
+            // Com a regra, a confirmação é sempre a folha: o alerta do sistema não leva o link dos Termos.
+            let comRegra = model.mostraRegraDoBloqueio
+            guard AvisoDeTurnosNoBloqueio.ligado || comRegra else {
+                confirmandoBloqueio = true
+                return
+            }
+            lendoTurnos = true
             var aviso = await model.avisoAntesDeBloquear()
             lendoTurnos = false
             if comRegra {
@@ -190,7 +194,6 @@ public struct FolhaDeDenuncia: View {
                 }
             }
             .interactiveDismissDisabled(model.enviando)
-            .task { await model.lerRecursos() }
             .onChange(of: model.protocolo) { protocoloEmFoco = model.protocolo != nil }
             .onAppear { if model.protocolo != nil { protocoloEmFoco = true } }
         }
@@ -261,6 +264,10 @@ public struct FolhaDeDenuncia: View {
             .tint(FrilaCor.primaria)
             .disabled(model.enviando)
             .accessibilityIdentifier("denuncia-sobre-foto")
+        }
+
+        if model.perguntaIdade {
+            PerguntaDaIdade(model: model)
         }
 
         relato
@@ -364,6 +371,14 @@ public struct FolhaDeDenuncia: View {
             .accessibilityIdentifier("protocolo-denuncia")
             .cartaoFrila()
         } else {
+            // Sem `conteudo_oculto` na resposta, quem respondeu "Sim" à idade ainda assim fica sabendo (0.2.143).
+            if model.avisouDeMenor {
+                Text(verbatim: TextosDaDenunciaUrgente.aEquipeJaSabe)
+                    .font(FrilaTipo.corpo)
+                    .foregroundStyle(FrilaCor.texto)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("equipe-ja-avisada")
+            }
             protocoloEPrazo(protocolo)
         }
 

@@ -73,7 +73,7 @@ enum TextosDaDenunciaUrgente {
     private static let emPerigo = String(localized: "Em perigo, ligue 190. Para violência contra a mulher, ligue 180, a qualquer hora.", bundle: bundleApresentacao)
     private static let comSim = String(localized: "Recebemos o seu aviso, protocolo {protocolo}. {situacao} Uma pessoa da equipe vai olhar com prioridade. Não salve, não copie e não envie a imagem a ninguém, nem a nós. Se houver perigo agora, ligue 190. Para denunciar às autoridades, ligue 100 (Disque 100), grátis, a qualquer hora. Guarde o número do protocolo.", bundle: bundleApresentacao)
     private static let oConteudoSaiu = String(localized: "O conteúdo já saiu do ar.", bundle: bundleApresentacao)
-    private static let aEquipeJaSabe = String(localized: "A equipe já foi avisada.", bundle: bundleApresentacao)
+    static let aEquipeJaSabe = String(localized: "A equipe já foi avisada.", bundle: bundleApresentacao)
 
     /// O que a tela diz depois de uma denúncia urgente. `nil`: falta algo para afirmar, e fica a confirmação de sempre.
     static func depoisDoEnvio(_ protocolo: Protocolo, menor: Bool) -> [String]? {
@@ -86,6 +86,59 @@ enum TextosDaDenunciaUrgente {
             return [preencher(comSim).replacingOccurrences(of: "{situacao}", with: oculto ? oConteudoSaiu : aEquipeJaSabe)]
         }
         return [preencher(oculto ? saiuDoAr : aEquipeFoiAvisada), emPerigo]
+    }
+}
+
+/// Escolha única, na mesma lista com visto do motivo. O título é texto solto para quebrar em qualquer tamanho de letra.
+private struct GrupoDaDenuncia<Valor: RawRepresentable<String> & Hashable>: View {
+    let titulo: String
+    let valores: [Valor]
+    let rotulo: (Valor) -> String
+    @Binding var escolha: Valor?
+    let id: String
+    var erro: String? = nil
+    var ajuda: String? = nil
+    let desligado: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: FrilaEspaco.item) {
+            Text(verbatim: titulo)
+                .font(FrilaTipo.rotuloDeGrupo)
+                .foregroundStyle(FrilaCor.textoSecundario)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if let ajuda {
+                Text(verbatim: ajuda)
+                    .font(FrilaTipo.apoio)
+                    .foregroundStyle(FrilaCor.textoSecundario)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            FrilaGrupoDeLinhas(linhasComIcone: false) {
+                ForEach(valores, id: \.self) { valor in
+                    FrilaLinhaDeOpcao(titulo: rotulo(valor), remate: .marcada(escolha == valor)) {
+                        escolha = valor
+                    }
+                    .accessibilityIdentifier("\(id)-\(valor.rawValue)")
+                }
+            }
+            if let erro {
+                MensagemJuntoAoBotao(verbatim: erro)
+                    .accessibilityIdentifier("\(id)-falta")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .disabled(desligado)
+    }
+}
+
+/// "Parece menor?": nos dois motivos com prazo em lei e na denúncia da foto.
+struct PerguntaDaIdade: View {
+    @Bindable var model: SegurancaViewModel
+
+    var body: some View {
+        GrupoDaDenuncia(titulo: TextosDaDenunciaUrgente.idade, valores: PareceMenor.allCases,
+                        rotulo: TextosDaDenunciaUrgente.nome, escolha: $model.pareceMenor, id: "denuncia-idade",
+                        ajuda: TextosDaDenunciaUrgente.ajudaDaIdade, desligado: model.enviando)
     }
 }
 
@@ -106,9 +159,6 @@ struct PerguntasDaDenunciaUrgente: View {
                   $model.papelNaViolencia, id: "denuncia-papel", falta: nil)
             if model.papelNaViolencia == .representante { representacao($model.representacaoNaViolencia) }
         }
-
-        grupo(TextosDaDenunciaUrgente.idade, PareceMenor.allCases, TextosDaDenunciaUrgente.nome, $model.pareceMenor,
-              id: "denuncia-idade", falta: nil, ajuda: TextosDaDenunciaUrgente.ajudaDaIdade)
     }
 
     private func representacao(_ escolha: Binding<RepresentacaoDeQuemAvisa?>) -> some View {
@@ -116,37 +166,12 @@ struct PerguntasDaDenunciaUrgente: View {
               id: "denuncia-representacao", falta: .representacao)
     }
 
-    /// Escolha única, na mesma lista com visto do motivo. O título é texto solto para quebrar em qualquer tamanho de letra.
     private func grupo<Valor: RawRepresentable<String> & Hashable>(
         _ titulo: String, _ valores: [Valor], _ rotulo: @escaping (Valor) -> String, _ escolha: Binding<Valor?>,
-        id: String, falta: PerguntaDaDenuncia?, ajuda: String? = nil
+        id: String, falta: PerguntaDaDenuncia?
     ) -> some View {
-        VStack(alignment: .leading, spacing: FrilaEspaco.item) {
-            Text(verbatim: titulo)
-                .font(FrilaTipo.rotuloDeGrupo)
-                .foregroundStyle(FrilaCor.textoSecundario)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            if let ajuda {
-                Text(verbatim: ajuda)
-                    .font(FrilaTipo.apoio)
-                    .foregroundStyle(FrilaCor.textoSecundario)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            FrilaGrupoDeLinhas(linhasComIcone: false) {
-                ForEach(valores, id: \.self) { valor in
-                    FrilaLinhaDeOpcao(titulo: rotulo(valor), remate: .marcada(escolha.wrappedValue == valor)) {
-                        escolha.wrappedValue = valor
-                    }
-                    .accessibilityIdentifier("\(id)-\(valor.rawValue)")
-                }
-            }
-            if let falta, model.faltam.contains(falta) {
-                MensagemJuntoAoBotao(verbatim: TextosDaDenunciaUrgente.falta(falta))
-                    .accessibilityIdentifier("\(id)-falta")
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .disabled(model.enviando)
+        GrupoDaDenuncia(titulo: titulo, valores: valores, rotulo: rotulo, escolha: escolha, id: id,
+                        erro: falta.flatMap { model.faltam.contains($0) ? TextosDaDenunciaUrgente.falta($0) : nil },
+                        desligado: model.enviando)
     }
 }

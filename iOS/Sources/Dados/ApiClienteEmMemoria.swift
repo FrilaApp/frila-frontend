@@ -3441,6 +3441,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
 
     private var recursosConfigurados: RecursosDoApp?
 
+    public func recursosDaSessao() async -> RecursosDoApp? { recursosEfetivos }
+
     public func definirRecursos(_ recursos: RecursosDoApp) {
         self.recursosConfigurados = recursos
     }
