@@ -295,6 +295,8 @@ export const textos = {
   },
   contratante,
   erro: {
+    paginaNaoAbriu: "Não deu para abrir esta página.",
+    recarregar: "Recarregar",
     naoEncontradoTitulo: "Página não encontrada",
     naoEncontradoCorpo: "O endereço pode ter mudado ou a página não existe mais.",
     inesperadoTitulo: "Algo deu errado",

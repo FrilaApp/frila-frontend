@@ -71,15 +71,15 @@ const carregar = (caminho = "equipe", comSessao = true) => outras.loader(argumen
 const agir = (campos: Record<string, string>, caminho = "equipe", comSessao = true) => outras.action(argumentos(contexto(comSessao), caminho, campos));
 const naoEncontrado = { init: { status: 404 } };
 /** A resposta inteira do servidor da web: a raiz, a entrada e a rota do fim, sem as demais. */
-async function pagina(caminho: string, comSessao = true, envio?: Record<string, string>, maisCookie = "") {
+async function pagina(caminho: string, comSessao = true, envio?: Record<string, string>, maisCookie = "", { root: raiz, entry: saida, outras: fim } = { root, entry, outras }) {
   const componente = (tela: unknown) => UNSAFE_withComponentProps(tela as never);
   const rotas: Record<string, { id: string; parentId?: string; path: string; module: Record<string, unknown> }> = {
-    root: { id: "root", path: "", module: { ...root, default: componente(root.default), ErrorBoundary: UNSAFE_withErrorBoundaryProps(root.ErrorBoundary) } },
+    root: { id: "root", path: "", module: { ...raiz, default: componente(raiz.default), ErrorBoundary: UNSAFE_withErrorBoundaryProps(raiz.ErrorBoundary) } },
     entrar: { id: "entrar", parentId: "root", path: "entrar", module: { ...entrar, default: componente(entrar.default) } },
-    outras: { id: "outras", parentId: "root", path: "*", module: { ...outras, default: componente(outras.default) } },
+    outras: { id: "outras", parentId: "root", path: "*", module: { ...fim, default: componente(fim.default) } },
   };
   const manifesto = Object.fromEntries(Object.entries(rotas).map(([id, rota]) => [id, { id, parentId: rota.parentId, path: rota.path, module: `/app/${id}.js`, imports: [], css: [], hasLoader: Boolean(rota.module.loader), hasAction: Boolean(rota.module.action), hasErrorBoundary: Boolean(rota.module.ErrorBoundary) }]));
-  const atender = createRequestHandler({ entry: { module: entry }, routes: rotas, assets: { version: "teste", url: "/app/manifest.js", routes: manifesto, entry: { module: "/app/entry.js", imports: [] } }, basename: "/app", publicPath: "/app/", assetsBuildDirectory: "", future: {}, ssr: true, isSpaMode: false, prerender: [], routeDiscovery: { mode: "initial", manifestPath: "/__manifest" } } as never, "test");
+  const atender = createRequestHandler({ entry: { module: saida }, routes: rotas, assets: { version: "teste", url: "/app/manifest.js", routes: manifesto, entry: { module: "/app/entry.js", imports: [] } }, basename: "/app", publicPath: "/app/", assetsBuildDirectory: "", future: {}, ssr: true, isSpaMode: false, prerender: [], routeDiscovery: { mode: "initial", manifestPath: "/__manifest" } } as never, "test");
   const cookie = cookiesDaSessao({ access_token: `a.${btoa(JSON.stringify({ sub: "11111111-1111-4111-8111-111111111111", exp: Math.floor(Date.now() / 1000) + 3600 }))}.b`, refresh_token: "r", expires_in: 3600, token_type: "bearer" }, true).map((linha) => linha.split(";")[0]).join("; ");
   const resposta = await atender(new Request(`https://frilabr.com/app/${caminho}`, { headers: { ...(comSessao ? { Cookie: [cookie, maisCookie].filter(Boolean).join("; ") } : {}), ...(envio ? { Origin: "https://frilabr.com" } : {}) }, ...(envio ? { method: "POST", body: new URLSearchParams(envio) } : {}) }));
   // Fora o nonce, que muda a cada pedido, e o próprio endereço.
@@ -464,6 +464,76 @@ describe("a dúvida vence o código, o termo e o sucesso de outra aba", () => {
     // Só o que vai dentro da página desenhada: os dados dela repetem o resto.
     expect(trocada.corpo.slice(0, trocada.corpo.indexOf("<script"))).not.toContain(motivo);
     expect(operacoes()).not.toContain("caso/encerrar/conferir");
+  });
+});
+
+describe("sem JavaScript, a tela grande também aparece", () => {
+  /** O React separa em pedaço escondido o que passa de uns 12 kB, e quem o mostra é um script. */
+  const RELATO = "Frase longa do relato de teste. ".repeat(900);
+
+  it.each([
+    ["um caso com relato longo", "equipe/3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1", () => (respostas.caso = { status: 200, corpo: { ...(de("caso", "comigo_de_turno").corpo as object), relato: RELATO } }), "Frase longa do relato de teste."],
+    ["a fila cheia", "equipe", () => (respostas.fila = { status: 200, corpo: { ...(de("fila", "com_casos").corpo as object), casos: Array.from({ length: 60 }, (_, n) => ({ ...(de("fila", "com_casos").corpo as { casos: object[] }).casos[0], id: `3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d${String(n).padStart(3, "0")}` })) } }), "Fila"],
+  ])("%s vem no lugar, e não escondida à espera de script", async (_qual, caminho, preparar, trecho) => {
+    preparar();
+    const { status, corpo } = await pagina(caminho);
+    expect(status).toBe(200);
+    expect(corpo).not.toMatch(/<div hidden(="")? id="S:/);
+    expect(corpo.slice(0, corpo.indexOf("<script"))).toContain(trecho);
+  });
+});
+
+describe("o pedaço da área não carrega no Worker", () => {
+  const ID = "3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1";
+  const RELATO = "RelatoQueNaoPodeAparecer";
+  afterEach(() => {
+    vi.doUnmock("../app/area/tela");
+    vi.resetModules();
+    vi.restoreAllMocks();
+  });
+  /** O servidor da web inteiro, com o pedaço da área trocado. O lazy guarda o resultado: cada teste carrega o seu. */
+  async function comPedaco(pedaco: () => Promise<never>) {
+    vi.resetModules();
+    vi.doMock("../app/area/tela", pedaco);
+    // O prazo da resposta, encurtado para o teste não esperar os segundos de verdade.
+    const prazo = AbortSignal.timeout.bind(AbortSignal);
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => prazo(ms === entry.streamTimeout + 1000 ? 300 : ms));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    return { root: await import("../app/root"), entry: await import("../app/entry.server"), outras: await import("../app/rotas/outras") };
+  }
+  const antesDosScripts = (corpo: string) => corpo.slice(0, corpo.indexOf("<script"));
+
+  it.each([
+    ["rejeita", () => Promise.reject(new Error("o pedaço não veio"))],
+    ["não termina no prazo", () => new Promise<never>(() => {})],
+  ])("%s: a página diz que não abriu, com status 500, sem nada do caso", async (_como, pedaco) => {
+    respostas.caso = { status: 200, corpo: { ...(de("caso", "comigo_de_turno").corpo as object), relato: RELATO } };
+    const modulos = await comPedaco(pedaco);
+    for (const [caminho, recarrega] of [[`equipe/${ID}`, `/app/equipe/${ID}`], ["equipe?aviso=separar-em-duvida", "/app/equipe?aviso=separar-em-duvida"]] as const) {
+      const { status, corpo } = await pagina(caminho, true, undefined, "", modulos);
+      // \`pagina\` troca o próprio endereço por ENDERECO.
+      const visivel = antesDosScripts(corpo);
+      expect(status).toBe(500);
+      expect(visivel).toContain("Não deu para abrir esta página.");
+      expect(visivel).toContain("Área da equipe");
+      expect(visivel).toMatch(new RegExp(`<a [^>]*href="(${recarrega.replace(/[?]/g, "\\?")}|/app/ENDERECO)"[^>]*>Recarregar</a>`));
+      expect(visivel).not.toContain(RELATO);
+    }
+  });
+
+  it("quem é de fora continua no 404 de sempre, sem o aviso", async () => {
+    respostas.entrada = rotaInexistente;
+    const modulos = await comPedaco(() => Promise.reject(new Error("o pedaço não veio")));
+    const { status, corpo } = await pagina("equipe", true, undefined, "", modulos);
+    expect(status).toBe(404);
+    expect(corpo).not.toMatch(/Não deu para abrir|Área da equipe/);
+  });
+
+  it("no navegador o espaço fica vazio enquanto o pedaço chega: a frase não pisca", async () => {
+    const modulos = await comPedaco(() => new Promise<never>(() => {}));
+    const desenhar = () => renderToStaticMarkup(createElement(modulos.outras.default as unknown as ComponentType<Record<string, unknown>>, { loaderData: { titulo, tela: "fila" } }));
+    vi.stubGlobal("window", {});
+    expect(desenhar()).not.toContain("Não deu para abrir");
   });
 });
 
