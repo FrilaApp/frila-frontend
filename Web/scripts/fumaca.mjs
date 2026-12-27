@@ -1,6 +1,7 @@
 // Teste de fumaça: sobe o build no runtime local da Cloudflare (`vite preview`) e confere, com pedidos de
 // verdade, as rotas e os cabeçalhos de segurança. Roda depois de `npm run build`. Não precisa do Supabase.
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 
 const PORTA = 4390;
 const BASE = `http://localhost:${PORTA}`;
@@ -131,10 +132,15 @@ try {
   const semConexao = await fetch(`${BASE}/app/sem-conexao`);
   const htmlSemConexao = await semConexao.text();
   const cspSemConexao = semConexao.headers.get("content-security-policy") ?? "";
+  // Toda abertura de script conta, e a única fonte que a CSP permite é o hash do corpo desse um.
+  const aberturasDeScript = htmlSemConexao.match(/<script\b/gi) ?? [];
+  const corpoDoScript = /<script>([\s\S]*?)<\/script>/.exec(htmlSemConexao)?.[1];
+  const fontesDeScript = /(?:^|;)\s*script-src ([^;]*)/.exec(cspSemConexao)?.[1]?.trim();
   confere(
     "a página sem conexão se basta (nada de fora, CSP fechada, script só o embutido e pelo hash)",
-    semConexao.status === 200 && !/<link|<script[^>]|\ssrc=/.test(htmlSemConexao) && cspSemConexao.startsWith("default-src 'none'") &&
-      cspSemConexao.includes("script-src 'sha256-") && !cspSemConexao.includes("unsafe-"),
+    semConexao.status === 200 && !/<link|\ssrc=/.test(htmlSemConexao) && cspSemConexao.startsWith("default-src 'none'") &&
+      !cspSemConexao.includes("unsafe-") && aberturasDeScript.length === 1 && corpoDoScript !== undefined &&
+      fontesDeScript === `'sha256-${createHash("sha256").update(corpoDoScript).digest("base64")}'`,
     String(semConexao.status),
   );
   const neutro = await fetch(`${BASE}/app/avisos/texto-neutro`);

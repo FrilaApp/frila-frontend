@@ -45,11 +45,14 @@ describe("página sem conexão", () => {
     expect(html).toContain('<a href="/app/">');
     expect(html).not.toMatch(/<link|\ssrc=/);
     const csp = resposta.headers.get("Content-Security-Policy") ?? "";
+    const fontes = (diretiva: string) => csp.split(";").map((parte) => parte.trim().split(/\s+/)).filter(([nome]) => nome === diretiva).map(([, ...resto]) => resto);
     for (const [diretiva, etiqueta] of [["style-src", "style"], ["script-src", "script"]] as const) {
-      const embutidos = [...html.matchAll(new RegExp(`<${etiqueta}>([^<]*)</${etiqueta}>`, "g"))];
-      expect(embutidos, etiqueta).toHaveLength(1);
-      const hash = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(embutidos[0]?.[1])))));
-      expect(csp).toContain(`${diretiva} 'sha256-${hash}'`);
+      // Toda abertura conta, venha como vier: um bloco a mais não passa só porque o corpo dele tem "<".
+      expect(html.match(new RegExp(`<${etiqueta}\\b`, "gi")), etiqueta).toHaveLength(1);
+      const corpo = new RegExp(`<${etiqueta}>([\\s\\S]*?)</${etiqueta}>`).exec(html)?.[1];
+      expect(corpo, etiqueta).toBeDefined();
+      const hash = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(corpo)))));
+      expect(fontes(diretiva), diretiva).toEqual([[`'sha256-${hash}'`]]);
     }
     expect(csp).toContain("default-src 'none'");
     expect(csp).not.toContain("unsafe-inline");
