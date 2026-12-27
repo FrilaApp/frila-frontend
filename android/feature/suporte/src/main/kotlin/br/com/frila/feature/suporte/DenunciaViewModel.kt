@@ -171,6 +171,30 @@ class DenunciaViewModel(
         persistirEstadoSalvo()
     }
 
+    private fun removerDuvida(
+        resumo: String,
+        manterChaveEmMemoria: Boolean = false,
+        restaurarDespejada: Pair<String, String>? = null,
+    ) {
+        if (!manterChaveEmMemoria) {
+            chavesPorResumo.remove(resumo)
+        }
+        val mudou = resumosIncertos.remove(resumo)
+        if (restaurarDespejada != null && resumosIncertos.size < MAX_DUVIDAS_SALVAS && restaurarDespejada.first !in resumosIncertos) {
+            // Reinsere na frente para manter a ordem cronológica das dúvidas preservadas antes da tentativa que nem saiu.
+            val antigas = resumosIncertos.toList()
+            resumosIncertos.clear()
+            resumosIncertos.add(restaurarDespejada.first)
+            resumosIncertos.addAll(antigas)
+            chavesPorResumo[restaurarDespejada.first] = restaurarDespejada.second
+            persistirEstadoSalvo()
+            return
+        }
+        if (mudou) {
+            persistirEstadoSalvo()
+        }
+    }
+
     private fun persistirEstadoSalvo() {
         val entradasIncertas = resumosIncertos.mapNotNull { resumo ->
             chavesPorResumo[resumo]?.let { chave -> "$resumo|$chave" }
@@ -230,6 +254,14 @@ class DenunciaViewModel(
         )
         val resumo = resumoDoConteudo(conteudo)
         val chave = chavesPorResumo.getOrPut(resumo) { gerarChave() }
+        val jaEstavaEmDuvida = resumo in resumosIncertos
+        val despejadaSeSemRede = if (!jaEstavaEmDuvida && resumosIncertos.size >= MAX_DUVIDAS_SALVAS) {
+            resumosIncertos.firstOrNull()?.let { antigo -> chavesPorResumo[antigo]?.let { antigo to it } }
+        } else {
+            null
+        }
+        // Persiste antes de o pedido sair: se o sistema matar o app com o envio no ar, a retomada usa a mesma chave.
+        registrarDuvida(resumo, chave)
         val corpo = DenunciarDto(
             alvoTipo = alvoTipo.chave,
             alvoId = alvoId,
@@ -259,11 +291,13 @@ class DenunciaViewModel(
                     registrarDuvida(resumo, chave)
                     _estado.update { it.copy(enviando = false, respostaPerdidaDenuncia = true, mudouDepoisDeDuvidaDenuncia = false, erroDenuncia = null) }
                 } else {
-                    if (erro.codigo != CodigoErroAPI.SEM_REDE) {
-                        chavesPorResumo.remove(resumo)
-                        if (resumosIncertos.remove(resumo)) {
-                            persistirEstadoSalvo()
-                        }
+                    val ehSemRede = erro.codigo == CodigoErroAPI.SEM_REDE
+                    if (!ehSemRede || !jaEstavaEmDuvida) {
+                        removerDuvida(
+                            resumo,
+                            manterChaveEmMemoria = ehSemRede,
+                            restaurarDespejada = despejadaSeSemRede.takeIf { ehSemRede },
+                        )
                     }
                     _estado.update { it.copy(enviando = false, respostaPerdidaDenuncia = false, mudouDepoisDeDuvidaDenuncia = false, erroDenuncia = mensagemDeErro(erro)) }
                 }
@@ -272,6 +306,9 @@ class DenunciaViewModel(
                     registrarDuvida(resumo, chave)
                     _estado.update { it.copy(enviando = false, respostaPerdidaDenuncia = true, mudouDepoisDeDuvidaDenuncia = false, erroDenuncia = null) }
                 } else {
+                    if (!jaEstavaEmDuvida) {
+                        removerDuvida(resumo, manterChaveEmMemoria = true, restaurarDespejada = despejadaSeSemRede)
+                    }
                     _estado.update { it.copy(enviando = false, respostaPerdidaDenuncia = false, mudouDepoisDeDuvidaDenuncia = false, erroDenuncia = TextosSuporte.ERRO_SEM_REDE) }
                 }
             }

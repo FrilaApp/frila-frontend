@@ -863,4 +863,135 @@ class DenunciaViewModelTest {
         vmDepois.enviarDenuncia().join()
         assertEquals("chave-7", fabricaDepois.corpos.last().chave)
     }
+
+    @Test
+    fun `processo recriado com o envio no ar mantem a duvida e reutiliza a mesma chave para o mesmo conteudo`(): Unit = runBlocking {
+        val estadoSalvo = SavedStateHandle()
+        var seqChave = 0
+        val geradorDeChave = { "chave-${++seqChave}" }
+        val fabricaAntes = Fabrica()
+        val pedidoNoAr = CompletableDeferred<ProtocoloDto>()
+        val vmAntes = viewModel(
+            fabrica = fabricaAntes,
+            estadoSalvo = estadoSalvo,
+            gerarChave = geradorDeChave,
+            denunciar = { pedidoNoAr.await() },
+        )
+        val relatoSensivel = "Relato enviado no ar antes de o sistema encerrar o app."
+        vmAntes.editarRelato(relatoSensivel)
+
+        val envioNoAr = vmAntes.enviarDenuncia()
+        assertTrue(vmAntes.estado.value.enviando)
+        assertEquals(listOf("chave-1"), fabricaAntes.corpos.map { it.chave })
+
+        // O processo morre com o envio ainda pendente (pedidoNoAr nunca completa neste processo).
+        val valoresSalvos = estadoSalvo.keys().joinToString("\n") { chave -> "$chave=${estadoSalvo.get<Any?>(chave)}" }
+        assertFalse(valoresSalvos.contains(relatoSensivel))
+
+        val fabricaDepois = Fabrica()
+        val vmDepois = viewModel(
+            fabrica = fabricaDepois,
+            motivo = null,
+            estadoSalvo = estadoSalvo,
+            gerarChave = geradorDeChave,
+        )
+        assertFalse(vmDepois.estado.value.respostaPerdidaDenuncia)
+        assertTrue(vmDepois.estado.value.mudouDepoisDeDuvidaDenuncia)
+
+        vmDepois.escolherMotivo(MotivoDenuncia.ASSEDIO)
+        vmDepois.editarRelato(relatoSensivel)
+        assertTrue(vmDepois.estado.value.respostaPerdidaDenuncia)
+        assertFalse(vmDepois.estado.value.mudouDepoisDeDuvidaDenuncia)
+
+        vmDepois.enviarDenuncia().join()
+        assertEquals(listOf("chave-1"), fabricaDepois.corpos.map { it.chave })
+        assertTrue(estadoSalvo.keys().isEmpty())
+
+        envioNoAr.cancel()
+    }
+
+    @Test
+    fun `sem rede depois de cinco duvidas salvas preserva todas as cinco duvidas anteriores`(): Unit = runBlocking {
+        val estadoSalvo = SavedStateHandle()
+        var seqChave = 0
+        val geradorDeChave = { "chave-${++seqChave}" }
+        val fabricaAntes = Fabrica()
+        val vmAntes = viewModel(
+            fabrica = fabricaAntes,
+            estadoSalvo = estadoSalvo,
+            gerarChave = geradorDeChave,
+            denunciar = { throw ErroDaApi(CodigoErroAPI.SEM_REDE, ErroDaApi.CODIGO_TEMPO_ESGOTADO, null, "timeout") },
+        )
+        val relatos = (1..5).map { "Relato em duvida preservado numero $it com tamanho valido." }
+        relatos.forEach { texto ->
+            vmAntes.editarRelato(texto)
+            vmAntes.enviarDenuncia().join()
+        }
+
+        // Sexto relato falha com SEM_REDE (nao saiu): nao entra nas 5 nem expulsa a 1ª duvida.
+        val vmSemRede = viewModel(
+            fabrica = fabricaAntes,
+            estadoSalvo = estadoSalvo,
+            gerarChave = geradorDeChave,
+            denunciar = { throw erro(CodigoErroAPI.SEM_REDE) },
+        )
+        vmSemRede.editarRelato("Sexto relato sem rede que nao saiu do aparelho.")
+        vmSemRede.enviarDenuncia().join()
+        assertEquals(TextosSuporte.ERRO_SEM_REDE, vmSemRede.estado.value.erroDenuncia)
+
+        val fabricaDepois = Fabrica()
+        val vmDepois = viewModel(
+            fabrica = fabricaDepois,
+            motivo = null,
+            estadoSalvo = estadoSalvo,
+            gerarChave = geradorDeChave,
+        )
+        vmDepois.escolherMotivo(MotivoDenuncia.ASSEDIO)
+        vmDepois.editarRelato(relatos.first())
+        assertTrue(vmDepois.estado.value.respostaPerdidaDenuncia)
+        vmDepois.enviarDenuncia().join()
+        assertEquals("chave-1", fabricaDepois.corpos.last().chave)
+    }
+
+    @Test
+    fun `sem rede ao reenviar duvida anterior mantem a duvida e a mesma chave`(): Unit = runBlocking {
+        val estadoSalvo = SavedStateHandle()
+        var seqChave = 0
+        val geradorDeChave = { "chave-${++seqChave}" }
+        var modo = "timeout"
+        val fabrica = Fabrica()
+        val vmAntes = viewModel(
+            fabrica = fabrica,
+            estadoSalvo = estadoSalvo,
+            gerarChave = geradorDeChave,
+            denunciar = {
+                when (modo) {
+                    "timeout" -> throw ErroDaApi(CodigoErroAPI.SEM_REDE, ErroDaApi.CODIGO_TEMPO_ESGOTADO, null, "timeout")
+                    "sem_rede" -> throw erro(CodigoErroAPI.SEM_REDE)
+                    else -> protocolo
+                }
+            },
+        )
+        vmAntes.editarRelato(relatoOk)
+        vmAntes.enviarDenuncia().join()
+        assertTrue(vmAntes.estado.value.respostaPerdidaDenuncia)
+
+        modo = "sem_rede"
+        vmAntes.enviarDenuncia().join()
+        assertEquals(TextosSuporte.ERRO_SEM_REDE, vmAntes.estado.value.erroDenuncia)
+
+        modo = "ok"
+        val fabricaDepois = Fabrica()
+        val vmDepois = viewModel(
+            fabrica = fabricaDepois,
+            motivo = null,
+            estadoSalvo = estadoSalvo,
+            gerarChave = geradorDeChave,
+        )
+        vmDepois.escolherMotivo(MotivoDenuncia.ASSEDIO)
+        vmDepois.editarRelato(relatoOk)
+        assertTrue(vmDepois.estado.value.respostaPerdidaDenuncia)
+        vmDepois.enviarDenuncia().join()
+        assertEquals(listOf("chave-1"), fabricaDepois.corpos.map { it.chave })
+    }
 }
