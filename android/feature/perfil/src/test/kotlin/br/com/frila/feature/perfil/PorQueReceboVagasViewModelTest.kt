@@ -300,12 +300,14 @@ class PorQueReceboVagasViewModelTest {
     @Test
     fun `enquanto uma saida esta em andamento segunda chamada a sairDaEquipe e ignorada`() = runBlocking {
         val equipeCafe = EquipeDeConfiancaCriterioDto(estabelecimentoId = "est-2", nome = "Café Central")
+        val iniciou = CompletableDeferred<Unit>()
         val liberar = CompletableDeferred<Unit>()
         val chamadas = mutableListOf<String>()
         val vm = PorQueReceboVagasViewModel(
             carregarCriterios = { criteriosExemplo(equipes = listOf(equipeBar, equipeCafe)) },
             sairDaEquipe = { id ->
                 chamadas.add(id)
+                iniciou.complete(Unit)
                 liberar.await()
             },
             escopo = this,
@@ -313,6 +315,7 @@ class PorQueReceboVagasViewModelTest {
         vm.carregar().join()
 
         val primeira = vm.sairDaEquipe(equipeBar)
+        iniciou.await()
         assertEquals("est-1", (vm.estado.value as EstadoPorQueReceboVagas.Conteudo).saindoDaEquipeId)
 
         val segunda = vm.sairDaEquipe(equipeCafe)
