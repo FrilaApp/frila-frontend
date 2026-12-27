@@ -253,7 +253,7 @@ describe("o recibo", () => {
   it("protocolo e o que fazer, sem dizer se achou ou se saiu do ar, nem com resposta a mais", async () => {
     servidor.mockResolvedValue(json({ protocolo: PROTOCOLO, criada_em: "2026-12-27T12:00:00Z", conteudo_oculto: true }));
     const pagina = desenhar(await enviar());
-    expect(pagina).toContain("Recebemos o seu aviso, protocolo 6F1C2A4E. Uma pessoa da equipe vai olhar com prioridade. A resposta, ou o pedido de algum dado que faltar, vai para o seu e-mail. Guarde este número.");
+    expect(pagina).toContain("Recebemos o seu aviso, protocolo 6F1C2A4E. A equipe já foi avisada. Uma pessoa da equipe vai olhar com prioridade. A resposta, ou o pedido de algum dado que faltar, vai para o seu e-mail. Guarde este número.");
     expect(pagina).toContain(u.emPerigo);
     expect(pagina).not.toContain("saiu do ar");
     // A frase do e-mail é um texto à parte: o servidor nem sempre manda o recibo.
