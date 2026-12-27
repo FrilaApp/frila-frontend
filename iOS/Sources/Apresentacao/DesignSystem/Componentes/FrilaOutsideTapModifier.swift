@@ -354,6 +354,24 @@ final class FrilaOutsideTapCoordinator {
         #endif
     }
 
+    /// O toque no mesmo espaço do quadro do campo. Havendo navegação entre o escopo e o campo, como nas folhas, o
+    /// SwiftUI não acha o espaço com nome do escopo e o quadro sai em coordenadas da janela; o toque chega nas do
+    /// escopo, que na folha começa mais abaixo, e o meio do campo parecia fora. Quem diz em qual dos dois o quadro está
+    /// é o campo que tem o teclado: aquele em que o meio do quadro cai mais perto dele.
+    private func toque(_ ponto: CGPoint, noEspacoDo quadro: CGRect) -> CGPoint {
+        #if canImport(UIKit) && os(iOS)
+        guard let escopo = scopeView, let janela = escopo.window,
+              let campo = janela.frilaEncontrarFirstResponder() else { return ponto }
+        let centro = campo.convert(CGPoint(x: campo.bounds.midX, y: campo.bounds.midY), to: janela)
+        let origem = escopo.convert(CGPoint.zero, to: janela)
+        let naJanela = hypot(quadro.midX - centro.x, quadro.midY - centro.y)
+        let noEscopo = hypot(quadro.midX + origem.x - centro.x, quadro.midY + origem.y - centro.y)
+        return naJanela < noEscopo ? escopo.convert(ponto, to: janela) : ponto
+        #else
+        return ponto
+        #endif
+    }
+
     func evaluateTouch(at point: CGPoint) -> FrilaTouchDisposition {
         let hasOpenAnchors = anchors.values.contains { $0.isOpen }
         let hasCollapsingAnchors = anchors.values.contains { $0.isCollapsing }
@@ -393,7 +411,8 @@ final class FrilaOutsideTapCoordinator {
         // Qualquer outro toque no escopo (inclusive dentro de roleta aberta) é outsideCandidate
         // para fechar APENAS o teclado, consumindo o toque para que alvos abaixo não ajam.
         if hasKeyboard {
-            if let kb = activeKeyboard, !kb.quadro.valor.isEmpty, kb.quadro.valor.contains(point) {
+            if let kb = activeKeyboard, !kb.quadro.valor.isEmpty,
+               kb.quadro.valor.contains(toque(point, noEspacoDo: kb.quadro.valor)) {
                 return .protectedInside
             }
             if keyboardPassThroughFrames.values.contains(where: { !$0.isEmpty && $0.contains(point) }) {
