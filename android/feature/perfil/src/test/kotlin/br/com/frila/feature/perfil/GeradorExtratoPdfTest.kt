@@ -137,4 +137,31 @@ class GeradorExtratoPdfTest {
 
         assertEquals(listOf("Texto curto."), linhas)
     }
+
+    @Test
+    fun `linhaSoma sem cancelados mantem o resumo sem sufixo e com cancelados os deixa fora do valor`() {
+        val semCancelados = ResumoFinanceiroPerfil(
+            totalConcluidoCentavos = 36_000L,
+            totalPendenteCentavos = 0L,
+            turnosCumpridosQtd = 2,
+            turnosAgendadosQtd = 0,
+            turnosCanceladosQtd = 0,
+        )
+        assertEquals(
+            TextosRelatorioDosTurnos.soma(semCancelados.totalGeralFormatado),
+            GeradorExtratoPdf.linhaSoma(semCancelados),
+        )
+
+        val umCancelado = semCancelados.copy(totalConcluidoCentavos = 0L, turnosCumpridosQtd = 0, turnosCanceladosQtd = 1)
+        assertEquals(
+            "${TextosRelatorioDosTurnos.soma(umCancelado.totalGeralFormatado)} | 1 cancelado, fora do valor",
+            GeradorExtratoPdf.linhaSoma(umCancelado),
+        )
+
+        val doisCancelados = semCancelados.copy(turnosCanceladosQtd = 2)
+        assertEquals(
+            "${TextosRelatorioDosTurnos.soma(doisCancelados.totalGeralFormatado)} | 2 cancelados, fora do valor",
+            GeradorExtratoPdf.linhaSoma(doisCancelados),
+        )
+    }
 }

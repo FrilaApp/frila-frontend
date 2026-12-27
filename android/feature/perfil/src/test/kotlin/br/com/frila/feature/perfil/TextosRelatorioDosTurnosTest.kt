@@ -24,6 +24,15 @@ class TextosRelatorioDosTurnosTest {
         assertEquals("Turnos cumpridos: R$ 10 (1 turno)", TextosRelatorioDosTurnos.cumpridos("R$ 10", 1))
         assertEquals("Turnos agendados: R$ 20 (2 turnos)", TextosRelatorioDosTurnos.agendados("R$ 20", 2))
         assertEquals("Soma dos valores combinados: R$ 30", TextosRelatorioDosTurnos.soma("R$ 30"))
+        assertEquals("Soma dos valores combinados: R$ 30", TextosRelatorioDosTurnos.somaComCancelados("R$ 30", 0))
+        assertEquals(
+            "Soma dos valores combinados: R$ 30 | 1 cancelado, fora do valor",
+            TextosRelatorioDosTurnos.somaComCancelados("R$ 30", 1),
+        )
+        assertEquals(
+            "Soma dos valores combinados: R$ 30 | 2 cancelados, fora do valor",
+            TextosRelatorioDosTurnos.somaComCancelados("R$ 30", 2),
+        )
     }
 
     @Test

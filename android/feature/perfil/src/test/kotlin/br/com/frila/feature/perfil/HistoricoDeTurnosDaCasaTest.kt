@@ -111,7 +111,7 @@ class HistoricoDeTurnosDaCasaTest {
     }
 
     @Test
-    fun `o CSV da casa traz os turnos cumpridos e confirmados da casa, com o mesmo filtro do profissional`() = runTest {
+    fun `o CSV da casa traz os turnos cumpridos, confirmados e cancelados da casa, com o mesmo filtro do profissional`() = runTest {
         coEvery { servicoTurnos.listarMeusTurnosDaCasa(casa) } returns listOf(
             turno("Cumprido", "cumprida"),
             turno("Confirmado", "confirmada"),
@@ -121,8 +121,7 @@ class HistoricoDeTurnosDaCasaTest {
 
         val csv = exportarCsv(viewModelDaCasa())!!
 
-        assertTrue(csv.contains("Cumprido") && csv.contains("Confirmado"))
-        assertFalse(csv.contains("Cancelado"))
+        assertTrue(csv.contains("Cumprido") && csv.contains("Confirmado") && csv.contains("Cancelado"))
         assertFalse(csv.contains("ForaDoPeriodo"))
     }
 

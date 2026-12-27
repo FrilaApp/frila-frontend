@@ -202,7 +202,7 @@ class HistoricoDeTurnosViewModel(
                 // Conta de contratante sem `estabelecimento_id` recebe lista vazia de `meus_turnos`: a casa lê os turnos dela pelo id.
                 val todosTurnos = estabelecimentoId?.let { servicoTurnos.listarMeusTurnosDaCasa(it) } ?: servicoTurnos.listarMeusTurnos()
                 val turnosDoPeriodo = todosTurnos.filter { turno ->
-                    if (turno.estado != "cumprida" && turno.estado != "confirmada") return@filter false
+                    if (turno.estado != "cumprida" && turno.estado != "confirmada" && turno.estado != "cancelada") return@filter false
                     val dataTurno = runCatching {
                         instanteDoServidor(turno.vaga.inicioEm).atZone(FUSO_SAO_PAULO).toLocalDate()
                     }.getOrNull() ?: return@filter false
@@ -227,11 +227,13 @@ class HistoricoDeTurnosViewModel(
                     FormatoExportacao.PDF -> {
                         val cumpridos = turnosDoPeriodo.filter { it.estado == "cumprida" }
                         val confirmados = turnosDoPeriodo.filter { it.estado == "confirmada" }
+                        val canceladosQtd = turnosDoPeriodo.count { it.estado == "cancelada" }
                         val resumo = ResumoFinanceiroPerfil(
                             totalConcluidoCentavos = cumpridos.sumOf { it.valorAcordadoCentavos },
                             totalPendenteCentavos = confirmados.sumOf { it.valorAcordadoCentavos },
                             turnosCumpridosQtd = cumpridos.size,
                             turnosAgendadosQtd = confirmados.size,
+                            turnosCanceladosQtd = canceladosQtd,
                         )
                         geradorPdf(
                             pasta,

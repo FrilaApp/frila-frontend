@@ -23,5 +23,11 @@ object TextosRelatorioDosTurnos {
     fun agendados(valor: String, quantos: Int) = "Turnos agendados: $valor (${turnos(quantos)})"
     fun soma(valor: String) = "Soma dos valores combinados: $valor"
 
+    fun somaComCancelados(valor: String, cancelados: Int): String {
+        if (cancelados <= 0) return soma(valor)
+        val rotulo = if (cancelados == 1) "1 cancelado, fora do valor" else "$cancelados cancelados, fora do valor"
+        return "${soma(valor)} | $rotulo"
+    }
+
     private fun turnos(quantos: Int) = if (quantos == 1) "1 turno" else "$quantos turnos"
 }

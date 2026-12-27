@@ -29,6 +29,7 @@ data class ResumoFinanceiroPerfil(
     val totalPendenteCentavos: Long,
     val turnosCumpridosQtd: Int,
     val turnosAgendadosQtd: Int,
+    val turnosCanceladosQtd: Int = 0,
 ) {
     val totalGeralCentavos: Long get() = totalConcluidoCentavos + totalPendenteCentavos
 

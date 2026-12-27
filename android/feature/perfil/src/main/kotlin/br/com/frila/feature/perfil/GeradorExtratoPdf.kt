@@ -218,6 +218,9 @@ object GeradorExtratoPdf {
         return y + 24f
     }
 
+    internal fun linhaSoma(resumo: ResumoFinanceiroPerfil): String =
+        TextosRelatorioDosTurnos.somaComCancelados(resumo.totalGeralFormatado, resumo.turnosCanceladosQtd)
+
     private fun desenharCaixaResumo(tela: Canvas, yInicial: Float, resumo: ResumoFinanceiroPerfil): Float {
         val pincelFundo = Paint().apply { color = COR_CAIXA_RESUMO; isAntiAlias = true }
         tela.drawRoundRect(
@@ -250,7 +253,7 @@ object GeradorExtratoPdf {
             pincelTexto,
         )
         y += 24f
-        tela.drawText(TextosRelatorioDosTurnos.soma(resumo.totalGeralFormatado), MARGEM + 16f, y, pincelNegrito)
+        tela.drawText(linhaSoma(resumo), MARGEM + 16f, y, pincelNegrito)
 
         return yInicial + ALTURA_CAIXA_RESUMO + RESPIRO_APOS_CAIXA
     }
