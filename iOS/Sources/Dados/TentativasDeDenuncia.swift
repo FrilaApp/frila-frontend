@@ -6,30 +6,55 @@ import FrilaDominio
 /// A chave das denúncias sem resposta, por conta. Se o servidor gravou e o app fechou antes de saber, o mesmo pedido
 /// volta com a mesma chave e recebe o mesmo protocolo. Guarda só a chave e um resumo (SHA-256) do pedido: nunca o
 /// relato nem a imagem.
-struct TentativasDeDenuncia {
-    let armazenamento: any ArmazenamentoDasTentativas
+final class TentativasDeDenuncia: @unchecked Sendable {
+    private let armazenamento: any ArmazenamentoDasTentativas
+    private let trava = NSLock()
+    /// O que o aparelho não conseguiu guardar: vale enquanto o app estiver aberto.
+    private var memoria: [UUID: [String: UUID]] = [:]
 
-    /// A chave já usada por este mesmo pedido; sem ela, a da denúncia, que fica guardada antes de sair. Falha ao ler ou
-    /// ao guardar sobe: sem a chave no aparelho, repetir poderia abrir outro protocolo.
-    func reservar(_ denuncia: Denuncia, conta: UUID) throws -> UUID {
-        var guardadas = try ler(conta)
+    init(armazenamento: any ArmazenamentoDasTentativas) {
+        self.armazenamento = armazenamento
+    }
+
+    /// A chave já usada por este mesmo pedido; sem ela, a da denúncia, que fica guardada antes de sair. Falha do aparelho
+    /// não barra a denúncia: o pior caso é um protocolo repetido, que a equipe junta.
+    func reservar(_ denuncia: Denuncia, conta: UUID) -> UUID {
         let resumo = Self.resumo(denuncia)
-        if let chave = guardadas[resumo] { return chave }
-        guardadas[resumo] = denuncia.chave
-        try armazenamento.gravar(JSONEncoder().encode(guardadas), conta: conta.uuidString)
-        return denuncia.chave
+        return trava.withLock {
+            if let chave = memoria[conta]?[resumo] { return chave }
+            // Sem conseguir ler, não grava por cima do que está guardado.
+            var guardadas = try? ler(conta)
+            if let chave = guardadas?[resumo] { return chave }
+            guardadas?[resumo] = denuncia.chave
+            do {
+                guard let guardadas else { throw CancellationError() }
+                try armazenamento.gravar(JSONEncoder().encode(guardadas), conta: conta.uuidString)
+            } catch {
+                memoria[conta, default: [:]][resumo] = denuncia.chave
+            }
+            return denuncia.chave
+        }
     }
 
     /// Resposta conhecida: a chave não serve mais.
     func esquecer(_ chave: UUID, conta: UUID) {
-        guard let guardadas = try? ler(conta) else { return }
-        let restantes = guardadas.filter { $0.value != chave }
-        guard !restantes.isEmpty, let dados = try? JSONEncoder().encode(restantes) else { return limpar(conta: conta) }
-        try? armazenamento.gravar(dados, conta: conta.uuidString)
+        trava.withLock {
+            memoria[conta] = memoria[conta]?.filter { $0.value != chave }
+            guard let guardadas = try? ler(conta) else { return }
+            let restantes = guardadas.filter { $0.value != chave }
+            guard !restantes.isEmpty, let dados = try? JSONEncoder().encode(restantes) else {
+                try? armazenamento.remover(conta: conta.uuidString)
+                return
+            }
+            try? armazenamento.gravar(dados, conta: conta.uuidString)
+        }
     }
 
     func limpar(conta: UUID) {
-        try? armazenamento.remover(conta: conta.uuidString)
+        trava.withLock {
+            memoria[conta] = nil
+            try? armazenamento.remover(conta: conta.uuidString)
+        }
     }
 
     private func ler(_ conta: UUID) throws -> [String: UUID] {

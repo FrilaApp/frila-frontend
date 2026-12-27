@@ -13,13 +13,18 @@ private final class ApiQueAnota: ApiClienteEncaminhador, @unchecked Sendable {
     var semConfiguracao = false
     /// A abertura do app não conseguiu ler, mas a rede já voltou.
     var semLeituraNaSessao = false
+    /// A leitura da configuração não volta.
+    var configuracaoPresa = false
     private var pedidos = 0
     var pedidosDeConfiguracao: Int { trava.withLock { pedidos } }
 
     override func configuracaoDoApp() async throws -> ConfiguracaoApp {
         trava.withLock { pedidos += 1 }
+        if configuracaoPresa { try await Task.sleep(for: .seconds(60)) }
         if semConfiguracao { throw ErroDaApi(codigo: .semRede) }
-        return try await base.configuracaoDoApp()
+        let configuracao = try await base.configuracaoDoApp()
+        semLeituraNaSessao = false
+        return configuracao
     }
 
     override func recursosDaSessao() async -> RecursosDoApp? {
@@ -200,13 +205,31 @@ struct DenunciaUrgenteEBloqueioTests {
         #expect(api.pedidosDeConfiguracao == 0)
     }
 
-    @Test("Sem leitura na sessão, abrir a folha tenta de novo e os motivos aparecem")
+    @Test("Sem leitura na sessão, a folha abre na hora com as opções comuns; a leitura vale na abertura seguinte")
     func leituraPerdidaNaAbertura() async throws {
         let api = api(urgente: true)
         api.semLeituraNaSessao = true
         let model = try await modelo(api)
-        #expect(model.urgenteLigada)
+        #expect(!model.urgenteLigada)
+        for _ in 0..<100 where api.semLeituraNaSessao { try await Task.sleep(for: .milliseconds(10)) }
         #expect(api.pedidosDeConfiguracao == 1)
+        await model.lerRecursos()
+        #expect(model.urgenteLigada)
+    }
+
+    @Test("Com a leitura presa, abrir não espera e a denúncia comum sai sem erro")
+    func leituraPresa() async throws {
+        let api = api(urgente: true)
+        api.semLeituraNaSessao = true
+        api.configuracaoPresa = true
+        let antes = ContinuousClock.now
+        let model = try await modelo(api)
+        #expect(ContinuousClock.now - antes < .seconds(1))
+        #expect(model.motivos == MotivoDenuncia.comuns)
+        model.motivo = .assedio
+        await model.denunciar()
+        #expect(model.protocolo != nil)
+        #expect(model.erroDenuncia == nil)
     }
 
     @Test("A regra do bloqueio só vai quando a frase apareceu", arguments: [true, false])

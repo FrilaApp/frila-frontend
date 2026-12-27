@@ -949,12 +949,7 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
 
     public func denunciar(_ denuncia: Denuncia) async throws -> Protocolo {
         let conta = cliente.auth.currentSession?.user.id
-        let chave: UUID
-        do {
-            chave = try conta.map { try tentativasDeDenuncia.reservar(denuncia, conta: $0) } ?? denuncia.chave
-        } catch {
-            throw ErroDaApi(codigo: .desconhecido, codigoOriginal: "chave_nao_guardada", nadaFoiEnviado: true)
-        }
+        let chave = conta.map { tentativasDeDenuncia.reservar(denuncia, conta: $0) } ?? denuncia.chave
         do {
             let resposta: ContratoAPI.ProtocoloDTO = try await rpc("denunciar", params: ContratoAPI.Denunciar(denuncia.comChave(chave)))
             let protocolo = try converter { try resposta.dominio() }

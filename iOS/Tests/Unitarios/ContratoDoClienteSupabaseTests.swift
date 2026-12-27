@@ -215,15 +215,20 @@ struct ContratoDoClienteSupabaseTests {
         #expect(try guarda.ler(conta: Self.contaA.uuidString) == nil)
     }
 
-    @Test("Sem conseguir guardar a chave, a denúncia não sai")
-    func semGuardarAChaveNadaSai() async throws {
+    @Test("Keychain que falha ao gravar: a denúncia sai assim mesmo, e repetir leva a chave guardada na memória")
+    func semGuardarAChaveADenunciaSai() async throws {
         let guarda = TentativasEmMemoria()
         guarda.falharAoGravar = true
         let app = try cliente(tentativas: guarda)
         try await entrar(app, como: Self.contaA)
-        BackendDeContrato.preparar([:])
-        await #expect(throws: ErroDaApi.self) { _ = try await app.denunciar(denuncia("Relato A com mais de dez letras.")) }
-        #expect(chavesEnviadas.isEmpty)
+        BackendDeContrato.preparar(["/rest/v1/rpc/denunciar": .init(status: 500, corpo: Data("{}".utf8))])
+        _ = try? await app.denunciar(denuncia("Relato A com mais de dez letras."))
+        _ = try? await app.denunciar(denuncia("Relato A com mais de dez letras."))
+        #expect(chavesEnviadas.count == 2)
+        #expect(Set(chavesEnviadas).count == 1)
+        BackendDeContrato.preparar(["/rest/v1/rpc/denunciar": .init(corpo: try FixturesDoContrato.dados("protocolo"))])
+        let protocolo = try await app.denunciar(denuncia("Relato A com mais de dez letras."))
+        #expect(protocolo.tipo == .denuncia)
     }
 
     // MARK: Presença (RN08, RN09)

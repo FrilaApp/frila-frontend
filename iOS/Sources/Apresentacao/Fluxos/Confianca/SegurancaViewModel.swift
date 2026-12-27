@@ -136,8 +136,17 @@ public final class SegurancaViewModel {
     /// Antes de enviar um recado que pouca gente leu.
     public var avisaPoucaGente: Bool { motivo?.urgente == true && conteudo == .recadoChamada }
 
-    /// Chamada ao abrir a folha, antes de ela aparecer: o que ela mostra não muda debaixo do dedo.
+    /// Chamada ao tocar em Denunciar, antes de a folha aparecer: ela abre na hora com o que a sessão já leu, e o que mostra
+    /// não muda debaixo do dedo. Sem leitura nenhuma, abre com as opções comuns e a configuração é pedida para a próxima vez.
     public func lerRecursos() async {
+        recursos = await api.recursosDaSessao()
+        guard recursos == nil else { return }
+        let api = api
+        Task { _ = try? await api.configuracaoDoApp() }
+    }
+
+    /// Chamada ao tocar em Bloquear: sem leitura na sessão, espera até 2 segundos, para a regra aparecer antes do aceite.
+    public func lerRecursosAntesDeBloquear() async {
         recursos = await api.recursosParaAbrir()
     }
 

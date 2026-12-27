@@ -102,7 +102,7 @@ struct AcoesDeSeguranca: View {
     /// Com o aviso ligado, antes de confirmar lê os turnos de pé com o alvo (no máximo 2 segundos).
     private func pedirBloqueio() {
         Task {
-            await model.lerRecursos()
+            await model.lerRecursosAntesDeBloquear()
             // Com a regra, a confirmação é sempre a folha: o alerta do sistema não leva o link dos Termos.
             let comRegra = model.mostraRegraDoBloqueio
             guard AvisoDeTurnosNoBloqueio.ligado || comRegra else {
