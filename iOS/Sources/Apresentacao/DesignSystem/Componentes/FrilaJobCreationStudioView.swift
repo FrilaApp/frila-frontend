@@ -282,6 +282,8 @@ public struct FrilaJobCreationStudioView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var voltaAoValor = FrilaVoltaAoValor()
+    /// Muda a cada volta ao valor, para repeti-la depois do ajuste do sistema; `nil` quando a pessoa segue adiante.
+    @State private var voltaARepetir: Int?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public let isDark: Bool
@@ -688,14 +690,28 @@ public struct FrilaJobCreationStudioView: View {
             // para trás do rodapé, onde o toque cai em "Publicar vaga". A pessoa fica na página do valor, onde estava
             // lendo. Só pelo "OK": quem fecha arrastando já está rolando.
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
-                if voltaAoValor.tecladoSaiu() { scrollProxy.scrollTo(FrilaJobFormSection.valor, anchor: .top) }
+                guard voltaAoValor.tecladoSaiu() else { return }
+                scrollProxy.scrollTo(FrilaJobFormSection.valor, anchor: .top)
+                voltaARepetir = (voltaARepetir ?? 0) + 1
             }
+            // Esse ajuste do sistema é animado e às vezes ainda corre no `didHide`: passa por cima do pulo, e a folha
+            // para na etapa anterior. Repete uma vez, depois que ele acaba.
+            .task(id: voltaARepetir) {
+                guard voltaARepetir != nil, (try? await Task.sleep(for: .milliseconds(500))) != nil else { return }
+                withAnimation(FrilaMovimento.animacao(.easeOut(duration: 0.25), reduzir: reduceMotion)) {
+                    scrollProxy.scrollTo(FrilaJobFormSection.valor, anchor: .top)
+                }
+            }
+            // Arrastou antes disso: a pessoa já está rolando.
+            .simultaneousGesture(DragGesture(minimumDistance: 2).onChanged { _ in voltaARepetir = nil })
             // Os campos de uma linha são UITextField; os de várias, UITextView.
             .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { _ in
                 voltaAoValor.comecouAEditar()
+                voltaARepetir = nil
             }
             .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidBeginEditingNotification)) { _ in
                 voltaAoValor.comecouAEditar()
+                voltaARepetir = nil
             }
             #endif
             .frilaFieldReveal(
