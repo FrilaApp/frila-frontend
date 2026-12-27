@@ -18,23 +18,36 @@ final class AvisoNasObservacoesUITests: XCTestCase {
         return app
     }
 
-    /// Arrasta pela margem: o centro pode cair numa roda de data ou de valor.
-    private func rolar(_ app: XCUIApplication) {
+    /// Arrasta pela margem: o centro pode cair numa roda de data ou de valor. Segura no fim, para não rolar com embalo.
+    private func rolar(_ app: XCUIApplication, passo: CGFloat = 0.3) {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: 0.65))
-            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: 0.35)))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: 0.65 - passo)),
+                   withVelocity: .default, thenHoldForDuration: 0.2)
     }
 
-    private func conferir(aviso id: String, campo idDoCampo: String, nome: String, em app: XCUIApplication) {
+    /// Rola até o elemento ficar inteiro acima do rodapé. `isHittable` não basta: na letra máxima ele aceita o que está atrás do
+    /// rodapé, e o toque cai fora do botão.
+    private func rolar(_ app: XCUIApplication, ate elemento: XCUIElement, acimaDe rodape: XCUIElement) -> Bool {
+        func coube() -> Bool { elemento.exists && elemento.frame.maxY <= rodape.frame.minY }
+        for _ in 0..<40 where !coube() {
+            rolar(app, passo: elemento.exists && elemento.frame.minY < rodape.frame.maxY ? 0.1 : 0.3)
+        }
+        return coube()
+    }
+
+    private func conferir(aviso id: String, campo idDoCampo: String, rodape idDoRodape: String, nome: String, ax5: Bool, em app: XCUIApplication) {
         let campo = app.descendants(matching: .any)[idDoCampo].firstMatch
         let aviso = app.staticTexts[id]
-        for _ in 0..<25 where !(campo.exists && campo.isHittable) { rolar(app) }
-        XCTAssertTrue(campo.exists && campo.isHittable, "o campo de observações fica ao alcance")
+        let rodape = app.buttons[idDoRodape]
+        XCTAssertTrue(rolar(app, ate: campo, acimaDe: rodape) && campo.isHittable, "o campo de observações fica ao alcance")
         XCTAssertTrue(aviso.exists, "o aviso está junto do campo")
         XCTAssertEqual(aviso.label, Self.texto)
         XCTAssertLessThanOrEqual(aviso.frame.maxY, campo.frame.minY, "o aviso vem antes do campo")
         XCTAssertLessThan(campo.frame.minY - aviso.frame.maxY, 40, "e colado nele")
         XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Diga como chegar'")).firstMatch.exists,
                        "o apoio antigo pedia pista do endereço")
+        // Na letra máxima, o aviso e o campo não cabem juntos: a foto volta para o começo do aviso.
+        for _ in 0..<20 where ax5 && aviso.frame.minY < app.frame.height * 0.24 { rolar(app, passo: -0.05) }
         let captura = XCTAttachment(screenshot: app.screenshot())
         captura.name = nome
         captura.lifetime = .keepAlways
@@ -51,9 +64,11 @@ final class AvisoNasObservacoesUITests: XCTestCase {
         let passoValor = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Passo 03'")).firstMatch
         if passoValor.waitForExistence(timeout: 5) { passoValor.tap() }
         let maisOpcoes = app.buttons["mais-opcoes-botao"]
-        for _ in 0..<25 where !(maisOpcoes.exists && maisOpcoes.isHittable) { rolar(app) }
+        XCTAssertTrue(rolar(app, ate: maisOpcoes, acimaDe: app.buttons["publicar-vaga-botao"]), "Mais opções fica ao alcance")
         maisOpcoes.tap()
-        conferir(aviso: "aviso-observacoes-vaga", campo: "observacoes-vaga-campo", nome: "observacoes-vaga\(ax5 ? "-ax5" : "")", em: app)
+        XCTAssertTrue(app.descendants(matching: .any)["observacoes-vaga-campo"].firstMatch.waitForExistence(timeout: 5), "Mais opções abre")
+        conferir(aviso: "aviso-observacoes-vaga", campo: "observacoes-vaga-campo", rodape: "publicar-vaga-botao",
+                 nome: "observacoes-vaga\(ax5 ? "-ax5" : "")", ax5: ax5, em: app)
     }
 
     func testVagaAvulsaAvisaAntesDoCampo() { vagaAvulsa(ax5: false) }
@@ -68,7 +83,8 @@ final class AvisoNasObservacoesUITests: XCTestCase {
         XCTAssertTrue(entrada.waitForExistence(timeout: 15))
         entrada.tap()
         XCTAssertTrue(app.descendants(matching: .any)["escala-nome"].firstMatch.waitForExistence(timeout: 15))
-        conferir(aviso: "escala-aviso-observacoes-0", campo: "escala-observacoes-0", nome: "observacoes-escala\(ax5 ? "-ax5" : "")", em: app)
+        conferir(aviso: "escala-aviso-observacoes-0", campo: "escala-observacoes-0", rodape: "escala-publicar",
+                 nome: "observacoes-escala\(ax5 ? "-ax5" : "")", ax5: ax5, em: app)
     }
 
     func testMeuTurnoMostraAsObservacoesForaDoComoChegar() { meuTurno(ax5: false) }
