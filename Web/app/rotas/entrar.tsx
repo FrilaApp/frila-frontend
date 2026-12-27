@@ -1,5 +1,6 @@
 import { ehErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
 import { mascararDocumento, normalizarDocumento, formatoDocumentoValido } from "../servidor/documento";
+import { useEffect } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
 import { contextoDaSessao } from "../contexto";
@@ -266,6 +267,12 @@ const classeDoLink = "min-h-11 font-semibold underline underline-offset-4";
 export default function Entrar({ actionData, loaderData }: Route.ComponentProps) {
   const navegacao = useNavigation();
   const enviando = navegacao.state !== "idle";
+  // Conta excluída neste navegador: o que ele guardava dela para os avisos sai junto.
+  const contaExcluida = loaderData !== undefined && "excluida" in loaderData;
+  useEffect(() => {
+    if (!contaExcluida) return;
+    void import("../pwa/assinatura").then((modulo) => modulo.esquecerQuemLigou()).catch(() => {});
+  }, [contaExcluida]);
   const estado: Passo = actionData ?? { passo: "email", email: "", erro: loaderData?.erroUrl };
   const erro = estado.erro === "documento_invalido" ? textos.documento.erros.documento_invalido : estado.erro ? textos.entrar.erros[estado.erro] : null;
   const documentoLigado = loaderData?.documentoLigado === true;

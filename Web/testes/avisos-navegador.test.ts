@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao, contextoDoAuth } from "../app/contexto";
 import { conferir, desligar, ligar, limpar, limparAoSair } from "../app/pwa/assinatura";
-import App from "../app/root";
+import App, { loader as carregarRaiz } from "../app/root";
 import Avisos, { loader as carregarAvisos } from "../app/rotas/avisos";
 import { action as registrar, loader as consultar } from "../app/rotas/avisos-registro";
 import Entrar from "../app/rotas/entrar";
@@ -47,7 +47,9 @@ const mundo = vi.hoisted(() => ({
   pote: new Map<string, string>(),
 }));
 
-vi.mock("cloudflare:workers", () => ({ env: { FIREBASE_WEB_API_KEY: "a", FIREBASE_PROJECT_ID: "b", FIREBASE_MESSAGING_SENDER_ID: "c", FIREBASE_WEB_APP_ID: "d" } }));
+const worker = vi.hoisted(() => ({ env: {} as Record<string, string> }));
+const COM_AVISOS = { FIREBASE_WEB_API_KEY: "a", FIREBASE_PROJECT_ID: "b", FIREBASE_MESSAGING_SENDER_ID: "c", FIREBASE_WEB_APP_ID: "d" };
+vi.mock("cloudflare:workers", () => worker);
 vi.mock("../app/pwa/token-do-push", () => ({
   tirarToken: async () => {
     mundo.assinatura ??= novaAssinatura();
@@ -191,6 +193,7 @@ beforeEach(() => {
   };
   Object.assign(janela, { PushManager: {}, Notification, matchMedia: () => ({ matches: false }) });
   guardado.clear();
+  worker.env = { ...COM_AVISOS };
   vi.stubGlobal("localStorage", {
     getItem: (chave: string) => guardado.get(chave) ?? null,
     setItem: (chave: string, valor: string) => void guardado.set(chave, valor),
@@ -262,7 +265,8 @@ const abrirAWeb = (endereco: "/" | "/entrar") =>
         path: "/",
         Component: App,
         HydrateFallback: () => null,
-        loader: () => ({ aparencia: "claro", ...(mundo.conta ? {} : { semSessao: true }) }),
+        // Os mesmos campos da raiz de verdade: a sessão, e se o servidor tem os avisos do navegador.
+        loader: () => ({ aparencia: "claro", ...(mundo.conta ? {} : { semSessao: true }), ...(worker.env.FIREBASE_WEB_APP_ID ? { avisos: true } : {}) }),
         children: [{ path: "entrar", Component: () => createElement(Entrar as ComponentType<Record<string, unknown>>, { loaderData: {} }) }],
       },
     ],
@@ -1011,5 +1015,57 @@ describe("ao abrir a web logada e ao entrar, o registro se renova sem novo pedid
     mundo.registro = "ok";
     await abrirAWeb("/");
     await ate(() => mundo.assinatura !== null && registros().length === 2);
+  });
+});
+
+describe("o que o navegador guarda de quem ligou", () => {
+  const valor = () => [...guardado.values()].join(" ");
+
+  it("é um resumo com um sorteio deste navegador: sem o id e sem a marca da conta, e diferente a cada vez", async () => {
+    await ligada();
+    await ate(() => guardado.size === 1);
+    const primeiro = valor();
+    expect(primeiro).not.toContain("conta-a");
+    expect(primeiro).not.toContain(await marcaDaConta("conta-a"));
+    expect(Object.keys(JSON.parse(primeiro)).sort()).toEqual(["resumo", "sorteio"]);
+    await fecharAbas();
+    await abrirAWeb("/");
+    await ate(() => valor() !== primeiro);
+  });
+
+  it("some quando a conta é excluída; no Sair, fica", async () => {
+    await ligada();
+    await fecharAbas();
+    await limparAoSair();
+    await sairDeVerdade(true);
+    expect(guardado.size).toBe(1);
+    const Tela = () => createElement(Entrar as ComponentType<Record<string, unknown>>, { loaderData: { excluida: 0 } });
+    await montar([{ path: "/entrar", Component: Tela }], "/entrar");
+    await ate(() => guardado.size === 0);
+  });
+
+  it.each([["nunca ligou", false], ["tinha ligado", true]])("sem os avisos no servidor, quem %s não gera pedido nem gravação", async (_quem, ligou) => {
+    if (ligou) {
+      await ligada();
+      await fecharAbas();
+      await limparAoSair();
+      await sairDeVerdade(true);
+      mundo.conta = "conta-a";
+    }
+    worker.env = {};
+    mundo.pedidos.length = 0;
+    const antes = { consultas: mundo.consultas, tokens: mundo.tokensPedidos, guardado: valor() };
+    await abrirAWeb("/");
+    await assentar();
+    expect({ consultas: mundo.consultas, tokens: mundo.tokensPedidos, guardado: valor() }).toEqual(antes);
+    expect(mundo.pedidos).toEqual([]);
+    expect(mundo.assinatura).toBeNull();
+  });
+
+  it("a raiz só diz que há avisos quando o servidor os tem configurados", async () => {
+    const raiz = () => carregarRaiz({ request: new Request("https://frilabr.com/app/"), context: contexto() } as never) as { avisos?: boolean };
+    expect(raiz().avisos).toBe(true);
+    worker.env = {};
+    expect(raiz()).not.toHaveProperty("avisos");
   });
 });

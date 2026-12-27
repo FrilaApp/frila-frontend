@@ -9,6 +9,9 @@ import { cookieDaAparencia, lerAparencia } from "../app/servidor/aparencia";
 import { textos } from "../app/textos/pt-BR";
 import { argumentos } from "./contratante-apoio";
 
+// A raiz lê as variáveis do Worker (só para saber se os avisos estão configurados).
+vi.mock("cloudflare:workers", () => ({ env: {} }));
+
 vi.mock("../app/servidor/middleware-de-sessao", () => ({ middlewareDeSessao: vi.fn() }));
 // A casca de documentos do framework não existe no stub de rotas. O Layout e o hook são reais.
 vi.mock("react-router", async (original) => ({

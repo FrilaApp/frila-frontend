@@ -18,23 +18,41 @@ type Leitura = { dono: "desta" | "nao" | "nao_sei"; marca?: string };
 
 const naVez = async <T>(fazer: () => Promise<T>, opcoes: LockOptions = {}): Promise<T> => await navigator.locks.request(CANAL_DOS_AVISOS, opcoes, fazer);
 /**
- * A conta que ligou os avisos neste navegador (a marca dela, não o id). Sobrevive ao Sair e sai no Desligar: é o que
- * permite refazer o registro dela quando voltar, e só dela. Sem armazenamento, só se renova a assinatura que existir.
+ * Quem ligou os avisos neste navegador, sem dizer quem é: um sorteio feito aqui e o resumo dele com a marca da conta.
+ * Serve só para reconhecer a mesma conta quando ela voltar e refazer o registro dela. Sobrevive ao Sair; sai no Desligar
+ * e na exclusão da conta. Sem armazenamento, só se renova a assinatura que existir.
  */
 const CHAVE_DE_QUEM_LIGOU = "frila-avisos-de";
-function quemLigou(): string | null {
+type QuemLigou = { sorteio: string; resumo: string };
+
+async function resumir(sorteio: string, marca: string): Promise<string> {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${sorteio}|${marca}`));
+  return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function lerQuemLigou(): QuemLigou | null {
   try {
-    return localStorage.getItem(CHAVE_DE_QUEM_LIGOU);
+    const lido = JSON.parse(localStorage.getItem(CHAVE_DE_QUEM_LIGOU) ?? "null") as Partial<QuemLigou> | null;
+    return typeof lido?.sorteio === "string" && typeof lido.resumo === "string" ? { sorteio: lido.sorteio, resumo: lido.resumo } : null;
   } catch {
     return null;
   }
 }
-function guardarQuemLigou(marca: string | null): void {
+
+async function guardarQuemLigou(marca: string): Promise<void> {
   try {
-    if (marca) localStorage.setItem(CHAVE_DE_QUEM_LIGOU, marca);
-    else localStorage.removeItem(CHAVE_DE_QUEM_LIGOU);
+    const sorteio = crypto.randomUUID();
+    localStorage.setItem(CHAVE_DE_QUEM_LIGOU, JSON.stringify({ sorteio, resumo: await resumir(sorteio, marca) }));
   } catch {
     // Navegador sem armazenamento: nada a guardar.
+  }
+}
+
+export function esquecerQuemLigou(): void {
+  try {
+    localStorage.removeItem(CHAVE_DE_QUEM_LIGOU);
+  } catch {
+    // Navegador sem armazenamento: nada a apagar.
   }
 }
 
@@ -76,7 +94,7 @@ async function registrar(config: ConfigDoPush, intencao: "registrar" | "conferir
     if (!leitura || leitura.dono === "nao_sei") return "duvida";
     if (leitura.marca !== marca) return "outra_conta";
     const estado = (await perguntar<{ estado: Situacao }>({ intencao, marca, token_fcm: token }))?.estado ?? "duvida";
-    if (estado === "ligado") guardarQuemLigou(marca);
+    if (estado === "ligado") await guardarQuemLigou(marca);
     return estado;
   } catch {
     return "duvida";
@@ -106,13 +124,14 @@ export const manter = async (): Promise<void> => {
   if (!navegadorSuportaPush() || Notification.permission !== "granted") return;
   await naVez(async () => {
     const havia = await lerAssinatura();
-    const quem = quemLigou();
-    if (!havia && !quem) return;
+    const guardado = lerQuemLigou();
+    if (!havia && !guardado) return;
     const leitura = await perguntar<Leitura & { config?: ConfigDoPush }>();
     if (!leitura?.marca || leitura.dono === "nao_sei" || !leitura.config) return;
     const deOutra = havia !== null && leitura.dono === "nao";
     if (deOutra && !(await cancelar(havia))) return;
-    if (quem !== leitura.marca && !(havia && !deOutra)) return;
+    const ligouAqui = guardado !== null && (await resumir(guardado.sorteio, leitura.marca)) === guardado.resumo;
+    if (!ligouAqui && !(havia && !deOutra)) return;
     if ((await registrar(leitura.config, "registrar", leitura.marca)) === "ligado") return avisarAsAbas();
     // A que nasceu agora e não ficou registrada não fica no navegador.
     if (!havia || deOutra) await cancelar(await lerAssinatura());
@@ -144,7 +163,7 @@ export const conferir = (config: ConfigDoPush, intencao: "registrar" | "conferir
 export const desligar = () =>
   naVez(async (): Promise<Situacao> => {
     // Primeiro a escolha: mesmo que o resto falhe, nada religa sozinho.
-    guardarQuemLigou(null);
+    esquecerQuemLigou();
     if (!(await cancelar(await lerAssinatura()))) return "duvida";
     void perguntar({ intencao: "desligar" });
     return "desligado";
