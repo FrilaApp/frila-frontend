@@ -54,4 +54,13 @@ struct CoberturaDoDFTests {
         #expect(CoberturaDoDF.estaForaDoDF(goiania))
         #expect(!CoberturaDoDF.estaForaDoDF(asaSul))
     }
+
+    @Test("classificar devolve indeterminado para ponto no retângulo sem UF e separa Entorno com UF")
+    func classificarEntorno() {
+        #expect(CoberturaDoDF.classificar(latitude: -15.9000, longitude: -48.2800) == .indeterminado)
+        #expect(CoberturaDoDF.classificar(latitude: -15.9000, longitude: -48.2800, area: "GO", codigoDoPais: "BR") == .foraDoDF)
+        #expect(CoberturaDoDF.classificar(latitude: -15.7942, longitude: -47.8822, area: "DF", codigoDoPais: "BR") == .dentroDoDF)
+        #expect(CoberturaDoDF.classificar(latitude: -16.6869, longitude: -49.2648) == .foraDoDF)
+        #expect(CoberturaDoDF.classificar(latitude: -15.7942, longitude: -47.8822, area: "DF", codigoDoPais: "AR") == .foraDoDF)
+    }
 }

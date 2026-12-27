@@ -62,4 +62,13 @@ class CoberturaDoDFTest {
         assertTrue(CoberturaDoDF.estaForaDoDF(Coordenada(-16.6869, -49.2648)))
         assertFalse(CoberturaDoDF.estaForaDoDF(Coordenada(-15.8200, -47.9000)))
     }
+
+    @Test
+    fun `classificar retorna INDETERMINADO para ponto no retangulo sem UF e separa Entorno com UF`() {
+        assertEquals(ClassificacaoCoberturaDF.INDETERMINADO, CoberturaDoDF.classificar(-15.9000, -48.2800))
+        assertEquals(ClassificacaoCoberturaDF.FORA_DO_DF, CoberturaDoDF.classificar(-15.9000, -48.2800, area = "GO", codigoDoPais = "BR"))
+        assertEquals(ClassificacaoCoberturaDF.DENTRO_DO_DF, CoberturaDoDF.classificar(-15.7942, -47.8822, area = "DF", codigoDoPais = "BR"))
+        assertEquals(ClassificacaoCoberturaDF.FORA_DO_DF, CoberturaDoDF.classificar(-16.6869, -49.2648))
+        assertEquals(ClassificacaoCoberturaDF.FORA_DO_DF, CoberturaDoDF.classificar(-15.7942, -47.8822, area = "DF", codigoDoPais = "AR"))
+    }
 }
