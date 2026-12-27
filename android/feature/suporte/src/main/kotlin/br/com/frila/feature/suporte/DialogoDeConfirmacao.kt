@@ -1,6 +1,7 @@
 package br.com.frila.feature.suporte
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +16,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import br.com.frila.core.designsystem.componentes.AcaoDiscreta
 import br.com.frila.core.designsystem.componentes.BotaoSecundario
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
@@ -38,6 +45,8 @@ internal fun DialogoDeConfirmacao(
     textoCancelar: String,
     aoCancelar: () -> Unit,
     destaqueNoCancelar: Boolean = false,
+    /** A frase da regra do bloqueio, acima dos botões. */
+    comRegraDoBloqueio: Boolean = false,
 ) {
     val cores = FrilaTema.cores
     AlertDialog(
@@ -53,12 +62,13 @@ internal fun DialogoDeConfirmacao(
             )
         },
         text = {
-            Text(
-                text = mensagem,
-                style = FrilaTipo.corpo,
-                color = cores.tinta,
+            Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-            )
+                verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.bloco),
+            ) {
+                Text(text = mensagem, style = FrilaTipo.corpo, color = cores.tinta)
+                if (comRegraDoBloqueio) RegraDoBloqueio()
+            }
         },
         confirmButton = {
             FlowRow(
@@ -75,5 +85,24 @@ internal fun DialogoDeConfirmacao(
                 }
             }
         },
+    )
+}
+
+internal const val URL_DOS_TERMOS = "https://frilabr.com/termos"
+
+/** A frase da regra: tocar em "Bloquear" é o aceite; "Termos de Uso" abre o texto. */
+@Composable
+private fun RegraDoBloqueio() {
+    val cores = FrilaTema.cores
+    val link = TextLinkStyles(SpanStyle(color = cores.tinta, textDecoration = TextDecoration.Underline))
+    Text(
+        text = buildAnnotatedString {
+            append(TextosSuporte.REGRA_ANTES_DOS_TERMOS)
+            withLink(LinkAnnotation.Url(URL_DOS_TERMOS, link)) { append(TextosSuporte.TERMOS_DE_USO) }
+            append(TextosSuporte.REGRA_DEPOIS_DOS_TERMOS)
+        },
+        style = FrilaTipo.corpo,
+        color = cores.tinta,
+        modifier = Modifier.testTag("regra-do-bloqueio"),
     )
 }

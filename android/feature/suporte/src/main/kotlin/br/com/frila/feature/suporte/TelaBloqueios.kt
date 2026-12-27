@@ -57,6 +57,7 @@ fun TelaBloqueios(
     modifier: Modifier = Modifier,
 ) {
     val estado by viewModel.estado.collectAsState()
+    LaunchedEffect(viewModel) { viewModel.lerRegra() }
     LaunchedEffect(viewModel) { viewModel.carregarNaAbertura() }
     ConteudoBloqueios(
         tela = estado,
@@ -65,7 +66,7 @@ fun TelaBloqueios(
         aoVoltar = aoVoltar,
         modifier = modifier,
         aoAtualizar = { viewModel.atualizar() },
-        aoBloquearDeNovo = { viewModel.bloquearDeNovo() },
+        aoBloquearDeNovo = { mostrouRegra -> viewModel.bloquearDeNovo(mostrouRegra) },
     )
 }
 
@@ -88,10 +89,12 @@ fun ConteudoBloqueios(
     /** CLD9Yg3e: puxar para atualizar, como o `.refreshable` do iOS. */
     aoAtualizar: () -> Unit = {},
     /** T13 (profissional): bloqueia de novo o estabelecimento recém-desbloqueado. */
-    aoBloquearDeNovo: () -> Unit = {},
+    aoBloquearDeNovo: (mostrouRegra: Boolean) -> Unit = {},
 ) {
     var chaveParaDesbloquear by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmarBloquearDeNovo by rememberSaveable { mutableStateOf(false) }
+    // A frase da regra como estava quando a confirmação abriu: é o que a pessoa viu.
+    var regraNoDialogo by rememberSaveable { mutableStateOf(false) }
     val itens = (tela.estado as? EstadoBloqueios.Conteudo)?.itens.orEmpty()
     val paraDesbloquear = itens.firstOrNull { chaveDoBloqueio(it) == chaveParaDesbloquear }
     val cores = FrilaTema.cores
@@ -153,7 +156,10 @@ fun ConteudoBloqueios(
                         nome = tela.desbloqueadoRecente.nome,
                         tela = tela,
                         anunciarRecado = false,
-                        aoBloquearDeNovo = { confirmarBloquearDeNovo = true },
+                        aoBloquearDeNovo = {
+                            regraNoDialogo = tela.regraLigada
+                            confirmarBloquearDeNovo = true
+                        },
                     )
                 }
             } else {
@@ -164,7 +170,10 @@ fun ConteudoBloqueios(
                             nome = recente.nome,
                             tela = tela,
                             anunciarRecado = true,
-                            aoBloquearDeNovo = { confirmarBloquearDeNovo = true },
+                            aoBloquearDeNovo = {
+                                regraNoDialogo = tela.regraLigada
+                                confirmarBloquearDeNovo = true
+                            },
                         )
                     }
                 }
@@ -218,10 +227,11 @@ fun ConteudoBloqueios(
         DialogoDeConfirmacao(
             titulo = TextosSuporte.BLOQUEIO_TITULO,
             mensagem = TextosSuporte.BLOQUEIO_EFEITO_ESTABELECIMENTO,
+            comRegraDoBloqueio = regraNoDialogo,
             textoConfirmar = TextosSuporte.BLOQUEIO_CONFIRMAR,
             aoConfirmar = {
                 confirmarBloquearDeNovo = false
-                aoBloquearDeNovo()
+                aoBloquearDeNovo(regraNoDialogo)
             },
             textoCancelar = TextosSuporte.CANCELAR,
             aoCancelar = { confirmarBloquearDeNovo = false },

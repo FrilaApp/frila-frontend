@@ -30,7 +30,7 @@ class PapelMembroTest {
 
     @Test
     fun `chaves de denuncia batem com os enums MotivoDenuncia e TipoDeAlvo do contrato`() {
-        assertEquals(listOf("assedio", "discriminacao", "risco_seguranca", "outro"), MotivoDenuncia.entries.map { it.chave })
+        assertEquals(listOf("assedio", "discriminacao", "risco_seguranca", "outro"), MotivoDenuncia.COMUNS.map { it.chave })
         assertEquals(listOf("profissional", "estabelecimento"), TipoDeAlvo.entries.map { it.chave })
     }
 

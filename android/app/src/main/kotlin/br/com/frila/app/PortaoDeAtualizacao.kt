@@ -16,6 +16,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -34,6 +35,8 @@ data class RecursosDoAppDto(
     val buscaProfissionais: Boolean = false,
     /** Tabela da convenção coletiva ao publicar a vaga (contrato 0.2.142); desligada por padrão. */
     val valorSugerido: Boolean = false,
+    /** Imagem íntima e violência contra a mulher na denúncia (contrato 0.2.139); desligada por padrão. */
+    val denunciaUrgente: Boolean = false,
 )
 
 /**
@@ -56,7 +59,21 @@ data class ConfiguracaoDoAppDto(
 suspend fun consultarConfiguracaoDoApp(
     cliente: ClienteSupabase,
     versaoApp: String? = BuildConfig.VERSION_NAME,
-): ConfiguracaoDoAppDto {
+): ConfiguracaoDoAppDto = configuracaoDoAppDeJson(lerJsonDaConfiguracao(cliente, versaoApp))
+
+/**
+ * `recursos.aceite_do_bloqueio`: só vem quando está ligada. Lida do JSON porque o campo ainda não está no contrato copiado em
+ * `android/contrato`, e o conferidor recusa campo de DTO fora dele.
+ */
+suspend fun consultarAceiteDoBloqueio(
+    cliente: ClienteSupabase,
+    versaoApp: String? = BuildConfig.VERSION_NAME,
+): Boolean {
+    val recursos = lerJsonDaConfiguracao(cliente, versaoApp)["recursos"] as? JsonObject
+    return (recursos?.get("aceite_do_bloqueio") as? JsonPrimitive)?.booleanOrNull == true
+}
+
+private suspend fun lerJsonDaConfiguracao(cliente: ClienteSupabase, versaoApp: String?): JsonObject {
     val resposta = cliente.http.get(cliente.urlRpc("configuracao_do_app")) {
         parameter("plataforma", "android")
         versaoApp?.let { parameter("versao_app", it) }
@@ -64,7 +81,7 @@ suspend fun consultarConfiguracaoDoApp(
     if (!resposta.status.isSuccess()) {
         throw IllegalStateException("Falha ao consultar configuracao do app: ${resposta.status}")
     }
-    return configuracaoDoAppDeJson(Json.parseToJsonElement(resposta.bodyAsText()).jsonObject)
+    return Json.parseToJsonElement(resposta.bodyAsText()).jsonObject
 }
 
 /** Lê o JSON de `configuracao_do_app` (o mesmo formato que o app guarda em [CacheDeConfiguracaoDoApp]). */
@@ -83,6 +100,7 @@ internal fun configuracaoDoAppDeJson(json: JsonObject): ConfiguracaoDoAppDto {
             checkinPorCodigo = recursos?.get("checkin_por_codigo")?.jsonPrimitive?.booleanOrNull ?: false,
             buscaProfissionais = recursos?.get("busca_profissionais")?.jsonPrimitive?.booleanOrNull ?: false,
             valorSugerido = recursos?.get("valor_sugerido")?.jsonPrimitive?.booleanOrNull ?: false,
+            denunciaUrgente = recursos?.get("denuncia_urgente")?.jsonPrimitive?.booleanOrNull ?: false,
         ),
         reenviarOtpEmSegundos = json["reenviar_otp_em_segundos"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 },
     )

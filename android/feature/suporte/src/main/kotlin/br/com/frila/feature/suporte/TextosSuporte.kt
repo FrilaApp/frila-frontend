@@ -54,6 +54,11 @@ object TextosSuporte {
     fun efeitoBloqueio(alvoTipo: TipoDeAlvo): String =
         if (alvoTipo == TipoDeAlvo.ESTABELECIMENTO) BLOQUEIO_EFEITO_ESTABELECIMENTO else BLOQUEIO_EFEITO
     const val CANCELAR = "Cancelar"
+    const val REGRA_ANTES_DOS_TERMOS =
+        "O bloqueio não cancela turno já confirmado. Ele pode alcançar outros estabelecimentos com pessoas em comum e, " +
+            "no bloqueio feito por um estabelecimento, outra pessoa da equipe também pode desfazer. Ao bloquear, você aceita esta regra dos "
+    const val TERMOS_DE_USO = "Termos de Uso"
+    const val REGRA_DEPOIS_DOS_TERMOS = " (seção 8)."
     const val INDISPONIVEL = "Perfil indisponível"
     const val ERRO_SEM_REDE = "Sem conexão. Verifique sua internet e tente novamente."
     const val ERRO_DADOS = "Não foi possível enviar estes dados. Confira as informações e tente novamente."
@@ -71,5 +76,6 @@ object TextosSuporte {
         MotivoDenuncia.DISCRIMINACAO -> "Discriminação"
         MotivoDenuncia.RISCO_SEGURANCA -> "Risco à segurança"
         MotivoDenuncia.OUTRO -> "Outro"
+        MotivoDenuncia.CONTEUDO_INTIMO, MotivoDenuncia.VIOLENCIA_MULHER -> TextosDenunciaUrgente.motivo(motivo)
     }
 }

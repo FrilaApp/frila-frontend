@@ -3,8 +3,12 @@ package br.com.frila.core.rede
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.isSuccess
 import io.ktor.http.contentType
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /** Denúncia, bloqueio e equipe de confiança: listar, remover e sair (RF26/RF18/RN16/RN13, UC17/UC11). */
 class ServicoConfianca(private val provedorDeCliente: () -> ClienteSupabase) {
@@ -38,6 +42,27 @@ class ServicoConfianca(private val provedorDeCliente: () -> ClienteSupabase) {
             setBody(BloquearDto(alvoTipo = alvoTipo, alvoId = alvoId))
         }
         return cliente.corpoOuErro(resposta)
+    }
+
+    /**
+     * [bloquear] de quem viu a frase da regra na tela: vai também `regra_do_bloqueio`, a versão da frase mostrada. O aceite nunca
+     * impede o bloqueio: num servidor sem o parâmetro (`404 PGRST202`), o pedido se repete uma vez sem ele.
+     */
+    suspend fun bloquearComRegra(alvoTipo: String, alvoId: String, regraDoBloqueio: String): BloqueioDto {
+        val resposta = cliente.http.post(cliente.urlRpc("bloquear")) {
+            contentType(ContentType.Application.Json)
+            setBody(
+                buildJsonObject {
+                    put("alvo_tipo", alvoTipo)
+                    put("alvo_id", alvoId)
+                    put("regra_do_bloqueio", regraDoBloqueio)
+                },
+            )
+        }
+        if (resposta.status.isSuccess()) return cliente.corpoOuErro(resposta)
+        val erro = cliente.erroDaResposta(resposta)
+        if (resposta.status == HttpStatusCode.NotFound && erro.codigoOriginal == "PGRST202") return bloquear(alvoTipo, alvoId)
+        throw erro
     }
 
     /**

@@ -420,6 +420,9 @@ data class ProtocoloDto(
     @SerialName("tipo") val tipo: String,
     @SerialName("criada_em") val criadaEm: String,
     @SerialName("prazo_resposta_ate") val prazoRespostaAte: String,
+    /** Só na denúncia de `conteudo_intimo` ou `violencia_mulher` (0.2.139). */
+    @SerialName("conteudo_oculto") val conteudoOculto: Boolean? = null,
+    @SerialName("decidir_ate") val decidirAte: String? = null,
 )
 
 /**
@@ -485,6 +488,10 @@ data class DenunciarDto(
     @EncodeDefault(EncodeDefault.Mode.NEVER) @SerialName("chamada_id") val chamadaId: String? = null,
     @EncodeDefault(EncodeDefault.Mode.NEVER) @SerialName("midia_id") val midiaId: String? = null,
     @EncodeDefault(EncodeDefault.Mode.NEVER) @SerialName("vaga_id") val vagaId: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) @SerialName("conteudo") val conteudo: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) @SerialName("papel") val papel: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) @SerialName("representacao") val representacao: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) @SerialName("parece_menor") val pareceMenor: String? = null,
 )
 
 /** Corpo de `POST /rest/v1/rpc/sair_da_equipe` (contrato 0.2.72, LGPD art. 18). */

@@ -134,7 +134,9 @@ import br.com.frila.feature.perfil.PerfilViewModel
 import br.com.frila.feature.perfil.PreparadorDeJpegDoAparelho
 import br.com.frila.feature.suporte.BloqueioDeAlvoViewModel
 import br.com.frila.feature.suporte.BloqueiosViewModel
+import br.com.frila.feature.suporte.AceiteDoBloqueio
 import br.com.frila.feature.suporte.DenunciaViewModel
+import br.com.frila.feature.suporte.VERSAO_DA_REGRA_DO_BLOQUEIO
 import br.com.frila.feature.turnos.AvaliacaoViewModel
 import br.com.frila.feature.turnos.contratante.AcompanhamentoContratanteViewModel
 import br.com.frila.feature.turnos.contratante.ContextoDoTurnoContratante
@@ -621,6 +623,9 @@ internal fun moduloFeaturesCom(
             enviarVagaId = vagaIdNaDenunciaAtivo,
             bloqueios = bloqueios,
             estadoSalvo = estadoSalvo,
+            recursoUrgente = { consultarConfiguracaoDoApp(get<GestorClienteKtor>().clienteAtual).recursos.denunciaUrgente },
+            vagaDoTurno = { turno -> get<ServicoTurnos>().listarMeusTurnos().firstOrNull { it.id == turno }?.vaga?.id },
+            aceite = aceiteDoBloqueio(get(), confianca, bloqueios),
         )
     }
     // GpINsbhj: o bloqueio avulso de quem chamou (chamada recebida) e, no item 187, do perfil público visto pela casa.
@@ -632,6 +637,7 @@ internal fun moduloFeaturesCom(
             alvoId = alvoId,
             bloquear = { tipo, id -> bloqueios.registrandoAposSucesso(tipo, id) { confianca.bloquear(tipo, id) } },
             bloqueios = bloqueios,
+            aceite = aceiteDoBloqueio(get(), confianca, bloqueios),
         )
     }
     viewModel { (estabelecimentoId: String) ->
@@ -1049,6 +1055,7 @@ internal fun moduloFeaturesCom(
             listar = confianca::listarBloqueios,
             desfazer = { tipo, id -> bloqueios.removendoAposSucesso(tipo, id) { confianca.desbloquear(tipo, id) } },
             bloquear = { tipo, id -> bloqueios.registrandoAposSucesso(tipo, id) { confianca.bloquear(tipo, id) } },
+            aceite = aceiteDoBloqueio(get(), confianca, bloqueios),
         )
     }
     viewModel { (estabelecimentoId: String, profissionalId: String) ->
@@ -1089,3 +1096,10 @@ internal fun moduloFeaturesCom(
 }
 
 val todosOsModulos = listOf(moduloSeguranca, moduloRede, moduloNotificacoes, moduloLocalizacao, moduloFeatures, moduloDestinoDaConta)
+
+private fun aceiteDoBloqueio(gestor: GestorClienteKtor, confianca: ServicoConfianca, bloqueios: BloqueiosDaSessao) = AceiteDoBloqueio(
+    ligado = { consultarAceiteDoBloqueio(gestor.clienteAtual) },
+    bloquear = { tipo, id ->
+        bloqueios.registrandoAposSucesso(tipo, id) { confianca.bloquearComRegra(tipo, id, VERSAO_DA_REGRA_DO_BLOQUEIO) }
+    },
+)

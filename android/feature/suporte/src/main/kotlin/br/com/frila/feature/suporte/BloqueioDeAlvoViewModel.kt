@@ -25,6 +25,8 @@ data class EstadoBloqueioDeAlvo(
     val bloqueado: Boolean = false,
     val erro: String? = null,
     val respostaPerdida: Boolean = false,
+    /** A frase da regra está no diálogo aberto (ou estava no que foi confirmado). */
+    val regraNoDialogo: Boolean = false,
 )
 
 /**
@@ -39,12 +41,15 @@ class BloqueioDeAlvoViewModel(
     /** O que a sessão já bloqueou (I1PonzKJ): a tela abre sabendo se este alvo já foi bloqueado. `null` ignora. */
     private val bloqueios: BloqueiosDaSessao? = null,
     escopo: CoroutineScope? = null,
+    private val aceite: AceiteDoBloqueio? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
 
     private val _estado = MutableStateFlow(EstadoBloqueioDeAlvo(bloqueado = bloqueios?.contem(alvoTipo, alvoId) == true))
     val estado: StateFlow<EstadoBloqueioDeAlvo> = _estado.asStateFlow()
+
+    private var regraLigada = false
 
     init {
         // O alvo pode ser bloqueado (ou desbloqueado) por outra tela enquanto esta existe, como a Denúncia aberta a partir da chamada
@@ -57,9 +62,18 @@ class BloqueioDeAlvoViewModel(
         }
     }
 
+    /** `recursos.aceite_do_bloqueio`. Quem chama é a tela, no escopo dela. */
+    suspend fun lerRegra() {
+        regraLigada = aceite?.let { noPrazo(it.ligado) } == true
+    }
+
     fun abrirDialogo() {
         _estado.update {
-            if (it.bloqueado || it.bloqueando) it else it.copy(dialogoAberto = true, erro = null, respostaPerdida = false)
+            if (it.bloqueado || it.bloqueando) {
+                it
+            } else {
+                it.copy(dialogoAberto = true, regraNoDialogo = regraLigada, erro = null, respostaPerdida = false)
+            }
         }
     }
 
@@ -74,7 +88,8 @@ class BloqueioDeAlvoViewModel(
         _estado.update { it.copy(dialogoAberto = false, bloqueando = true, erro = null, respostaPerdida = false) }
         return escopoDeTrabalho.launch {
             try {
-                bloquear(alvoTipo.chave, alvoId)
+                val pedir = aceite?.bloquear?.takeIf { atual.regraNoDialogo } ?: bloquear
+                pedir(alvoTipo.chave, alvoId)
                 _estado.update { it.copy(bloqueando = false, bloqueado = true) }
             } catch (_: TimeoutCancellationException) {
                 _estado.update { it.copy(bloqueando = false, respostaPerdida = true, erro = null) }

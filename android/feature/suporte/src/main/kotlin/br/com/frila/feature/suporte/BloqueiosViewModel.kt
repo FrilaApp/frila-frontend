@@ -42,6 +42,8 @@ data class EstadoTelaBloqueios(
     val bloqueandoDeNovo: Boolean = false,
     /** Tentou bloquear [desbloqueadoRecente] de novo, mas a resposta ou a releitura não confirmou o bloqueio. */
     val bloqueioDeNovoEmDuvida: Boolean = false,
+    /** `recursos.aceite_do_bloqueio`: a confirmação de bloquear de novo mostra a frase da regra. */
+    val regraLigada: Boolean = false,
 )
 
 /** O par (tipo, id) é o que identifica um bloqueio; o id sozinho pode se repetir entre profissional e estabelecimento. */
@@ -60,12 +62,19 @@ class BloqueiosViewModel(
     private val desfazer: suspend (alvoTipo: String, alvoId: String) -> BloqueioDto,
     private val bloquear: (suspend (alvoTipo: String, alvoId: String) -> BloqueioDto)? = null,
     escopo: CoroutineScope? = null,
+    private val aceite: AceiteDoBloqueio? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
 
     private val _estado = MutableStateFlow(EstadoTelaBloqueios())
     val estado: StateFlow<EstadoTelaBloqueios> = _estado.asStateFlow()
+
+    /** `recursos.aceite_do_bloqueio`. Quem chama é a tela, no escopo dela. */
+    suspend fun lerRegra() {
+        val ligada = aceite?.let { noPrazo(it.ligado) } == true
+        _estado.update { it.copy(regraLigada = ligada) }
+    }
 
     private var carregando = false
     private var leitura = 0
@@ -227,10 +236,10 @@ class BloqueiosViewModel(
     }
 
     /** T13 (profissional): bloqueia de novo o estabelecimento recém-desbloqueado e relê a lista no servidor. */
-    fun bloquearDeNovo(): Job {
+    fun bloquearDeNovo(mostrouRegra: Boolean = false): Job {
         val atual = _estado.value
         val item = atual.desbloqueadoRecente ?: return escopoDeTrabalho.launch { }
-        val acaoBloquear = bloquear ?: return escopoDeTrabalho.launch { }
+        val acaoBloquear = aceite?.bloquear?.takeIf { mostrouRegra } ?: bloquear ?: return escopoDeTrabalho.launch { }
         if (carregando || atual.bloqueandoDeNovo || atual.desbloqueando != null || atual.atualizando) {
             return escopoDeTrabalho.launch { }
         }

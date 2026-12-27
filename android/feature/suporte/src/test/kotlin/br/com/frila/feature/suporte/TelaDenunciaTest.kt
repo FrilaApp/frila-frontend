@@ -138,7 +138,7 @@ class TelaDenunciaTest {
         }
 
         conferir()
-        MotivoDenuncia.entries.forEach { motivo ->
+        MotivoDenuncia.COMUNS.forEach { motivo ->
             rule.onNodeWithText(TextosSuporte.nome(motivo)).performScrollTo().performClick()
             conferir()
         }
@@ -159,7 +159,7 @@ class TelaDenunciaTest {
     fun motivosSaoUmGrupoDeRadioSemNenhumMarcadoEComAlvoMinimo() {
         montar()
 
-        MotivoDenuncia.entries.forEach { motivo ->
+        MotivoDenuncia.COMUNS.forEach { motivo ->
             rule.onNodeWithText(TextosSuporte.nome(motivo))
                 .performScrollTo()
                 .assertHeightIsAtLeast(FrilaMetricas.alvoMinimo)

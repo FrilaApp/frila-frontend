@@ -2,6 +2,7 @@ package br.com.frila.feature.suporte
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -42,6 +43,7 @@ fun AcoesDeSeguranca(
     tagBase: String = "seguranca",
 ) {
     val estado by viewModel.estado.collectAsState()
+    LaunchedEffect(viewModel) { viewModel.lerRegra() }
     AcoesDeSeguranca(
         nome = nome,
         estado = estado,
@@ -125,6 +127,7 @@ fun AcoesDeSeguranca(
         DialogoDeConfirmacao(
             titulo = TextosSuporte.BLOQUEIO_TITULO,
             mensagem = TextosSuporte.efeitoBloqueio(alvoTipo),
+            comRegraDoBloqueio = estado.regraNoDialogo,
             textoConfirmar = TextosSuporte.BLOQUEIO_CONFIRMAR,
             aoConfirmar = aoConfirmarBloqueio,
             textoCancelar = TextosSuporte.CANCELAR,
