@@ -19,6 +19,9 @@ export const contratanteModeracao = {
   soBloquear: "Só bloquear, sem denunciar",
   sobreBloquear:
     "Vocês não voltam a se cruzar em notificações, listas ou candidaturas. O bloqueio vale para todo o estabelecimento e você pode desfazer quando quiser.",
+  // Com o aceite do bloqueio ligado no servidor. Texto exato: não mude sem pedir.
+  sobreBloquearComAceite:
+    "Enquanto o bloqueio durar, vocês não se cruzam em novas vagas, buscas, candidaturas e chamadas. O bloqueio vale para todos os estabelecimentos em que você está na equipe, enquanto você estiver nela. Outra pessoa da equipe também pode desfazer.",
   enviando: "Enviando…",
   // "{protocolo}" é trocado pelo protocolo curto; quando vem `prazo_resposta_ate`, mostra a data do servidor.
   denunciaEnviada: "Denúncia enviada. Protocolo {protocolo}. A Equipe Frila vai analisar.",
