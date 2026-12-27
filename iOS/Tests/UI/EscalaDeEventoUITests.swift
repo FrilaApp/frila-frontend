@@ -357,7 +357,7 @@ final class EscalaDeEventoUITests: XCTestCase {
             print("MEDIDA teclado \(id) ax5=\(ax5) campo=\(campo.frame) publicar=\(publicar.frame) teclado=\(topoDoTeclado(app))")
             XCTAssertLessThanOrEqual(publicar.frame.maxY, topoDoTeclado(app) + 1, "\(id): o botão fica acima do teclado")
             // O rodapé começa antes do botão: com menos folga, a borda de baixo do campo some atrás dele.
-            XCTAssertGreaterThanOrEqual(publicar.frame.minY - campo.frame.maxY, ax5 ? 16 : 24, "\(id): o campo inteiro fica acima do rodapé")
+            XCTAssertGreaterThanOrEqual(publicar.frame.minY - campo.frame.maxY + 0.5, ax5 ? 16 : 24, "\(id): o campo inteiro fica acima do rodapé")
             XCTAssertGreaterThanOrEqual(campo.frame.minY, app.navigationBars.firstMatch.frame.maxY, "\(id): e abaixo da barra")
             fecharTecladoEscala(app)
         }

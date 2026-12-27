@@ -12,6 +12,16 @@ public struct TelaPublicarEscala: View {
         case responsavel(UUID)
         case traje(UUID)
         case observacoes(UUID)
+
+        /// O ponto da rolagem logo abaixo do campo.
+        var alvo: String {
+            switch self {
+            case .nome: "escrita-nome"
+            case let .responsavel(id): "escrita-responsavel-\(id.uuidString)"
+            case let .traje(id): "escrita-traje-\(id.uuidString)"
+            case let .observacoes(id): "escrita-observacoes-\(id.uuidString)"
+            }
+        }
     }
 
     private static let idDoAviso = "escala-aviso"
@@ -99,10 +109,9 @@ public struct TelaPublicarEscala: View {
             .scrollDismissesKeyboard(.interactively)
             .disabled(modelo.enviando)
             .rodapeAncorado { rodape }
-            // O botão preso não conta para o sistema no iOS 27: digitando o valor, a folha segue o campo.
-            .frilaSegueAEscrita(leitor, escrevendo: !valoresEmEdicao.isEmpty,
-                                texto: modelo.vagas.first { valoresEmEdicao.contains($0.id) }?.valorTexto ?? "",
-                                alvo: "valor-\(valoresEmEdicao.first?.uuidString ?? "")", cursorSempreNoFim: true)
+            // O sistema não conta o rodapé preso ao levar o campo à vista: digitando, a folha segue o campo.
+            .frilaSegueAEscrita(leitor, escrevendo: escrita != nil, texto: escrita?.texto ?? "", alvo: escrita?.alvo ?? "",
+                                cursorSempreNoFim: !valoresEmEdicao.isEmpty)
             // Cada tentativa que termina com mensagem (mesmo repetida): rola até ela e leva o foco de acessibilidade para ela.
             .onChange(of: modelo.avisosDaAcao) {
                 foco = nil
@@ -124,6 +133,21 @@ public struct TelaPublicarEscala: View {
         }
         .sheet(item: $editandoHorario) { alvo in
             folhaDeHorario(alvo)
+        }
+    }
+
+    /// O campo em que se escreve agora: o texto dele e onde a rolagem para.
+    private var escrita: (texto: String, alvo: String)? {
+        func texto(_ id: UUID, _ caminho: KeyPath<VagaDoFormularioDaEscala, String>) -> String {
+            modelo.vagas.first { $0.id == id }?[keyPath: caminho] ?? ""
+        }
+        if let id = valoresEmEdicao.first { return (texto(id, \.valorTexto), "valor-\(id.uuidString)") }
+        guard let foco else { return nil }
+        return switch foco {
+        case .nome: (modelo.nome, foco.alvo)
+        case let .responsavel(id): (texto(id, \.responsavelLocal), foco.alvo)
+        case let .traje(id): (texto(id, \.traje), foco.alvo)
+        case let .observacoes(id): (texto(id, \.observacoes), foco.alvo)
         }
     }
 
@@ -157,6 +181,7 @@ public struct TelaPublicarEscala: View {
                     .disabled(modelo.camposBloqueados)
                     .accessibilityIdentifier("escala-nome")
             }
+            .frilaAlvoDaUltimaLinha(Foco.nome.alvo)
 
             campo(rotulo: nil, erro: modelo.erros.evento[.data], id: "escala-erro-data") {
                 linhaDeSeletor(TextosDaEscala.data) { seletorDoDia.disabled(modelo.camposBloqueados) }
@@ -285,6 +310,7 @@ public struct TelaPublicarEscala: View {
                     .disabled(modelo.camposBloqueados)
                     .accessibilityIdentifier("escala-responsavel-\(indice)")
             }
+            .frilaAlvoDaUltimaLinha(Foco.responsavel(vaga.id).alvo)
 
             FrilaGrupoDeLinhas(verbatim: TextosPublicarVaga.inclusos, linhasComIcone: false) {
                 interruptor(TextosPublicarVaga.refeicao, ligado: ligacao(vaga.id, \.refeicao), id: "escala-refeicao-\(indice)")
@@ -302,6 +328,7 @@ public struct TelaPublicarEscala: View {
                     .disabled(modelo.camposBloqueados)
                     .accessibilityIdentifier("escala-traje-\(indice)")
             }
+            .frilaAlvoDaUltimaLinha(Foco.traje(vaga.id).alvo)
 
             campo(rotulo: TextosPublicarVaga.observacoes, erro: erros[.observacoes], id: "escala-erro-observacoes-\(indice)") {
                 CampoFrila(verbatim: TextosDaEscala.opcional, texto: ligacao(vaga.id, \.observacoes), emFoco: foco == .observacoes(vaga.id))
@@ -313,6 +340,7 @@ public struct TelaPublicarEscala: View {
                     .disabled(modelo.camposBloqueados)
                     .accessibilityIdentifier("escala-observacoes-\(indice)")
             }
+            .frilaAlvoDaUltimaLinha(Foco.observacoes(vaga.id).alvo)
 
             if modelo.podeRemoverVaga {
                 Button(TextosDaEscala.remover) { modelo.removerVaga(id: vaga.id) }
