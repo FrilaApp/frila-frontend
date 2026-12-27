@@ -11,7 +11,7 @@ export const foraDaArea = (resposta: Resposta<unknown>) => resposta.tipo === "re
 export const lerCaso = (porta: Porta, id: string) => chamarArea<VisaoDoCaso>(porta.ambiente, porta.acesso, "caso", { id });
 
 /** Recusas que têm frase própria na tela, com o mesmo nome do código. */
-const RECUSAS_COM_FRASE = ["caso_mudou", "ja_oculto", "nao_oculto", "vaga_nao_se_oculta", "conteudo_em_denuncia", "previa_mudou", "acao_nao_cabe"] as const;
+const RECUSAS_COM_FRASE = ["caso_mudou", "ja_oculto", "nao_oculto", "vaga_nao_se_oculta", "conteudo_em_denuncia", "previa_mudou", "acao_nao_cabe", "sem_medida", "falta_exige_medida"] as const;
 
 /**
  * O que os envios de um caso têm em comum depois da recusa. `null`: rota que não existe. A recusa que tira o caso da

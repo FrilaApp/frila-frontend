@@ -45,6 +45,8 @@ export type CasoNaTela =
       ocultar: false | "vaga" | "qual_vaga";
       /** O que está fora do ar por decisão da equipe nas vagas deste caso. */
       ocultado: { vaga: string; oQue: "vaga" | "texto"; rotulo: string; desde: string }[];
+      /** Dá para decidir e encerrar, e o que o primeiro passo precisa saber. */
+      encerrar: false | { faltaParada: boolean; houveMedida: boolean; pedePerigo: boolean; perigoMarcado: boolean };
       suspensao: { quando: string; motivo: string } | null;
       feito: { hora: string; texto: string }[];
     })
@@ -68,6 +70,14 @@ function cabeOcultar(caso: CasoAberto): false | "vaga" | "qual_vaga" {
   if (conteudo?.turno) return false;
   if (conteudo?.vaga) return caso.ocultado?.length ? false : "vaga";
   return caso.denunciado?.papel === "estabelecimento" && (conteudo?.de_que_se_trata ?? "texto_vaga") === "texto_vaga" ? "qual_vaga" : false;
+}
+
+/** Foto e contestação têm outro caminho; imagem íntima e violência contra a mulher são de retirar ou manter. */
+function cabeEncerrar(caso: CasoAberto) {
+  if (caso.tipo !== "denuncia" || caso.caminho === "foto" || caso.motivo === "conteudo_intimo" || caso.motivo === "violencia_mulher") return false;
+  // Nos outros motivos a linha do 190 já vai sempre.
+  const pedePerigo = (caso.motivo === "discriminacao" || caso.motivo === "outro") && caso.perigo_no_relato !== true;
+  return { faltaParada: caso.falta_parada, houveMedida: caso.houve_medida, pedePerigo, perigoMarcado: caso.perigo_no_relato === true };
 }
 
 /** O que foi feito, e como está o último e-mail daquela ação. */
@@ -155,6 +165,7 @@ export function casoNaTela(visao: VisaoDoCaso, agora: Date): CasoNaTela {
     casa: visao.conteudo?.vaga?.casa ?? (denunciado?.papel === "estabelecimento" ? denunciado.nome : null),
     temVaga: Boolean(visao.conteudo?.vaga),
     ocultar: cabeOcultar(visao),
+    encerrar: cabeEncerrar(visao),
     ocultado: (visao.ocultado ?? []).map((item) => ({
       vaga: item.vaga,
       oQue: item.o_que,

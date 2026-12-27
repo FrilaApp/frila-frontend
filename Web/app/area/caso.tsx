@@ -156,7 +156,8 @@ function QuemDenunciou({ envio }: { envio: EnvioDoCaso }) {
   );
 }
 
-function Passar({ versao, envio, aoDizerQueConhece }: { versao: string; envio: EnvioDoCaso; aoDizerQueConhece: () => void }) {
+/** `secundario`: há outro botão laranja na tela. */
+function Passar({ versao, envio, aoDizerQueConhece, secundario }: { versao: string; envio: EnvioDoCaso; aoDizerQueConhece: () => void; secundario: boolean }) {
   const { pathname } = useLocation();
   const [porQue, setPorQue] = useState("");
   const erro = envio.caiu ? undefined : envio.resposta?.erro;
@@ -195,7 +196,7 @@ function Passar({ versao, envio, aoDizerQueConhece }: { versao: string; envio: E
           disabled={envio.enviando}
           // Um instante depois do clique: o formulário precisa estar na página quando o navegador o envia.
           onClick={porQue === "conheco" ? () => void setTimeout(aoDizerQueConhece, 0) : undefined}
-          className={botao}
+          className={secundario ? botaoSecundario : botao}
         >
           {envio.enviando && envio.enviado === "passar" ? textosDaArea.enviando : t.passar}
         </button>
@@ -293,7 +294,8 @@ function Aberto({ caso, envio, aoDizerQueConhece, rascunho }: { caso: Extract<Ca
           <h2 className="text-xl font-bold">{t.oQueFazer}</h2>
           {caso.foto ? <p>{t.fotoSemDecisao}</p> : null}
           <NoAr caso={caso} envio={envio} rascunho={rascunho} />
-          <Passar versao={caso.versao} envio={envio} aoDizerQueConhece={aoDizerQueConhece} />
+          {caso.encerrar ? <Abrir intencao="abrir_encerrar" rotulo={textosDaArea.acoes.encerrar} envio={envio} estilo={botao} campos={{}} /> : null}
+          <Passar versao={caso.versao} envio={envio} aoDizerQueConhece={aoDizerQueConhece} secundario={Boolean(caso.encerrar)} />
           {caso.contestacao ? null : <Abrir intencao="abrir_separar" rotulo={textosDaArea.acoes.crianca} envio={envio} estilo={link} campos={rascunho?.o_que_viu ? { o_que_viu: rascunho.o_que_viu } : {}} />}
           {caso.feito.length > 0 ? (
             <Secao titulo={t.jaFez}>
@@ -355,7 +357,7 @@ function Abrir({ intencao, rotulo, envio, estilo, campos, qualVaga = false }: { 
 function NoAr({ caso, envio, rascunho }: { caso: Extract<CasoNaTela, { situacao: "comigo" }>; envio: EnvioDoCaso; rascunho?: Campos }) {
   const acoes = textosDaArea.acoes;
   // O que sobrou de uma ação não entra no formulário de outra.
-  const deOcultar = rascunho && !rascunho.por_que && !rascunho.o_que_viu ? rascunho : {};
+  const deOcultar = rascunho && !rascunho.por_que && !rascunho.o_que_viu && !rascunho.conclusao ? rascunho : {};
   return (
     <>
       {caso.ocultar ? <Abrir intencao="abrir_ocultar" rotulo={acoes.abrirOcultar} envio={envio} estilo={botaoSecundario} campos={deOcultar} qualVaga={caso.ocultar === "qual_vaga"} /> : null}

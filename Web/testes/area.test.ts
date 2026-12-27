@@ -379,6 +379,8 @@ describe("ação sobre um caso que não deu para ler", () => {
     ["reexibir", {}, { intencao: "abrir_reexibir", versao: "8", vaga: "v-1", o_que: "vaga", por_que: escrito.frase }],
     ["reexibir sem resposta", { "caso/reexibir": null }, { intencao: "reexibir", confirmacao: "c1", versao: "8", vaga: "v-1", o_que: "vaga", por_que: escrito.frase }],
     ["separar", {}, { intencao: "abrir_separar", versao: "8", o_que_viu: escrito.frase }],
+    ["encerrar: mudar", {}, { intencao: "abrir_encerrar", versao: "8", conclusao: "descumpriu", frase: escrito.frase }],
+    ["encerrar: erro de campo", {}, { intencao: "conferir_encerrar", versao: "8", frase: escrito.frase }],
   ];
 
   it.each(CAMINHOS)("%s: com o caso comigo a página leva o que foi escrito; sem leitura, não leva", async (_caminho, mais, envio) => {
@@ -406,6 +408,62 @@ describe("a dúvida do separar, no endereço", () => {
     expect(lida.data).toEqual({ titulo, tela: "separar_em_duvida" });
     expect(lida.init.headers["Set-Cookie"]).toContain("__Host-frila-passado=; ");
     expect(lida.init.headers["Set-Cookie"]).toContain("Max-Age=0");
+  });
+});
+
+describe("o caso encerrado", () => {
+  it.each([
+    ["a resposta saindo", "E-na_fila-1302", "na_fila", false],
+    ["sem envio pelo Frila", "E-a_mao-1302", "a_mao", true],
+    ["com o envio falhado", "E-falhou-1302", "falhou", true],
+  ] as const)("a fila diz a hora e %s", async (_caso, valor, situacao, destaque) => {
+    const request = new Request("https://frilabr.com/app/equipe", { headers: { Cookie: `__Host-frila-passado=${valor}` } });
+    const lida = (await outras.loader({ context: contexto(), params: { "*": "equipe" }, request } as never)) as unknown as { data: object; init: { headers: Record<string, string> } };
+    expect(lida.data).toMatchObject({ tela: "fila", encerrado: { hora: "13:02", situacao } });
+    expect(lida.init.headers["Set-Cookie"]).toContain("Max-Age=0");
+    const fila = html(lida.data);
+    expect(fila).toContain("Caso encerrado às 13:02");
+    expect(fila).toContain(t.acoes.respostaDepois[situacao]);
+    expect(fila.includes('class="erro-geral"')).toBe(destaque);
+  });
+
+  it("em dúvida, o endereço da fila mostra a tela neutra, sem nada do caso", async () => {
+    respostas.caso = de("caso", "comigo_de_vaga");
+    const seguinte = await pagina("equipe?aviso=encerrar-em-duvida", true, undefined, "__Host-frila-passado=E-na_fila-1302");
+    expect(seguinte.corpo).toContain(t.acoes.encerrarDuvida.titulo);
+    expect(seguinte.corpo).not.toContain("Caso encerrado às");
+    expect(seguinte.corpo).not.toContain((de("caso", "comigo_de_vaga").corpo as { protocolo_curto: string }).protocolo_curto);
+  });
+});
+
+describe("a dúvida vence o código, o termo e o sucesso de outra aba", () => {
+  const AVISOS = ["ocultar", "reexibir", "separar", "encerrar"].flatMap((acao) => ["precisa_codigo", "termo_pendente"].map((falta) => [acao, falta] as const));
+
+  const ID = "3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1";
+  const MARCA = "FraseQueNaoPodeSobrar";
+
+  it.each(AVISOS)("%s, com %s: a tela neutra primeiro, e a entrada depois", async (acao, falta) => {
+    respostas.entrada = de("entrada", falta === "precisa_codigo" ? "precisa_de_codigo" : "texto_novo");
+    const request = new Request(`https://frilabr.com/app/equipe?aviso=${acao}-em-duvida`, { headers: { Cookie: "__Host-frila-passado=2-1140" } });
+    const lida = (await outras.loader({ context: contexto(), params: { "*": "equipe" }, request } as never)) as unknown as { data: object; init: { headers: Record<string, string> } };
+    expect(lida.data).toEqual({ titulo, tela: `${acao}_em_duvida` });
+    expect(lida.init.headers["Set-Cookie"]).toContain("Max-Age=0");
+    // Dali, a fila abre na entrada.
+    await expect(carregar()).resolves.toMatchObject({ tela: falta === "precisa_codigo" ? "codigo" : "termo" });
+  });
+
+  it("sem JavaScript, o motivo de outra conclusão não chega à conferência", async () => {
+    respostas.caso = de("caso", "comigo_de_turno");
+    const motivo = `${MARCA} a vaga pede experiência, e isso é permitido`;
+    const passo = await pagina(`equipe/${ID}`, true, { intencao: "abrir_encerrar", conclusao: "nao_descumpriu", frase: motivo });
+    expect(passo.corpo).toContain('<input type="hidden" name="conclusao_antes" value="nao_descumpriu"/>');
+    expect(passo.corpo).toContain(`<input type="hidden" name="frase_antes" value="${motivo}"/>`);
+    const trocada = await pagina(`equipe/${ID}`, true, { intencao: "conferir_encerrar", versao: "8", conclusao: "nao_confirmado", frase: motivo, conclusao_antes: "nao_descumpriu", frase_antes: motivo });
+    expect(trocada.status).toBe(200);
+    expect(trocada.corpo).toContain(t.acoes.motivoApagado);
+    // Só o que vai dentro da página desenhada: os dados dela repetem o resto.
+    expect(trocada.corpo.slice(0, trocada.corpo.indexOf("<script"))).not.toContain(motivo);
+    expect(operacoes()).not.toContain("caso/encerrar/conferir");
   });
 });
 

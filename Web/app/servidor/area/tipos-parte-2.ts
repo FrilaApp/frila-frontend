@@ -6,8 +6,8 @@ export type OQueOculta = "vaga" | "texto";
 export type Envio = "automatico" | "a_mao" | "sem_destinatario" | "nenhum";
 export type SituacaoDoEmail = "na_fila" | "enviado" | "falhou" | "sem_confirmacao" | "a_mao" | "sem_destinatario" | "cancelado";
 
-export type EmailPrevisto = { para: "quem_publicou"; tipo: "ocultacao" | "volta"; assunto: string; texto: string };
-export type EmailDaAcao = { para: "quem_publicou"; tipo: "ocultacao" | "volta"; situacao: SituacaoDoEmail };
+export type EmailPrevisto = { para: "quem_publicou" | "quem_denunciou"; tipo: "ocultacao" | "volta" | "resposta" | "informacao"; assunto: string; texto: string };
+export type EmailDaAcao = { para: EmailPrevisto["para"]; tipo: EmailPrevisto["tipo"]; situacao: SituacaoDoEmail };
 export type VagaDoCaso = { id: string; funcao: string; inicio: string; observacoes: string | null };
 export type Ocultado = { vaga: string; o_que: OQueOculta; em: string; funcao: string; inicio: string };
 export type VagaNaPrevia = { id: string; funcao: string; inicio: string; confirmados: number; candidaturas_pendentes: number };
