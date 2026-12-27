@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import br.com.frila.core.designsystem.componentes.AvisoFrila
 import br.com.frila.core.designsystem.componentes.BotaoPrimario
+import br.com.frila.core.designsystem.componentes.BotaoSecundario
 import br.com.frila.core.designsystem.componentes.CampoDeBusca
 import br.com.frila.core.designsystem.componentes.ChipFrila
 import br.com.frila.core.designsystem.componentes.EstadoVazio
@@ -54,6 +55,8 @@ fun TelaPontoBase(
         aoAlternarFuncao = viewModel::alternarFuncao,
         aoSalvar = { viewModel.salvar() },
         aoVoltar = aoVoltar,
+        aoMudarConsultaEndereco = viewModel::aoMudarConsultaEndereco,
+        aoBuscarEndereco = { viewModel.buscarEndereco() },
         modifier = modifier,
     )
 }
@@ -72,6 +75,8 @@ fun ConteudoPontoBase(
     aoSalvar: () -> Unit,
     aoVoltar: () -> Unit,
     modifier: Modifier = Modifier,
+    aoMudarConsultaEndereco: (String) -> Unit = {},
+    aoBuscarEndereco: () -> Unit = {},
 ) {
     val cores = FrilaTema.cores
     var busca by remember { mutableStateOf("") }
@@ -128,6 +133,44 @@ fun ConteudoPontoBase(
                                 selecionado = funcao.id in estado.funcoesEscolhidas,
                                 aoClicar = { aoAlternarFuncao(funcao.id) },
                             )
+                        }
+                    }
+                }
+            }
+
+            if (estado.buscaEnderecoDisponivel) {
+                Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
+                    RotuloDeGrupo(TextosPontoBase.ENDERECO)
+                    CampoDeBusca(
+                        texto = estado.consultaEndereco,
+                        aoMudar = aoMudarConsultaEndereco,
+                        dica = TextosPontoBase.BUSCAR_ENDERECO,
+                        modifier = Modifier.testTag("ponto-base-busca-endereco"),
+                    )
+                    BotaoSecundario(
+                        texto = if (estado.buscandoEndereco) TextosPontoBase.BUSCANDO_ENDERECO else TextosPontoBase.BOTAO_BUSCAR_ENDERECO,
+                        aoClicar = aoBuscarEndereco,
+                        habilitado = !estado.buscandoEndereco && estado.consultaEndereco.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth().testTag("ponto-base-botao-buscar-endereco"),
+                    )
+                    estado.erroBuscaEndereco?.let {
+                        MensagemJuntoAoBotao(it, modifier = Modifier.testTag("ponto-base-erro-busca-endereco"))
+                    }
+                    if (estado.buscaEnderecoRealizada && estado.erroBuscaEndereco == null && estado.sugestoesEndereco.isEmpty()) {
+                        Text(TextosPontoBase.SEM_ENDERECO_ENCONTRADO, style = FrilaTipo.apoio, color = cores.tintaSuave)
+                    }
+                    if (estado.sugestoesEndereco.isNotEmpty()) {
+                        RotuloDeGrupo(TextosPontoBase.SUGESTOES_ENDERECO)
+                        FrilaGrupoDeLinhas {
+                            for (sugestao in estado.sugestoesEndereco) {
+                                linha {
+                                    FrilaLinhaDeOpcao(
+                                        titulo = sugestao.nome,
+                                        marcada = sugestao == estado.escolhida,
+                                        aoClicar = { aoEscolher(sugestao) },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
