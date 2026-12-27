@@ -453,6 +453,21 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
       </main>
     );
   }
+  // Separar sem confirmação (sem resposta, ou a conexão caiu no envio): o caso pode ter saído da área. Nada dele é
+  // desenhado de novo, nem o que foi escrito.
+  if (dados.tela === "separar_em_duvida" || (caiu && enviado === "separar")) {
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
+        <Topo aoSair={sair.tocar} />
+        <ErroGeral titulo={t.acoes.separarDuvida.titulo} focar={resposta ?? dados}>
+          <p>{t.acoes.separarDuvida.corpo}</p>
+        </ErroGeral>
+        <Link to="/equipe" className={botao}>
+          {t.caso.voltar}
+        </Link>
+      </main>
+    );
+  }
   // Depois do envio que pediu o código, ou enquanto o reenvio ainda espera, o passo é digitar.
   const digitando = dados.tela === "codigo" && (resposta?.passo === "digitar" || dados.reenviar > 0);
   const indoPara = navegacao.state === "loading" && navegacao.location.pathname !== pathname ? navegacao.location.pathname : null;

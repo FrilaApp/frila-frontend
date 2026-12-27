@@ -296,8 +296,10 @@ export const textosDaArea = {
     paraConfirmar: "Para confirmar, escreva SEPARAR",
     separarOCaso: "Separar o caso",
     separando: "Separando…",
-    separarNaFila: "Confira na fila: se o caso sumiu, a separação foi feita. Aí avise quem cuida do roteiro próprio.",
-    separarDuvida: { titulo: "Não deu para confirmar se o caso foi separado", corpo: "Se o caso sumiu da fila, a separação foi feita. Tocar em Separar o caso de novo não separa duas vezes." },
+    separarDuvida: {
+      titulo: "Não deu para confirmar se o caso foi separado",
+      corpo: "Volte à fila. Se o caso ainda estiver lá, abra e separe de novo. Se não estiver, ele foi separado ou outra pessoa já cuidou dele. Na dúvida, avise agora quem cuida do servidor.",
+    },
     separado: "Caso separado às {hora}",
     separadoCorpo: "Ele saiu desta área. Avise agora quem cuida do roteiro próprio, sem contar detalhes na mensagem.",
     nadaSaiu: "Nada saiu do ar. Fale na hora com quem cuida do servidor.",

@@ -375,17 +375,6 @@ function NoAr({ caso, envio, rascunho }: { caso: Extract<CasoNaTela, { situacao:
   );
 }
 
-/** Separar sem resposta e sem o passo guardado: não há o que reenviar, e a fila diz o resto. */
-function SeparacaoEmDuvida({ resposta }: { resposta?: RetornoDaArea }) {
-  const acoes = textosDaArea.acoes;
-  return (
-    <ErroGeral titulo={acoes.separarDuvida.titulo} focar={resposta}>
-      <p>{acoes.separarNaFila}</p>
-      {naFila}
-    </ErroGeral>
-  );
-}
-
 /** A caixa do que impediu ou interrompeu. `null` quando não houve nada. */
 export function aviso(caso: CasoNaTela | null, envio: EnvioDoCaso): { titulo: string; corpo: string; saida?: ReactNode } | null {
   const caiuEm = envio.caiu ? envio.enviado : null;
@@ -408,7 +397,6 @@ export function aviso(caso: CasoNaTela | null, envio: EnvioDoCaso): { titulo: st
   if (caiuEm?.startsWith("conferir_") || erro === "conferir_sem_resposta") return acoes.naoConferiu;
   if (caiuEm === "ocultar" || erro === "ocultar_sem_resposta") return { ...acoes.ocultarDuvida, saida: <VerComoEsta /> };
   if (caiuEm === "reexibir" || erro === "reexibir_sem_resposta") return { ...acoes.reexibirDuvida, saida: <VerComoEsta /> };
-  if (caiuEm === "separar") return acoes.separarDuvida;
   if (erro && erro in acoes.recusas) return acoes.recusas[erro as keyof typeof acoes.recusas];
   return null;
 }
@@ -474,8 +462,7 @@ export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: En
   // Na queda, a resposta anterior não volta: o passo aberto fica guardado aqui, com o que foi escrito.
   const passo = useRef<AcaoNaTela | undefined>(undefined);
   if (envio.resposta?.acao) passo.current = envio.resposta.acao;
-  // Separar sem resposta pode vir sem o passo (o caso já não abre): o que foi escrito é o que esta tela guardou.
-  else if (!envio.caiu && envio.resposta?.erro !== "separar_sem_resposta") passo.current = undefined;
+  else if (!envio.caiu) passo.current = undefined;
   if (envio.resposta?.talvezPassou || (envio.caiu && envio.enviado === "passar")) talvezPassou.current = true;
   // Recusado e com a releitura ainda no ar, o "comigo" que está na tela é de antes: quem perdeu o caso perde na hora.
   if (caso?.situacao === "comigo" && !(navegacao.state === "loading" && erro === "nao_esta_com_voce")) {
@@ -492,13 +479,6 @@ export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: En
   const conhece = useRef(false);
   if (tocou || envio.resposta?.conheco || (noAr?.get("intencao") === "passar" && noAr.get("por_que") === "conheco")) conhece.current = true;
 
-  // Separar sem resposta: o caso pode já não abrir, então isto vem antes do resto.
-  if (envio.resposta?.erro === "separar_sem_resposta") {
-    const aberto = passo.current;
-    const repetir = aberto?.repetir ?? aberto?.previa;
-    if (aberto && repetir) return <TelaDaAcao caso={caso?.situacao === "comigo" ? caso : null} acao={{ ...aberto, repetir }} envio={envio} aviso={null} voltar={<Voltar />} />;
-    return <SeparacaoEmDuvida resposta={envio.resposta} />;
-  }
   if (caso?.situacao === "encerrado")
     return (
       <>

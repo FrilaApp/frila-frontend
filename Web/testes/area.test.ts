@@ -71,7 +71,7 @@ const carregar = (caminho = "equipe", comSessao = true) => outras.loader(argumen
 const agir = (campos: Record<string, string>, caminho = "equipe", comSessao = true) => outras.action(argumentos(contexto(comSessao), caminho, campos));
 const naoEncontrado = { init: { status: 404 } };
 /** A resposta inteira do servidor da web: a raiz, a entrada e a rota do fim, sem as demais. */
-async function pagina(caminho: string, comSessao = true, envio?: Record<string, string>) {
+async function pagina(caminho: string, comSessao = true, envio?: Record<string, string>, maisCookie = "") {
   const componente = (tela: unknown) => UNSAFE_withComponentProps(tela as never);
   const rotas: Record<string, { id: string; parentId?: string; path: string; module: Record<string, unknown> }> = {
     root: { id: "root", path: "", module: { ...root, default: componente(root.default), ErrorBoundary: UNSAFE_withErrorBoundaryProps(root.ErrorBoundary) } },
@@ -81,7 +81,7 @@ async function pagina(caminho: string, comSessao = true, envio?: Record<string, 
   const manifesto = Object.fromEntries(Object.entries(rotas).map(([id, rota]) => [id, { id, parentId: rota.parentId, path: rota.path, module: `/app/${id}.js`, imports: [], css: [], hasLoader: Boolean(rota.module.loader), hasAction: Boolean(rota.module.action), hasErrorBoundary: Boolean(rota.module.ErrorBoundary) }]));
   const atender = createRequestHandler({ entry: { module: entry }, routes: rotas, assets: { version: "teste", url: "/app/manifest.js", routes: manifesto, entry: { module: "/app/entry.js", imports: [] } }, basename: "/app", publicPath: "/app/", assetsBuildDirectory: "", future: {}, ssr: true, isSpaMode: false, prerender: [], routeDiscovery: { mode: "initial", manifestPath: "/__manifest" } } as never, "test");
   const cookie = cookiesDaSessao({ access_token: `a.${btoa(JSON.stringify({ sub: "11111111-1111-4111-8111-111111111111", exp: Math.floor(Date.now() / 1000) + 3600 }))}.b`, refresh_token: "r", expires_in: 3600, token_type: "bearer" }, true).map((linha) => linha.split(";")[0]).join("; ");
-  const resposta = await atender(new Request(`https://frilabr.com/app/${caminho}`, { headers: { ...(comSessao ? { Cookie: cookie } : {}), ...(envio ? { Origin: "https://frilabr.com" } : {}) }, ...(envio ? { method: "POST", body: new URLSearchParams(envio) } : {}) }));
+  const resposta = await atender(new Request(`https://frilabr.com/app/${caminho}`, { headers: { ...(comSessao ? { Cookie: [cookie, maisCookie].filter(Boolean).join("; ") } : {}), ...(envio ? { Origin: "https://frilabr.com" } : {}) }, ...(envio ? { method: "POST", body: new URLSearchParams(envio) } : {}) }));
   // Fora o nonce, que muda a cada pedido, e o próprio endereço.
   const corpo = (await resposta.text()).replace(/nonce(=|":\s*)\\?"[A-Za-z0-9+/=]+\\?"/g, "nonce").replaceAll(caminho, "ENDERECO");
   return { status: resposta.status, cabecalhos: [...resposta.headers].filter(([nome]) => nome !== "content-security-policy"), corpo };
@@ -379,7 +379,6 @@ describe("ação sobre um caso que não deu para ler", () => {
     ["reexibir", {}, { intencao: "abrir_reexibir", versao: "8", vaga: "v-1", o_que: "vaga", por_que: escrito.frase }],
     ["reexibir sem resposta", { "caso/reexibir": null }, { intencao: "reexibir", confirmacao: "c1", versao: "8", vaga: "v-1", o_que: "vaga", por_que: escrito.frase }],
     ["separar", {}, { intencao: "abrir_separar", versao: "8", o_que_viu: escrito.frase }],
-    ["separar sem resposta", { "caso/separar": null }, { intencao: "separar", confirmacao: "c1", versao: "8", o_que_viu: escrito.frase, palavra: "SEPARAR" }],
   ];
 
   it.each(CAMINHOS)("%s: com o caso comigo a página leva o que foi escrito; sem leitura, não leva", async (_caminho, mais, envio) => {
@@ -405,5 +404,25 @@ describe("o caso separado", () => {
     const fila = html(lida.data);
     expect(fila).toContain("Caso separado às 11:40");
     expect(fila.includes(t.acoes.nadaSaiu)).toBe(nadaSaiu);
+  });
+});
+
+describe("separar sem resposta", () => {
+  const ID = "3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1";
+  const MARCA = "FraseQueNaoPodeSobrar";
+
+  it("nem a resposta do envio nem a página seguinte trazem o caso ou a frase", async () => {
+    const comigo = de("caso", "comigo_de_vaga").corpo as { relato: string; protocolo_curto: string };
+    respostas.caso = de("caso", "comigo_de_vaga");
+    respostas["caso/separar"] = null;
+    const envio = await pagina(`equipe/${ID}`, true, { intencao: "separar", confirmacao: "c1", versao: "8", o_que_viu: `${MARCA} e mais`, palavra: "SEPARAR" });
+    expect(envio.status).toBe(302);
+    const marcado = (envio.cabecalhos.find(([nome]) => nome === "set-cookie")?.[1] ?? "").split(";")[0] as string;
+    pedidos = [];
+    const seguinte = await pagina("equipe", true, undefined, marcado);
+    expect(seguinte.status).toBe(200);
+    expect(seguinte.corpo).toContain(t.acoes.separarDuvida.titulo);
+    for (const doCaso of [MARCA, comigo.relato, comigo.protocolo_curto]) expect(envio.corpo + seguinte.corpo, doCaso).not.toContain(doCaso);
+    expect(operacoes()).not.toContain("caso");
   });
 });

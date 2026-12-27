@@ -6,7 +6,7 @@
 import { lazy, Suspense } from "react";
 import { data, replace, type ShouldRevalidateFunctionArgs } from "react-router";
 
-import { apagarCookieDePassado, cookieDePassado, cookieDeSeparado, lerAvisoDaFila } from "../servidor/area/aviso-de-passado";
+import { apagarCookieDePassado, cookieDePassado, cookieDeSeparacaoEmDuvida, cookieDeSeparado, lerAvisoDaFila } from "../servidor/area/aviso-de-passado";
 import { agirNaArea, carregarArea, type DadosDaArea, type RetornoDaArea } from "../servidor/area/rota";
 import type { Route } from "./+types/outras";
 
@@ -30,7 +30,11 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
   if (!area) throw data(null, { status: 404 });
   // O aviso do que aconteceu com o caso que saiu vale uma leitura.
   const avisoDaFila = area.tela === "fila" ? lerAvisoDaFila(request) : null;
-  if (avisoDaFila) return data({ ...area, ...avisoDaFila }, { headers: { "Set-Cookie": apagarCookieDePassado(request) } });
+  if (avisoDaFila) {
+    // A dúvida do separar não leva nem a fila: só o título da aba.
+    const dados = "tela" in avisoDaFila ? { titulo: area.titulo, ...avisoDaFila } : { ...area, ...avisoDaFila };
+    return data(dados, { headers: { "Set-Cookie": apagarCookieDePassado(request) } });
+  }
   return area;
 }
 
@@ -39,6 +43,7 @@ export async function action({ context, params, request }: Route.ActionArgs) {
   if (!feito) throw data(null, { status: 404 });
   // Sem o caso no histórico: "Voltar" não passa por ele.
   if (feito === "passado") throw replace("/equipe", { headers: { "Set-Cookie": cookieDePassado(request) } });
+  if (feito === "separar_em_duvida") throw replace("/equipe", { headers: { "Set-Cookie": cookieDeSeparacaoEmDuvida(request) } });
   if ("separado" in feito) throw replace("/equipe", { headers: { "Set-Cookie": cookieDeSeparado(feito.separado, request) } });
   return feito;
 }
@@ -46,8 +51,7 @@ export async function action({ context, params, request }: Route.ActionArgs) {
 /** Quem denunciou vem na resposta do envio, e abrir ou conferir uma ação não grava nada: reler o caso só anotaria outra abertura. */
 export function shouldRevalidate({ actionResult, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
   const feito = actionResult as RetornoDaArea | undefined;
-  // Depois de separar o caso já não abre: reler trocaria a tela de tentar de novo por "não está disponível".
-  return feito?.quemDenunciou || (feito?.acao && !feito.erro) || feito?.erro === "separar_sem_resposta" ? false : defaultShouldRevalidate;
+  return feito?.quemDenunciou || (feito?.acao && !feito.erro) ? false : defaultShouldRevalidate;
 }
 
 export default function Outras({ loaderData, actionData }: Route.ComponentProps) {

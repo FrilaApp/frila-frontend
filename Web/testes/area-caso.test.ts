@@ -1198,22 +1198,13 @@ describe("reexibir e separar: o que o Worker pede", () => {
     expect(redirecionada.headers.get("Set-Cookie")).toContain(`__Host-frila-passado=${oculto ? 2 : 3}-1140;`);
   });
 
-  it("separar sem resposta: a frase só volta com o caso ainda comigo; o mesmo envio é a mesma chave", async () => {
+  it("separar sem resposta: vai para uma tela sem o caso, e o caso nem é lido", async () => {
     respostas["caso/separar"] = falha;
-    const comigo = await separar("separar", { palavra: "SEPARAR" });
-    expect(comigo).toMatchObject({ erro: "separar_sem_resposta", acao: { campos: VI, repetir: { versao: "8", confirmacao: "c-2" } } });
-    for (const leitura of [de("caso", "caso_nao_encontrado"), falha]) {
-      respostas.caso = leitura;
-      const volta = await separar("separar", { palavra: "SEPARAR" });
-      expect(volta).toEqual({ erro: "separar_sem_resposta" });
-    }
-    respostas.caso = outraPessoa();
-    await expect(separar("separar", { palavra: "SEPARAR" })).resolves.toMatchObject({ erro: "nao_esta_com_voce" });
-    expect(new Set(enviado("caso/separar").map((pedido) => pedido.chave)).size).toBe(1);
-  });
-
-  it("separar sem resposta não relê a página: reler trocaria a tela de tentar de novo", () => {
-    expect(outras.shouldRevalidate({ actionResult: { erro: "separar_sem_resposta" }, defaultShouldRevalidate: true } as never)).toBe(false);
+    const volta = (await separar("separar", { palavra: "SEPARAR" }).catch((erro: unknown) => erro)) as Response;
+    expect(volta.status).toBe(302);
+    expect(volta.headers.get("Location")).toBe("/equipe");
+    expect(volta.headers.get("Set-Cookie")).toContain("__Host-frila-passado=4;");
+    expect(operacoes()).toEqual(["caso/separar"]);
   });
 
   const PASSOS: [string, () => Promise<RetornoDaArea>][] = [
@@ -1289,33 +1280,22 @@ describe("reexibir e separar: a tela", () => {
     expect(tela.texto()).toContain(a.nadaSaiDoAr);
     expect(tela.texto()).toContain(a.paraConfirmar);
     expect(tela.botoes()).toContain(a.separarOCaso);
-    expect(tela.semCampos(a.separarOCaso)).toBe(false);
   });
 
-  it("separar sem resposta: a tela reenvia o que guardou, só por toque, com a mesma confirmação", async () => {
-    const tela = await atePalavra();
-    await tela.enviar("separar", { erro: "separar_sem_resposta" });
-    expect(tela.texto()).toContain(a.separarDuvida.corpo);
-    expect(tela.texto()).not.toContain(turno().corpo.relato as string);
-    expect(tela.valor("o_que_viu")).toBe(VI.o_que_viu);
-    expect(tela.valor("confirmacao")).toBe("7f1d3b58a0c9");
-    expect(tela.valor("palavra")).toBe(a.palavraSeparar);
-    expect(tela.botoes().filter((rotulo) => rotulo === a.separarOCaso)).toHaveLength(1);
-    expect(operacoes()).not.toContain("caso/separar");
-  });
-
-  it("separar sem resposta e sem o passo guardado: a dúvida e a fila, sem botão de repetir", async () => {
-    const tela = await abrirCaso({ titulo: textosDaArea.tituloDaAba, tela: "caso", caso: { situacao: "indisponivel" } });
-    await tela.enviar("separar", { erro: "separar_sem_resposta" });
-    expect(tela.texto()).toContain(a.separarNaFila);
-    expect(tela.links()).toContain(t.verAFila);
-    expect(tela.botoes()).not.toContain(a.separarOCaso);
-  });
-
-  it("a conexão cai ao separar: o passo continua, com a dúvida", async () => {
+  it("a conexão cai ao separar: tela sem motivo, protocolo, relato nem frase, e só o caminho da fila", async () => {
     const tela = await atePalavra();
     await tela.enviar("separar", "cai");
     expect(tela.texto()).toContain(a.separarDuvida.titulo);
-    expect(tela.botoes()).toContain(a.separarOCaso);
+    expect(tela.texto()).toContain(a.separarDuvida.corpo);
+    for (const doCaso of [turno().corpo.relato as string, turno().corpo.protocolo_curto as string, textosDaArea.fila.motivos.assedio, MARCA]) expect(tela.texto()).not.toContain(doCaso);
+    expect(tela.links()).toEqual([t.voltar]);
+    expect(tela.botoes()).toEqual([textosDaArea.sairDaArea]);
+    expect(tela.valor("o_que_viu")).toBeUndefined();
+    expect(tela.valor("confirmacao")).toBeUndefined();
+  });
+
+  it("a faixa de rede, ao separar, não fala do que foi escrito: não sobra nada na tela", async () => {
+    const tela = await atePalavra();
+    expect(tela.semCampos(a.separarOCaso)).toBe(true);
   });
 });

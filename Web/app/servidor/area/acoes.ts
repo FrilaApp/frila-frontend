@@ -42,11 +42,6 @@ export type AcaoNaTela = {
   vagas?: { id: string; rotulo: string; observacoes: string | null }[] | null;
   previa?: PreviaNaTela;
   erros?: Partial<Record<CampoDaAcao, ErroDoCampoDaAcao>>;
-  /**
-   * Separar sem resposta: o caso pode já ter saído da área, e não dá para conferir lendo. O mesmo envio, tocado de novo
-   * pela pessoa, devolve o resultado da primeira vez.
-   */
-  repetir?: { versao: string; confirmacao: string };
 };
 
 export type FeitoNaTela = { nome: "ocultar" | "reexibir"; oQue: OQueOculta; hora: string; envio: Envio | null; situacao: SituacaoDoEmail | null; oferece?: boolean };
@@ -59,7 +54,7 @@ const CAMPOS: Record<NomeDaAcao, CampoDaAcao[]> = { ocultar: ["vaga", "o_que", "
 
 const lido = (formulario: FormData, nome: string) => String(formulario.get(nome) ?? "").trim();
 type Recusa = Extract<Resposta<unknown>, { tipo: "recusa" }>;
-type Volta = RetornoDaArea | { separado: CasoSeparado } | null;
+type Volta = RetornoDaArea | { separado: CasoSeparado } | "separar_em_duvida" | null;
 
 /** O que a recusa de um campo (422) diz sobre o que foi escrito. */
 function errosDaRecusa(nome: NomeDaAcao, resposta: Recusa): AcaoNaTela["erros"] | null {
@@ -163,13 +158,8 @@ async function separar(porta: Porta, id: string, intencao: string, acao: AcaoNaT
   // Só o `conteudo_oculto` verdadeiro diz que algo saiu do ar.
   if (resposta.tipo === "ok") return { separado: { hora: hora.format(new Date(resposta.dados.separado_em)), oculto: resposta.dados.conteudo_oculto === true } };
   if (resposta.tipo === "recusa") return recusada(porta, id, acao, resposta);
-  // Separado, o caso deixa de ser encontrado, e só o mesmo envio diz se foi feito. O que foi escrito só volta com o caso
-  // ainda da pessoa; sem leitura, a tela reenvia o que ela mesma guardou.
-  const duvida: RetornoDaArea = { erro: "separar_sem_resposta" };
-  const agora = await lerCaso(porta, id);
-  if (agora.tipo === "recusa" && agora.detalhe) return recusaDoCaso(agora);
-  if (agora.tipo !== "ok") return duvida;
-  return agora.dados.situacao === "comigo" ? { ...duvida, acao: { ...acao, repetir: { versao, confirmacao } } } : perdido(agora.dados);
+  // Sem resposta não há o que conferir: separado, o caso não abre mais. Nada dele volta para a tela.
+  return "separar_em_duvida";
 }
 
 export async function agirNoConteudo(porta: Porta, id: string, intencao: string, formulario: FormData): Promise<Volta> {

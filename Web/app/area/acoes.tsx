@@ -290,7 +290,8 @@ function EscreverSeparar({ caso, acao, envio }: { caso: Aberto; acao: AcaoNaTela
 function ConferirSeparar({ acao, previa, envio }: { acao: AcaoNaTela; previa: PreviaNaTela; envio: EnvioDoCaso }) {
   const erro = erroDe(acao, "palavra");
   return (
-    <Passo acao={acao}>
+    // A palavra é o único campo: se a rede cai, não sobra texto nenhum na tela, e a faixa não fala dele.
+    <Passo acao={acao} semCampos>
       <input type="hidden" name="versao" value={previa.versao} />
       <input type="hidden" name="confirmacao" value={previa.confirmacao} />
       <CamposEscondidos campos={acao.campos} qualVaga={false} />
@@ -305,25 +306,6 @@ function ConferirSeparar({ acao, previa, envio }: { acao: AcaoNaTela; previa: Pr
       <Enviar envio={envio} intencao="separar" rotulo={t.separarOCaso} enviando={t.separando} />
       <Mudar envio={envio} nome="separar" />
     </Passo>
-  );
-}
-
-/** Separar sem resposta: o mesmo envio, só se a pessoa tocar. */
-function RepetirSeparar({ acao, envio, voltar }: { acao: AcaoNaTela; envio: EnvioDoCaso; voltar: ReactNode }) {
-  return (
-    <>
-      <ErroGeral titulo={t.separarDuvida.titulo} focar={envio.resposta}>
-        <p>{t.separarDuvida.corpo}</p>
-      </ErroGeral>
-      <Passo acao={acao} semCampos>
-        <input type="hidden" name="versao" value={acao.repetir?.versao} />
-        <input type="hidden" name="confirmacao" value={acao.repetir?.confirmacao} />
-        <input type="hidden" name="palavra" value={t.palavraSeparar} />
-        <CamposEscondidos campos={acao.campos} qualVaga={false} />
-        <Enviar envio={envio} intencao="separar" rotulo={t.separarOCaso} enviando={t.separando} />
-      </Passo>
-      {voltar}
-    </>
   );
 }
 
@@ -345,27 +327,24 @@ function Conteudo({ caso, acao, envio }: { caso: Aberto; acao: AcaoNaTela; envio
   return <Conferencia caso={caso} acao={acao} previa={previa} envio={envio} />;
 }
 
-/** `caso`: `null` só ao tocar de novo em separar, quando o caso pode já não abrir. `voltar`: o caminho para a fila. */
-export function TelaDaAcao({ caso, acao, envio, aviso, voltar }: { caso: Aberto | null; acao: AcaoNaTela; envio: EnvioDoCaso; aviso: Aviso; voltar?: ReactNode }) {
+export function TelaDaAcao({ caso, acao, envio, aviso }: { caso: Aberto; acao: AcaoNaTela; envio: EnvioDoCaso; aviso: Aviso }) {
   const { pathname } = useLocation();
   return (
     <>
-      {acao.repetir ? null : (
-        <Link to={pathname} className={link}>
-          {t.voltarAoCaso}
-        </Link>
-      )}
+      <Link to={pathname} className={link}>
+        {t.voltarAoCaso}
+      </Link>
       <div key={acao.previa ? "conferir" : "escrever"} className="flex flex-col gap-1">
-        {caso ? <p className="text-sm text-tinta-suave">{`${caso.motivo} · ${caso.protocolo}`}</p> : null}
-        <Titulo>{acao.repetir ? t.crianca : tituloDoPasso(acao)}</Titulo>
+        <p className="text-sm text-tinta-suave">{`${caso.motivo} · ${caso.protocolo}`}</p>
+        <Titulo>{tituloDoPasso(acao)}</Titulo>
       </div>
-      {aviso && !acao.repetir ? (
+      {aviso ? (
         <ErroGeral titulo={aviso.titulo} focar={envio.resposta}>
           <p>{aviso.corpo}</p>
           {aviso.saida}
         </ErroGeral>
       ) : null}
-      {acao.repetir ? <RepetirSeparar acao={acao} envio={envio} voltar={voltar} /> : caso ? <Conteudo caso={caso} acao={acao} envio={envio} /> : null}
+      <Conteudo caso={caso} acao={acao} envio={envio} />
     </>
   );
 }
