@@ -32,8 +32,6 @@ import br.com.frila.core.rede.ServicoMembros
 import br.com.frila.feature.chamadas.casa.TextosChamadaCasa
 import br.com.frila.feature.chamadas.casa.VagaAnteriorChamada
 import br.com.frila.feature.equipe.IncluirNaEquipe
-import br.com.frila.feature.chamadas.casa.TextosChamadaCasa
-import br.com.frila.feature.chamadas.casa.VagaAnteriorChamada
 import br.com.frila.feature.equipe.IncluirNaEquipeViewModel
 import br.com.frila.feature.suporte.AcoesDeSeguranca
 import br.com.frila.feature.turnos.contratante.AcompanhamentoContratanteViewModel
