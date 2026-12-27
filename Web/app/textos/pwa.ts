@@ -48,7 +48,6 @@ export const pwa = {
     desligando: "Desligando…",
     ligados: "Os avisos estão ligados neste aparelho.",
     desligados: "Os avisos estão desligados neste aparelho.",
-    // Texto do Jurídico (resposta 94).
     aoSair: "Se você sair, os avisos param e voltam quando você entrar de novo. Para parar de vez, desligue aqui.",
     conferindo: "Conferindo os avisos…",
     duvida: "Não deu para confirmar que os avisos estão ligados neste aparelho.",
