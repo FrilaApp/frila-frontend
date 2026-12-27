@@ -34,7 +34,7 @@ export const CamposEscondidos = ({ campos, qualVaga }: { campos: Campos; qualVag
  * Ao abrir o passo, o foco vai ao título, para o leitor de tela; a caixa e o campo com erro tomam o foco depois. Sem a
  * moldura: o título só recebe foco pelo código, e ela parecia um campo de texto.
  */
-function Titulo({ children }: { children: ReactNode }) {
+export function Titulo({ children }: { children: ReactNode }) {
   const titulo = useRef<HTMLHeadingElement>(null);
   useEffect(() => titulo.current?.focus(), []);
   return (
@@ -44,9 +44,9 @@ function Titulo({ children }: { children: ReactNode }) {
   );
 }
 
-type PropsDaOpcao = { nome: CampoDaAcao; valor: string; rotulo: string; ajuda?: string; marcado: boolean; erro: boolean; bloqueado?: boolean; aoMarcar?: () => void };
+type PropsDaOpcao = { nome: string; valor: string; rotulo: string; ajuda?: string; marcado: boolean; erro: boolean; bloqueado?: boolean; aoMarcar?: () => void };
 
-function Opcao({ nome, valor, rotulo, ajuda, marcado, erro, bloqueado, aoMarcar }: PropsDaOpcao) {
+export function Opcao({ nome, valor, rotulo, ajuda, marcado, erro, bloqueado, aoMarcar }: PropsDaOpcao) {
   return (
     <label className={`${cartao} flex min-h-12 items-center gap-3`}>
       <input type="radio" name={nome} value={valor} defaultChecked={marcado} disabled={bloqueado} onChange={aoMarcar} aria-invalid={erro ? true : undefined} className="size-5 shrink-0" />
@@ -58,7 +58,7 @@ function Opcao({ nome, valor, rotulo, ajuda, marcado, erro, bloqueado, aoMarcar 
   );
 }
 
-function Grupo({ nome, titulo, ajuda, erro, children }: { nome: CampoDaAcao; titulo: string; ajuda?: string; erro?: string; children: ReactNode }) {
+export function Grupo({ nome, titulo, ajuda, erro, children }: { nome: string; titulo: string; ajuda?: string; erro?: string; children: ReactNode }) {
   return (
     <fieldset className="flex flex-col gap-2" aria-describedby={erro ? `erro-${nome}` : undefined}>
       <legend className="mb-2 text-xl font-bold">{titulo}</legend>
@@ -81,7 +81,7 @@ const erroDe = (acao: AcaoNaTela, campo: CampoDaAcao): string | undefined => {
 };
 
 /** O formulário de um passo: com erro, o foco vai ao primeiro campo marcado. */
-function Passo({ acao, semCampos, trocaNoHistorico, children }: { acao: AcaoNaTela; semCampos?: boolean; trocaNoHistorico?: boolean; children: ReactNode }) {
+export function Passo({ acao, semCampos, trocaNoHistorico, children }: { acao: { erros?: object }; semCampos?: boolean; trocaNoHistorico?: boolean; children: ReactNode }) {
   const { pathname } = useLocation();
   const formulario = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -95,7 +95,10 @@ function Passo({ acao, semCampos, trocaNoHistorico, children }: { acao: AcaoNaTe
 }
 
 function Frase({ acao, campo, rotulo, ajuda }: { acao: AcaoNaTela; campo: CampoDaAcao; rotulo: string; ajuda: string }) {
-  const erro = erroDe(acao, campo);
+  return <CampoDeTexto campo={campo} rotulo={rotulo} ajuda={ajuda} valor={acao.campos[campo]} erro={erroDe(acao, campo)} />;
+}
+
+export function CampoDeTexto({ campo, rotulo, ajuda, valor, erro }: { campo: string; rotulo: string; ajuda: string; valor?: string; erro?: string }) {
   return (
     <div className="flex flex-col gap-2">
       <label htmlFor={campo} className="text-xl font-bold">
@@ -104,14 +107,14 @@ function Frase({ acao, campo, rotulo, ajuda }: { acao: AcaoNaTela; campo: CampoD
       <p id={`ajuda-${campo}`} className="text-sm text-tinta-suave">
         {ajuda}
       </p>
-      <textarea id={campo} name={campo} rows={3} maxLength={500} defaultValue={acao.campos[campo]} aria-invalid={erro ? true : undefined} aria-describedby={erro ? `ajuda-${campo} erro-${campo}` : `ajuda-${campo}`} className="rounded-controle border border-borda bg-superficie p-3" />
+      <textarea id={campo} name={campo} rows={3} maxLength={500} defaultValue={valor} aria-invalid={erro ? true : undefined} aria-describedby={erro ? `ajuda-${campo} erro-${campo}` : `ajuda-${campo}`} className="rounded-controle border border-borda bg-superficie p-3" />
       {erro ? <ErroDoCampo id={`erro-${campo}`}>{erro}</ErroDoCampo> : null}
     </div>
   );
 }
 
 /** O botão laranja do passo, que diz o que está fazendo enquanto envia. */
-function Enviar({ envio, intencao, rotulo, enviando }: { envio: EnvioDoCaso; intencao: string; rotulo: string; enviando: string }) {
+export function Enviar({ envio, intencao, rotulo, enviando }: { envio: EnvioDoCaso; intencao: string; rotulo: string; enviando: string }) {
   return (
     <button type="submit" name="intencao" value={intencao} disabled={envio.enviando} className={botao}>
       {envio.enviando && envio.enviado === intencao ? enviando : rotulo}
@@ -139,19 +142,19 @@ const Lista = ({ titulo, frases }: { titulo: string; frases: readonly string[] }
 );
 
 /** O que será gravado, como foi escrito: a conferência mostra com ou sem e-mail, e também o que só a equipe lê. */
-const Gravado = ({ titulo, texto }: { titulo: string; texto?: string }) => (
+export const Gravado = ({ titulo, texto }: { titulo: string; texto?: string }) => (
   <section className="flex flex-col gap-1">
     <h2 className="text-xl font-bold">{titulo}</h2>
     <p className="whitespace-pre-line break-words text-lg">{texto}</p>
   </section>
 );
 
-const Emails = ({ emails, para = t.emailParaACasa }: { emails: PreviaNaTela["emails"]; para?: string }) => (
+export const Emails = ({ emails, para = t.emailParaACasa, nota = t.emailNota }: { emails: PreviaNaTela["emails"]; para?: string; nota?: string }) => (
   <>
     {emails.map((email) => (
       <div key={email.assunto} className={`${cartao} flex flex-col gap-2`}>
         <h3 className="font-bold">{para}</h3>
-        <p className="text-sm text-tinta-suave">{t.emailNota}</p>
+        <p className="text-sm text-tinta-suave">{nota}</p>
         <p>
           <span className="text-tinta-suave">{t.assunto}</span> {email.assunto}
         </p>
@@ -329,12 +332,12 @@ function ConferirSeparar({ acao, previa, envio }: { acao: AcaoNaTela; previa: Pr
 }
 
 /** "Há perigo no relato": a marca que a pessoa liga, ou o aviso de que já está ligada. */
-function MarcaDePerigo({ acao, pedePerigo, perigoMarcado }: { acao: AcaoNaTela; pedePerigo: boolean; perigoMarcado: boolean }) {
+export function MarcaDePerigo({ marcado, pedePerigo, perigoMarcado }: { marcado?: string; pedePerigo: boolean; perigoMarcado: boolean }) {
   if (perigoMarcado) return <p className="font-semibold">{t.perigoJaMarcado}</p>;
   if (!pedePerigo) return null;
   return (
     <label className={`${cartao} flex min-h-12 items-center gap-3`}>
-      <input type="checkbox" name="perigo_no_relato" value="1" defaultChecked={Boolean(acao.campos.perigo_no_relato)} className="size-5 shrink-0" />
+      <input type="checkbox" name="perigo_no_relato" value="1" defaultChecked={Boolean(marcado)} className="size-5 shrink-0" />
       <span className="min-w-0">
         <span className="block font-semibold">{t.perigo}</span>
         <span className="block text-sm text-tinta-suave">{t.perigoAjuda}</span>
@@ -344,10 +347,10 @@ function MarcaDePerigo({ acao, pedePerigo, perigoMarcado }: { acao: AcaoNaTela; 
 }
 
 /** Na conferência: se a marca vai, se já estava ou se ficou sem. `null`: o motivo não tem marca. */
-function perigoNaConferencia(acao: AcaoNaTela, perigo: false | { pedePerigo: boolean; perigoMarcado: boolean }): string | null {
+export function perigoNaConferencia(marcado: string | undefined, perigo: false | { pedePerigo: boolean; perigoMarcado: boolean }): string | null {
   if (!perigo) return null;
   if (perigo.perigoMarcado) return t.perigoJaMarcado;
-  return acao.campos.perigo_no_relato ? t.perigoMarcadoAgora : perigo.pedePerigo ? t.perigoNaoMarcado : null;
+  return marcado ? t.perigoMarcadoAgora : perigo.pedePerigo ? t.perigoNaoMarcado : null;
 }
 
 function EscreverInformacao({ caso, acao, envio }: { caso: Aberto; acao: AcaoNaTela; envio: EnvioDoCaso }) {
@@ -358,7 +361,7 @@ function EscreverInformacao({ caso, acao, envio }: { caso: Aberto; acao: AcaoNaT
       <p>{t.continuaAberto}</p>
       <p className="font-semibold">{caso.prazo.texto}.</p>
       <Frase acao={acao} campo="o_que_falta" rotulo={t.oQueFalta} ajuda={t.oQueFaltaAjuda} />
-      <MarcaDePerigo acao={acao} pedePerigo={pedePerigo} perigoMarcado={perigoMarcado} />
+      <MarcaDePerigo marcado={acao.campos.perigo_no_relato} pedePerigo={pedePerigo} perigoMarcado={perigoMarcado} />
       <Enviar envio={envio} intencao="conferir_informacao" rotulo={t.continuar} enviando={t.conferindo} />
     </Passo>
   );
@@ -366,7 +369,7 @@ function EscreverInformacao({ caso, acao, envio }: { caso: Aberto; acao: AcaoNaT
 
 function ConferirInformacao({ caso, acao, previa, envio }: { caso: Aberto; acao: AcaoNaTela; previa: PreviaNaTela; envio: EnvioDoCaso }) {
   const { pathname } = useLocation();
-  const perigo = perigoNaConferencia(acao, caso.informacao);
+  const perigo = perigoNaConferencia(acao.campos.perigo_no_relato, caso.informacao);
   const envia = previa.envio === "automatico";
   const semEnvio: Record<string, string> = { ...t.semEnvioAoEncerrar, ...t.semEnvioAoPedir };
   return (
@@ -390,12 +393,18 @@ function ConferirInformacao({ caso, acao, previa, envio }: { caso: Aberto; acao:
   );
 }
 
-function EscreverEncerrar({ caso, acao, envio }: { caso: Aberto; acao: AcaoNaTela; envio: EnvioDoCaso }) {
-  const { faltaParada, houveMedida, pedePerigo, perigoMarcado } = caso.encerrar || { faltaParada: false, houveMedida: false, pedePerigo: false, perigoMarcado: false };
-  const marcada = useRef(acao.campos.conclusao);
+/**
+ * Trocar a conclusão limpa o motivo: ele tem de combinar com ela. E o motivo que o Worker recusou por ser de outra
+ * conclusão sai também do que o navegador ainda mostrar no campo.
+ */
+export function useMotivoDaConclusao(inicial: string | undefined, resposta: { erros?: { frase?: string } } | undefined) {
+  const marcada = useRef(inicial);
   const [apagou, setApagou] = useState(false);
-  // Trocar a conclusão limpa o motivo: ele tem de combinar com ela.
-  const conclusao = (valor: string) => () => {
+  useEffect(() => {
+    const motivo = document.getElementById("frase") as HTMLTextAreaElement | null;
+    if (resposta?.erros?.frase === "outra_conclusao" && motivo) motivo.value = "";
+  }, [resposta]);
+  const aoMarcar = (valor: string) => () => {
     const motivo = document.getElementById("frase") as HTMLTextAreaElement | null;
     if (marcada.current && marcada.current !== valor && motivo?.value) {
       motivo.value = "";
@@ -403,22 +412,26 @@ function EscreverEncerrar({ caso, acao, envio }: { caso: Aberto; acao: AcaoNaTel
     }
     marcada.current = valor;
   };
-  // O Worker recusou o motivo de outra conclusão: o que o navegador ainda mostrar no campo também sai.
-  useEffect(() => {
-    const motivo = document.getElementById("frase") as HTMLTextAreaElement | null;
-    if (acao.erros?.frase === "outra_conclusao" && motivo) motivo.value = "";
-  }, [acao]);
+  return { apagou, aoMarcar };
+}
+
+/** Sem JavaScript o motivo não se apaga sozinho: vai junto a conclusão para a qual ele foi escrito. */
+export const ParaOutraConclusao = ({ conclusao, frase }: { conclusao?: string | null; frase?: string | null }) =>
+  conclusao && frase ? (
+    <>
+      <input type="hidden" name="conclusao_antes" value={conclusao} />
+      <input type="hidden" name="frase_antes" value={frase} />
+    </>
+  ) : null;
+
+function EscreverEncerrar({ caso, acao, envio }: { caso: Aberto; acao: AcaoNaTela; envio: EnvioDoCaso }) {
+  const { faltaParada, houveMedida, pedePerigo, perigoMarcado } = caso.encerrar || { faltaParada: false, houveMedida: false, pedePerigo: false, perigoMarcado: false };
+  const { apagou, aoMarcar } = useMotivoDaConclusao(acao.campos.conclusao, acao);
   const erro = (campo: CampoDaAcao) => erroDe(acao, campo);
   return (
     <Passo acao={acao}>
       <input type="hidden" name="versao" value={caso.versao} />
-      {/* Sem JavaScript o motivo não se apaga sozinho: vai junto a conclusão para a qual ele foi escrito. */}
-      {acao.campos.frase && acao.campos.conclusao ? (
-        <>
-          <input type="hidden" name="conclusao_antes" value={acao.campos.conclusao} />
-          <input type="hidden" name="frase_antes" value={acao.campos.frase} />
-        </>
-      ) : null}
+      <ParaOutraConclusao conclusao={acao.campos.conclusao} frase={acao.campos.frase} />
       {faltaParada ? (
         <Grupo nome="falta" titulo={t.faltaTitulo} ajuda={t.faltaAjuda} erro={erro("falta")}>
           <Opcao nome="falta" valor="anular" rotulo={t.anularAFalta} marcado={acao.campos.falta === "anular"} erro={Boolean(erro("falta"))} />
@@ -438,12 +451,12 @@ function EscreverEncerrar({ caso, acao, envio }: { caso: Aberto; acao: AcaoNaTel
               bloqueado={medida && !faltaParada}
               marcado={acao.campos.conclusao === valor}
               erro={Boolean(erro("conclusao"))}
-              aoMarcar={conclusao(valor)}
+              aoMarcar={aoMarcar(valor)}
             />
           );
         })}
       </Grupo>
-      <MarcaDePerigo acao={acao} pedePerigo={pedePerigo} perigoMarcado={perigoMarcado} />
+      <MarcaDePerigo marcado={acao.campos.perigo_no_relato} pedePerigo={pedePerigo} perigoMarcado={perigoMarcado} />
       <Frase acao={acao} campo="frase" rotulo={t.motivo} ajuda={t.motivoAjuda} />
       {apagou ? <p role="status">{t.motivoApagado}</p> : null}
       <Enviar envio={envio} intencao="conferir_encerrar" rotulo={t.continuar} enviando={t.conferindo} />
@@ -455,7 +468,7 @@ function ConferirEncerrar({ caso, acao, previa, envio }: { caso: Aberto; acao: A
   const resumo = previa.encerrar;
   const erro = erroDe(acao, "palavra");
   if (!resumo) return null;
-  const perigo = perigoNaConferencia(acao, caso.encerrar);
+  const perigo = perigoNaConferencia(acao.campos.perigo_no_relato, caso.encerrar);
   const itens: (string | false)[] = [
     t.saiDaFila,
     resumo.falta === "anular" && t.faltaAnulada,

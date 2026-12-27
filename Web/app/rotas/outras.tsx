@@ -6,8 +6,8 @@
 import { lazy, Suspense } from "react";
 import { data, Link, redirectDocument, replace, type ShouldRevalidateFunctionArgs, useLocation } from "react-router";
 
-import { filaEmDuvida } from "../area/duvida";
-import { apagarCookieDePassado, cookieDeEncerrado, cookieDePassado, cookieDeSeparado, duvidaNoEndereco, lerAvisoDaFila } from "../servidor/area/aviso-de-passado";
+import { enderecoDaDuvida } from "../area/duvida";
+import { apagarCookieDePassado, cookieDeEncerrado, cookieDePassado, cookieDeRespondido, cookieDeSeparado, duvidaNoEndereco, lerAvisoDaFila } from "../servidor/area/aviso-de-passado";
 import { ErroGeral } from "../componentes/erro-de-formulario";
 import { textos } from "../textos/pt-BR";
 import { agirNaArea, carregarArea, type DadosDaArea, type RetornoDaArea } from "../servidor/area/rota";
@@ -33,9 +33,11 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
   if (!area) throw data(null, { status: 404 });
   // O aviso do que aconteceu com o caso que saiu vale uma leitura.
   // A dúvida vence o cookie, que se apaga, e o pedido de código ou de termo, que vem depois dela. Só o título da aba.
-  const duvida = area.tela === "caso" ? null : duvidaNoEndereco(request);
+  const duvida = area.tela === "caso" || area.tela === "resposta" ? null : duvidaNoEndereco(request);
   if (duvida) return data({ titulo: area.titulo, tela: duvida }, { headers: { "Set-Cookie": apagarCookieDePassado(request) } });
-  const avisoDaFila = area.tela === "fila" ? lerAvisoDaFila(request) : null;
+  // Cada aviso é da sua aba: o do Responder não se gasta na fila, nem o contrário.
+  const lido = area.tela === "fila" || area.tela === "responder" ? lerAvisoDaFila(request) : null;
+  const avisoDaFila = lido && "respondido" in lido === (area.tela === "responder") ? lido : null;
   if (avisoDaFila) return data({ ...area, ...avisoDaFila }, { headers: { "Set-Cookie": apagarCookieDePassado(request) } });
   return area;
 }
@@ -47,7 +49,8 @@ export async function action({ context, params, request }: Route.ActionArgs) {
   if (feito === "passado") throw replace("/equipe", { headers: { "Set-Cookie": cookieDePassado(request) } });
   // Depois de separar ou encerrar, e de qualquer dúvida, documento novo: a página que abriu o caso leva o relato nos
   // dados dela. O formulário pede a troca no histórico.
-  if ("duvida" in feito) throw redirectDocument(filaEmDuvida(feito.duvida));
+  if ("duvida" in feito) throw redirectDocument(enderecoDaDuvida(feito.duvida));
+  if ("respondido" in feito) throw redirectDocument("/equipe/responder", { headers: { "Set-Cookie": cookieDeRespondido(feito.respondido, request) } });
   if ("separado" in feito) throw redirectDocument("/equipe", { headers: { "Set-Cookie": cookieDeSeparado(feito.separado, request) } });
   if ("encerrado" in feito) throw redirectDocument("/equipe", { headers: { "Set-Cookie": cookieDeEncerrado(feito.encerrado, request) } });
   return feito;
@@ -56,7 +59,7 @@ export async function action({ context, params, request }: Route.ActionArgs) {
 /** Quem denunciou vem na resposta do envio, e abrir ou conferir uma ação não grava nada: reler o caso só anotaria outra abertura. */
 export function shouldRevalidate({ actionResult, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
   const feito = actionResult as RetornoDaArea | undefined;
-  return feito?.quemDenunciou || (feito?.acao && !feito.erro) ? false : defaultShouldRevalidate;
+  return feito?.quemDenunciou || ((feito?.acao ?? feito?.passoDaResposta) && !feito?.erro) ? false : defaultShouldRevalidate;
 }
 
 /**

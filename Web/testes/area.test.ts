@@ -101,6 +101,10 @@ describe("para quem não pode ver, a área não existe", () => {
     ["um caso, sem ter entrado", () => {}, "equipe/3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1", false],
     ["um caso, fora da lista", () => (respostas.entrada = rotaInexistente), "equipe/3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1", true],
     ["embaixo de um caso", () => {}, "equipe/3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1/passar", true],
+    ["a aba Responder, sem ter entrado", () => {}, "equipe/responder", false],
+    ["a aba Responder, fora da lista", () => (respostas.entrada = rotaInexistente), "equipe/responder", true],
+    ["um item de Responder, fora da lista", () => (respostas.entrada = rotaInexistente), "equipe/responder/3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1", true],
+    ["embaixo de um item", () => {}, "equipe/responder/3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1/enviar", true],
   ];
 
   it.each(recusas)("%s: 404 para ver e para enviar", async (_caso, preparar, caminho, comSessao) => {
@@ -170,7 +174,7 @@ describe("para quem não pode ver, a área não existe", () => {
     const comLink = Object.entries(fontes)
       .filter(([, fonte]) => /(to|href|action)=\{?["'`]\/(app\/)?equipe/.test(fonte))
       .map(([arquivo]) => arquivo);
-    expect(comLink).toEqual(["../app/area/caso.tsx", "../app/area/tela.tsx"]);
+    expect(comLink).toEqual(["../app/area/caso.tsx", "../app/area/responder.tsx", "../app/area/tela.tsx"]);
   });
 
   it("a volta depois de entrar vale só para este endereço, sem olhar a chave", () => {
@@ -475,6 +479,7 @@ describe("sem JavaScript, a tela grande também aparece", () => {
   it.each([
     ["um caso com relato longo", "equipe/3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1", () => (respostas.caso = { status: 200, corpo: { ...(de("caso", "comigo_de_turno").corpo as object), relato: RELATO } }), "Frase longa do relato de teste."],
     ["a fila cheia", "equipe", () => (respostas.fila = { status: 200, corpo: { ...(de("fila", "com_casos").corpo as object), casos: Array.from({ length: 60 }, (_, n) => ({ ...(de("fila", "com_casos").corpo as { casos: object[] }).casos[0], id: `3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d${String(n).padStart(3, "0")}` })) } }), "Fila"],
+    ["a lista de Responder cheia", "equipe/responder", () => (respostas.responder = { status: 200, corpo: { atualizado_em: "2026-12-26T15:00:00Z", itens: Array.from({ length: 60 }, (_, n) => ({ id: `3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d${String(n).padStart(3, "0")}`, protocolo_curto: "3E94A1B6", motivo: "assedio", responder_ate: "2027-01-04", vencido: false, encerrado_por: "Bruno", encerrado_em: "2026-12-26T14:00:00Z", situacao: "falta" })) } }), "ainda não recebeu resposta"],
   ])("%s vem no lugar, e não escondida à espera de script", async (_qual, caminho, preparar, trecho) => {
     preparar();
     const { status, corpo } = await pagina(caminho);

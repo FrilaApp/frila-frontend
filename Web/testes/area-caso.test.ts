@@ -8,6 +8,7 @@ import { textosDaArea } from "../app/area/textos";
 import { contextoDaSessao } from "../app/contexto";
 import { AvisoSemInternet, segurarQuedaDaRede } from "../app/pwa/sem-internet";
 import * as outras from "../app/rotas/outras";
+import { itemNaTela, listaNaTela } from "../app/servidor/area/responder";
 import { casoNaTela } from "../app/servidor/area/caso";
 import type { DadosDaArea, RetornoDaArea } from "../app/servidor/area/rota";
 import exemplos from "./area-exemplos.json";
@@ -288,7 +289,7 @@ afterEach(async () => {
 const dadosDo = (nome: string, mais: Record<string, unknown> = {}): DadosDaArea => ({ titulo: textosDaArea.tituloDaAba, tela: "caso", caso: casoNaTela({ ...de("caso", nome).corpo, ...mais } as never, AGORA) });
 
 /** A tela de um caso aberta, com o que o "servidor" passa a devolver a cada envio. */
-async function abrirCaso(inicial: DadosDaArea) {
+async function abrirCaso(inicial: DadosDaArea, endereco = `/equipe/${ID}`) {
   const { janela, documento, corpo } = criarJanela(`https://frilabr.com/app/equipe/${ID}`, () => {});
   Object.assign(documento, { oninput: null });
   vi.stubGlobal("window", janela);
@@ -317,7 +318,7 @@ async function abrirCaso(inicial: DadosDaArea) {
         hydrateFallbackElement: createElement("p"),
         children: [
           {
-            path: "equipe/:caso?",
+            path: "equipe/*",
             handle: outras.handle,
             loader: async () => {
               if (segurar) await segurar;
@@ -334,7 +335,7 @@ async function abrirCaso(inicial: DadosDaArea) {
         ],
       },
     ],
-    { initialEntries: [`/equipe/${ID}`] },
+    { initialEntries: [endereco] },
   );
   const lugar = new No(document, 1, "DIV");
   corpo.appendChild(lugar);
@@ -409,7 +410,7 @@ async function abrirCaso(inicial: DadosDaArea) {
       const soltar = prender();
       let fim: Promise<unknown> = Promise.resolve();
       await act(async () => {
-        fim = roteador.navigate(`/equipe/${ID}`, { formMethod: "post", formData });
+        fim = roteador.navigate(endereco, { formMethod: "post", formData });
       });
       await act(async () => {
         soltar();
@@ -427,7 +428,7 @@ async function abrirCaso(inicial: DadosDaArea) {
       formData.set("intencao", intencao);
       let fim: Promise<unknown> = Promise.resolve();
       await act(async () => {
-        fim = roteador.navigate(`/equipe/${ID}`, { formMethod: "post", formData });
+        fim = roteador.navigate(endereco, { formMethod: "post", formData });
       });
       await act(async () => {
         soltar();
@@ -449,7 +450,7 @@ async function abrirCaso(inicial: DadosDaArea) {
       const soltar = prender();
       let fim: Promise<unknown> = Promise.resolve();
       await act(async () => {
-        fim = roteador.navigate(`/equipe/${ID}`, { formMethod: "post", formData });
+        fim = roteador.navigate(endereco, { formMethod: "post", formData });
       });
       const visto = lugar.textContent;
       await act(async () => {
@@ -828,6 +829,7 @@ describe("a tela segue a resposta mais nova do servidor sobre o caso", () => {
 
 /** Ocultar (contrato 0.2.155): conferir e confirmar, com os exemplos do próprio contrato. */
 const a = textosDaArea.acoes;
+const a2 = textosDaArea.responder;
 const de2 = (operacao: keyof typeof exemplos2, nome: string) => (exemplos2[operacao] as unknown as Record<string, Exemplo>)[nome] as Exemplo;
 const FRASE = "O texto da vaga só aceita homens de até 30 anos.";
 const ESCRITO = { o_que: "vaga", regra: "discriminacao", frase: FRASE };
@@ -1828,5 +1830,314 @@ describe("a regra da dúvida: a conexão cai no navegador", () => {
     expect(tela.links()).toEqual([t.voltar]);
     expect(tela.botoes()).toEqual([textosDaArea.sairDaArea]);
     expect(await tela.tocarNoLink(t.voltar)).toEqual({ impedido: true, trocouPor: [`/equipe?aviso=${acao}-em-duvida`] });
+  });
+});
+
+/** Responder (contrato 0.2.156): encerrados sem resposta a quem denunciou. Sem relato nem nome; ninguém assume. */
+const LISTA = "/equipe/responder";
+const ITEM = `/equipe/responder/${ID}`;
+const ESCRITA = { conclusao: "nao_descumpriu", frase: `${MARCA}: a vaga pede experiência, e isso é permitido` };
+const item = (nome = "sem_conclusao", mais: Record<string, unknown> = {}): Exemplo => {
+  const exemplo = de3("responder/caso", nome);
+  return { status: 200, corpo: { ...(exemplo.corpo as object), ...mais } };
+};
+const noResponder = (campos?: Record<string, string>, caminho = `equipe/responder/${ID}`) => {
+  const base = argumentos(campos, caminho) as { request: Request };
+  return { ...base, request: new Request(`https://frilabr.com/app/${caminho}`, campos ? { method: "POST", body: new URLSearchParams(campos) } : {}) } as never;
+};
+const responder = (intencao: string, mais: Record<string, string> = {}) =>
+  outras.action(noResponder({ intencao, versao: "12", confirmacao: "c-9", ...ESCRITA, ...mais })) as Promise<RetornoDaArea>;
+const carregarResponder = (caminho = `equipe/responder/${ID}`) => outras.loader(noResponder(undefined, caminho)) as Promise<unknown>;
+const redireciona = async (envio: Promise<unknown>) => {
+  const volta = (await envio.catch((erro: unknown) => erro)) as Response;
+  expect(volta.status).toBe(302);
+  return { para: volta.headers.get("Location"), novo: volta.headers.get("X-Remix-Reload-Document"), cookie: volta.headers.get("Set-Cookie")?.split(";")[0] ?? null };
+};
+/** O item como a tela o recebe do Worker. */
+const dadosDoItem = (nome = "sem_conclusao", mais: Record<string, unknown> = {}): DadosDaArea => ({
+  titulo: textosDaArea.tituloDaAba,
+  tela: "resposta",
+  item: itemNaTela({ ...(item(nome).corpo as object), ...mais } as never, AGORA),
+});
+
+describe("Responder: o que o Worker entrega", () => {
+  beforeEach(() => {
+    respostas.responder = de3("responder", "com_itens");
+    respostas["responder/caso"] = item();
+  });
+
+  it("a lista traz só o que a tela mostra, com o estado de cada um", async () => {
+    const dados = (await carregarResponder("equipe/responder")) as { tela: string; lista: { linhas: { estado: string; situacao: string }[] } };
+    expect(dados.tela).toBe("responder");
+    expect(dados.lista.linhas.map((linha) => linha.estado)).toEqual([expect.stringMatching(/^Encerrado por Bruno, /) as string, a2.estados.a_mao, a2.estados.automatico_nao_saiu, a2.estados.conta_excluida]);
+    expect(Object.keys(dados.lista.linhas[0] as object).sort()).toEqual(["estado", "id", "motivo", "prazo", "protocolo", "situacao"]);
+  });
+
+  it("relato ou nome que viesse a mais não desce para a tela, nem na lista nem no item", async () => {
+    const extra = { relato: "RelatoQueNaoEntra", nome: "NomeQueNaoEntra", quem_denunciou: "NomeQueNaoEntra" };
+    const lista = de3("responder", "com_itens").corpo as { itens: object[] };
+    respostas.responder = { status: 200, corpo: { ...lista, itens: lista.itens.map((linha) => ({ ...linha, ...extra })) } };
+    respostas["responder/caso"] = item("sem_conclusao", extra);
+    for (const caminho of ["equipe/responder", `equipe/responder/${ID}`]) expect(JSON.stringify(await carregarResponder(caminho))).not.toMatch(/QueNaoEntra/);
+  });
+
+  it.each(["ja_respondida", "acao_nao_cabe"])("item que não está mais em Responder (%s): a tela diz só isso", async (recusa) => {
+    respostas["responder/caso"] = de3("responder/caso", recusa);
+    await expect(carregarResponder()).resolves.toEqual({ titulo: textosDaArea.tituloDaAba, tela: "resposta", item: "saiu" });
+  });
+
+  it("item que não existe para a pessoa (separado, por exemplo) e servidor sem resposta não são a mesma coisa", async () => {
+    respostas["responder/caso"] = de3("responder/caso", "caso_nao_encontrado");
+    await expect(carregarResponder()).resolves.toMatchObject({ item: "saiu" });
+    respostas["responder/caso"] = falha;
+    await expect(carregarResponder()).resolves.toMatchObject({ item: null });
+    respostas["responder/caso"] = de3("responder/caso", "rota_inexistente");
+    await expect(carregarResponder()).rejects.toMatchObject({ init: { status: 404 } });
+  });
+
+  it("sem o código em dia, a entrada vem antes", async () => {
+    respostas.responder = de3("responder", "precisa_codigo");
+    await expect(carregarResponder("equipe/responder")).resolves.toMatchObject({ tela: "codigo" });
+  });
+});
+
+describe("Responder: o que o Worker pede", () => {
+  beforeEach(() => {
+    respostas["responder/caso"] = item();
+    respostas["responder/conferir"] = de3("responder/conferir", "no_prazo");
+    respostas["responder/enviar"] = de3("responder/enviar", "saindo");
+    respostas["responder/ja-respondi"] = de3("responder/ja-respondi", "registrado");
+    respostas["responder/baixa"] = de3("responder/baixa", "baixado");
+  });
+
+  it("sem conclusão ou sem motivo, nada é conferido", async () => {
+    await expect(responder("conferir_resposta", { conclusao: "inventada", frase: " " })).resolves.toMatchObject({ passoDaResposta: { erros: { conclusao: "falta", frase: "falta" } } });
+    expect(operacoes()).toEqual(["responder/caso"]);
+  });
+
+  it("conferir manda só o que o contrato pede, e o perigo só quando marcado", async () => {
+    const volta = await responder("conferir_resposta");
+    await responder("conferir_resposta", { perigo_no_relato: "1" });
+    expect(enviado("responder/conferir")).toEqual([
+      { id: ID, versao: "12", ...ESCRITA },
+      { id: ID, versao: "12", ...ESCRITA, perigo_no_relato: true },
+    ]);
+    expect(volta.passoDaResposta?.previa).toMatchObject({ confirmacao: "61c8f0a3b7d2", envio: "automatico", passou24h: false, responderAte: "Responder até segunda, 04/01" });
+  });
+
+  it("o motivo escrito para outra conclusão é pedido de novo, e não é conferido", async () => {
+    const volta = await responder("conferir_resposta", { conclusao_antes: "descumpriu", frase_antes: ESCRITA.frase });
+    expect(volta.passoDaResposta).toEqual({ campos: { conclusao: "nao_descumpriu" }, erros: { frase: "outra_conclusao" } });
+    expect(operacoes()).not.toContain("responder/conferir");
+  });
+
+  it.each([
+    ["curta", "curta"],
+    ["com_contato", "revela_contato"],
+    ["com_nome", "revela_nome"],
+  ])("campo recusado (%s): o erro vai ao campo, com o que foi escrito", async (recusa, erro) => {
+    respostas["responder/conferir"] = de3("responder/conferir", recusa);
+    await expect(responder("conferir_resposta")).resolves.toMatchObject({ passoDaResposta: { campos: ESCRITA, erros: { frase: erro } } });
+  });
+
+  it.each(["caso_mudou", "sem_medida", "automatico_pendente", "conta_excluida", "previa_mudou", "acao_nao_cabe"])("envio recusado (%s): frase própria e o que foi escrito volta", async (recusa) => {
+    respostas["responder/enviar"] = de3("responder/enviar", recusa);
+    await expect(responder("enviar_resposta")).resolves.toMatchObject({ erro: recusa, passoDaResposta: { campos: ESCRITA } });
+  });
+
+  it.each([
+    ["já respondido", () => de3("responder/caso", "ja_respondida"), "saiu_de_responder"],
+    ["separado (não existe para a pessoa)", () => de3("responder/caso", "caso_nao_encontrado"), "saiu_de_responder"],
+    ["código vencido", () => de3("responder", "precisa_codigo"), "precisa_codigo"],
+    ["leitura que falha", () => falha, "abrir_sem_resposta"],
+  ])("o item %s: nenhum passo devolve o que foi escrito, nem o caso que vier na recusa", async (_qual, leitura, erro) => {
+    respostas["responder/caso"] = leitura();
+    for (const intencao of ["conferir_resposta", "escrever_resposta"]) {
+      const volta = await responder(intencao);
+      expect(volta.erro).toBe(erro);
+      expect(volta.passoDaResposta).toBeUndefined();
+      expect(volta.caso).toBeUndefined();
+      expect(JSON.stringify(volta)).not.toContain(MARCA);
+    }
+  });
+
+  it("a recusa que traz o caso não o leva para a tela", async () => {
+    respostas["responder/enviar"] = de3("responder/enviar", "ja_respondida");
+    await expect(responder("enviar_resposta")).resolves.toEqual({ erro: "saiu_de_responder" });
+  });
+
+  it.each([
+    ["enviar_resposta", "responder/enviar", "saindo", "R-saindo-1505"],
+    ["enviar_resposta", "responder/enviar", "a_mao", expect.stringMatching(/^__Host-frila-passado=R-guardada-\d{4}$/) as string],
+    ["ja_respondi", "responder/ja-respondi", "registrado", "R-respondida-1510"],
+    ["dar_baixa", "responder/baixa", "baixado", "R-baixa-1512"],
+  ])("%s confirmado (%s, %s): volta para a lista em documento novo, dizendo o que foi feito", async (intencao, operacao, exemplo, cookie) => {
+    respostas[operacao] = de3(operacao as "responder/enviar", exemplo);
+    const volta = await redireciona(responder(intencao));
+    expect(volta).toEqual({ para: "/equipe/responder", novo: "true", cookie: typeof cookie === "string" ? `__Host-frila-passado=${cookie}` : cookie });
+  });
+
+  it("cada envio manda só o que o contrato pede, e o toque repetido usa a mesma chave", async () => {
+    for (let vez = 0; vez < 2; vez++) {
+      await redireciona(responder("enviar_resposta"));
+      await redireciona(responder("ja_respondi"));
+      await redireciona(responder("dar_baixa"));
+    }
+    const chave = expect.stringMatching(/^[0-9a-f-]{36}$/) as string;
+    const [enviar, outra] = enviado("responder/enviar");
+    expect(enviar).toEqual({ id: ID, versao: "12", ...ESCRITA, confirmacao: "c-9", chave });
+    expect(outra).toEqual(enviar);
+    expect(enviado("responder/ja-respondi")[0]).toEqual({ id: ID, versao: "12", conclusao: "nao_descumpriu", chave });
+    expect(enviado("responder/ja-respondi")[1]).toEqual(enviado("responder/ja-respondi")[0]);
+    expect(enviado("responder/baixa")[0]).toEqual({ id: ID, versao: "12", chave });
+    expect(enviado("responder/baixa")[1]).toEqual(enviado("responder/baixa")[0]);
+  });
+
+  it("já respondi sem conclusão escolhida não a manda, e a falta dela volta ao campo", async () => {
+    respostas["responder/ja-respondi"] = { status: 422, corpo: { code: "campo_obrigatorio", message: "campo_obrigatorio", details: "conclusao" } };
+    const volta = await responder("ja_respondi", { conclusao: "" });
+    expect(enviado("responder/ja-respondi")[0]).not.toHaveProperty("conclusao");
+    expect(volta.passoDaResposta?.erros).toEqual({ conclusao: "falta" });
+  });
+
+  /** O item não diz o que cada pessoa fez: sem chave para conferir, todo confirmar sem resposta é dúvida. */
+  const CONFIRMAR = [
+    ["enviar_resposta", "responder/enviar", "resposta"],
+    ["ja_respondi", "responder/ja-respondi", "registro"],
+    ["dar_baixa", "responder/baixa", "registro"],
+  ] as const;
+  const DEPOIS: [string, () => Exemplo][] = [
+    ["o item continua pendente", () => item()],
+    ["já respondido", () => de3("responder/caso", "ja_respondida")],
+    ["não existe mais", () => de3("responder/caso", "caso_nao_encontrado")],
+    ["a leitura falha", () => falha],
+  ];
+  it.each(CONFIRMAR.flatMap((envio) => DEPOIS.map(([quando, leitura]) => [...envio, quando, leitura] as const)))("%s sem resposta (%s, %s), e %s: dúvida neutra, sem reler o item", async (intencao, operacao, duvida, _quando, leitura) => {
+    respostas[operacao] = falha;
+    respostas["responder/caso"] = leitura();
+    await expect(redireciona(responder(intencao))).resolves.toEqual({ para: `/equipe/responder?aviso=${duvida}-em-duvida`, novo: "true", cookie: null });
+    expect(operacoes()).toEqual([operacao]);
+  });
+
+  it("os avisos são de cada aba: o do Responder não se gasta na fila, nem o contrário", async () => {
+    respostas.responder = de3("responder", "com_itens");
+    respostas.fila = de("fila", "com_casos");
+    const ler = async (caminho: string, cookie: string) => {
+      const request = new Request(`https://frilabr.com/app/${caminho}`, { headers: { Cookie: `__Host-frila-passado=${cookie}` } });
+      return (await outras.loader({ ...(noResponder(undefined, caminho) as object), request } as never)) as unknown as { data?: Record<string, unknown>; respondido?: unknown; separado?: unknown };
+    };
+    expect((await ler("equipe/responder", "R-saindo-1505")).data).toMatchObject({ respondido: { tipo: "saindo", hora: "15:05" } });
+    expect(await ler("equipe", "R-saindo-1505")).not.toHaveProperty("data");
+    expect(await ler("equipe/responder", "2-1140")).not.toHaveProperty("data");
+    expect((await ler("equipe", "2-1140")).data).toHaveProperty("separado");
+  });
+});
+
+describe("Responder: a tela", () => {
+  beforeEach(() => {
+    respostas["responder/caso"] = item();
+    respostas["responder/conferir"] = de3("responder/conferir", "no_prazo");
+  });
+  const conferido = async (previa = "no_prazo") => {
+    respostas["responder/conferir"] = de3("responder/conferir", previa);
+    const tela = await abrirCaso(dadosDoItem(), ITEM);
+    await tela.enviar("conferir_resposta", await responder("conferir_resposta"));
+    return tela;
+  };
+
+  it("a lista: abas com a atual marcada, cada item com prazo e estado, e a vazia dita", async () => {
+    const lista = (de3("responder", "com_itens").corpo) as never;
+    const tela = await abrirCaso({ titulo: textosDaArea.tituloDaAba, tela: "responder", lista: listaNaTela(lista, AGORA) }, LISTA);
+    for (const trecho of [a2.intro, "Responder até", "Venceu", a2.estados.a_mao, a2.estados.conta_excluida, "3E94A1B6"]) expect(tela.texto()).toContain(trecho);
+    expect(tela.destino(textosDaArea.fila.titulo)).toBe("/equipe");
+    await desmontar();
+    const vazia = await abrirCaso({ titulo: textosDaArea.tituloDaAba, tela: "responder", lista: listaNaTela(de3("responder", "vazia").corpo as never, AGORA) }, LISTA);
+    expect(vazia.texto()).toContain(a2.vazia);
+  });
+
+  it("escrever: o que está guardado vem preenchido, e o já respondi fica atrás da explicação, depois do botão principal", async () => {
+    const tela = await abrirCaso(dadosDoItem("sem_conclusao", { conclusao: "nao_confirmado", frase: "motivo guardado no encerramento" }), ITEM);
+    expect(tela.valor("frase")).toBe("motivo guardado no encerramento");
+    expect(tela.valor("frase_antes")).toBe("motivo guardado no encerramento");
+    expect(tela.valor("conclusao_antes")).toBe("nao_confirmado");
+    expect(tela.texto()).toContain(a2.jaRespondiAjuda);
+    const botoes = tela.botoes();
+    expect(botoes.indexOf(a.continuar)).toBeLessThan(botoes.indexOf(a2.registrar));
+  });
+
+  it("conferir mostra conclusão, motivo, e-mail, prazo e o botão que envia", async () => {
+    const tela = await conferido("atrasada");
+    for (const trecho of [a2.confira, a.conclusoes.nao_descumpriu, ESCRITA.frase, a.emailParaQuemDenunciou, "Esta resposta passou do prazo", "Responder até segunda, 04/01", a2.semVolta]) expect(tela.texto()).toContain(trecho);
+    expect(tela.botoes()).toContain(a2.enviar);
+    expect(tela.semCampos(a2.enviar)).toBe(true);
+  });
+
+  it("sem envio automático, o botão guarda e não promete e-mail", async () => {
+    const tela = await conferido("a_mao");
+    expect(tela.texto()).toContain(a2.semEnvio.a_mao);
+    expect(tela.texto()).toContain(ESCRITA.frase);
+    expect(tela.botoes()).toContain(a2.guardar);
+    expect(tela.botoes()).not.toContain(a2.enviar);
+    expect(tela.texto()).not.toContain(a2.semVolta);
+  });
+
+  it("os outros estados: texto travado, à mão e conta excluída", async () => {
+    const travado = await abrirCaso(dadosDoItem("automatico_nao_saiu"), ITEM);
+    for (const trecho of [a2.textoTravado, "Uma pessoa da equipe analisou", a2.jaRespondi]) expect(travado.texto()).toContain(trecho);
+    expect(travado.botoes()).not.toContain(a.continuar);
+    expect(travado.valor("frase")).toBeUndefined();
+    await desmontar();
+    const aMao = await abrirCaso(dadosDoItem("a_mao"), ITEM);
+    for (const trecho of [a2.estados.a_mao, "o texto da vaga só aceitava homens", a2.registrar]) expect(aMao.texto()).toContain(trecho);
+    // Com conclusão guardada, não há o que escolher.
+    expect(aMao.valor("conclusao")).toBeUndefined();
+    expect(aMao.botoes()).not.toContain(a.continuar);
+    await desmontar();
+    const excluida = await abrirCaso(dadosDoItem("conta_excluida"), ITEM);
+    expect(excluida.texto()).toContain(a2.excluida);
+    expect(excluida.botoes()).toContain(a2.darBaixa);
+    expect(excluida.botoes()).not.toContain(a2.registrar);
+  });
+
+  it("o envio disse que o item saiu: o formulário sai, mesmo com a releitura ainda mostrando o item", async () => {
+    const tela = await conferido();
+    await tela.enviar("enviar_resposta", { erro: "saiu_de_responder" });
+    expect(tela.texto()).toContain(a2.recusas.saiu_de_responder.titulo);
+    expect(tela.botoes()).not.toContain(a.continuar);
+    expect(tela.texto()).not.toContain(MARCA);
+  });
+
+  it("item que saiu: nada do que foi escrito continua na tela", async () => {
+    const tela = await conferido();
+    await tela.enviar("enviar_resposta", { erro: "saiu_de_responder" }, { titulo: textosDaArea.tituloDaAba, tela: "resposta", item: "saiu" });
+    expect(tela.texto()).toContain(a2.recusas.saiu_de_responder.titulo);
+    expect(tela.texto()).not.toContain(MARCA);
+  });
+
+  it("a conexão cai ao conferir: o passo continua, com o que foi escrito", async () => {
+    const tela = await abrirCaso(dadosDoItem(), ITEM);
+    await tela.escrever("frase", MARCA);
+    await tela.enviar("conferir_resposta", "cai");
+    expect(tela.texto()).toContain(a.naoConferiu.titulo);
+    expect(tela.valor("frase")).toBe(MARCA);
+  });
+
+  it.each([
+    ["enviar_resposta", "resposta", (): string => a2.envioDuvida.titulo],
+    ["ja_respondi", "registro", (): string => a2.registroDuvida.titulo],
+    ["dar_baixa", "registro", (): string => a2.registroDuvida.titulo],
+  ] as const)("a conexão cai em %s: tela neutra, e o caminho é o endereço da dúvida", async (intencao, duvida, titulo) => {
+    const tela = await conferido();
+    await tela.enviar(intencao, "cai");
+    expect(tela.texto()).toContain(titulo());
+    for (const doItem of [MARCA, "3E94A1B6"]) expect(tela.texto()).not.toContain(doItem);
+    expect(tela.links()).toEqual([a2.voltar]);
+    expect(await tela.tocarNoLink(a2.voltar)).toEqual({ impedido: true, trocouPor: [`/equipe/responder?aviso=${duvida}-em-duvida`] });
+  });
+
+  it.each(["resposta", "registro"] as const)("na dúvida do servidor sobre %s, o caminho é a aba Responder", async (duvida) => {
+    const tela = await abrirCaso({ titulo: textosDaArea.tituloDaAba, tela: `${duvida}_em_duvida` }, LISTA);
+    expect(tela.links()).toEqual([a2.voltar]);
+    expect((await tela.tocarNoLink(a2.voltar)).trocouPor).toEqual(["/equipe/responder"]);
   });
 });
