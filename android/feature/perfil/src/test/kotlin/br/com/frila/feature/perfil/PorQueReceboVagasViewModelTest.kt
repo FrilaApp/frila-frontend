@@ -7,6 +7,7 @@ import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.FuncaoDto
 import br.com.frila.core.rede.JanelaDeDisponibilidadeDto
 import br.com.frila.core.rede.ProtocoloDto
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -166,5 +167,163 @@ class PorQueReceboVagasViewModelTest {
     fun `formatador de distancia formata inteiro e decimal`() {
         assertEquals("15", PorQueReceboVagasViewModel.descricaoDistancia(15.0))
         assertEquals("12,5", PorQueReceboVagasViewModel.descricaoDistancia(12.5))
+    }
+
+    @Test
+    fun `sair da equipe com sucesso remove a casa e exibe aviso informativo`() = runBlocking {
+        val chamadas = mutableListOf<String>()
+        val equipeCafe = EquipeDeConfiancaCriterioDto(estabelecimentoId = "est-2", nome = "Café Central")
+        val vm = PorQueReceboVagasViewModel(
+            carregarCriterios = { criteriosExemplo(equipes = listOf(equipeBar, equipeCafe)) },
+            sairDaEquipe = { chamadas.add(it) },
+            escopo = this,
+        )
+        vm.carregar().join()
+
+        vm.sairDaEquipe(equipeBar).join()
+
+        assertEquals(listOf("est-1"), chamadas)
+        val conteudo = vm.estado.value as EstadoPorQueReceboVagas.Conteudo
+        assertEquals(listOf(equipeCafe), conteudo.criterios.equipesDeConfianca)
+        assertNull(conteudo.saindoDaEquipeId)
+        assertEquals(PorQueReceboVagasViewModel.MENSAGEM_SAIU_DA_EQUIPE, conteudo.avisoDaEquipe)
+        assertNull(conteudo.erroDaEquipe)
+    }
+
+    @Test
+    fun `sair da unica equipe sem funcoes nem horarios transita para estado vazio`() = runBlocking {
+        val vm = PorQueReceboVagasViewModel(
+            carregarCriterios = {
+                criteriosExemplo(
+                    funcoes = emptyList(),
+                    janelas = emptyList(),
+                    equipes = listOf(equipeBar),
+                )
+            },
+            sairDaEquipe = {},
+            escopo = this,
+        )
+        vm.carregar().join()
+
+        vm.sairDaEquipe(equipeBar).join()
+
+        assertEquals(EstadoPorQueReceboVagas.Vazio, vm.estado.value)
+    }
+
+    @Test
+    fun `sair da equipe com 422 estabelecimento_id remove casa, mostra aviso e rele criterios`() = runBlocking {
+        val equipeCafe = EquipeDeConfiancaCriterioDto(estabelecimentoId = "est-2", nome = "Café Central")
+        var leituras = 0
+        val vm = PorQueReceboVagasViewModel(
+            carregarCriterios = {
+                leituras++
+                if (leituras == 1) {
+                    criteriosExemplo(equipes = listOf(equipeBar, equipeCafe))
+                } else {
+                    criteriosExemplo(equipes = listOf(equipeCafe))
+                }
+            },
+            sairDaEquipe = {
+                throw ErroDaApi(
+                    codigo = CodigoErroAPI.CAMPO_INVALIDO,
+                    codigoOriginal = "campo_invalido",
+                    detalhes = "estabelecimento_id",
+                    mensagemCrua = "not in team",
+                )
+            },
+            escopo = this,
+        )
+        vm.carregar().join()
+
+        vm.sairDaEquipe(equipeBar).join()
+
+        assertEquals(2, leituras)
+        val conteudo = vm.estado.value as EstadoPorQueReceboVagas.Conteudo
+        assertEquals(listOf(equipeCafe), conteudo.criterios.equipesDeConfianca)
+        assertNull(conteudo.saindoDaEquipeId)
+        assertEquals(PorQueReceboVagasViewModel.MENSAGEM_NAO_ESTA_NA_EQUIPE, conteudo.avisoDaEquipe)
+        assertNull(conteudo.erroDaEquipe)
+    }
+
+    @Test
+    fun `sair da equipe com 422 estabelecimento_id mantem aviso se releitura falhar`() = runBlocking {
+        var leituras = 0
+        val vm = PorQueReceboVagasViewModel(
+            carregarCriterios = {
+                leituras++
+                if (leituras == 1) criteriosExemplo(equipes = listOf(equipeBar))
+                else throw erroApi(CodigoErroAPI.SEM_REDE, "Offline")
+            },
+            sairDaEquipe = {
+                throw ErroDaApi(CodigoErroAPI.CAMPO_INVALIDO, "campo_invalido", "estabelecimento_id", "raw")
+            },
+            escopo = this,
+        )
+        vm.carregar().join()
+
+        vm.sairDaEquipe(equipeBar).join()
+
+        val conteudo = vm.estado.value as EstadoPorQueReceboVagas.Conteudo
+        assertTrue(conteudo.criterios.equipesDeConfianca.isEmpty())
+        assertNull(conteudo.saindoDaEquipeId)
+        assertEquals(PorQueReceboVagasViewModel.MENSAGEM_NAO_ESTA_NA_EQUIPE, conteudo.avisoDaEquipe)
+        assertNull(conteudo.erroDaEquipe)
+    }
+
+    @Test
+    fun `erros ao sair da equipe preservam a casa e mapeiam mensagem sem vazar detalhes crus`() = runBlocking {
+        val casos = listOf(
+            ErroDaApi(CodigoErroAPI.CONTA_SUSPENSA, "conta_suspensa", "motivo_cru", "raw") to PorQueReceboVagasViewModel.MENSAGEM_SAIR_CONTA_SUSPENSA,
+            ErroDaApi(CodigoErroAPI.SEM_PERMISSAO, "sem_permissao", "conta_suspensa", "raw") to PorQueReceboVagasViewModel.MENSAGEM_SAIR_CONTA_SUSPENSA,
+            ErroDaApi(CodigoErroAPI.SEM_PERMISSAO, "sem_permissao", "apenas_profissional", "raw") to PorQueReceboVagasViewModel.MENSAGEM_SAIR_SO_PROFISSIONAL,
+            ErroDaApi(CodigoErroAPI.SEM_REDE, "sem_rede", "socket_timeout", "raw") to PorQueReceboVagasViewModel.MENSAGEM_SAIR_SEM_REDE,
+            ErroDaApi(CodigoErroAPI.ERRO_INTERNO, "erro_interno", "stack_trace", "raw") to PorQueReceboVagasViewModel.MENSAGEM_ERRO_AO_SAIR,
+        )
+
+        for ((erro, esperado) in casos) {
+            val vm = PorQueReceboVagasViewModel(
+                carregarCriterios = { criteriosExemplo(equipes = listOf(equipeBar)) },
+                sairDaEquipe = { throw erro },
+                escopo = this,
+            )
+            vm.carregar().join()
+            vm.sairDaEquipe(equipeBar).join()
+
+            val conteudo = vm.estado.value as EstadoPorQueReceboVagas.Conteudo
+            assertEquals(listOf(equipeBar), conteudo.criterios.equipesDeConfianca)
+            assertNull(conteudo.saindoDaEquipeId)
+            assertNull(conteudo.avisoDaEquipe)
+            assertEquals(esperado, conteudo.erroDaEquipe)
+        }
+    }
+
+    @Test
+    fun `enquanto uma saida esta em andamento segunda chamada a sairDaEquipe e ignorada`() = runBlocking {
+        val equipeCafe = EquipeDeConfiancaCriterioDto(estabelecimentoId = "est-2", nome = "Café Central")
+        val liberar = CompletableDeferred<Unit>()
+        val chamadas = mutableListOf<String>()
+        val vm = PorQueReceboVagasViewModel(
+            carregarCriterios = { criteriosExemplo(equipes = listOf(equipeBar, equipeCafe)) },
+            sairDaEquipe = { id ->
+                chamadas.add(id)
+                liberar.await()
+            },
+            escopo = this,
+        )
+        vm.carregar().join()
+
+        val primeira = vm.sairDaEquipe(equipeBar)
+        assertEquals("est-1", (vm.estado.value as EstadoPorQueReceboVagas.Conteudo).saindoDaEquipeId)
+
+        val segunda = vm.sairDaEquipe(equipeCafe)
+        segunda.join()
+        assertEquals(listOf("est-1"), chamadas)
+
+        liberar.complete(Unit)
+        primeira.join()
+
+        val conteudo = vm.estado.value as EstadoPorQueReceboVagas.Conteudo
+        assertEquals(listOf(equipeCafe), conteudo.criterios.equipesDeConfianca)
+        assertNull(conteudo.saindoDaEquipeId)
     }
 }

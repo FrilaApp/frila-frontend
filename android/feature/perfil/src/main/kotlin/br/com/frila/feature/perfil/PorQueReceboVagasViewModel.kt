@@ -6,6 +6,7 @@ import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.modelo.DataCivil
 import br.com.frila.core.dominio.regra.instanteDoServidor
 import br.com.frila.core.rede.CriteriosDeNotificacaoDto
+import br.com.frila.core.rede.EquipeDeConfiancaCriterioDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.JanelaDeDisponibilidadeDto
 import br.com.frila.core.rede.ProtocoloDto
@@ -41,16 +42,22 @@ sealed interface EstadoPorQueReceboVagas {
         val criterios: CriteriosDeNotificacaoDto,
         val protocolo: ProtocoloExibido? = null,
         val contestacaoJaAberta: Boolean = false,
+        val saindoDaEquipeId: String? = null,
+        val avisoDaEquipe: String? = null,
+        val erroDaEquipe: String? = null,
     ) : EstadoPorQueReceboVagas
 }
 
 /**
  * ViewModel de "Por que recebo vagas" (RF27, Item #34 da Paridade):
- * Mostra os critérios reais que o servidor devolve (`criterios_de_notificacao`: função, grade, distância, equipes)
- * e o status de contestação do despacho (protocolo existente ou botão para contestar).
+ * Mostra os critérios reais que o servidor devolve (`criterios_de_notificacao`: função, grade, distância, equipes),
+ * permite sair da equipe de confiança (`sair_da_equipe`) e mostra o status de contestação do despacho.
  */
 class PorQueReceboVagasViewModel(
     private val carregarCriterios: suspend () -> CriteriosDeNotificacaoDto,
+    private val sairDaEquipe: suspend (String) -> Unit = {
+        throw ErroDaApi(CodigoErroAPI.RESPOSTA_INVALIDA, "resposta_invalida", null, "Serviço de equipe indisponível")
+    },
     escopo: CoroutineScope? = null,
 ) : ViewModel() {
 
@@ -59,21 +66,14 @@ class PorQueReceboVagasViewModel(
     private val _estado = MutableStateFlow<EstadoPorQueReceboVagas>(EstadoPorQueReceboVagas.Carregando)
     val estado: StateFlow<EstadoPorQueReceboVagas> = _estado.asStateFlow()
 
+    /** As casas de que a pessoa saiu, na ordem: uma leitura que começou antes de uma saída ainda as traz. */
+    private val saidas = mutableListOf<String>()
+
     fun carregar(): Job {
         _estado.value = EstadoPorQueReceboVagas.Carregando
         return escopoDeTrabalho.launch {
             try {
-                val criterios = carregarCriterios()
-                if (criterios.semCriterios) {
-                    _estado.value = EstadoPorQueReceboVagas.Vazio
-                } else {
-                    val protocolo = criterios.contestacao?.paraExibicao()
-                    _estado.value = EstadoPorQueReceboVagas.Conteudo(
-                        criterios = criterios,
-                        protocolo = protocolo,
-                        contestacaoJaAberta = protocolo != null,
-                    )
-                }
+                lerCriterios()
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: Exception) {
@@ -89,8 +89,120 @@ class PorQueReceboVagasViewModel(
         }
     }
 
+    /**
+     * `sair_da_equipe`, depois da confirmação na tela. Enquanto houver uma saída em andamento,
+     * nenhum outro "Sair" responde.
+     */
+    fun sairDaEquipe(equipe: EquipeDeConfiancaCriterioDto): Job {
+        val atual = _estado.value as? EstadoPorQueReceboVagas.Conteudo
+            ?: return Job().apply { complete() }
+        if (atual.saindoDaEquipeId != null) return Job().apply { complete() }
+
+        _estado.value = atual.copy(
+            saindoDaEquipeId = equipe.estabelecimentoId,
+            avisoDaEquipe = null,
+            erroDaEquipe = null,
+        )
+
+        return escopoDeTrabalho.launch {
+            try {
+                sairDaEquipe.invoke(equipe.estabelecimentoId)
+                tirar(equipe.estabelecimentoId, aviso = MENSAGEM_SAIU_DA_EQUIPE)
+            } catch (erro: CancellationException) {
+                throw erro
+            } catch (erro: ErroDaApi) {
+                if (erro.codigo == CodigoErroAPI.CAMPO_INVALIDO && erro.detalhes == "estabelecimento_id") {
+                    // Já não estava na equipe: a casa sai da tela e os critérios são relidos, sem apagar o que há.
+                    tirar(equipe.estabelecimentoId, aviso = MENSAGEM_NAO_ESTA_NA_EQUIPE)
+                    try {
+                        lerCriterios(preservarAviso = MENSAGEM_NAO_ESTA_NA_EQUIPE)
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) {
+                        // Mantém a tela atual e o aviso se a releitura falhar.
+                    }
+                } else {
+                    registrarErroAoSair(mensagemAoSair(erro))
+                }
+            } catch (erro: Exception) {
+                registrarErroAoSair(mensagemAoSair(erro))
+            } finally {
+                val corrente = _estado.value
+                if (corrente is EstadoPorQueReceboVagas.Conteudo && corrente.saindoDaEquipeId == equipe.estabelecimentoId) {
+                    _estado.value = corrente.copy(saindoDaEquipeId = null)
+                }
+            }
+        }
+    }
+
+    /** Lê os critérios e tira deles as casas de que a pessoa saiu enquanto a resposta não chegava. */
+    private suspend fun lerCriterios(preservarAviso: String? = null) {
+        val saidasAntes = saidas.size
+        val lidos = carregarCriterios()
+        val filtrados = sem(saidas.drop(saidasAntes).toSet(), lidos)
+        aplicar(filtrados, aviso = preservarAviso)
+    }
+
+    private fun tirar(estabelecimentoId: String, aviso: String) {
+        saidas.add(estabelecimentoId)
+        val atual = _estado.value as? EstadoPorQueReceboVagas.Conteudo ?: return
+        aplicar(sem(setOf(estabelecimentoId), atual.criterios), aviso = aviso)
+    }
+
+    private fun aplicar(criterios: CriteriosDeNotificacaoDto, aviso: String? = null) {
+        if (criterios.semCriterios) {
+            _estado.value = EstadoPorQueReceboVagas.Vazio
+        } else {
+            val atual = _estado.value as? EstadoPorQueReceboVagas.Conteudo
+            val protocolo = criterios.contestacao?.paraExibicao() ?: atual?.protocolo
+            val contestacaoJaAberta = protocolo != null || (atual?.contestacaoJaAberta == true)
+            _estado.value = EstadoPorQueReceboVagas.Conteudo(
+                criterios = criterios,
+                protocolo = protocolo,
+                contestacaoJaAberta = contestacaoJaAberta,
+                saindoDaEquipeId = atual?.saindoDaEquipeId,
+                avisoDaEquipe = aviso,
+                erroDaEquipe = null,
+            )
+        }
+    }
+
+    private fun registrarErroAoSair(mensagem: String) {
+        val atual = _estado.value as? EstadoPorQueReceboVagas.Conteudo ?: return
+        _estado.value = atual.copy(
+            saindoDaEquipeId = null,
+            avisoDaEquipe = null,
+            erroDaEquipe = mensagem,
+        )
+    }
+
     companion object {
         private val FORMATO_DATA_BR = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.forLanguageTag("pt-BR"))
+
+        internal const val MENSAGEM_SAIU_DA_EQUIPE = "Você saiu da equipe de confiança."
+        internal const val MENSAGEM_NAO_ESTA_NA_EQUIPE = "Você não faz parte da equipe desta casa."
+        internal const val MENSAGEM_SAIR_CONTA_SUSPENSA = "Sua conta está suspensa. Enquanto a suspensão durar, a equipe não muda."
+        internal const val MENSAGEM_SAIR_SO_PROFISSIONAL = "Só profissionais saem da equipe de confiança."
+        internal const val MENSAGEM_SAIR_SEM_REDE = "Sem conexão. Verifique sua internet e tente novamente."
+        internal const val MENSAGEM_ERRO_AO_SAIR = "Não foi possível sair da equipe. Tente novamente."
+
+        private fun sem(casas: Set<String>, criterios: CriteriosDeNotificacaoDto): CriteriosDeNotificacaoDto {
+            if (casas.isEmpty()) return criterios
+            return criterios.copy(
+                equipesDeConfianca = criterios.equipesDeConfianca.filterNot { it.estabelecimentoId in casas },
+            )
+        }
+
+        internal fun mensagemAoSair(erro: Exception): String {
+            val erroApi = erro as? ErroDaApi ?: return MENSAGEM_ERRO_AO_SAIR
+            return when {
+                erroApi.codigo == CodigoErroAPI.CONTA_SUSPENSA -> MENSAGEM_SAIR_CONTA_SUSPENSA
+                erroApi.codigo == CodigoErroAPI.SEM_PERMISSAO && erroApi.detalhes == "conta_suspensa" -> MENSAGEM_SAIR_CONTA_SUSPENSA
+                erroApi.codigo == CodigoErroAPI.SEM_PERMISSAO -> MENSAGEM_SAIR_SO_PROFISSIONAL
+                erroApi.codigo == CodigoErroAPI.SEM_REDE -> MENSAGEM_SAIR_SEM_REDE
+                else -> MENSAGEM_ERRO_AO_SAIR
+            }
+        }
 
         internal fun ProtocoloDto.paraExibicao(): ProtocoloExibido {
             val num = ocorrenciaId.replace("-", "").take(8).uppercase()

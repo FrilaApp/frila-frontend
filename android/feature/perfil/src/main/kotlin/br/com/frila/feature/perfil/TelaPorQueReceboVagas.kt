@@ -10,16 +10,26 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import br.com.frila.core.designsystem.componentes.AvisoFrila
 import br.com.frila.core.designsystem.componentes.BotaoPrimario
 import br.com.frila.core.designsystem.componentes.BotaoSecundario
 import br.com.frila.core.designsystem.componentes.CartaoFrila
@@ -31,10 +41,12 @@ import br.com.frila.core.designsystem.componentes.FrilaGrupoDeLinhas
 import br.com.frila.core.designsystem.componentes.RodapeAncorado
 import br.com.frila.core.designsystem.componentes.RotuloDeGrupo
 import br.com.frila.core.designsystem.componentes.TituloDaTela
+import br.com.frila.core.designsystem.componentes.TomAviso
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
+import br.com.frila.core.rede.EquipeDeConfiancaCriterioDto
 
 @Composable
 fun TelaPorQueReceboVagas(
@@ -51,6 +63,7 @@ fun TelaPorQueReceboVagas(
         aoTentarRecarregar = { viewModel.carregar() },
         aoContestar = aoContestar,
         aoVoltar = aoVoltar,
+        aoConfirmarSaidaDaEquipe = { viewModel.sairDaEquipe(it) },
         modifier = modifier,
     )
 }
@@ -62,8 +75,14 @@ fun ConteudoPorQueReceboVagas(
     aoContestar: () -> Unit,
     aoVoltar: () -> Unit,
     modifier: Modifier = Modifier,
+    aoConfirmarSaidaDaEquipe: (EquipeDeConfiancaCriterioDto) -> Unit = {},
 ) {
     val cores = FrilaTema.cores
+    var idEquipeParaSair by rememberSaveable { mutableStateOf<String?>(null) }
+    val equipeParaSair = (estado as? EstadoPorQueReceboVagas.Conteudo)
+        ?.criterios
+        ?.equipesDeConfianca
+        ?.firstOrNull { it.estabelecimentoId == idEquipeParaSair }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -198,9 +217,31 @@ fun ConteudoPorQueReceboVagas(
                             linha { LinhaDeLeitura(stringResource(R.string.por_que_recebo_vagas_sem_equipes)) }
                         } else {
                             criterios.equipesDeConfianca.forEach { equipe ->
-                                linha { LinhaDeLeitura(equipe.nome) }
+                                linha {
+                                    LinhaDaEquipe(
+                                        equipe = equipe,
+                                        saindo = estado.saindoDaEquipeId == equipe.estabelecimentoId,
+                                        bloqueado = estado.saindoDaEquipeId != null,
+                                        aoClicarSair = { idEquipeParaSair = equipe.estabelecimentoId },
+                                    )
+                                }
                             }
                         }
+                    }
+
+                    estado.avisoDaEquipe?.let { aviso ->
+                        AvisoFrila(
+                            tom = TomAviso.INFORMATIVO,
+                            mensagem = aviso,
+                            modifier = Modifier.testTag("aviso-equipe-por-que-recebo"),
+                        )
+                    }
+                    estado.erroDaEquipe?.let { erro ->
+                        AvisoFrila(
+                            tom = TomAviso.ERRO,
+                            mensagem = erro,
+                            modifier = Modifier.testTag("erro-equipe-por-que-recebo"),
+                        )
                     }
 
                     // 5. Frequência
@@ -219,6 +260,128 @@ fun ConteudoPorQueReceboVagas(
                     )
                 }
             }
+        }
+    }
+
+    if (equipeParaSair != null) {
+        AlertDialog(
+            onDismissRequest = { idEquipeParaSair = null },
+            containerColor = cores.superficie,
+            title = {
+                Text(
+                    text = stringResource(R.string.por_que_recebo_vagas_pergunta_saida, equipeParaSair.nome),
+                    style = FrilaTipo.nome,
+                    color = cores.tinta,
+                    modifier = Modifier.semantics { heading() },
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.por_que_recebo_vagas_aviso_saida),
+                    style = FrilaTipo.corpo,
+                    color = cores.tintaSuave,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val alvo = equipeParaSair
+                        idEquipeParaSair = null
+                        aoConfirmarSaidaDaEquipe(alvo)
+                    },
+                    modifier = Modifier
+                        .heightIn(min = FrilaMetricas.alvoMinimo)
+                        .testTag("confirmar-saida-da-equipe"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.por_que_recebo_vagas_confirmar_saida),
+                        style = FrilaTipo.rotuloSecundario,
+                        color = cores.tinta,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { idEquipeParaSair = null },
+                    modifier = Modifier
+                        .heightIn(min = FrilaMetricas.alvoMinimo)
+                        .testTag("cancelar-saida-da-equipe"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.por_que_recebo_vagas_cancelar),
+                        style = FrilaTipo.rotuloSecundario,
+                        color = cores.tintaSuave,
+                    )
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun LinhaDaEquipe(
+    equipe: EquipeDeConfiancaCriterioDto,
+    saindo: Boolean,
+    bloqueado: Boolean,
+    aoClicarSair: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val empilhada = LocalConfiguration.current.fontScale >= 1.3f
+    val descricaoSair = stringResource(R.string.por_que_recebo_vagas_sair_da_equipe_de, equipe.nome)
+    val rotuloBotao = stringResource(
+        if (saindo) R.string.por_que_recebo_vagas_saindo else R.string.por_que_recebo_vagas_sair,
+    )
+    val cores = FrilaTema.cores
+
+    val botao: @Composable () -> Unit = {
+        TextButton(
+            onClick = aoClicarSair,
+            enabled = !bloqueado,
+            modifier = Modifier
+                .heightIn(min = FrilaMetricas.alvoMinimo)
+                .semantics { contentDescription = descricaoSair }
+                .testTag("sair-da-equipe-${equipe.estabelecimentoId}"),
+        ) {
+            Text(
+                text = rotuloBotao,
+                style = FrilaTipo.rotuloSecundario,
+                color = if (bloqueado) cores.tintaSuave else cores.tinta,
+            )
+        }
+    }
+
+    if (empilhada) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .heightIn(min = FrilaMetricas.alvoMinimo)
+                .padding(horizontal = FrilaEspacamento.bloco, vertical = FrilaEspacamento.item),
+            verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.fio),
+        ) {
+            Text(
+                text = equipe.nome,
+                style = FrilaTipo.corpo,
+                color = cores.tinta,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            botao()
+        }
+    } else {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .heightIn(min = FrilaMetricas.alvoMinimo)
+                .padding(start = FrilaEspacamento.bloco, end = FrilaEspacamento.item, vertical = FrilaEspacamento.fio),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
+        ) {
+            Text(
+                text = equipe.nome,
+                style = FrilaTipo.corpo,
+                color = cores.tinta,
+                modifier = Modifier.weight(1f),
+            )
+            botao()
         }
     }
 }

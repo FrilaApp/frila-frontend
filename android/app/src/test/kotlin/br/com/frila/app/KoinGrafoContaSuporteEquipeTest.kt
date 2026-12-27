@@ -14,6 +14,8 @@ import br.com.frila.feature.conta.ExclusaoDeContaViewModel
 import br.com.frila.feature.conta.TurnosFuturosDaExclusao
 import br.com.frila.feature.equipe.EquipeDeConfiancaViewModel
 import br.com.frila.feature.equipe.EstadoEquipe
+import br.com.frila.feature.perfil.EstadoPorQueReceboVagas
+import br.com.frila.feature.perfil.PorQueReceboVagasViewModel
 import br.com.frila.feature.suporte.DenunciaViewModel
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -323,6 +325,40 @@ class KoinGrafoContaSuporteEquipeTest : KoinTest {
         assertTrue(lista.limitada)
         assertTrue(rede.pedidos.none { it.caminho.endsWith("/meus_turnos") }, "contratante não lê meus_turnos")
         assertTrue(rede.pedidos.none { it.caminho.endsWith("/excluir-conta") }, "ler a lista nunca exclui")
+    }
+
+    @Test
+    fun `PorQueReceboVagasViewModel do grafo carrega criterios e sai da equipe via sair_da_equipe`() = runBlocking {
+        val rede = Rede { request ->
+            when {
+                request.url.encodedPath.endsWith("/criterios_de_notificacao") -> respond(
+                    """{"funcoes":[{"id":"f1","nome":"Garçom","categoria":"Salão"}],
+                        "disponibilidades":[],
+                        "distancia_maxima_km":15.0,
+                        "equipes_de_confianca":[{"estabelecimento_id":"$casa","nome":"Bar do Zé"}],
+                        "notificacoes_no_maximo_a_cada_min":30}""",
+                    HttpStatusCode.OK,
+                    json,
+                )
+                request.url.encodedPath.endsWith("/sair_da_equipe") -> respond("{}", HttpStatusCode.OK, json)
+                else -> respond("{}", HttpStatusCode.OK, json)
+            }
+        }
+        iniciar(rede)
+        val viewModel = get<PorQueReceboVagasViewModel>()
+
+        viewModel.carregar().join()
+        val equipe = (viewModel.estado.value as EstadoPorQueReceboVagas.Conteudo).criterios.equipesDeConfianca.single()
+        viewModel.sairDaEquipe(equipe).join()
+
+        assertEquals(
+            listOf("/rest/v1/rpc/criterios_de_notificacao", "/rest/v1/rpc/sair_da_equipe"),
+            rede.pedidos.map { it.caminho },
+        )
+        assertTrue(rede.pedidos[1].corpo.orEmpty().contains(casa), rede.pedidos[1].corpo)
+        val final = viewModel.estado.value as EstadoPorQueReceboVagas.Conteudo
+        assertTrue(final.criterios.equipesDeConfianca.isEmpty())
+        assertEquals("Você saiu da equipe de confiança.", final.avisoDaEquipe)
     }
 }
 
