@@ -249,7 +249,7 @@ public struct TelaPublicarEscala: View {
                   idDoAviso: "escala-aviso-valor-\(indice)", id: "escala-erro-valor-\(indice)") {
                 // O campo do valor é um UITextField, que não encolhe abaixo do texto: em AX3 ou mais ele passaria da largura do
                 // cartão e empurraria a tela para o lado. Ele cresce até AX2; o resto da tela segue até AX5.
-                CampoValorVaga(texto: ligacao(vaga.id, \.valorTexto))
+                CampoValorVaga(texto: ligacao(vaga.id, \.valorTexto), aoSair: { modelo.saiuDoValor(vaga.id) })
                     .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                     .caixaDoCampoFrila()
                     .disabled(modelo.camposBloqueados)
