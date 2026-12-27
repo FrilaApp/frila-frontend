@@ -205,16 +205,34 @@ struct DenunciaUrgenteEBloqueioTests {
         #expect(api.pedidosDeConfiguracao == 0)
     }
 
-    @Test("Sem leitura na sessão, a folha abre na hora com as opções comuns; a leitura vale na abertura seguinte")
-    func leituraPerdidaNaAbertura() async throws {
+    @Test("A leitura que chega com a folha aberta e o relato escrito põe os motivos com prazo no fim, sem perder nada")
+    func leituraChegaComAFolhaAberta() async throws {
         let api = api(urgente: true)
         api.semLeituraNaSessao = true
+        api.semConfiguracao = true
         let model = try await modelo(api)
-        #expect(!model.urgenteLigada)
-        for _ in 0..<100 where api.semLeituraNaSessao { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(api.pedidosDeConfiguracao == 1)
+        model.motivo = .outro
+        #expect(model.motivos == MotivoDenuncia.comuns)
+        let folha = Task { await model.acompanharRecursos(intervalo: .milliseconds(10)) }
+        for _ in 0..<100 where api.pedidosDeConfiguracao < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.motivos == MotivoDenuncia.comuns, "leitura que falha não muda nada")
+        api.semConfiguracao = false
+        await folha.value
+        #expect(model.motivos == MotivoDenuncia.comuns + MotivoDenuncia.urgentes)
+        #expect(model.motivo == .outro)
+        #expect(model.relato == relato)
         await model.lerRecursos()
-        #expect(model.urgenteLigada)
+        #expect(model.motivos == MotivoDenuncia.urgentes + MotivoDenuncia.comuns, "na abertura seguinte, a ordem de sempre")
+    }
+
+    @Test("Chave desligada na leitura que chega depois: a folha não muda")
+    func leituraDesligadaNaoMuda() async throws {
+        let api = api()
+        api.semLeituraNaSessao = true
+        let model = try await modelo(api)
+        await model.acompanharRecursos(intervalo: .milliseconds(10))
+        #expect(model.motivos == MotivoDenuncia.comuns)
+        #expect(!model.chegouComAFolhaAberta && !model.urgenteLigada)
     }
 
     @Test("Com a leitura presa, abrir não espera e a denúncia comum sai sem erro")

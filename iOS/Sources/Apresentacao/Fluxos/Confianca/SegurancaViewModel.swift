@@ -54,6 +54,8 @@ public final class SegurancaViewModel {
     /// Os interruptores do servidor. `nil` até a leitura voltar: sem ela, as telas são as de sempre.
     private var recursos: RecursosDoApp?
     public var urgenteLigada: Bool { recursos?.denunciaUrgente == true }
+    /// A chave chegou com a folha já aberta: os motivos com prazo entram no fim, sem mover o que estava na tela.
+    public private(set) var chegouComAFolhaAberta = false
     public var mostraRegraDoBloqueio: Bool { recursos?.aceiteDoBloqueio == true }
     /// As perguntas dos dois motivos com prazo em lei. Cada motivo tem o seu "quem é", e só o dele vai.
     public var conteudo: ConteudoDenunciado?
@@ -121,7 +123,9 @@ public final class SegurancaViewModel {
 
     /// Os motivos da folha, os dois com prazo em lei primeiro, como na web.
     public var motivos: [MotivoDenuncia] {
-        urgenteLigada ? MotivoDenuncia.urgentes + MotivoDenuncia.comuns : MotivoDenuncia.comuns
+        guard urgenteLigada else { return MotivoDenuncia.comuns }
+        return chegouComAFolhaAberta ? MotivoDenuncia.comuns + MotivoDenuncia.urgentes
+            : MotivoDenuncia.urgentes + MotivoDenuncia.comuns
     }
 
     /// Só o que existe no caminho por onde a pessoa chegou.
@@ -136,13 +140,26 @@ public final class SegurancaViewModel {
     /// Antes de enviar um recado que pouca gente leu.
     public var avisaPoucaGente: Bool { motivo?.urgente == true && conteudo == .recadoChamada }
 
-    /// Chamada ao tocar em Denunciar, antes de a folha aparecer: ela abre na hora com o que a sessão já leu, e o que mostra
-    /// não muda debaixo do dedo. Sem leitura nenhuma, abre com as opções comuns e a configuração é pedida para a próxima vez.
+    /// Chamada ao tocar em Denunciar, antes de a folha aparecer: ela abre na hora com o que a sessão já leu.
     public func lerRecursos() async {
+        chegouComAFolhaAberta = false
         recursos = await api.recursosDaSessao()
-        guard recursos == nil else { return }
-        let api = api
-        Task { _ = try? await api.configuracaoDoApp() }
+    }
+
+    /// Com a folha aberta e sem leitura nenhuma na sessão, tenta até ler (a rede pode voltar no meio do relato). Só a
+    /// chave ligada muda a tela. Acaba quando a folha fecha.
+    public func acompanharRecursos(intervalo: Duration = .seconds(3)) async {
+        while recursos == nil, !Task.isCancelled {
+            var lidos = await api.recursosDaSessao()
+            if lidos == nil { lidos = try? await api.configuracaoDoApp().recursos }
+            if let lidos {
+                guard lidos.denunciaUrgente, !Task.isCancelled else { return }
+                chegouComAFolhaAberta = true
+                recursos = lidos
+                return
+            }
+            try? await Task.sleep(for: intervalo)
+        }
     }
 
     /// Chamada ao tocar em Bloquear: sem leitura na sessão, espera até 2 segundos, para a regra aparecer antes do aceite.

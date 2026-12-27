@@ -194,6 +194,7 @@ public struct FolhaDeDenuncia: View {
                 }
             }
             .interactiveDismissDisabled(model.enviando)
+            .task { await model.acompanharRecursos() }
             .onChange(of: model.protocolo) { protocoloEmFoco = model.protocolo != nil }
             .onAppear { if model.protocolo != nil { protocoloEmFoco = true } }
         }
@@ -431,7 +432,8 @@ public struct FolhaDeDenuncia: View {
                 .accessibilityIdentifier("aviso-violencia-contra-a-mulher")
             atalhoDeEmergencia(TextosDaSeguranca.policia, numero: "190")
             atalhoDeEmergencia(TextosDaSeguranca.mulher, numero: "180")
-            if model.urgenteLigada, let endereco = URL(string: TextosDaDenunciaUrgente.enderecoDoLigue180) {
+            // Com a folha já aberta, o atalho não entra no topo: empurraria o que a pessoa está lendo.
+            if model.urgenteLigada, !model.chegouComAFolhaAberta, let endereco = URL(string: TextosDaDenunciaUrgente.enderecoDoLigue180) {
                 Link(destination: endereco) { Text(verbatim: TextosDaDenunciaUrgente.outrosCanais) }
                     .buttonStyle(.frilaAcaoDiscreta)
                     .accessibilityIdentifier("outros-canais-180")
