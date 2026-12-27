@@ -14,7 +14,8 @@ export const MINIMO_DO_RELATO = 10;
 
 /** Os dois motivos com prazo em lei (0.2.139), e o que se pergunta neles. Só com `recursos.denuncia_urgente`. */
 export const MOTIVOS_URGENTES = ["conteudo_intimo", "violencia_mulher"] as const satisfies readonly MotivoDaDenuncia[];
-export const CONTEUDOS = ["foto_perfil", "texto_perfil", "texto_vaga", "recado_chamada", "motivo_cancelamento", "nome", "nenhum"] as const satisfies readonly components["schemas"]["ConteudoDenunciado"][];
+// `motivo_cancelamento`, do contrato, fica de fora: nenhuma tela da web mostra esse texto.
+export const CONTEUDOS = ["foto_perfil", "texto_perfil", "texto_vaga", "recado_chamada", "nome", "nenhum"] as const satisfies readonly components["schemas"]["ConteudoDenunciado"][];
 export const PAPEIS = ["vitima", "representante", "outra_pessoa"] as const satisfies readonly components["schemas"]["PapelDeQuemAvisa"][];
 export const REPRESENTACOES = ["advogado", "autoridade", "responsavel_legal", "pessoa_autorizada"] as const satisfies readonly components["schemas"]["RepresentacaoDeQuemAvisa"][];
 export const IDADES = ["sim", "nao", "nao_sei"] as const satisfies readonly components["schemas"]["PareceMenor"][];
@@ -123,7 +124,7 @@ export async function denunciarCasa(
       const depois = urgente ? depoisDaUrgente(data, urgente.pareceMenor === "sim") : undefined;
       return { ok: true, protocolo: protocoloCurto(data.ocorrencia_id), prazoRespostaAte: prazoDaDenuncia(data.prazo_resposta_ate), ...(depois ? { urgente: depois } : {}) };
     }
-    const apontado = urgente && response.status === 422 && ["conteudo", "vaga_id", "chamada_id", "turno_id"].includes(error?.details ?? "");
+    const apontado = urgente && response.status === 422 && ["conteudo", "vaga_id", "chamada_id"].includes(error?.details ?? "");
     return { ok: false, motivo: falha(response.status, error), ...(apontado ? { campo: "conteudo" as const } : {}) };
   } catch {
     return { ok: false, motivo: "indisponivel" };

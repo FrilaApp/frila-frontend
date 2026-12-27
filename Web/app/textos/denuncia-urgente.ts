@@ -12,7 +12,6 @@ export const denunciaUrgente = {
     texto_perfil: "O texto do perfil",
     texto_vaga: "O texto da vaga",
     recado_chamada: "O recado da chamada",
-    motivo_cancelamento: "O motivo do cancelamento",
     nome: "O nome",
     nenhum: "Não é algo publicado no Frila",
   },

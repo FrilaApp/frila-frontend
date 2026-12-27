@@ -77,6 +77,7 @@ describe("com o recurso desligado, a tela é a de hoje", () => {
       const pagina = await desenhar(quem, `&turno=${TURNO}&vaga=${VAGA}&chamada=${CHAMADA}&casa=${CASA}`);
       expect(valores(pagina, "motivo")).toEqual(["assedio", "discriminacao", "risco_seguranca", "outro"]);
       for (const nome of ["conteudo", "papel_intimo", "papel_violencia", "parece_menor", "chamada", "vaga_do_conteudo", "opcoes"]) expect(pagina).not.toContain(`name="${nome}"`);
+      expect(pagina).not.toContain("data-abre");
       for (const trecho of [u.oQue, u.quemE, u.idade, u.poucaGente]) expect(pagina).not.toContain(trecho);
     }
   });
@@ -126,27 +127,28 @@ describe("com o recurso ligado, o que a tela oferece", () => {
     ["casa", `&chamada=${CHAMADA}`, [], ["foto_perfil", "recado_chamada", "nome", "nenhum"]],
     ["casa", `&turno=${TURNO}`, [doTurno("profissional")], ["foto_perfil", "texto_vaga", "nome", "nenhum"]],
     ["profissional", "", [], ["foto_perfil", "texto_perfil", "nome", "nenhum"]],
-    ["profissional", `&turno=${TURNO}&casa=${CASA}`, [doTurno("profissional")], ["foto_perfil", "texto_perfil", "motivo_cancelamento", "nome", "nenhum"]],
-    ["profissional", `&turno=${TURNO}&casa=${CASA}`, [doTurno("estabelecimento")], ["foto_perfil", "texto_perfil", "nome", "nenhum"]],
+    // Nenhuma tela da web mostra o texto de quem desistiu do turno: a opção não existe nem no turno que ele cancelou.
+    ["profissional", `&turno=${TURNO}&casa=${CASA}`, [doTurno("profissional")], ["foto_perfil", "texto_perfil", "nome", "nenhum"]],
     ["profissional", `&chamada=${CHAMADA}&vaga=${VAGA}`, [], ["foto_perfil", "texto_perfil", "nome", "nenhum"]],
   ] as const)("%s denunciado(a) %s: só o que existe ali", async (quem, busca, turnos, esperado) => {
     mundo.turnos = [...turnos];
     expect(valores(await desenhar(quem, busca), "conteudo")).toEqual(esperado);
   });
 
-  it("o aviso de que pouca gente leu só existe onde há recado ou motivo de cancelamento, e antes do botão", async () => {
-    for (const [quem, busca, turnos] of [
-      ["casa", "", []],
-      ["profissional", "", []],
-    ] as const) {
-      mundo.turnos = [...turnos];
-      expect(await desenhar(quem, busca)).not.toContain(u.poucaGente);
-    }
+  it("o aviso de que pouca gente leu só existe onde há recado, e antes do botão", async () => {
+    mundo.turnos = [doTurno("profissional")];
+    for (const quem of ["casa", "profissional"] as const) expect(await desenhar(quem, `&turno=${TURNO}&casa=${CASA}`)).not.toContain(u.poucaGente);
     const comRecado = await desenhar("casa", `&chamada=${CHAMADA}`);
     expect(comRecado.indexOf(u.poucaGente)).toBeGreaterThan(comRecado.indexOf(u.idade));
     expect(comRecado.indexOf(u.poucaGente)).toBeLessThan(comRecado.indexOf('type="submit"'));
-    mundo.turnos = [doTurno("profissional")];
-    expect(await desenhar("profissional", `&turno=${TURNO}&casa=${CASA}`)).toContain(u.poucaGente);
+  });
+
+  // O CSS é quem mostra e esconde. Cada classe tem de apontar uma marca que exista, e sem `_`, que o Tailwind troca por espaço.
+  it("cada grupo se abre pelo botão marcado, e a marca existe na tela", async () => {
+    const pagina = await desenhar("casa", `&chamada=${CHAMADA}`);
+    const pedidas = new Set([...pagina.matchAll(/group-has-\[([^ "]+):checked\]\/denuncia/g)].map((achado) => achado[1] as string));
+    expect([...pedidas].sort()).toEqual(["intimo", "quem-intimo", "quem-violencia", "recado", "violencia"].map((marca) => `[data-abre=${marca}]`));
+    for (const marca of ["intimo", "quem-intimo", "quem-violencia", "recado", "violencia"]) expect(pagina).toContain(`data-abre="${marca}"`);
   });
 
   it("os 190 e 180 continuam antes do envio", async () => {

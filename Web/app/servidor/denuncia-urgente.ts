@@ -5,7 +5,6 @@
  */
 import type { Api } from "./api";
 import { lerConfiguracaoDoApp } from "./configuracao";
-import { listarTurnosDaCasa } from "./contratante/turno/turnos";
 import { type Conteudo, CONTEUDOS, ehUuid } from "./profissional/moderacao";
 import { listarMeusTurnos } from "./profissional/turnos";
 
@@ -42,15 +41,8 @@ export async function perguntasSobreACasa(api: Api | null, endereco: URL, { turn
   return { opcoes: opcoes("foto_perfil", daVaga !== null && "texto_vaga", comChamada !== null && "recado_chamada", "nome", "nenhum"), vaga: daVaga, chamada: comChamada };
 }
 
-/** O profissional denunciado: o motivo do cancelamento só existe no turno que ele mesmo cancelou. */
-export async function perguntasSobreOProfissional(api: Api | null, { turno, casa }: { turno: string | null; casa: string | null }): Promise<PerguntasDaUrgente | null> {
+/** O profissional denunciado: o que é do perfil. O texto de quem desistiu de um turno não aparece em tela nenhuma daqui. */
+export async function perguntasSobreOProfissional(api: Api | null): Promise<PerguntasDaUrgente | null> {
   if (!(await ligada(api))) return null;
-  const cancelou =
-    turno !== null &&
-    casa !== null &&
-    (await noPrazo(
-      listarTurnosDaCasa(api, casa).then((leitura) => leitura.estado === "ok" && leitura.turnos.some(({ id, cancelamento }) => id === turno && cancelamento?.causa === "profissional")),
-      false,
-    ));
-  return { opcoes: opcoes("foto_perfil", "texto_perfil", cancelou && "motivo_cancelamento", "nome", "nenhum"), vaga: null, chamada: null };
+  return { opcoes: opcoes("foto_perfil", "texto_perfil", "nome", "nenhum"), vaga: null, chamada: null };
 }

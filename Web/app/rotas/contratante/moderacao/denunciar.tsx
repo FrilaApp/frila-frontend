@@ -44,7 +44,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const dados = { ...carregarDenuncia(request), casa: /^[0-9a-f-]{36}$/i.test(casa) ? casa : null, volta: volta ? caminhoDeVolta(volta) : null };
   const [marcados, perguntas] = await Promise.all([
     dados.alvo && avisoDoBloqueioLigado() ? semAtrasar(turnosNasCasas(api, dados.alvo)) : SEM_AVISO,
-    dados.alvo ? perguntasSobreOProfissional(api, dados) : null,
+    dados.alvo ? perguntasSobreOProfissional(api) : null,
   ]);
   return { ...dados, marcados, perguntas };
 }

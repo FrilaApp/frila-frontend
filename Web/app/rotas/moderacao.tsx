@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { data, Form, Link, redirect, useLocation, useNavigation } from "react-router";
 
-import { AvisoDePoucaGente, type FaltaNaUrgente, frasesDaUrgente, PerguntasUrgentes } from "../componentes/denuncia-urgente";
+import { abreNaUrgente, AvisoDePoucaGente, type FaltaNaUrgente, frasesDaUrgente, PerguntasUrgentes } from "../componentes/denuncia-urgente";
 import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../componentes/envio-em-duvida";
 import { ErroGeral } from "../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../componentes/foco-no-erro";
@@ -559,7 +559,7 @@ export function TelaDeDenuncia({
               <legend className="font-semibold">{t.motivo}</legend>
               {motivos.map((motivo) => (
                 <label key={motivo} className="flex min-h-12 items-center gap-3 rounded-controle border border-borda bg-superficie px-4">
-                  <input type="radio" name="motivo" value={motivo} required defaultChecked={campos?.motivo === motivo} onChange={() => guardada.escrever((antes) => ({ ...antes, motivo }))} className="size-5" />
+                  <input type="radio" name="motivo" value={motivo} data-abre={perguntas ? abreNaUrgente("motivo", motivo) : undefined} required defaultChecked={campos?.motivo === motivo} onChange={() => guardada.escrever((antes) => ({ ...antes, motivo }))} className="size-5" />
                   <span>{rotulos[motivo]}</span>
                 </label>
               ))}
