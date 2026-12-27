@@ -230,7 +230,7 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
         <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
       ) : (
         <>
-          <h1 className="font-titulo text-3xl font-bold">{turno.funcao}</h1>
+          <h1 className="font-titulo text-3xl font-bold first-letter:uppercase">{turno.funcao}</h1>
           <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.turno} para="tela" />
           {avisoDoTopo && DEU_CERTO.has(presenca ?? avaliacao ?? resultado ?? "") ? (
             <p key={recusas.vez} ref={aviso} tabIndex={-1} role="status" className="font-semibold">

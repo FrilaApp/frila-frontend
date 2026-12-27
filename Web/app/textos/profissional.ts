@@ -25,7 +25,8 @@ export const profissional = {
     distanciaDaVaga: "a {distancia}",
     // Mesma frase do Android (DistanciaDaVaga.kt): com endereco_liberado = false (casa sem CNPJ), nunca dizer só "até X km".
     distanciaAteCentroDaRegiao: "até {distancia} do centro da região",
-    posicoes: "{n} lugar(es)",
+    posicoesUm: "1 lugar",
+    posicoes: "{n} lugares",
     urgencia: "Entra quem aceitar primeiro",
     selecao: "A casa escolhe entre os candidatos",
     semPontoBase: "Para ver as vagas por distância, cadastre o seu ponto base no app do Frila.",
