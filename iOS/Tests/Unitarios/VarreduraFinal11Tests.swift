@@ -50,6 +50,7 @@ struct VarreduraFinal11Tests {
 
         let model = SegurancaViewModel(perfil: perfil, api: api, bloqueios: BloqueiosDaSessao())
         #expect(model.podeDenunciarFoto)
+        model.motivo = .assedio
         model.relato = "A foto mostra uma chave Pix."
         model.sobreAFoto = true
         await model.denunciar()
@@ -64,6 +65,7 @@ struct VarreduraFinal11Tests {
     func semMarcarNaoMandaAFoto() async throws {
         let api = ApiClienteEmMemoria(cenario: .denunciaDeFoto)
         let model = SegurancaViewModel(perfil: try await api.perfilPublico(id: bruno), api: api, bloqueios: BloqueiosDaSessao())
+        model.motivo = .assedio
         model.relato = "Comportamento agressivo no turno."
         await model.denunciar()
 
@@ -79,6 +81,7 @@ struct VarreduraFinal11Tests {
 
         let model = SegurancaViewModel(perfil: perfil, api: api, bloqueios: BloqueiosDaSessao())
         #expect(!model.podeDenunciarFoto)
+        model.motivo = .assedio
         model.relato = "Comportamento agressivo no turno."
         model.sobreAFoto = true
         await model.denunciar()
@@ -89,6 +92,7 @@ struct VarreduraFinal11Tests {
     func marcarAFotoTrocaAChave() async throws {
         let api = ApiQueFalhaUmaVez(base: ApiClienteEmMemoria(cenario: .denunciaDeFoto))
         let model = SegurancaViewModel(perfil: try await api.perfilPublico(id: bruno), api: api, bloqueios: BloqueiosDaSessao())
+        model.motivo = .assedio
         model.relato = "A foto mostra uma chave Pix."
         await model.denunciar()
         #expect(model.protocolo == nil, "a primeira resposta se perdeu")

@@ -107,8 +107,7 @@ final class SegurancaUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["motivo-denuncia"].waitForExistence(timeout: Espera.aparecer), "o grupo do motivo está na folha")
         for opcao in ["Assédio", "Discriminação", "Risco à segurança", "Outro"] {
             XCTAssertTrue(app.buttons[opcao].waitForExistence(timeout: Espera.aparecer))
-            // O motivo inicial é "Assédio" (o padrão do modelo): só ele vem marcado antes da escolha.
-            XCTAssertEqual(app.buttons[opcao].isSelected, opcao == "Assédio", "\(opcao): só o motivo padrão vem marcado")
+            XCTAssertFalse(app.buttons[opcao].isSelected, "\(opcao): nenhum motivo vem marcado antes da escolha")
         }
         trazerParaATela(app.buttons["Risco à segurança"], em: app)
         app.buttons["Risco à segurança"].tap()
@@ -195,6 +194,7 @@ final class SegurancaUITests: XCTestCase {
         trazerParaATela(app.buttons["denunciar"], em: app, tentativas: 20)
         app.buttons["denunciar"].tap()
         let enviar = app.buttons["enviar-denuncia"]
+        escolherMotivo("Assédio", em: app)
         let relato = app.descendants(matching: .any)["relato-denuncia"].firstMatch
         XCTAssertTrue(relato.waitForExistence(timeout: Espera.aparecer))
         // O campo pode ser mais alto que a área livre: basta o começo dele livre para tocar.
@@ -267,6 +267,7 @@ final class SegurancaUITests: XCTestCase {
         app.buttons["denunciar"].tap()
         let enviar = app.buttons["enviar-denuncia"]
         XCTAssertTrue(enviar.waitForExistence(timeout: Espera.aparecer))
+        escolherMotivo("Assédio", em: app)
         let preso = enviar.frame
         let relato = app.descendants(matching: .any)["relato-denuncia"].firstMatch
         rolarAcimaDoRodape(relato, rodape: enviar, em: app)
@@ -278,6 +279,46 @@ final class SegurancaUITests: XCTestCase {
         XCTAssertEqual(enviar.frame.minY, preso.minY, accuracy: 1, "o botão volta ao lugar")
         enviar.tap()
         XCTAssertTrue(app.descendants(matching: .any)["protocolo-denuncia"].waitForExistence(timeout: Espera.aparecer))
+    }
+
+    /// Na letra máxima, sem motivo, a frase que diz o que falta aparece inteira, com o envio desligado.
+    func testSemMotivoAFolhaDizOQueFaltaNaLetraMaxima() {
+        let app = abrirVaga(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        abrirPerfil(app)
+        trazerParaATela(app.buttons["denunciar"], em: app, tentativas: 20)
+        app.buttons["denunciar"].tap()
+        let janela = app.windows.firstMatch.frame
+        let relato = app.descendants(matching: .any)["relato-denuncia"].firstMatch
+        XCTAssertTrue(relato.waitForExistence(timeout: Espera.aparecer))
+        for _ in 0..<20 where !(relato.isHittable && relato.frame.minY + 60 <= janela.maxY) { app.swipeUp(velocity: .slow) }
+        relato.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 40, dy: 30)).tap()
+        relato.typeText("Relato de teste com mais de dez letras.")
+        XCTAssertTrue(fecharTecladoPeloOk(app), "o teclado fecha pelo Ok")
+        let enviar = app.buttons["enviar-denuncia"]
+        for _ in 0..<12 where !(enviar.isHittable && enviar.frame.maxY <= janela.maxY) { app.swipeUp(velocity: .slow) }
+        esperarParar(enviar)
+        capturar("denuncia-falta-o-motivo-ax5", em: app)
+        let falta = app.descendants(matching: .any)["falta-o-motivo-da-denuncia"].firstMatch
+        XCTAssertTrue(falta.exists, "sem motivo, a folha diz o que falta")
+        XCTAssertTrue(falta.frame.minX >= janela.minX && falta.frame.maxX <= janela.maxX && falta.frame.maxY <= enviar.frame.minY, "\(falta.frame)")
+        XCTAssertFalse(enviar.isEnabled)
+    }
+
+    /// A folha abre sem motivo marcado: quem vai enviar escolhe um. A lista fica acima do relato.
+    private func escolherMotivo(_ motivo: String, em app: XCUIApplication) {
+        let opcao = app.buttons[motivo]
+        let enviar = app.buttons["enviar-denuncia"]
+        let tela = app.windows.firstMatch.frame
+        XCTAssertTrue(opcao.waitForExistence(timeout: Espera.aparecer))
+        for _ in 0..<12 {
+            // Na letra máxima o botão está no fim da rolagem, e não preso embaixo.
+            let limite = enviar.isHittable && enviar.frame.minY > opcao.frame.minY ? enviar.frame.minY : tela.maxY
+            if opcao.isHittable, opcao.frame.maxY <= limite { break }
+            if opcao.frame.minY < tela.midY { app.swipeDown(velocity: .slow) } else { app.swipeUp(velocity: .slow) }
+        }
+        esperarParar(opcao)
+        opcao.tap()
+        XCTAssertTrue(opcao.isSelected, "\(motivo) fica marcado")
     }
 
     func testRelatoEEnvioComOTecladoAberto() { conferirRelatoComOTecladoAberto(ax5: false) }
@@ -467,6 +508,11 @@ final class SegurancaUITests: XCTestCase {
         }
         relato.typeText("Relato de conduta durante o atendimento.")
         XCTAssertTrue(fecharTecladoPeloOk(app), "o teclado fecha pelo Ok")
+        XCTAssertTrue(app.descendants(matching: .any)["falta-o-motivo-da-denuncia"].waitForExistence(timeout: Espera.aparecer), "sem motivo, a folha diz o que falta")
+        XCTAssertFalse(enviar.isEnabled)
+        capturar("denuncia-falta-o-motivo", em: app)
+        escolherMotivo("Discriminação", em: app)
+        XCTAssertTrue(app.descendants(matching: .any)["falta-o-motivo-da-denuncia"].waitForNonExistence(timeout: Espera.aparecer))
         tocar(enviar)
         XCTAssertTrue(app.descendants(matching: .any)["protocolo-denuncia"].waitForExistence(timeout: Espera.aparecer))
         XCTAssertTrue(app.descendants(matching: .any)["prazo-denuncia"].exists)

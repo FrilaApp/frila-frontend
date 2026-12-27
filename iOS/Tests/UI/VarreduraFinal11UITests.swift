@@ -55,6 +55,7 @@ final class VarreduraFinal11UITests: XCTestCase {
         rolarAcimaDoRodape(sobreAFoto, rodape: app.buttons["enviar-denuncia"], em: app)
         sobreAFoto.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         XCTAssertEqual(sobreAFoto.value as? String, "1")
+        app.buttons["motivo-denuncia-outro"].tap()
 
         let relato = app.descendants(matching: .any)["relato-denuncia"].firstMatch
         rolarAcimaDoRodape(relato, rodape: app.buttons["enviar-denuncia"], em: app)
