@@ -4,6 +4,18 @@ import Observation
 
 /// Vive no fluxo da conta, nunca em singleton ou armazenamento persistente. Também filtra
 /// respostas que estavam em voo quando o bloqueio foi confirmado.
+/// A vaga na denúncia. Desligada na versão da loja: um servidor que ainda não aceita `vaga_id` recusaria a denúncia
+/// inteira. Para ligar: `VAGA_ID_NA_DENUNCIA` nas condições de compilação do Prod.xcconfig.
+public enum VagaNaDenuncia {
+    public static var ligada: Bool {
+        #if VAGA_ID_NA_DENUNCIA
+        true
+        #else
+        false
+        #endif
+    }
+}
+
 @MainActor @Observable
 public final class BloqueiosDaSessao {
     public private(set) var alvos: Set<Alvo> = []
@@ -40,6 +52,8 @@ public final class SegurancaViewModel {
     private let turnoID: UUID?
     /// 0.2.71 (A-001): a chamada da tela em que a denúncia nasceu; nas outras telas, `nil` e o campo não vai.
     private let chamadaID: UUID?
+    /// A vaga da tela em que a denúncia nasceu, quando a chave está ligada; nas outras telas, `nil` e o campo não vai.
+    private let vagaID: UUID?
     /// O `foto_id` do perfil, quando o servidor mandou a foto (recurso ligado e vínculo de leitura).
     private let fotoID: UUID?
     private let bloqueios: BloqueiosDaSessao
@@ -51,6 +65,8 @@ public final class SegurancaViewModel {
         perfil: PerfilPublico,
         turnoID: UUID? = nil,
         chamadaID: UUID? = nil,
+        vagaID: UUID? = nil,
+        vagaNaDenuncia: Bool = VagaNaDenuncia.ligada,
         api: any ApiCliente,
         bloqueios: BloqueiosDaSessao,
         cacheEquipe: CacheEquipeDeConfianca = .compartilhado,
@@ -59,6 +75,7 @@ public final class SegurancaViewModel {
         alvo = Alvo(perfil)
         self.turnoID = turnoID
         self.chamadaID = chamadaID
+        self.vagaID = vagaNaDenuncia ? vagaID : nil
         fotoID = perfil.fotoID
         self.api = api
         self.bloqueios = bloqueios
@@ -80,14 +97,21 @@ public final class SegurancaViewModel {
         let midiaID = sobreAFoto ? fotoID : nil
         if tentativa?.motivo != motivo || tentativa?.relato != texto || tentativa?.midiaID != midiaID {
             tentativa = Denuncia(alvo: alvo, turnoID: turnoID, motivo: motivo, relato: texto, chave: UUID(), midiaID: midiaID,
-                                 chamadaID: chamadaID)
+                                 chamadaID: chamadaID, vagaID: midiaID == nil ? vagaID : nil)
         }
         guard let tentativa else { return }
         enviando = true
         erroDenuncia = nil
         defer { enviando = false }
         do { protocolo = try await api.denunciar(tentativa) }
-        catch { erroDenuncia = mensagem(error) }
+        catch let erro as ErroDaApi where tentativa.vagaID != nil && erro.detalhes == "vaga_id" {
+            // A denúncia vale mais que o vínculo: recusada só a vaga, a mesma denúncia vai sem ela.
+            let semVaga = Denuncia(alvo: alvo, turnoID: turnoID, motivo: motivo, relato: texto, chave: tentativa.chave,
+                                   chamadaID: chamadaID)
+            self.tentativa = semVaga
+            do { protocolo = try await api.denunciar(semVaga) }
+            catch { erroDenuncia = mensagem(error) }
+        } catch { erroDenuncia = mensagem(error) }
     }
 
     func avisoAntesDeBloquear() async -> LeituraDosTurnosDePe? {

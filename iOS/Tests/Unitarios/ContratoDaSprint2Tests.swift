@@ -126,6 +126,14 @@ struct ContratoDaSprint2Tests {
         #expect((corpo.allKeys as? [String])?.sorted() == ["alvo_id", "alvo_tipo", "chave", "motivo", "relato"])
     }
 
+    @Test("Denúncia aberta de uma vaga manda vaga_id (0.2.139)")
+    func denunciaComVaga() throws {
+        let vagaID = UUID(uuidString: "D1000000-0000-0000-0000-000000000001")!
+        let daVaga = Denuncia(alvo: Esperado.alvo, motivo: .outro, relato: "Texto ofensivo na vaga.", chave: IDs.chave, vagaID: vagaID)
+        let corpo = try ContratoTests.objeto(ContratoAPI.Denunciar(daVaga))
+        #expect((corpo["vaga_id"] as? String)?.lowercased() == vagaID.uuidString.lowercased())
+    }
+
     @Test("Denúncia feita na tela da chamada manda chamada_id; sem a chamada, o campo não vai (0.2.71, A-001)")
     func denunciaComChamada() throws {
         let chamadaID = UUID(uuidString: "C1000000-0000-0000-0000-000000000001")!
