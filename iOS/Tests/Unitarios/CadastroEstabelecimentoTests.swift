@@ -346,6 +346,20 @@ struct CadastroEstabelecimentoTests {
         #expect(vm.mensagem(vm.erro!) == MensagemDoErroAPI.texto(ErroDaApi(codigo: .semRede)))
     }
 
+    @Test("Limite de tentativas diz para esperar e mantém o que foi digitado")
+    func muitasTentativas() async throws {
+        let vm = CadastroEstabelecimentoViewModel { _ in throw ErroDaApi(codigo: .limiteExcedido) }
+        preencher(vm)
+        await vm.salvar()
+        let erro = try #require(vm.erro)
+        #expect(vm.mensagem(erro) == "Você tentou muitas vezes. Espere uma hora e tente de novo.")
+        #expect(vm.nome == "Bar Frila")
+        #expect(vm.endereco == "Brasília, DF")
+        #expect(vm.regiaoAdministrativa == "Plano Piloto")
+        #expect(!vm.documento.isEmpty && vm.ponto != nil)
+        #expect(!vm.enviando && !vm.concluido)
+    }
+
     @Test("422 campo obrigatório e inválido focam o campo indicado")
     func errosPorCampo() async {
         for (regra, codigo) in [(RegraCampoCadastro.obrigatorio, CodigoErroAPI.campoObrigatorio), (.invalido, .campoInvalido)] {

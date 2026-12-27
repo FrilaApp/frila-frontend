@@ -34,6 +34,7 @@ private enum TextosCadastro {
     static let documentoDuplicadoMensagem = String(localized: "CNPJ ou CPF: este documento já tem um estabelecimento no Frila. Se o negócio é seu, entre com o e-mail usado nesse cadastro.", bundle: bundleApresentacao)
     static let ajudaSobCta = String(localized: "Revise o CNPJ ou CPF para seguir.", bundle: bundleApresentacao)
     static let falha = String(localized: "Não foi possível cadastrar o estabelecimento. Tente novamente.", bundle: bundleApresentacao)
+    static let muitasTentativas = String(localized: "Você tentou muitas vezes. Espere uma hora e tente de novo.", bundle: bundleApresentacao)
     static let confiraCampo = String(localized: "Confira o campo indicado.", bundle: bundleApresentacao)
     static let campoObrigatorio = String(localized: "Preencha este campo.", bundle: bundleApresentacao)
     static let campoInvalido = String(localized: "Confira o valor informado.", bundle: bundleApresentacao)
@@ -303,6 +304,7 @@ public final class CadastroEstabelecimentoViewModel {
             case .campoObrigatorio: erro = .campo(Self.campo(api.detalhes), .obrigatorio)
             case .campoInvalido: erro = .campo(Self.campo(api.detalhes), .invalido)
             case .semRede: erro = .semRede
+            case .limiteExcedido: erro = .muitasTentativas
             default: erro = .falha
             }
         } catch { erro = .falha }
@@ -325,6 +327,7 @@ public final class CadastroEstabelecimentoViewModel {
         switch erro {
         case .documentoDuplicado: TextosCadastro.documentoDuplicado
         case .falha: TextosCadastro.falha
+        case .muitasTentativas: TextosCadastro.muitasTentativas
         case .campo: TextosCadastro.confiraCampo
         case .semRede: MensagemDoErroAPI.texto(ErroDaApi(codigo: .semRede))
         }
@@ -333,7 +336,7 @@ public final class CadastroEstabelecimentoViewModel {
 
 public enum CampoCadastro: Equatable { case nome, documento, tipo, endereco, regiaoAdministrativa }
 public enum ErroDeCadastroEstabelecimento: Equatable {
-    case documentoDuplicado, campo(CampoCadastro, RegraCampoCadastro), falha, semRede
+    case documentoDuplicado, campo(CampoCadastro, RegraCampoCadastro), falha, semRede, muitasTentativas
 }
 public enum RegraCampoCadastro: Equatable { case obrigatorio, invalido }
 
@@ -498,7 +501,7 @@ public struct TelaCadastroEstabelecimento: View {
             }
         case .documentoDuplicado:
             return .documento
-        case .falha, .semRede:
+        case .falha, .semRede, .muitasTentativas:
             return .avisoGlobal
         }
     }
@@ -520,7 +523,7 @@ public struct TelaCadastroEstabelecimento: View {
     /// O erro da tela fica logo acima do botão que o provocou, em tinta e sem cartão (o do campo, junto do campo).
     private var rodape: some View {
         VStack(spacing: FrilaEspaco.item) {
-            if let erro = model.erro, erro == .falha || erro == .semRede {
+            if let erro = model.erro, erro == .falha || erro == .semRede || erro == .muitasTentativas {
                 MensagemJuntoAoBotao(verbatim: mensagem(erro))
                     .accessibilityIdentifier("erro-cadastro")
             }
