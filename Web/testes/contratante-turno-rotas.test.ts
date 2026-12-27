@@ -297,7 +297,7 @@ describe("cancelar só este profissional", () => {
   });
 });
 
-describe("turno cancelado, do lado da casa (T08)", () => {
+describe("turno cancelado, do lado da casa", () => {
   async function telas(mudancas: Record<string, unknown>) {
     servidor({ [CASA_A]: [turno({ estado: "cancelada", ...mudancas })] });
     const ficha = await carregarTurno(argumentos(`/casa/turnos/${TURNO_ID}`));

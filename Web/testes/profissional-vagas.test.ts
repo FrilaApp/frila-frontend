@@ -324,7 +324,7 @@ describe("telas do profissional (loaders)", () => {
   });
 });
 
-describe("quantos lugares a vaga tem (T19)", () => {
+describe("quantos lugares a vaga tem", () => {
   const html = (Componente: unknown, loaderData: unknown) => {
     const Stub = createRoutesStub([{ path: "/", Component: () => createElement(Componente as never, { loaderData } as never) }]);
     return renderToStaticMarkup(createElement(Stub, { initialEntries: ["/"] }));

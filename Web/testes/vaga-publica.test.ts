@@ -239,7 +239,7 @@ describe("quem foi escolhido abre o link público da vaga (oOHEhZjh)", () => {
   });
 });
 
-describe("link de uma vaga que não existe (T10)", () => {
+describe("link de uma vaga que não existe", () => {
   it("a tela não é um beco sem saída: oferece as outras vagas", async () => {
     resposta = () => Response.json({ code: "nao_encontrado", message: "x" }, { status: 404 });
     const loaderData = ((await loader(argumentos())) as unknown as { data: unknown }).data;

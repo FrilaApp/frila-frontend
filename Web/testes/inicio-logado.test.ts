@@ -118,7 +118,7 @@ describe("início com sessão que fica na tela: sem ambiente nem versão", () =>
   });
 });
 
-describe("os links do início, quando quebram de linha (T13)", () => {
+describe("os links do início, quando quebram de linha", () => {
   it.each(["profissional", "contratante"] as const)("%s: nenhum link de texto entra mais para dentro que os outros", async (perfil) => {
     minhaConta(conta(perfil));
     const pagina = await html(await loader(argumentos("/")));

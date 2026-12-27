@@ -55,7 +55,7 @@ describe("página sem conexão", () => {
     expect(csp).not.toContain("unsafe-inline");
   });
 
-  it("T17: segue a aparência escolhida no app, lida do cookie na hora em que aparece, com as cores da marca", async () => {
+  it("segue a aparência escolhida no app, lida do cookie na hora em que aparece, com as cores da marca", async () => {
     const html = await (await paginaSemConexao()).text();
     const script = /<script>([^<]*)<\/script>/.exec(html)?.[1] ?? "";
     const marcada = (cookie: string) => {
