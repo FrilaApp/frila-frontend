@@ -112,6 +112,13 @@ class AppNavegacaoOcorrenciaLigarTest {
         assertEquals(Intent.ACTION_DIAL, ligou180!!.action)
         assertEquals("tel:180", ligou180.data.toString())
         assertTrue(ligou180.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+
+        rule.onNodeWithText("Outros canais do Ligue 180").performScrollTo().performClick()
+        val abriuCanais = discadorAberto()
+        assertNotNull("tocar em Outros canais do Ligue 180 deve abrir o navegador", abriuCanais)
+        assertEquals(Intent.ACTION_VIEW, abriuCanais!!.action)
+        assertEquals("https://www.gov.br/mulheres/pt-br/ligue180", abriuCanais.data.toString())
+        assertTrue(abriuCanais.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
     }
 
     @Test
@@ -121,6 +128,7 @@ class AppNavegacaoOcorrenciaLigarTest {
         rule.onNodeWithText(MotivoOcorrencia.OUTRO.descricao).performScrollTo().performClick()
 
         rule.onNodeWithText(TextosOcorrencia.LIGAR_190).assertDoesNotExist()
+        rule.onNodeWithText("Outros canais do Ligue 180").assertDoesNotExist()
         assertNull(discadorAberto())
     }
 }

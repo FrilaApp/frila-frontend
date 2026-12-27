@@ -167,6 +167,7 @@ export const contratante = {
       verificado: "Presença confirmada",
       nao_verificado: "Presença não verificada",
     },
+    motivoDoCancelamento: "Motivo: {motivo}",
     candidatos: "Candidatos",
     ordemDeChegada: "Em ordem de chegada.",
     semCandidatos: "Nenhum candidato esperando agora.",
