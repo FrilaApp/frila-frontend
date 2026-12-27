@@ -392,7 +392,7 @@ let textoQueFazOCampoCrescer = "Entre pela porta lateral da rua de tras, procure
 
 /// A folha com campo de várias linhas: escrevendo até o campo crescer, o botão segue preso acima do teclado e a linha
 /// escrita fica acima dele. No iOS 27 o sistema não conta o que está preso ao seguir o cursor, e o texto crescia por baixo.
-/// O gesto da pessoa, em cima do campo e no meio da tela, anda com o conteúdo e não tira o botão dali, e um toque envia,
+/// O gesto da pessoa, em cima do campo e no meio do que rola, anda com o conteúdo e não tira o botão dali, e um toque envia,
 /// como sem teclado.
 @MainActor
 func conferirRodapePresoAoEscrever(campo: XCUIElement, botao: XCUIElement, em app: XCUIApplication,
@@ -413,7 +413,8 @@ func conferirRodapePresoAoEscrever(campo: XCUIElement, botao: XCUIElement, em ap
     XCTAssertGreaterThanOrEqual(campo.frame.height, 90, "o campo cresceu e aparece", file: file, line: line)
     let origem = app.coordinate(withNormalizedOffset: .zero)
     for (momento, y) in [("arrastando em cima do campo", campo.frame.midY),
-                         ("arrastando no meio da tela", min(app.frame.midY, topoDoTeclado(app) - 40))] {
+                         // No meio do que rola: no meio do telefone pode estar o rodapé, e ali o arrasto puxa a folha inteira.
+                         ("arrastando no meio do que rola", (app.navigationBars.firstMatch.frame.maxY + botao.frame.minY) / 2)] {
         // Devagar e sem soltar no embalo: o conteúdo anda o tanto do dedo e o campo não sai da árvore.
         func arrastar(_ dy: CGFloat) {
             // Para baixo, o dedo para antes do teclado, para não o fechar.
