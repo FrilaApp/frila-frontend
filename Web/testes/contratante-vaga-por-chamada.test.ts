@@ -148,7 +148,7 @@ const enviadaEm = (estado: string, criada_em: string, nome = "Bia Sintética") =
 
 it.each([
   ["profissional", "A pessoa saiu do turno."],
-  ["outro", "A pessoa saiu do turno."],
+  ["outro", "Posição cancelada."],
   ["estabelecimento", "A casa tirou a pessoa deste turno."],
   ["reabertura_por_atraso", "A pessoa não chegou, e a casa reabriu a vaga."],
   ["no_show_sem_checkin", "A pessoa não registrou a chegada."],
