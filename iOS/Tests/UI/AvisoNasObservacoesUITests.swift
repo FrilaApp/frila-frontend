@@ -76,7 +76,7 @@ final class AvisoNasObservacoesUITests: XCTestCase {
 
     /// No turno, o texto da casa tem bloco e título próprios: ele não é o caminho até o endereço.
     private func meuTurno(ax5: Bool) {
-        let app = abrir(["-FRILA_SCENARIO", "turno-confirmado-perto", "-FRILA_CACHE_VAZIO_UI_TEST"], ax5: ax5)
+        let app = abrir(["-FRILA_SCENARIO", "turno-confirmado-perto", "-FRILA_CACHE_VAZIO_UI_TEST", "-FRILA_COM_OBSERVACOES"], ax5: ax5)
         let aba = app.tabBars.buttons["Meus turnos"]
         XCTAssertTrue(aba.waitForExistence(timeout: 15))
         aba.tap()
