@@ -561,6 +561,8 @@ private struct FolhaDeChamadaDaBusca: View {
                 .onChange(of: rascunho.avisoDoRecado, initial: true) { _, aviso in
                     if aviso != nil { leitor.scrollTo(Campo.recado, anchor: .top) }
                 }
+                // Antes do seguidor da escrita: é por dentro dele que o rodapé avisa quanto subiu.
+                .rodapeAncoradoSe(!tamanhoDoTexto.isAccessibilitySize) { acaoDoEnvio }
                 .frilaSegueAEscrita(leitor, escrevendo: escrevendoORecado, texto: rascunho.recado, alvo: AlvoDaEscrita.ultimaLinha)
             }
             .scrollDismissesKeyboard(.interactively)
@@ -573,7 +575,6 @@ private struct FolhaDeChamadaDaBusca: View {
                 }
             }
             .frilaBarraOkNoTeclado(quando: campoEmFoco == .valor || escrevendoORecado) { campoEmFoco = nil }
-            .rodapeAncoradoSe(!tamanhoDoTexto.isAccessibilitySize) { acaoDoEnvio }
         }
         .frilaKeyboardDismissScope()
     }

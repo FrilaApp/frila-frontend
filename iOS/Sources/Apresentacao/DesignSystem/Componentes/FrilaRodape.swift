@@ -49,6 +49,16 @@ public struct MensagemJuntoAoBotao: View {
     }
 }
 
+/// Quanto o rodapé preso subiu além do que o sistema deu (ver `RodapeAcimaDoTeclado`). A rolagem que segue a escrita lê
+/// isto para refazer a conta: o rodapé sobe depois de o teclado já ter aparecido.
+struct SubidaDoRodape: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
 /// O sistema nem sempre deixa o rodapé preso inteiro acima do teclado e da barra do "OK": com toque de verdade, o pé dele
 /// pode ficar atrás da barra, e o toque no botão se perde. Depois que o teclado assenta, o rodapé sobe o que ficou abaixo
 /// do topo do teclado. Onde o sistema já acerta, a sobra é zero. Usado pelos rodapés presos (`rodapeAncorado`,
@@ -68,6 +78,7 @@ struct RodapeAcimaDoTeclado: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(.bottom, sobra)
+            .preference(key: SubidaDoRodape.self, value: sobra)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { fim = $0 }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidChangeFrameNotification)) { aviso in
                 guard let tela = (aviso.object as? UIScreen)?.bounds,
