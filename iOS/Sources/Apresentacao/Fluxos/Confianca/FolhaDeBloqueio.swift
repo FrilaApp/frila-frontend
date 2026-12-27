@@ -62,7 +62,7 @@ struct FolhaDeBloqueio: View {
                     .foregroundStyle(FrilaCor.texto)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                paragrafo(TextosDaSeguranca.efeitoDoBloqueio(de: alvo))
+                paragrafo(TextosDaSeguranca.efeitoNaFolha(de: alvo))
                     .accessibilityIdentifier("efeito-bloqueio")
                 avisoDosTurnos
                 if tamanhoDoTexto.isAccessibilitySize {

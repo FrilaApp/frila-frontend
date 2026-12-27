@@ -529,7 +529,7 @@ final class SegurancaUITests: XCTestCase {
         // O turno está em andamento: a folha diz que continua e não oferece cancelar.
         let efeito = app.staticTexts["efeito-bloqueio"]
         XCTAssertTrue(efeito.waitForExistence(timeout: Espera.aparecer))
-        XCTAssertTrue(efeito.label.contains("Vocês não voltam a se cruzar"), efeito.label)
+        XCTAssertEqual(efeito.label, "Enquanto o bloqueio durar, vocês não se cruzam em novas vagas, buscas, candidaturas e chamadas. O bloqueio vale para todos os estabelecimentos em que você está na equipe, enquanto você estiver nela. Outra pessoa da equipe também pode desfazer.", "com a regra ligada, o texto da casa é o dela")
         let emAndamento = app.staticTexts["turno-no-bloqueio-\(turnoID)"]
         XCTAssertTrue(emAndamento.label.hasPrefix("O turno deste profissional na casa "), emAndamento.label)
         XCTAssertFalse(app.buttons["cancelar-turno-no-bloqueio-\(turnoID)"].exists)
