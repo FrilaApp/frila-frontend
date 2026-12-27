@@ -206,8 +206,7 @@ async function separar(porta: Porta, id: string, intencao: string, acao: AcaoNaT
   // Só o `conteudo_oculto` verdadeiro diz que algo saiu do ar.
   if (resposta.tipo === "ok") return { separado: { hora: hora.format(new Date(resposta.dados.separado_em)), oculto: resposta.dados.conteudo_oculto === true } };
   if (resposta.tipo === "recusa") return recusada(porta, id, acao, resposta);
-  // Separado, o caso não abre mais: em regra a releitura cai na dúvida, e nada dele volta para a tela.
-  return semResposta(porta, id, "separar", chave, (item) => ({ separado: { hora: hora.format(new Date(item.em)), oculto: null } }), (): RetornoDaArea => ({ erro: "nao_separou", rascunho: acao.campos }));
+  return semResposta(porta, id, "separar", chave);
 }
 
 /** Encerrar não tem volta: dois passos, a palavra conferida aqui e, sem resposta, só o caso diz se foi feito. */
@@ -267,7 +266,7 @@ async function encerrar(porta: Porta, id: string, intencao: string, acao: AcaoNa
   });
   if (resposta.tipo === "ok") return encerrado(resposta.dados.encerrado_em, resposta.dados.envio, resposta.dados.emails);
   if (resposta.tipo === "recusa") return recusar(resposta);
-  return semResposta(porta, id, "encerrar", chave, (item) => encerrado(item.em, null, item.emails), (): RetornoDaArea => ({ erro: "nao_encerrou", rascunho: acao.campos }));
+  return semResposta(porta, id, "encerrar", chave, (item) => encerrado(item.em, null, item.emails));
 }
 
 export async function agirNoConteudo(porta: Porta, id: string, intencao: string, formulario: FormData): Promise<Volta> {

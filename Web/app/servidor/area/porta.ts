@@ -35,23 +35,30 @@ function erroDaRecusa(resposta: Extract<Resposta<unknown>, { tipo: "recusa" }>):
 }
 
 /**
- * A regra da dúvida, num lugar só, para toda ação que grava. Depois de um confirmar sem resposta há dois jeitos de sair
- * dela: a chave deste envio está no caso (feito), ou o caso ainda é da pessoa e a chave não está (não foi feito).
- * Qualquer outra coisa é dúvida, em tela neutra, sem rascunho nem dado do caso: perdeu o caso, encerrado por outra
- * pessoa, voltou à fila, código, termo, caso que não abre mais e leitura que falha.
+ * Sem volta: o prazo do envio é curto, e o servidor pode gravar depois da releitura. "Não foi feito" seria uma certeza
+ * que a tela não tem. Nas outras, repetir por engano só leva a uma recusa que não faz mal.
  */
-export async function semResposta<Feito, NaoFeito>(
+const SEM_VOLTA: Record<AcaoComDuvida, boolean> = { assumir: false, passar: false, ocultar: false, reexibir: false, separar: true, encerrar: true, informacao: false, marcacao: false };
+
+/**
+ * A regra da dúvida, num lugar só, para toda ação que grava. Depois de um confirmar sem resposta há dois jeitos de sair
+ * dela: a chave deste envio está no caso (feito), ou, na ação que tem volta, o caso ainda é da pessoa e a chave não está
+ * (não foi feito). Qualquer outra coisa é dúvida, em tela neutra, sem rascunho nem dado do caso: perdeu o caso, encerrado
+ * por outra pessoa, voltou à fila, código, termo, caso que não abre mais e leitura que falha.
+ */
+export async function semResposta<Feito = never, NaoFeito = never>(
   porta: Porta,
   id: string,
   acao: AcaoComDuvida,
   chave: string,
-  feito: (item: CasoAberto["feito_por_mim"][number]) => Feito,
-  naoFeito: () => NaoFeito,
+  /** O separado não abre mais: não há caso em que a chave apareça. */
+  feito?: (item: CasoAberto["feito_por_mim"][number]) => Feito,
+  naoFeito?: () => NaoFeito,
 ): Promise<Feito | NaoFeito | { duvida: AcaoComDuvida }> {
   const agora = await lerCaso(porta, id);
   const caso = agora.tipo === "ok" ? agora.dados : null;
   const feitoPorMim = caso?.situacao === "comigo" || (caso?.situacao === "encerrado" && caso.encerrado_por_mim) ? caso.feito_por_mim : undefined;
   const item = feitoPorMim?.find((feito) => feito.chave === chave);
-  if (item) return feito(item);
-  return caso?.situacao === "comigo" ? naoFeito() : { duvida: acao };
+  if (item && feito) return feito(item);
+  return caso?.situacao === "comigo" && !SEM_VOLTA[acao] && naoFeito ? naoFeito() : { duvida: acao };
 }

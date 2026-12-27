@@ -1383,7 +1383,7 @@ describe("decidir e encerrar: o que o Worker pede", () => {
     const chave = enviado("caso/encerrar")[0]?.chave;
     respostas.caso = encerradoPorMim(chave, "falhou");
     await expect(saida()).resolves.toEqual({ para: "/equipe", cookie: "__Host-frila-passado=E-falhou-1302" });
-    for (const leitura of [encerradoPorMim("outra-chave"), encerradoPorMim(chave, "na_fila", false), falha, de("caso", "caso_nao_encontrado"), de("caso", "precisa_codigo"), de("caso", "termo_pendente")]) {
+    for (const leitura of [encerradoPorMim("outra-chave"), encerradoPorMim(chave, "na_fila", false), turno(), falha, de("caso", "caso_nao_encontrado"), de("caso", "precisa_codigo"), de("caso", "termo_pendente")]) {
       respostas.caso = leitura;
       await expect(saida()).resolves.toEqual(duvida);
     }
@@ -1720,8 +1720,8 @@ const ACOES = {
   passar: { operacao: "caso/passar", tocar: () => agir({ intencao: "passar", versao: "8", por_que: "sem_tempo" }), intencao: "passar", nao: { erro: "nao_passou" }, titulo: () => t.passarDuvida.titulo },
   ocultar: { operacao: "caso/ocultar", tocar: () => agir({ intencao: "ocultar", versao: "8", confirmacao: "c-1", o_que: "vaga", regra: "discriminacao", frase: MARCA }), intencao: "ocultar", nao: { erro: "nao_ocultou", rascunho: { o_que: "vaga", regra: "discriminacao", frase: MARCA } }, titulo: () => a.ocultarDuvida.titulo },
   reexibir: { operacao: "caso/reexibir", tocar: () => reexibir("reexibir", sem()), intencao: "reexibir", nao: { erro: "nao_reexibiu", rascunho: DE_VOLTA }, titulo: () => a.reexibirDuvida.titulo },
-  separar: { operacao: "caso/separar", tocar: () => separar("separar", { palavra: "SEPARAR" }), intencao: "separar", nao: { erro: "nao_separou", rascunho: VI }, titulo: () => a.separarDuvida.titulo },
-  encerrar: { operacao: "caso/encerrar", tocar: () => encerrar("encerrar", { palavra: "ENCERRAR" }), intencao: "encerrar", nao: { erro: "nao_encerrou", rascunho: DECIDIDO }, titulo: () => a.encerrarDuvida.titulo },
+  separar: { operacao: "caso/separar", tocar: () => separar("separar", { palavra: "SEPARAR" }), intencao: "separar", nao: null, titulo: () => a.separarDuvida.titulo },
+  encerrar: { operacao: "caso/encerrar", tocar: () => encerrar("encerrar", { palavra: "ENCERRAR" }), intencao: "encerrar", nao: null, titulo: () => a.encerrarDuvida.titulo },
   informacao: { operacao: "caso/informacao", tocar: () => informar("informacao"), intencao: "informacao", nao: { erro: "nao_pediu", rascunho: { o_que_falta: FALTA } }, titulo: () => a.informarDuvida.titulo },
   marcacao: { operacao: "caso/informacao/ja-enviei", tocar: () => marcar(), intencao: "ja_enviei_informacao", nao: { erro: "nao_marcou" }, titulo: () => a.marcarDuvida.titulo },
 } as const;
@@ -1750,26 +1750,49 @@ async function semRespostaDe(acao: Acao, depois: Exemplo) {
   return { para: volta.headers.get("Location"), novo: volta.headers.get("X-Remix-Reload-Document"), cookie: volta.headers.get("Set-Cookie")?.split(";")[0] ?? null };
 }
 
+const SEM_VOLTA: Acao[] = ["separar", "encerrar"];
+const duvidaDe = (acao: Acao) => ({ para: `/equipe?aviso=${acao}-em-duvida`, novo: "true", cookie: null });
+/** Como o servidor mostra o caso depois de ter gravado: o separado some, o encerrado diz que fui eu, o resto é meu. */
+const gravado = (acao: Acao, chave: unknown): Exemplo =>
+  acao === "separar"
+    ? de("caso", "caso_nao_encontrado")
+    : acao === "encerrar"
+      ? encerradoPorMim(chave)
+      : { status: 200, corpo: { ...turno().corpo, feito_por_mim: [{ em: "2026-12-26T16:02:00Z", acao, chave }] } };
+
 describe("a regra da dúvida: o que a releitura responde", () => {
   it.each(AS_OITO.flatMap((acao) => EM_DUVIDA.map(([leitura, depois]) => [acao, leitura, depois] as const)))("%s, e %s: dúvida, em documento novo, sem nada do caso", async (acao, _leitura, depois) => {
     await expect(semRespostaDe(acao, depois())).resolves.toEqual({ para: `/equipe?aviso=${acao}-em-duvida`, novo: "true", cookie: null });
   });
 
-  it.each(AS_OITO)("%s, e o caso ainda é meu sem a chave: não foi feito", async (acao) => {
+  it.each(AS_OITO.filter((acao) => !SEM_VOLTA.includes(acao)))("%s, e o caso ainda é meu sem a chave: não foi feito", async (acao) => {
     await expect(semRespostaDe(acao, turno())).resolves.toEqual(ACOES[acao].nao);
   });
 
-  it.each(AS_OITO)("%s, e a chave está no caso: feito", async (acao) => {
+  // O prazo do envio é curto, e o servidor pode gravar depois da releitura: sem volta, nunca se afirma que não foi.
+  it.each(SEM_VOLTA)("%s, e o caso ainda é meu sem a chave: dúvida, sem rascunho", async (acao) => {
+    await expect(semRespostaDe(acao, turno())).resolves.toEqual(duvidaDe(acao));
+  });
+
+  it.each(SEM_VOLTA)("%s, com a gravação chegando depois da releitura: a tela já era a dúvida, e continua", async (acao) => {
+    await expect(semRespostaDe(acao, turno())).resolves.toEqual(duvidaDe(acao));
+    respostas.caso = gravado(acao, enviado(ACOES[acao].operacao)[0]?.chave);
+    const base = argumentos(undefined, "equipe") as { request: Request };
+    const lida = (await outras.loader({ ...base, request: new Request(`https://frilabr.com/app/equipe?aviso=${acao}-em-duvida`) } as never)) as unknown as { data: { tela: string } };
+    expect(lida.data.tela).toBe(`${acao}_em_duvida`);
+  });
+
+  it.each(AS_OITO)("%s, e o servidor gravou: a releitura diz feito (o separado some, e fica a dúvida)", async (acao) => {
     await semRespostaDe(acao, turno());
     const chave = enviado(ACOES[acao].operacao)[0]?.chave;
-    const volta = await semRespostaDe(acao, { status: 200, corpo: { ...turno().corpo, feito_por_mim: [{ em: "2026-12-26T16:02:00Z", acao, chave }] } });
+    const volta = await semRespostaDe(acao, gravado(acao, chave));
     const FEITO: Record<Acao, unknown> = {
       assumir: {},
       passar: { para: "/equipe", novo: null, cookie: "__Host-frila-passado=1" },
       ocultar: { feito: expect.objectContaining({ nome: "ocultar", hora: "13:02" }) as unknown },
       reexibir: { feito: expect.objectContaining({ nome: "reexibir", hora: "13:02" }) as unknown },
-      separar: { para: "/equipe", novo: "true", cookie: "__Host-frila-passado=4-1302" },
-      encerrar: { para: "/equipe", novo: "true", cookie: "__Host-frila-passado=E-sem-1302" },
+      separar: duvidaDe("separar"),
+      encerrar: { para: "/equipe", novo: "true", cookie: "__Host-frila-passado=E-na_fila-1302" },
       informacao: { feito: expect.objectContaining({ nome: "informacao", hora: "13:02" }) as unknown },
       marcacao: { feito: { nome: "marcacao", hora: "13:02" } },
     };

@@ -352,7 +352,7 @@ function Fila({ fila, passado, separado, encerrado }: PropsDaFila) {
             <p>{t.acoes.separadoCorpo}</p>
           </Caixa>
           {/* Nada saiu do ar: é o que não pode passar despercebido. */}
-          {separado.oculto === false ? <ErroGeral titulo={t.acoes.nadaSaiu} /> : null}
+          {separado.oculto ? null : <ErroGeral titulo={t.acoes.nadaSaiu} />}
         </>
       ) : null}
       {passado ? (

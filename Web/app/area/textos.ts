@@ -271,8 +271,6 @@ export const textosDaArea = {
       // Confirmou sem resposta, e o caso mostra que não foi feito.
       nao_ocultou: { titulo: "Nada foi ocultado", corpo: "Confira como o caso está e tente de novo." },
       nao_reexibiu: { titulo: "Nada voltou ao ar", corpo: "Confira como o caso está e tente de novo." },
-      nao_separou: { titulo: "O caso não foi separado", corpo: "Confira como ele está e tente de novo." },
-      nao_encerrou: { titulo: "O caso não foi encerrado", corpo: "Confira como ele está e tente de novo." },
       nao_pediu: { titulo: "O pedido não foi registrado", corpo: "Confira como o caso está e tente de novo." },
       nao_marcou: { titulo: "O pedido não ficou marcado", corpo: "Confira como o caso está e tente de novo." },
       fora_do_prazo: { titulo: "O prazo de análise acabou", corpo: "Não dá mais para pedir informação. Decida com o que há." },

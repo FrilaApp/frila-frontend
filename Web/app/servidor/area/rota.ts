@@ -67,8 +67,6 @@ export type RetornoDaArea = {
     /** Confirmou sem resposta, e a releitura diz que o caso é da pessoa e o envio não está nele. */
     | "nao_ocultou"
     | "nao_reexibiu"
-    | "nao_separou"
-    | "nao_encerrou"
     | "nao_pediu"
     | "nao_marcou"
     | "sem_medida"

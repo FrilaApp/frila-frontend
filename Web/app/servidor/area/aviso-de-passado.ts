@@ -15,11 +15,10 @@ function cookie(valor: string, segundos: number, request: Request): string {
 
 export const cookieDePassado = (request: Request): string => cookie("1", 120, request);
 /** O caso separado também sai da tela e do histórico; a fila diz a hora e se algo saiu do ar. */
-export const cookieDeSeparado = (separado: CasoSeparado, request: Request): string => cookie(`${separado.oculto === null ? 4 : separado.oculto ? 2 : 3}-${separado.hora.replace(":", "")}`, 120, request);
+export const cookieDeSeparado = (separado: CasoSeparado, request: Request): string => cookie(`${separado.oculto ? 2 : 3}-${separado.hora.replace(":", "")}`, 120, request);
 export const apagarCookieDePassado = (request: Request): string => cookie("", 0, request);
 
-/** `oculto` nulo: não se sabe se algo saiu do ar, e a tela não afirma nem que sim nem que não. */
-export type CasoSeparado = { hora: string; oculto: boolean | null };
+export type CasoSeparado = { hora: string; oculto: boolean };
 /** Qual dúvida o endereço pede, das que `area/duvida.ts` monta. */
 export function duvidaNoEndereco(request: Request): TelaEmDuvida | null {
   const aviso = new URL(request.url).searchParams.get("aviso");
@@ -32,10 +31,10 @@ export type CasoEncerradoNaFila = { hora: string; situacao: SituacaoDoEmail | "s
 export const cookieDeEncerrado = (encerrado: CasoEncerradoNaFila, request: Request): string => cookie(`E-${encerrado.situacao ?? "sem"}-${encerrado.hora.replace(":", "")}`, 120, request);
 
 export function lerAvisoDaFila(request: Request): { passado: true } | { separado: CasoSeparado } | { encerrado: CasoEncerradoNaFila } | null {
-  const lido = new RegExp(`(?:^|;\\s*)${nome(ehPedidoSeguro(request))}=(1|[234]-\\d{4}|E-[a-z_]+-\\d{4})(?:;|$)`).exec(request.headers.get("Cookie") ?? "")?.[1];
+  const lido = new RegExp(`(?:^|;\\s*)${nome(ehPedidoSeguro(request))}=(1|[23]-\\d{4}|E-[a-z_]+-\\d{4})(?:;|$)`).exec(request.headers.get("Cookie") ?? "")?.[1];
   if (!lido) return null;
   const horaDe = (digitos: string) => `${digitos.slice(0, 2)}:${digitos.slice(2)}`;
   const [, situacao, quando] = /^E-([a-z_]+)-(\d{4})$/.exec(lido) ?? [];
   if (situacao && quando) return { encerrado: { hora: horaDe(quando), situacao: situacao === "sem" ? null : (situacao as CasoEncerradoNaFila["situacao"]) } };
-  return lido === "1" ? { passado: true } : { separado: { oculto: lido.startsWith("4") ? null : lido.startsWith("2"), hora: horaDe(lido.slice(2)) } };
+  return lido === "1" ? { passado: true } : { separado: { oculto: lido.startsWith("2"), hora: horaDe(lido.slice(2)) } };
 }
