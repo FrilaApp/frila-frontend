@@ -173,7 +173,8 @@ export default function DetalheDaChamada({ loaderData, actionData }: Route.Compo
         </>
       )}
       {chamada ? (
-        <Link to={`/denunciar?alvo=${chamada.casaId}`} className={classeDoLink}>
+        // O recado é o que se pode denunciar de uma chamada: o número dela só vai quando há recado.
+        <Link to={`/denunciar?alvo=${chamada.casaId}${chamada.recado ? `&chamada=${chamada.id}` : ""}`} className={classeDoLink}>
           {textos.profissional.moderacao.link}
         </Link>
       ) : null}

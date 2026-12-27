@@ -149,7 +149,8 @@ describe("a chave AVISO_BLOQUEIO_COM_TURNO", () => {
     chave.ligada = false;
     turnos.meus = turnos[CASA] = ok([turno("proximo", 20)]);
     for (const html of [await doProfissional(), await daCasa()]) expect(aviso(html)).toBeNull();
-    expect(api.GET).not.toHaveBeenCalled();
+    // A única leitura é a da configuração (o recurso da denúncia urgente): nenhuma de turnos.
+    expect(api.GET.mock.calls.map(([caminho]) => caminho)).toEqual(["/rpc/configuracao_do_app", "/rpc/configuracao_do_app"]);
   });
 
   it("no wrangler.jsonc: ligada no teste e ausente em producao", () => {
