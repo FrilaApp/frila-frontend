@@ -16,4 +16,34 @@ class TextosOcorrenciaIosTest {
         assertEquals("Ligar 190 — Polícia Militar", TextosOcorrencia.LIGAR_190)
         assertEquals("Ligar 180 — Central de Atendimento à Mulher", TextosOcorrencia.LIGAR_180)
     }
+
+    @Test
+    fun `os textos de copiar dados sao os mesmos do iOS`() {
+        assertEquals("Copiar dados do e-mail", TextosOcorrencia.COPIAR_DADOS)
+        assertEquals("Dados copiados para a área de transferência.", TextosOcorrencia.DADOS_COPIADOS)
+    }
+
+    @Test
+    fun `textoParaCopiarDoEmailDeSuporte segue o formato do iOS`() {
+        val pedido = PedidoDeEmailDeSuporte(
+            protocoloCurto = "6F1C2A4E",
+            motivo = br.com.frila.core.dominio.modelo.MotivoOcorrencia.OUTRO,
+            relato = "Preciso de ajuda.",
+        )
+        val esperado = listOf(
+            "Para: suporte@exemplo.test",
+            "Assunto: Ocorrência no turno · protocolo #6F1C2A4E",
+            "",
+            "Identificação do turno:",
+            "- ID: turno-123",
+            "- Protocolo: #6F1C2A4E",
+            "",
+            "Motivo do chamado:",
+            br.com.frila.core.dominio.modelo.MotivoOcorrencia.OUTRO.descricao,
+            "",
+            "Relato:",
+            "Preciso de ajuda.",
+        ).joinToString("\n")
+        assertEquals(esperado, textoParaCopiarDoEmailDeSuporte("suporte@exemplo.test", "turno-123", pedido))
+    }
 }
