@@ -106,19 +106,15 @@ struct AcoesDeSeguranca: View {
 }
 
 /// Denúncia: o 190 e o 180 no topo, o motivo em lista com visto (escolha única), o relato em campo de várias linhas e,
-/// depois do envio, o protocolo e o prazo. O botão primário fica ancorado embaixo, com o erro logo acima; enquanto se
-/// escreve e na letra de acessibilidade, vai para o fim da rolagem.
+/// depois do envio, o protocolo e o prazo. O botão primário fica ancorado embaixo, com o erro logo acima; na letra de
+/// acessibilidade, vai para o fim da rolagem.
 public struct FolhaDeDenuncia: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Bindable var model: SegurancaViewModel
     @AccessibilityFocusState private var protocoloEmFoco: Bool
     @FocusState private var focoNoRelato: Bool
-    /// Uma vez por foco: em telefone grande o sistema repete o aviso de teclado aberto a cada arrasto, e sem isto a folha
-    /// puxaria de volta quem está rolando até o botão.
-    @State private var ajustarAoAbrirOTeclado = false
     @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
-    @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
 
     public init(model: SegurancaViewModel) {
         self.model = model
@@ -134,11 +130,10 @@ public struct FolhaDeDenuncia: View {
                         } else {
                             formulario
                         }
-                        if !rodapePreso {
+                        if tamanhoDoTexto.isAccessibilitySize {
                             VStack(spacing: FrilaEspaco.item) { rodape }
                                 // Folga para o "Ok" do teclado, que flutua sobre o fim da folha.
                                 .padding(.bottom, focoNoRelato ? FrilaMetrica.alvo : 0)
-                                .id(Alvo.fim)
                         }
                     }
                     .padding(.horizontal, FrilaEspaco.grupo)
@@ -149,17 +144,8 @@ public struct FolhaDeDenuncia: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .background(FrilaCor.fundo.ignoresSafeArea())
-                .rodapeAncoradoSe(rodapePreso) { rodape }
-                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
-                    guard ajustarAoAbrirOTeclado else { return }
-                    ajustarAoAbrirOTeclado = false
-                    mostrarOndeSeEscreve(rolagem)
-                }
-                .onChange(of: focoNoRelato) { ajustarAoAbrirOTeclado = focoNoRelato }
-                // Só ao escrever no fim do texto: corrigir uma palavra no meio não tira a pessoa de lá.
-                .onChange(of: model.relato) { antes, depois in
-                    if focoNoRelato, depois.hasPrefix(antes) { mostrarOndeSeEscreve(rolagem) }
-                }
+                .rodapeAncoradoSe(!tamanhoDoTexto.isAccessibilitySize) { rodape }
+                .frilaSegueAEscrita(rolagem, escrevendo: focoNoRelato, texto: model.relato, alvo: AlvoDaEscrita.ultimaLinha)
             }
             .navigationTitle(TextosDaSeguranca.denunciar)
             .navigationBarTitleDisplayMode(.inline)
@@ -199,17 +185,6 @@ public struct FolhaDeDenuncia: View {
     }
 
     /// Escrevendo, ou com a letra de acessibilidade, o botão preso embaixo cobriria o relato: vai para o fim da rolagem.
-    private var rodapePreso: Bool { !focoNoRelato && !tamanhoDoTexto.isAccessibilitySize }
-
-    private enum Alvo: Hashable { case ultimaLinha, fim }
-
-    /// Deixa acima do teclado a linha em que se escreve e, na letra comum, também o botão.
-    private func mostrarOndeSeEscreve(_ rolagem: ScrollViewProxy) {
-        withAnimation(FrilaMovimento.animacao(FrilaMotion.disclosureExpand, reduzir: reduzirMovimento)) {
-            rolagem.scrollTo(tamanhoDoTexto.isAccessibilitySize ? Alvo.ultimaLinha : Alvo.fim, anchor: .bottom)
-        }
-    }
-
     @ViewBuilder
     private var rodape: some View {
         if model.protocolo == nil {
@@ -292,15 +267,7 @@ public struct FolhaDeDenuncia: View {
                 .accessibilityIdentifier("relato-denuncia")
                 .accessibilityHint(Text(verbatim: model.relatoValido ? TextosDaSeguranca.relatoValidoAcessibilidade : "\(contagem)/10"))
                 .frilaFormField(id: "denuncia-relato", isFocused: focoNoRelato, onDismiss: { focoNoRelato = false })
-                // Logo abaixo do campo, do tamanho do "Ok" que flutua sobre o teclado: rolar até aqui mostra a última linha.
-                .overlay(alignment: .bottom) {
-                    Color.clear
-                        .frame(height: FrilaMetrica.alvo + FrilaEspaco.bloco)
-                        .alignmentGuide(.bottom) { $0[.top] }
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                        .id(Alvo.ultimaLinha)
-                }
+                .frilaAlvoDaUltimaLinha()
 
             // Na letra de acessibilidade a frase vai embaixo da contagem: ao lado, vira uma coluna alta, e com o teclado aberto
             // a folha não rola até o envio.

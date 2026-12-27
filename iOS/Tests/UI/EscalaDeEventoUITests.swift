@@ -317,6 +317,31 @@ final class EscalaDeEventoUITests: XCTestCase {
     func testValorForaDaFaixaAvisaSemTravarAEscala() throws { try avisarValorForaDaFaixaSemTravar(ax5: false) }
     func testValorForaDaFaixaAvisaSemTravarAEscalaEmAX5() throws { try avisarValorForaDaFaixaSemTravar(ax5: true) }
 
+    /// Com o teclado do valor aberto, o campo e o aviso ficam inteiros acima do Publicar preso, também na letra máxima: no
+    /// iOS 27 o sistema não conta o botão ao levar o campo à vista. Um toque publica, como sem teclado.
+    private func conferirValorAcimaDoPublicar(ax5: Bool) {
+        let app = abrir(ax5: ax5)
+        abrirEscala(app)
+        let campo = app.textFields.matching(identifier: "valor-vaga-campo").element(boundBy: 0)
+        let publicar = app.buttons["escala-publicar"]
+        trazer(campo, em: app)
+        tocar(campo)
+        let teclado = app.keyboards.firstMatch
+        XCTAssertTrue(teclado.waitForExistence(timeout: Espera.aparecer))
+        campo.typeText("250000")
+        let aviso = app.staticTexts["escala-aviso-valor-0"]
+        XCTAssertTrue(aviso.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertTrue(publicar.isHittable, "o Publicar segue preso e à vista")
+        XCTAssertLessThanOrEqual(publicar.frame.maxY, topoDoTeclado(app) + 1, "inteiro acima do teclado")
+        XCTAssertLessThanOrEqual(campo.frame.maxY, publicar.frame.minY, "o campo fica acima do botão")
+        XCTAssertGreaterThanOrEqual(publicar.frame.minY - aviso.frame.maxY, 8, "o aviso fica inteiro acima do botão")
+        publicar.tap()
+        XCTAssertTrue(elemento("escala-mensagem", em: app).waitForExistence(timeout: Espera.aparecer), "o toque publica: faltam campos")
+    }
+
+    func testValorDigitadoFicaAcimaDoPublicar() { conferirValorAcimaDoPublicar(ax5: false) }
+    func testValorDigitadoFicaAcimaDoPublicarEmAX5() { conferirValorAcimaDoPublicar(ax5: true) }
+
     func testCapturasDaEscala() {
         for ax5 in [false, true] {
             let app = abrir(ax5: ax5)
