@@ -237,8 +237,12 @@ public final class SegurancaViewModel {
         protocolo = recebido
     }
 
-    func avisoAntesDeBloquear() async -> LeituraDosTurnosDePe? {
-        await LeituraDosTurnosDePe.antesDeBloquear(alvo: alvo, api: api)
+    /// Ao tocar em Bloquear. `nil`: a confirmação de sempre. Com a regra ligada no servidor, a folha, com a frase e os
+    /// turnos confirmados com o alvo.
+    func folhaDeBloqueio() async -> LeituraDosTurnosDePe? {
+        await lerRecursosAntesDeBloquear()
+        guard mostraRegraDoBloqueio else { return nil }
+        return await LeituraDosTurnosDePe.ler(alvo: alvo, api: api)
     }
 
     /// `comAFrase`: a tela mostrou a regra, e o toque em Bloquear é o aceite dela.

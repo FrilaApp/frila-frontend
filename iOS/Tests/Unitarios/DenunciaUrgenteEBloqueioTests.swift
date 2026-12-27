@@ -274,6 +274,21 @@ struct DenunciaUrgenteEBloqueioTests {
         #expect(api.regrasRecebidas == [comAFrase ? "2026-12-27" : nil])
     }
 
+    @Test("O aviso do turno e a frase seguem a mesma chave do servidor: sem leitura, desligada e ligada", arguments: [
+        (false, true, false), (true, false, false), (true, true, true),
+    ])
+    func folhaDoBloqueio(leu: Bool, ligada: Bool, folha: Bool) async throws {
+        let api = api(aceite: ligada)
+        api.semConfiguracao = !leu
+        let model = try await modelo(api)
+        let primeira = await model.folhaDeBloqueio()
+        #expect((primeira != nil) == folha, "primeiro bloqueio")
+        let casa = try await casa(api)
+        _ = try await api.base.bloquear(Alvo(casa))
+        let item = try #require(try await api.bloqueios().first)
+        #expect((await BloqueiosViewModel(api: api).folhaDeBloqueio(de: item) != nil) == folha, "bloquear de novo")
+    }
+
     @Test("Bloquear de novo, na lista de bloqueados, segue a mesma chave", arguments: [true, false])
     func deNovo(ligada: Bool) async throws {
         let api = api(aceite: ligada)

@@ -396,6 +396,7 @@ final class SegurancaUITests: XCTestCase {
     func testMeuTurnoDenunciaMostraProtocoloEPrazoEBloqueioComConfirmacao() {
         let app = XCUIApplication()
         app.launchArguments = [
+            "-FRILA_ACEITE_DO_BLOQUEIO",
             "-FRILA_SCENARIO", "turno-confirmado-perto",
             "-FRILA_CACHE_VAZIO_UI_TEST",
             "-AppleLanguages", "(pt-BR)",
@@ -471,6 +472,7 @@ final class SegurancaUITests: XCTestCase {
         let turnoID = "82000000-0000-0000-0000-000000000001"
         let posicaoID = "82000000-0000-0000-0000-000000000002"
         app.launchArguments = [
+            "-FRILA_ACEITE_DO_BLOQUEIO",
             "-FRILA_ABRIR_MINHAS_VAGAS",
             "-FRILA_SCENARIO", "checkin-confirmado",
             "-AppleLanguages", "(pt-BR)",

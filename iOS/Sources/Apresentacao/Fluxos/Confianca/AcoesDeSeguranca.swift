@@ -89,7 +89,7 @@ struct AcoesDeSeguranca: View {
                 voltar: { avisoDeTurnos = nil }
             ) {
                 avisoDeTurnos = nil
-                Task { await model.bloquear(comAFrase: leitura.mostraRegra) }
+                Task { await model.bloquear(comAFrase: true) }
             }
         }
         .sheet(isPresented: $denunciando) {
@@ -99,24 +99,14 @@ struct AcoesDeSeguranca: View {
         }
     }
 
-    /// Com o aviso ligado, antes de confirmar lê os turnos de pé com o alvo (no máximo 2 segundos).
+    /// Com a regra ligada, a confirmação é a folha (o alerta do sistema não leva o link dos Termos), depois de ler os
+    /// turnos de pé com o alvo (no máximo 2 segundos).
     private func pedirBloqueio() {
+        lendoTurnos = true
         Task {
-            await model.lerRecursosAntesDeBloquear()
-            // Com a regra, a confirmação é sempre a folha: o alerta do sistema não leva o link dos Termos.
-            let comRegra = model.mostraRegraDoBloqueio
-            guard AvisoDeTurnosNoBloqueio.ligado || comRegra else {
-                confirmandoBloqueio = true
-                return
-            }
-            lendoTurnos = true
-            var aviso = await model.avisoAntesDeBloquear()
+            let folha = await model.folhaDeBloqueio()
             lendoTurnos = false
-            if comRegra {
-                aviso = aviso ?? LeituraDosTurnosDePe(turnos: [], completa: true)
-                aviso?.mostraRegra = true
-            }
-            if let aviso { avisoDeTurnos = aviso } else { confirmandoBloqueio = true }
+            if let folha { avisoDeTurnos = folha } else { confirmandoBloqueio = true }
         }
     }
 }

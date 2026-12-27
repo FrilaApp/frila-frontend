@@ -143,6 +143,13 @@ public final class BloqueiosViewModel {
         }
     }
 
+    /// O mesmo do primeiro bloqueio: `nil` é a confirmação de sempre; com a regra ligada, a folha.
+    func folhaDeBloqueio(de item: ItemBloqueio) async -> LeituraDosTurnosDePe? {
+        await lerRecursos()
+        guard mostraRegraDoBloqueio else { return nil }
+        return await LeituraDosTurnosDePe.ler(alvo: item.alvo, api: api)
+    }
+
     public func bloquearDeNovo(_ item: ItemBloqueio, comAFrase: Bool = false) async {
         guard desbloqueandoID == nil, !bloqueandoDeNovo else { return }
         bloqueandoDeNovo = true

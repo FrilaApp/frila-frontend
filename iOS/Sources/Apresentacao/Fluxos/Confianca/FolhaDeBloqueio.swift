@@ -131,7 +131,7 @@ struct FolhaDeBloqueio: View {
     }
 
     @ViewBuilder private var botoes: some View {
-        if leitura.mostraRegra { regraDoBloqueio }
+        regraDoBloqueio
         // Bloquear é o principal: quem chegou aqui tocou em Bloquear, talvez por medo, e a tela não empurra para
         // desistir. Na folha de desbloquear é o contrário, e manter o bloqueio é o principal.
         BotaoPrimario(verbatim: TextosDaSeguranca.bloquear, acao: bloquear)
