@@ -135,7 +135,7 @@ public struct TelaDetalheVaga<Acao: View>: View {
         .toolbar(.hidden, for: .tabBar)
         .navigationDestination(isPresented: $navegarParaPerfil) {
             if let api = viewModel.api, case let .carregado(vaga) = viewModel.estado {
-                TelaPerfilPublico(perfil: vaga.estabelecimento, api: api, bloqueios: bloqueios)
+                TelaPerfilPublico(perfil: vaga.estabelecimento, api: api, bloqueios: bloqueios, vagaID: vaga.id)
             }
         }
         .navigationTitle(Text(verbatim: tituloDaNavegacao))

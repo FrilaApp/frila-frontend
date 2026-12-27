@@ -214,9 +214,11 @@ public struct Denuncia: Codable, Equatable, Sendable {
     /// 0.2.71 (A-001): a chamada em que aconteceu, quando a denúncia sai da tela de uma chamada. Ela tem de envolver as
     /// duas partes; senão, 422 `campo_invalido` (`chamada_id`).
     public let chamadaID: UUID?
+    /// 0.2.139: a vaga de onde a denúncia saiu. Ela tem de ser da casa denunciada; senão, 422 `campo_invalido` (`vaga_id`).
+    public let vagaID: UUID?
 
     public init(alvo: Alvo, turnoID: UUID? = nil, motivo: MotivoDenuncia, relato: String, chave: UUID, midiaID: UUID? = nil,
-                chamadaID: UUID? = nil) {
+                chamadaID: UUID? = nil, vagaID: UUID? = nil) {
         self.alvo = alvo
         self.turnoID = turnoID
         self.motivo = motivo
@@ -224,6 +226,7 @@ public struct Denuncia: Codable, Equatable, Sendable {
         self.chave = chave
         self.midiaID = midiaID
         self.chamadaID = chamadaID
+        self.vagaID = vagaID
     }
 }
 

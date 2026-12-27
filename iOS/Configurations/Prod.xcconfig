@@ -6,6 +6,7 @@ FRILA_SUPABASE_PUBLISHABLE_KEY = $(FRILA_SUPABASE_PROD_PUBLISHABLE_KEY)
 SWIFT_COMPILATION_MODE = wholemodule
 // O aviso do turno confirmado antes de bloquear. Desligado na versão da loja. Só se liga com um servidor que siga a
 // regra do contrato 0.2.133. Para ligar: AVISO_BLOQUEIO_COM_TURNO no fim da linha abaixo.
+// A vaga na denúncia (vaga_id) fica desligada até o servidor da loja aceitar o campo: VAGA_ID_NA_DENUNCIA na mesma linha.
 SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) FRILA_PROD
 FRILA_APS_ENVIRONMENT = production
 // Prod mantém login social em Release desligado por padrão (chave de build local != flag remota).
