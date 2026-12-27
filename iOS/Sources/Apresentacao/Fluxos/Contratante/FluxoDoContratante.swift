@@ -127,16 +127,27 @@ public final class FluxoDoContratanteViewModel {
 
     /// Procura a casa do turno ou da vaga de um aviso: primeiro na casa em uso, depois nas outras da conta, com a lista
     /// de casas lida de novo. Só troca de casa depois de achar, cada leitura tem prazo, e quem trocou de casa durante a
-    /// procura fica onde escolheu.
+    /// procura fica onde escolheu. Depois de cada espera, a procura de um aviso que já não é o mais novo para.
     public func abrirACasa(do alvo: AlvoDoAvisoDaCasa, aviso: Int, podeTrocar: Bool = true,
                            prazo: Duration = .seconds(20)) async -> CasaDoAviso {
-        guard case let .vagas(emUso) = estado else { return .semTroca }
+        // Um "Tentar novamente" de um aviso antigo não vale depois de um mais novo.
+        guard aviso >= avisosConferidos else { return .semTroca }
+        let emUso: EstabelecimentoDaConta?
+        switch estado {
+        case let .vagas(casa): emUso = casa
+        case .cadastro: emUso = nil
+        case .carregando, .erro, .offline: return .semTroca
+        }
         avisosConferidos = aviso
+        // A conta já não tem casa nenhuma (a última saiu com o app fechado): não há onde procurar.
+        guard let emUso else { return .nenhumaCasa }
         let lerCasas = meusEstabelecimentos
         let lerPainel = painelDaCasa
         var semResposta = false
         do {
-            casas = try await PrazoDaAbertura.esperar(prazo) { try await lerCasas() }
+            let lidas = try await PrazoDaAbertura.esperar(prazo) { try await lerCasas() }
+            guard aviso == avisosConferidos else { return .semTroca }
+            casas = lidas
         } catch is CancellationError {
             return .semTroca
         } catch {
@@ -146,8 +157,10 @@ public final class FluxoDoContratanteViewModel {
         for casa in naOrdem {
             do {
                 let painel = try await PrazoDaAbertura.esperar(prazo) { try await lerPainel(casa.id) }
+                guard aviso == avisosConferidos else { return .semTroca }
                 guard alvo.esta(em: painel) else { continue }
                 guard casa.id != emUso.id, case let .vagas(agora) = estado, agora.id == emUso.id else { return .semTroca }
+                guard podeTrocar else { return .deOutraCasa(casa) }
                 escolher(casa.id)
                 return .trocouPara(casa)
             } catch is CancellationError {
@@ -156,11 +169,13 @@ public final class FluxoDoContratanteViewModel {
                 semResposta = true
             }
         }
+        guard aviso == avisosConferidos else { return .semTroca }
         return semResposta ? .semResposta : .nenhumaCasa
     }
 
-    /// O "OK" do aviso sem casa limpa a navegação.
+    /// O "OK" do aviso sem casa só limpa a navegação se nenhum aviso chegou depois.
     public func fecharAvisoSemCasa(aviso: Int, no roteador: RoteadorDoContratante) {
+        guard roteador.avisosAbertos == aviso else { return }
         roteador.voltarParaAsVagas()
     }
 
@@ -218,9 +233,13 @@ public struct FluxoDoContratante: View {
     /// O nome da casa para onde um aviso de turno levou, e o turno cuja casa não deu para saber.
     @State private var casaDoAviso = ""
     @State private var mostrandoCasaDoAviso = false
-    @State private var alvoSemResposta: AlvoDoAvisoDaCasa?
+    /// A procura que não teve resposta, com o número do aviso dela: os dois andam juntos.
+    @State private var semResposta: (alvo: AlvoDoAvisoDaCasa, aviso: Int)?
     @State private var mostrandoFalhaDaCasa = false
     @State private var mostrandoAvisoSemCasa = false
+    @State private var avisoSemCasa = 0
+    /// A escala de evento aberta, para o aviso de outra casa não trocar de casa por cima dela.
+    @State private var escalando = false
     @State private var publicando = ProcessInfo.processInfo.arguments.contains("-FRILA_ABRIR_PUBLICAR")
 
     /// O roteador é a entrada dos avisos da casa (`checkin_manual_pendente`, `atraso_15min` e
@@ -278,24 +297,26 @@ public struct FluxoDoContratante: View {
             }
         }
         .task { await model.carregar() }
-        .task(id: GatilhoDaCasaDoAviso(avisos: roteador?.avisosAbertos ?? 0, comCasa: model.escolhidaID != nil)) {
+        .task(id: GatilhoDaCasaDoAviso(avisos: roteador?.avisosAbertos ?? 0, carregado: model.estado != .carregando)) {
             guard let roteador, roteador.avisosAbertos > model.avisosConferidos,
                   let alvo = AlvoDoAvisoDaCasa(rota: roteador.caminho.last) else { return }
-            await abrirACasa(do: alvo)
+            await abrirACasa(do: alvo, aviso: roteador.avisosAbertos)
         }
         .alert(Text(verbatim: TextosDoTurnoDeOutraCasa.aviso(casaDoAviso)), isPresented: $mostrandoCasaDoAviso) {
             Button(String(localized: "OK", bundle: bundleApresentacao)) {}
         }
-        .alert(Text(verbatim: TextosDoTurnoDeOutraCasa.falha(alvoSemResposta)), isPresented: $mostrandoFalhaDaCasa) {
+        .alert(Text(verbatim: TextosDoTurnoDeOutraCasa.falha(semResposta?.alvo)), isPresented: $mostrandoFalhaDaCasa) {
             Button(String(localized: "Tentar novamente", bundle: bundleApresentacao)) {
-                guard let alvo = alvoSemResposta else { return }
-                Task { await abrirACasa(do: alvo) }
+                guard let semResposta else { return }
+                Task { await abrirACasa(do: semResposta.alvo, aviso: semResposta.aviso) }
             }
             Button(String(localized: "Fechar", bundle: bundleApresentacao), role: .cancel) {}
         }
         .alert(Text(verbatim: TextosDoTurnoDeOutraCasa.nenhumaCasa), isPresented: $mostrandoAvisoSemCasa) {
             // Sem casa que tenha o que o aviso pede, a tela de "não encontramos" não fica para trás.
-            Button(String(localized: "OK", bundle: bundleApresentacao)) { roteador?.voltarParaAsVagas() }
+            Button(String(localized: "OK", bundle: bundleApresentacao)) {
+                if let roteador { model.fecharAvisoSemCasa(aviso: avisoSemCasa, no: roteador) }
+            }
         }
         .onChange(of: roteador?.avisosAbertos) {
             if roteador?.avisosAbertos != nil {
@@ -304,20 +325,24 @@ public struct FluxoDoContratante: View {
         }
     }
 
-    private func abrirACasa(do alvo: AlvoDoAvisoDaCasa) async {
-        switch await model.abrirACasa(do: alvo, aviso: roteador?.avisosAbertos ?? 0) {
+    private func abrirACasa(do alvo: AlvoDoAvisoDaCasa, aviso: Int) async {
+        // Com publicação ou escala abertas, trocar de casa recriaria a tela e o que foi escrito se perderia.
+        switch await model.abrirACasa(do: alvo, aviso: aviso, podeTrocar: !publicando && !escalando) {
         case .semTroca:
             break
         case let .trocouPara(casa):
-            publicando = false
             casaDoAviso = casa.nome
             mostrandoCasaDoAviso = true
-        case .deOutraCasa:
-            break
+        case let .deOutraCasa(casa):
+            // A casa fica: o aviso diz de qual é, e a tela do turno que não é daqui não fica para trás.
+            roteador?.voltarParaAsVagas()
+            casaDoAviso = casa.nome
+            mostrandoCasaDoAviso = true
         case .nenhumaCasa:
+            avisoSemCasa = aviso
             mostrandoAvisoSemCasa = true
         case .semResposta:
-            alvoSemResposta = alvo
+            semResposta = (alvo, aviso)
             mostrandoFalhaDaCasa = true
         }
     }
@@ -346,6 +371,7 @@ public struct FluxoDoContratante: View {
                 roteador: roteador,
                 guardas: model.guardas,
                 publicando: $publicando,
+                escalando: $escalando,
                 sair: sair
             )
             // Trocar de casa recria Minhas vagas, a publicação e a busca: nada de uma casa fica na tela da outra.
@@ -373,11 +399,13 @@ public struct FluxoDoContratante: View {
                 casas: model.casas,
                 aoEscolherCasa: { id in
                     publicando = false
+                    escalando = false
                     model.escolher(id)
                 },
                 aoAtualizarCasas: { Task { await model.atualizarCasas() } },
                 aoAbrirCasa: { id in
                     publicando = false
+                    escalando = false
                     Task {
                         await model.carregar(preferindo: id)
                         aba = .vagas
@@ -456,7 +484,7 @@ private struct DestinoDasVagasDoContratante: View {
     @State private var guardaDaBusca: GuardaDaBuscaDeProfissionais
     @Binding private var publicando: Bool
     /// A escala de evento toma o lugar da lista, como a publicação de uma vaga.
-    @State private var escalando = false
+    @Binding private var escalando: Bool
     /// Guarda a escala que saiu sem resposta conhecida (com a chave) enquanto a pessoa cancela e reabre a tela.
     @State private var guardaDaEscala: GuardaDaEscala
     @Environment(PermissaoDePushModelo.self) private var permissaoDePush: PermissaoDePushModelo?
@@ -468,6 +496,7 @@ private struct DestinoDasVagasDoContratante: View {
         roteador: RoteadorDoContratante?,
         guardas: GuardasPorCasa,
         publicando: Binding<Bool>,
+        escalando: Binding<Bool>,
         sair: (() -> Void)? = nil,
         abrirPerfil: (() -> Void)? = nil
     ) {
@@ -477,6 +506,7 @@ private struct DestinoDasVagasDoContratante: View {
         self.sair = sair
         self.abrirPerfil = abrirPerfil
         _publicando = publicando
+        _escalando = escalando
         _model = State(initialValue: MinhasVagasViewModel(api: api, estabelecimento: estabelecimento))
         _publicacao = State(initialValue: PublicacaoDaCasaViewModel(api: api, estabelecimentoID: estabelecimento.id))
         let estabelecimentoID = estabelecimento.id
@@ -540,8 +570,8 @@ private struct DestinoDasVagasDoContratante: View {
 
 private struct GatilhoDaCasaDoAviso: Equatable {
     let avisos: Int
-    /// Na abertura a frio o aviso chega antes das casas.
-    let comCasa: Bool
+    /// Na abertura a frio o aviso chega antes das casas; sem casa nenhuma ele também precisa ser conferido.
+    let carregado: Bool
 }
 
 enum TextosDoTurnoDeOutraCasa {
