@@ -4,6 +4,18 @@ import Foundation
 import FrilaDominio
 import Testing
 
+/// Só a primeira chamada espera na porteira; as seguintes passam.
+private actor SoAPrimeiraEspera {
+    let porta = PorteiraDeLeitura()
+    private var jaEsperou = false
+
+    func passar() async {
+        if jaEsperou { return }
+        jaEsperou = true
+        await porta.esperar()
+    }
+}
+
 /// Segura uma leitura até o teste mandar seguir.
 private actor PorteiraDeLeitura {
     private var continuacao: CheckedContinuation<Void, Never>?
@@ -119,6 +131,73 @@ struct TrocarDeCasaTests {
         await modelo.carregar()
 
         #expect(await modelo.abrirACasa(do: .turno(turnoID), aviso: 1) == .semResposta)
+        #expect(modelo.estado == .vagas(bistro))
+    }
+
+    @Test("Tentar novamente de um aviso antigo, depois de um mais novo, não troca de casa")
+    func tentativaDeAvisoAntigo() async throws {
+        let (modelo, turnoID, _) = try fluxoComAviso(na: cantina)
+        await modelo.carregar()
+        _ = await modelo.abrirACasa(do: .turno(UUID()), aviso: 2)
+
+        #expect(await modelo.abrirACasa(do: .turno(turnoID), aviso: 1) == .semTroca)
+        #expect(modelo.estado == .vagas(bistro))
+        #expect(modelo.avisosConferidos == 2)
+    }
+
+    @Test("A procura que ainda esperava quando chegou um aviso mais novo não muda nada")
+    func procuraAntigaDescartada() async throws {
+        let doContrato = try FixturesDoContrato.carregar("painel", como: ContratoAPI.PainelDTO.self).dominio()
+        let turnoID = try #require(doContrato.vagas.flatMap(\.posicoes).compactMap(\.turnoID).first)
+        let casas = [bistro, cantina]
+        let conta = conta
+        let cantinaID = cantina.id
+        let espera = SoAPrimeiraEspera()
+        let modelo = FluxoDoContratanteViewModel(meusEstabelecimentos: { casas }, minhaConta: { conta }, painelDaCasa: { id in
+            if id == cantinaID { await espera.passar() }
+            return Painel(estabelecimentoID: id, vagas: id == cantinaID ? doContrato.vagas : [], checkinsPendentes: [])
+        })
+        await modelo.carregar()
+
+        let antiga = Task { await modelo.abrirACasa(do: .turno(turnoID), aviso: 1) }
+        while !(await espera.porta.chegou) { await Task.yield() }
+        _ = await modelo.abrirACasa(do: .turno(UUID()), aviso: 2)
+        await espera.porta.liberar()
+
+        #expect(await antiga.value == .semTroca)
+        #expect(modelo.estado == .vagas(bistro))
+    }
+
+    @Test("O OK de um aviso sem casa não apaga a navegação de um aviso que chegou depois")
+    func okDeAvisoAntigo() async throws {
+        let (modelo, _, _) = try fluxoComAviso(na: nil)
+        let roteador = RoteadorDoContratante()
+        roteador.abrir(.turno(turnoID: UUID()))
+        let segundo = UUID()
+        roteador.abrir(.turno(turnoID: segundo))
+
+        modelo.fecharAvisoSemCasa(aviso: 1, no: roteador)
+        #expect(roteador.caminho == [.turno(turnoID: segundo)])
+
+        modelo.fecharAvisoSemCasa(aviso: 2, no: roteador)
+        #expect(roteador.caminho.isEmpty)
+    }
+
+    @Test("Aberto pelo aviso já sem nenhuma casa na conta, o app diz que o aviso é de uma casa que não está nela")
+    func semNenhumaCasaAoAbrir() async throws {
+        let (modelo, turnoID, _) = try fluxoComAviso(na: nil, casas: [])
+        await modelo.carregar()
+
+        #expect(await modelo.abrirACasa(do: .turno(turnoID), aviso: 1) == .nenhumaCasa)
+        #expect(modelo.avisosConferidos == 1)
+    }
+
+    @Test("Com um formulário aberto, o aviso de outra casa diz de qual é e não troca")
+    func formularioAbertoNaoTroca() async throws {
+        let (modelo, turnoID, _) = try fluxoComAviso(na: cantina)
+        await modelo.carregar()
+
+        #expect(await modelo.abrirACasa(do: .turno(turnoID), aviso: 1, podeTrocar: false) == .deOutraCasa(cantina))
         #expect(modelo.estado == .vagas(bistro))
     }
 

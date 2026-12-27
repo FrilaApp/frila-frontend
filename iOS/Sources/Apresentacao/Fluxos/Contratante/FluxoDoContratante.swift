@@ -38,6 +38,8 @@ public enum CasaDoAviso: Equatable, Sendable {
     case nenhumaCasa
     /// Alguma leitura não respondeu, e não apareceu nas que responderam.
     case semResposta
+    /// É de outra casa, mas há um formulário aberto: a casa em uso fica, para o que foi escrito não se perder.
+    case deOutraCasa(EstabelecimentoDaConta)
 }
 
 public enum EstadoDoFluxoContratante: Equatable, Sendable {
@@ -126,7 +128,8 @@ public final class FluxoDoContratanteViewModel {
     /// Procura a casa do turno ou da vaga de um aviso: primeiro na casa em uso, depois nas outras da conta, com a lista
     /// de casas lida de novo. Só troca de casa depois de achar, cada leitura tem prazo, e quem trocou de casa durante a
     /// procura fica onde escolheu.
-    public func abrirACasa(do alvo: AlvoDoAvisoDaCasa, aviso: Int, prazo: Duration = .seconds(20)) async -> CasaDoAviso {
+    public func abrirACasa(do alvo: AlvoDoAvisoDaCasa, aviso: Int, podeTrocar: Bool = true,
+                           prazo: Duration = .seconds(20)) async -> CasaDoAviso {
         guard case let .vagas(emUso) = estado else { return .semTroca }
         avisosConferidos = aviso
         let lerCasas = meusEstabelecimentos
@@ -154,6 +157,11 @@ public final class FluxoDoContratanteViewModel {
             }
         }
         return semResposta ? .semResposta : .nenhumaCasa
+    }
+
+    /// O "OK" do aviso sem casa limpa a navegação.
+    public func fecharAvisoSemCasa(aviso: Int, no roteador: RoteadorDoContratante) {
+        roteador.voltarParaAsVagas()
     }
 
     /// Relê a lista de casas sem trocar a tela (depois de aceitar um convite, a conta pode ter uma casa a mais). Quem estava no
@@ -304,6 +312,8 @@ public struct FluxoDoContratante: View {
             publicando = false
             casaDoAviso = casa.nome
             mostrandoCasaDoAviso = true
+        case .deOutraCasa:
+            break
         case .nenhumaCasa:
             mostrandoAvisoSemCasa = true
         case .semResposta:
