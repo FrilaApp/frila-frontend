@@ -388,7 +388,8 @@ describe("ação sobre um caso que não deu para ler", () => {
     expect((await pagina(`equipe/${ID}`, true, envio)).corpo).toContain(MARCA);
     respostas.caso = null;
     const semLeitura = await pagina(`equipe/${ID}`, true, envio);
-    expect(semLeitura.status).toBe(200);
+    // Confirmou sem resposta e não dá para ler: dúvida, em outra página. Nos demais passos, a mesma página, sem o texto.
+    expect(semLeitura.status).toBe(Object.values(mais).includes(null) ? 302 : 200);
     expect(semLeitura.corpo).not.toContain(MARCA);
   });
 });
@@ -491,6 +492,8 @@ describe("separar sem resposta", () => {
     const comigo = de("caso", "comigo_de_vaga").corpo as { relato: string; protocolo_curto: string };
     respostas.caso = de("caso", "comigo_de_vaga");
     respostas["caso/separar"] = null;
+    // Separado, o caso não abre mais.
+    respostas.caso = de("caso", "caso_nao_encontrado");
     const envio = await pagina(`equipe/${ID}`, true, { intencao: "separar", confirmacao: "c1", versao: "8", o_que_viu: `${MARCA} e mais`, palavra: "SEPARAR" });
     expect(envio.status).toBe(302);
     const destino = envio.cabecalhos.find(([nome]) => nome === "location")?.[1] ?? "";

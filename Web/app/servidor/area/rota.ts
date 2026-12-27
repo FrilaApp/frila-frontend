@@ -13,11 +13,11 @@ import { ambienteDoSupabase } from "../ambiente";
 import { chaveDerivada } from "../chave-derivada";
 import { areaDaEquipeLigada } from "../deste-ambiente";
 import { type CasoNaTela, casoNaTela } from "./caso";
-import { chamarArea, type Entrada, type Fila, type Resposta, type VisaoDoCaso } from "./chamar";
+import { chamarArea, type Entrada, type Fila, type VisaoDoCaso } from "./chamar";
 import { agirNoConteudo, type AcaoNaTela, type FeitoNaTela, INTENCOES_NO_CONTEUDO } from "./acoes";
 import type { CasoEncerradoNaFila, CasoSeparado } from "./aviso-de-passado";
 import { filaNaTela, type FilaNaTela } from "./fila";
-import { feitoPorEsteEnvio, foraDaArea, lerCaso, pedeEntrada, type Porta, recusaDoCaso } from "./porta";
+import { foraDaArea, lerCaso, type Porta, recusaDoCaso, semResposta } from "./porta";
 
 export type DadosDaArea = { titulo: string } & (
   | { tela: "codigo"; reenviar: number }
@@ -43,13 +43,11 @@ export type RetornoDaArea = {
     | "mudou"
     | "sem_resposta"
     | "sair_sem_resposta"
-    | "assumir_sem_resposta"
     | "ja_assumido"
     | "nao_assumiu"
     | "ja_era_seu"
     | "caso_mudou"
     | "nao_esta_com_voce"
-    | "passar_sem_resposta"
     | "nao_passou"
     | "escolha"
     | "conte"
@@ -66,12 +64,15 @@ export type RetornoDaArea = {
     | "acao_nao_cabe"
     | "abrir_sem_resposta"
     | "conferir_sem_resposta"
-    | "ocultar_sem_resposta"
-    | "reexibir_sem_resposta"
+    /** Confirmou sem resposta, e a releitura diz que o caso é da pessoa e o envio não está nele. */
+    | "nao_ocultou"
+    | "nao_reexibiu"
+    | "nao_separou"
+    | "nao_encerrou"
+    | "nao_pediu"
+    | "nao_marcou"
     | "sem_medida"
     | "falta_exige_medida"
-    | "informacao_sem_resposta"
-    | "marcacao_sem_resposta"
     | "ja_respondida"
     | "conta_excluida"
     | "fora_do_prazo";
@@ -85,8 +86,6 @@ export type RetornoDaArea = {
   conheco?: true;
   /** O caso que veio na recusa: resposta do servidor a este envio, para quando a releitura cair. */
   caso?: CasoNaTela;
-  /** O passar ficou sem confirmação: pode ter passado, e a tela não diz que o caso "ficou parado". */
-  talvezPassou?: true;
   /** Só na memória da página: não vai para endereço, título nem armazenamento. */
   quemDenunciou?: { nome: string | null };
 };
@@ -149,18 +148,15 @@ async function agirNoCaso(porta: Porta, id: string, intencao: string, formulario
       if (feito.codigo === "suspensao_decidida_por_voce") return recusa;
       return recusa.erro && recusa.erro !== "nao_esta_com_voce" ? recusa : { ...recusa, erro: "nao_assumiu" };
     }
-    // Sem resposta: ler o caso diz se foi este envio que o assumiu. Estar com a pessoa não basta: pode ter sido outro.
-    const agora = await lerCaso(porta, id);
-    if (pedeEntrada(agora)) return { duvida: "assumir" };
-    if (agora.tipo === "recusa" && agora.detalhe) return recusaDoCaso(agora);
-    return agora.tipo === "ok" && feitoPorEsteEnvio(agora.dados, chave) ? {} : { erro: "assumir_sem_resposta" };
+    // Estar com a pessoa sem a chave deste envio é ter sido outro que o assumiu.
+    return semResposta(porta, id, "assumir", chave, (): RetornoDaArea => ({}), (): RetornoDaArea => ({ erro: "ja_era_seu" }));
   }
   if (intencao === "passar") {
     const volta = await passarOCaso(porta, id, versao, formulario);
     // A tela da dúvida não leva nada do caso: vale também para quem conhece.
     if (volta === null || volta === "passado" || "duvida" in volta || formulario.get("por_que") !== "conheco") return volta;
     // Quem conhece não recebe o caso de volta, nem o que viria na recusa.
-    return { erro: volta.erro, conheco: true, ...(volta.talvezPassou ? { talvezPassou: true as const } : {}) };
+    return { erro: volta.erro, conheco: true };
   }
   if (intencao === "mostrar_quem_denunciou") {
     const motivo = String(formulario.get("motivo") ?? "");
@@ -178,7 +174,7 @@ async function agirNoCaso(porta: Porta, id: string, intencao: string, formulario
   return {};
 }
 
-async function passarOCaso(porta: Porta, id: string, versao: string, formulario: FormData): Promise<RetornoDaArea | "passado" | { duvida: "passar" } | null> {
+async function passarOCaso(porta: Porta, id: string, versao: string, formulario: FormData): Promise<RetornoDaArea | "passado" | Extract<SaiuDaTela, { duvida: unknown }> | null> {
   const { ambiente, acesso } = porta;
   const porQue = String(formulario.get("por_que") ?? "");
   if (!MOTIVOS_PARA_PASSAR.includes(porQue)) return { erro: "escolha" };
@@ -193,21 +189,7 @@ async function passarOCaso(porta: Porta, id: string, versao: string, formulario:
     if (!recusa) return null;
     return recusa.erro ? recusa : { ...recusa, erro: "nao_passou" };
   }
-  const agora = await lerCaso(porta, id);
-  if (agora.tipo === "ok" && agora.dados.situacao === "comigo" && feitoPorEsteEnvio(agora.dados, chave)) return "passado";
-  if (pedeEntrada(agora)) return { duvida: "passar" };
-  const volta = semConfirmacaoDePassar(agora);
-  return volta && { ...volta, talvezPassou: true };
-}
-
-/** O que a releitura diz quando o passar ficou sem confirmação. */
-function semConfirmacaoDePassar(agora: Resposta<VisaoDoCaso>): RetornoDaArea | null {
-  if (agora.tipo === "recusa" && agora.detalhe) return recusaDoCaso(agora);
-  if (agora.tipo === "ok" && agora.dados.situacao === "encerrado") return { erro: "encerrado" };
-  if (agora.tipo === "ok" && agora.dados.situacao === "comigo") return { erro: "passar_sem_resposta" };
-  // Não está mais com a pessoa. Se foi este envio que passou, não dá para saber, e a tela não diz que foi.
-  if (agora.tipo === "ok" || (agora.tipo === "recusa" && agora.codigo === "nao_encontrado")) return { erro: "nao_esta_com_voce" };
-  return { erro: "passar_sem_resposta" };
+  return semResposta(porta, id, "passar", chave, () => "passado" as const, (): RetornoDaArea => ({ erro: "nao_passou" }));
 }
 
 export async function agirNaArea(context: Readonly<RouterContextProvider>, caminho: string, formulario: FormData): Promise<RetornoDaArea | "passado" | SaiuDaTela | null> {

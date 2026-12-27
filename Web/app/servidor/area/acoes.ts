@@ -9,7 +9,7 @@ import { chaveDerivada } from "../chave-derivada";
 import { casoNaTela } from "./caso";
 import { type CasoAberto, chamarArea, type Resposta, type VisaoDoCaso } from "./chamar";
 import { hora, prazoNaTela, quando } from "./fila";
-import { lerCaso, type Porta, recusaDoCaso } from "./porta";
+import { lerCaso, type Porta, recusaDoCaso, semResposta } from "./porta";
 import type { RetornoDaArea, SaiuDaTela } from "./rota";
 import type { Conclusao, EncerramentoFeito, Falta, InformacaoPedida, PedidoMarcado, PreviaEncerrar, PreviaInformacao } from "./tipos-parte-3";
 import type { AcaoNoConteudo, EmailDaAcao, Envio, OQueOculta, PreviaOcultar, PreviaReexibir, PreviaSeparar, Separado, SituacaoDoEmail, VagaDoCaso, VagaNaPrevia } from "./tipos-parte-2";
@@ -141,19 +141,6 @@ function feito(acao: AcaoNaTela, em: string, envio: Envio | null, enviados: Emai
   };
 }
 
-/**
- * Sem resposta numa ação que deixa o caso com a pessoa: só o que está em `feito_por_mim` com a chave deste envio foi
- * feito. Sem entrada em dia não há como conferir: a dúvida vem antes, em tela neutra, e o código ou o termo, depois.
- */
-async function pelaChave(porta: Porta, id: string, nome: "ocultar" | "reexibir" | "informacao" | "marcacao", chave: string, feitoDe: (item: CasoAberto["feito_por_mim"][number]) => RetornoDaArea, rascunho?: Campos): Promise<Volta> {
-  const duvida: RetornoDaArea = { erro: `${nome}_sem_resposta` };
-  const volta = await soComigo(porta, id, duvida, (caso) => {
-    const item = caso.feito_por_mim.find((feito) => feito.chave === chave);
-    return item ? feitoDe(item) : { ...duvida, ...(rascunho ? { rascunho } : {}) };
-  });
-  return volta?.erro === "precisa_codigo" || volta?.erro === "termo_pendente" ? { duvida: nome } : volta;
-}
-
 /** Confirmar ocultar ou reexibir. A chave sai do que será gravado: o mesmo toque repetido não faz nem envia duas vezes. */
 async function confirmar(porta: Porta, id: string, acao: AcaoNaTela, pedido: Record<string, unknown>, confirmacao: string, oferece: boolean): Promise<Volta> {
   const nome = acao.nome as "ocultar" | "reexibir";
@@ -161,7 +148,8 @@ async function confirmar(porta: Porta, id: string, acao: AcaoNaTela, pedido: Rec
   const resposta = await chamarArea<AcaoNoConteudo>(porta.ambiente, porta.acesso, `caso/${nome}`, { ...pedido, chave, confirmacao });
   if (resposta.tipo === "ok") return feito(acao, resposta.dados.feito_em, resposta.dados.envio, resposta.dados.emails, oferece);
   if (resposta.tipo === "recusa") return recusada(porta, id, acao, resposta);
-  return pelaChave(porta, id, nome, chave, (item) => feito(acao, item.em, null, item.emails, oferece), acao.campos);
+  const naoFeito = nome === "ocultar" ? "nao_ocultou" : "nao_reexibiu";
+  return semResposta(porta, id, nome, chave, (item) => feito(acao, item.em, null, item.emails, oferece), (): RetornoDaArea => ({ erro: naoFeito, rascunho: acao.campos }));
 }
 
 /** Pedir mais informação: o caso continua aberto e com a pessoa. */
@@ -185,7 +173,7 @@ async function informar(porta: Porta, id: string, intencao: string, acao: AcaoNa
   });
   if (resposta.tipo === "ok") return pedida(resposta.dados.feito_em, resposta.dados.envio, resposta.dados.emails);
   if (resposta.tipo === "recusa") return recusada(porta, id, acao, resposta);
-  return pelaChave(porta, id, "informacao", chave, (item) => pedida(item.em, null, item.emails), acao.campos);
+  return semResposta(porta, id, "informacao", chave, (item) => pedida(item.em, null, item.emails), (): RetornoDaArea => ({ erro: "nao_pediu", rascunho: acao.campos }));
 }
 
 /** O pedido que o Frila não enviou saiu pelo suporte: só se anota. */
@@ -196,7 +184,7 @@ async function marcarEnviado(porta: Porta, id: string, formulario: FormData): Pr
   const marcado = (em: string): RetornoDaArea => ({ feito: { nome: "marcacao", hora: hora.format(new Date(em)) } });
   if (resposta.tipo === "ok") return marcado(resposta.dados.feito_em);
   if (resposta.tipo === "recusa") return recusaDoCaso(resposta);
-  return pelaChave(porta, id, "marcacao", chave, (item) => marcado(item.em));
+  return semResposta(porta, id, "marcacao", chave, (item) => marcado(item.em), (): RetornoDaArea => ({ erro: "nao_marcou" }));
 }
 
 async function separar(porta: Porta, id: string, intencao: string, acao: AcaoNaTela, formulario: FormData): Promise<Volta> {
@@ -218,8 +206,8 @@ async function separar(porta: Porta, id: string, intencao: string, acao: AcaoNaT
   // Só o `conteudo_oculto` verdadeiro diz que algo saiu do ar.
   if (resposta.tipo === "ok") return { separado: { hora: hora.format(new Date(resposta.dados.separado_em)), oculto: resposta.dados.conteudo_oculto === true } };
   if (resposta.tipo === "recusa") return recusada(porta, id, acao, resposta);
-  // Sem resposta não há o que conferir: separado, o caso não abre mais. Nada dele volta para a tela.
-  return { duvida: "separar" };
+  // Separado, o caso não abre mais: em regra a releitura cai na dúvida, e nada dele volta para a tela.
+  return semResposta(porta, id, "separar", chave, (item) => ({ separado: { hora: hora.format(new Date(item.em)), oculto: null } }), (): RetornoDaArea => ({ erro: "nao_separou", rascunho: acao.campos }));
 }
 
 /** Encerrar não tem volta: dois passos, a palavra conferida aqui e, sem resposta, só o caso diz se foi feito. */
@@ -279,11 +267,7 @@ async function encerrar(porta: Porta, id: string, intencao: string, acao: AcaoNa
   });
   if (resposta.tipo === "ok") return encerrado(resposta.dados.encerrado_em, resposta.dados.envio, resposta.dados.emails);
   if (resposta.tipo === "recusa") return recusar(resposta);
-  // Feito só se o caso diz que fui eu que encerrei, com a chave deste envio. Qualquer outra releitura é dúvida, também a
-  // que pede o código ou o termo.
-  const agora = await lerCaso(porta, id);
-  const item = agora.tipo === "ok" && agora.dados.situacao === "encerrado" && agora.dados.encerrado_por_mim ? agora.dados.feito_por_mim?.find((feito) => feito.chave === chave) : undefined;
-  return item ? encerrado(item.em, null, item.emails) : { duvida: "encerrar" };
+  return semResposta(porta, id, "encerrar", chave, (item) => encerrado(item.em, null, item.emails), (): RetornoDaArea => ({ erro: "nao_encerrou", rascunho: acao.campos }));
 }
 
 export async function agirNoConteudo(porta: Porta, id: string, intencao: string, formulario: FormData): Promise<Volta> {

@@ -1,7 +1,8 @@
 /** O que a rota da área e as ações sobre um caso dividem: quem pede, ler o caso e entender a recusa. */
+import type { AcaoComDuvida } from "../../area/duvida";
 import type { AmbienteDoSupabase } from "../ambiente";
 import { casoNaTela } from "./caso";
-import { chamarArea, type Entrada, type Resposta, type VisaoDoCaso } from "./chamar";
+import { type CasoAberto, chamarArea, type Entrada, type Resposta, type VisaoDoCaso } from "./chamar";
 import type { RetornoDaArea } from "./rota";
 
 export type Porta = { ambiente: AmbienteDoSupabase; acesso: string; usuarioId: string; entrada: Entrada; casoId: string | null };
@@ -33,8 +34,24 @@ function erroDaRecusa(resposta: Extract<Resposta<unknown>, { tipo: "recusa" }>):
   return erro ? { erro } : {};
 }
 
-/** A releitura pede o código ou o termo. Depois de um envio sem resposta, isso não o desmente: a dúvida vem antes. */
-export const pedeEntrada = (resposta: Resposta<unknown>) => resposta.tipo === "recusa" && (resposta.detalhe === "precisa_codigo" || resposta.detalhe === "termo_pendente");
-
-/** A chave deste envio está no que a pessoa já fez: foi ele que o servidor gravou. */
-export const feitoPorEsteEnvio = (caso: VisaoDoCaso, chave: string) => caso.situacao === "comigo" && caso.feito_por_mim.some((item) => item.chave === chave);
+/**
+ * A regra da dúvida, num lugar só, para toda ação que grava. Depois de um confirmar sem resposta há dois jeitos de sair
+ * dela: a chave deste envio está no caso (feito), ou o caso ainda é da pessoa e a chave não está (não foi feito).
+ * Qualquer outra coisa é dúvida, em tela neutra, sem rascunho nem dado do caso: perdeu o caso, encerrado por outra
+ * pessoa, voltou à fila, código, termo, caso que não abre mais e leitura que falha.
+ */
+export async function semResposta<Feito, NaoFeito>(
+  porta: Porta,
+  id: string,
+  acao: AcaoComDuvida,
+  chave: string,
+  feito: (item: CasoAberto["feito_por_mim"][number]) => Feito,
+  naoFeito: () => NaoFeito,
+): Promise<Feito | NaoFeito | { duvida: AcaoComDuvida }> {
+  const agora = await lerCaso(porta, id);
+  const caso = agora.tipo === "ok" ? agora.dados : null;
+  const feitoPorMim = caso?.situacao === "comigo" || (caso?.situacao === "encerrado" && caso.encerrado_por_mim) ? caso.feito_por_mim : undefined;
+  const item = feitoPorMim?.find((feito) => feito.chave === chave);
+  if (item) return feito(item);
+  return caso?.situacao === "comigo" ? naoFeito() : { duvida: acao };
+}

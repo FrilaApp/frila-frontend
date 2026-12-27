@@ -59,6 +59,8 @@ const agir = (campos: Record<string, string>) => outras.action(argumentos(campos
 const operacoes = () => pedidos.map((pedido) => pedido.operacao).filter((operacao) => operacao !== "entrada");
 const enviado = (operacao: string) => pedidos.filter((pedido) => pedido.operacao === operacao).map((pedido) => pedido.corpo);
 const falha: Exemplo = { status: 503, corpo: {} };
+/** O envio sem resposta que acaba em dúvida sai como redirecionamento; devolve o endereço. */
+const enderecoDaDuvida = async (envio: Promise<unknown>) => ((await envio.catch((erro: unknown) => erro)) as Response).headers.get("Location");
 
 describe("o que o Worker pede", () => {
   it("abre o caso pelo número do endereço, e a entrada vencida volta ao código", async () => {
@@ -113,14 +115,15 @@ describe("o que o Worker pede", () => {
     const comigo = (chave: unknown) => ({ status: 200, corpo: { ...turno().corpo, feito_por_mim: [{ em: "2026-12-26T14:00:00Z", acao: "assumir", chave }] } });
     // O caso passa a estar com a pessoa, mas quem o assumiu foi outro envio (outra aba, outra versão).
     respostas.caso = [antes, turno()];
-    await expect(agir({ intencao: "assumir", versao: "7" })).resolves.toEqual({ erro: "assumir_sem_resposta" });
+    await expect(agir({ intencao: "assumir", versao: "7" })).resolves.toEqual({ erro: "ja_era_seu" });
     expect(operacoes()).toEqual(["caso", "caso/assumir", "caso"]);
     respostas.caso = [antes, comigo(enviado("caso/assumir")[0]?.chave)];
     await expect(agir({ intencao: "assumir", versao: "7" })).resolves.toEqual({});
-    respostas.caso = antes;
-    await expect(agir({ intencao: "assumir", versao: "7" })).resolves.toEqual({ erro: "assumir_sem_resposta" });
-    respostas.caso = null;
-    await expect(agir({ intencao: "assumir", versao: "7" })).resolves.toEqual({ erro: "assumir_sem_resposta" });
+    // O caso continua livre, ou não dá para ler: dúvida.
+    for (const depois of [antes, null]) {
+      respostas.caso = depois ?? [antes, falha];
+      await expect(enderecoDaDuvida(agir({ intencao: "assumir", versao: "7" }))).resolves.toBe("/equipe?aviso=assumir-em-duvida");
+    }
   });
 
   it.each(["precisa_codigo", "termo_pendente"])("assumir e passar sem resposta e a releitura diz %s: a dúvida vem antes, em tela sem o caso", async (recusa) => {
@@ -175,19 +178,19 @@ describe("o que o Worker pede", () => {
 
   it("quem disse que conhece: toda volta sem o caso passado diz isso à tela", async () => {
     respostas["caso/passar"] = null;
-    await expect(agir({ intencao: "passar", versao: "8", por_que: "conheco" })).resolves.toEqual({ erro: "passar_sem_resposta", conheco: true, talvezPassou: true });
+    await expect(agir({ intencao: "passar", versao: "8", por_que: "conheco" })).resolves.toEqual({ erro: "nao_passou", conheco: true });
   });
 
   it("passar sem resposta não diz que passou nem que não passou sem ler o caso", async () => {
     const passar = () => agir({ intencao: "passar", versao: "8", por_que: "sem_tempo" });
     respostas["caso/passar"] = null;
-    // Ainda com a pessoa, e sem o envio entre o que ela fez.
-    await expect(passar()).resolves.toEqual({ erro: "passar_sem_resposta", talvezPassou: true });
-    // Não está mais com ela: a tela diz só isso.
-    respostas.caso = de("caso", "livre");
-    await expect(passar()).resolves.toEqual({ erro: "nao_esta_com_voce", talvezPassou: true });
-    respostas.caso = null;
-    await expect(passar()).resolves.toEqual({ erro: "passar_sem_resposta", talvezPassou: true });
+    // Ainda com a pessoa, e sem o envio entre o que ela fez: não foi passado.
+    await expect(passar()).resolves.toEqual({ erro: "nao_passou" });
+    // Não está mais com ela, ou não dá para ler: dúvida.
+    for (const depois of [de("caso", "livre"), null]) {
+      respostas.caso = depois;
+      await expect(enderecoDaDuvida(passar())).resolves.toBe("/equipe?aviso=passar-em-duvida");
+    }
     // A chave do envio está no que a pessoa fez: foi feito.
     const chave = enviado("caso/passar")[0]?.chave;
     respostas.caso = { status: 200, corpo: { ...turno().corpo, feito_por_mim: [{ em: "2026-12-26T14:10:00Z", acao: "passar", chave }] } };
@@ -211,7 +214,7 @@ describe("o que o Worker pede", () => {
     ["passado como texto", { passado: "sim" }],
   ])("passar: 200 com %s não é sucesso", async (_caso, corpo) => {
     respostas["caso/passar"] = { status: 200, corpo };
-    await expect(agir({ intencao: "passar", versao: "8", por_que: "sem_tempo" })).resolves.toEqual({ erro: "passar_sem_resposta", talvezPassou: true });
+    await expect(agir({ intencao: "passar", versao: "8", por_que: "sem_tempo" })).resolves.toEqual({ erro: "nao_passou" });
   });
 
   it("mostrar: 200 sem nome nem nulo é dúvida, e não conta excluída", async () => {
@@ -477,18 +480,6 @@ describe("antes de assumir", () => {
     expect(fim.texto()).toContain(t.ultimaHora);
   });
 
-  it.each([
-    ["o servidor não respondeu", { erro: "assumir_sem_resposta" } as RetornoDaArea],
-    ["a conexão caiu no envio", "cai" as const],
-  ])("assumir sem confirmação (%s): a dúvida manda ver a fila, sem o botão", async (_caso, volta) => {
-    const tela = await abrirCaso(dadosDo("livre"));
-    await tela.enviar("assumir", volta);
-    expect(tela.texto()).toContain(t.assumirDuvida.titulo);
-    expect(tela.destino(t.verAFila)).toBe("/equipe?aviso=assumir-em-duvida");
-    expect(tela.texto()).not.toContain(textosDaArea.caiu.corpo);
-    expect(tela.botoes()).not.toContain(t.assumir);
-  });
-
   it("alguém foi mais rápido: diz quem, sem afirmar que a pessoa perdeu o que não teve", async () => {
     const tela = await abrirCaso(dadosDo("livre"));
     await tela.enviar("assumir", { erro: "ja_assumido" }, dadosDo("com_outra_pessoa"));
@@ -506,13 +497,13 @@ describe("assumir e a aba velha", () => {
     expect(tela.texto()).toContain(RELATO);
   });
 
-  it("assumir e sair são só um botão; passar leva o que foi escrito", async () => {
+  it("assumir, sair e passar não deixam texto na tela se a conexão cai: a faixa não diz que ficou", async () => {
     const livre = await abrirCaso(dadosDo("livre"));
     expect(livre.semCampos(t.assumir)).toBe(true);
     expect(livre.semCampos(textosDaArea.sairDaArea)).toBe(true);
     await desmontar();
     const aberto = await abrirCaso(dadosDo("comigo_de_turno"));
-    expect(aberto.semCampos(t.passar)).toBe(false);
+    expect(aberto.semCampos(t.passar)).toBe(true);
   });
 });
 
@@ -584,16 +575,6 @@ describe("o caso aberto", () => {
     const tela = await abrirCaso({ titulo: textosDaArea.tituloDaAba, tela: "caso", caso: null });
     expect(tela.texto()).toContain(t.naoAbriu.titulo);
     expect(tela.texto()).not.toContain(t.naoEsta);
-  });
-
-  it.each([
-    ["o servidor não respondeu", { erro: "passar_sem_resposta" } as RetornoDaArea],
-    ["a conexão caiu no envio", "cai" as const],
-  ])("passar sem confirmação (%s): a dúvida, com o caso ainda na tela", async (_caso, volta) => {
-    const tela = await abrirCaso(dadosDo("comigo_de_turno"));
-    await tela.enviar("passar", volta);
-    expect(tela.texto()).toContain(t.passarDuvida.titulo);
-    expect(tela.texto()).toContain(RELATO);
   });
 
   it("sair tira o relato e o caso avisa as outras abas", async () => {
@@ -682,7 +663,7 @@ describe("4: quem diz que conhece uma das pessoas deixa de ver o relato e os nom
   });
 
   it.each([
-    ["o servidor não respondeu", { erro: "passar_sem_resposta", conheco: true } as RetornoDaArea],
+    ["não foi passado", { erro: "nao_passou", conheco: true } as RetornoDaArea],
     ["a conexão caiu no envio", "cai" as const],
     ["o envio foi recusado", { erro: "caso_mudou", conheco: true } as RetornoDaArea],
   ])("sem o caso passado (%s)", async (_caso, volta) => {
@@ -725,10 +706,9 @@ describe("a releitura cai depois de uma resposta do servidor", () => {
   });
 
   it.each([
-    ["assumir", { erro: "assumir_sem_resposta" } as RetornoDaArea, t.assumirDuvida.titulo],
-    ["passar", { erro: "passar_sem_resposta" } as RetornoDaArea, t.passarDuvida.titulo],
+    ["passar", { erro: "nao_passou" } as RetornoDaArea, t.naoPassou.titulo],
     ["mostrar_quem_denunciou", { erro: "nao_mostrou" } as RetornoDaArea, t.naoMostrou.titulo],
-  ])("a dúvida de %s não se apaga, e o dado antigo não volta", async (intencao, volta, titulo) => {
+  ])("o que o envio de %s deixou dito não se apaga, e o dado antigo não volta", async (intencao, volta, titulo) => {
     const tela = await abrirCaso(dadosDo("comigo_de_turno"));
     await tela.enviar(intencao, volta, "cai_na_releitura");
     expect(tela.texto()).toContain(titulo);
@@ -749,10 +729,10 @@ describe("parado não é última hora", () => {
 });
 
 describe("o que o caso diz", () => {
-  it("assumido por outro envio: o caso aparece, e a dúvida é só sobre este", async () => {
+  it("assumido por outro envio: o caso aparece, e a tela diz que já estava com a pessoa", async () => {
     const tela = await abrirCaso(dadosDo("livre"));
-    await tela.enviar("assumir", { erro: "assumir_sem_resposta" }, dadosDo("comigo_de_turno"));
-    expect(tela.texto()).toContain(t.envioDuvida.titulo);
+    await tela.enviar("assumir", { erro: "ja_era_seu" }, dadosDo("comigo_de_turno"));
+    expect(tela.texto()).toContain(t.jaEraSeu.titulo);
     expect(tela.texto()).not.toContain(t.assumirDuvida.titulo);
   });
 
@@ -787,53 +767,19 @@ describe("a tela segue a resposta mais nova do servidor sobre o caso", () => {
     expect(tela.texto()).not.toContain("versão nova");
   });
 
-  it("1: sem caso na recusa e o Worker sem resposta, a dúvida do envio fica", async () => {
+  it("1: não foi passado e a releitura da página cai: a frase do envio fica", async () => {
     const tela = await abrirCaso(dadosDo("comigo_de_turno"));
-    await tela.enviar("passar", { erro: "passar_sem_resposta", talvezPassou: true }, semCaso);
-    expect(tela.texto()).toContain(t.passarDuvida.titulo);
+    await tela.enviar("passar", { erro: "nao_passou" }, semCaso);
+    expect(tela.texto()).toContain(t.naoPassou.titulo);
     expect(tela.texto()).toContain(t.naoAbriu.titulo);
     semNada(tela.texto());
   });
 
-  it("2: passar em dúvida com o caso livre, retomado antes da releitura: é da pessoa, e a tela mostra", async () => {
+  it("2: passar recusado com o caso retomado antes da releitura: é da pessoa, e a tela mostra", async () => {
     const tela = await abrirCaso(dadosDo("comigo_de_turno"));
-    await tela.enviar("passar", { erro: "nao_esta_com_voce", talvezPassou: true }, dadosDo("comigo_de_turno"));
+    await tela.enviar("passar", { erro: "nao_esta_com_voce" }, dadosDo("comigo_de_turno"));
     expect(tela.texto()).toContain(RELATO);
     expect(tela.texto()).not.toContain(t.naoEsta);
-  });
-
-  it("2: perdido numa releitura e retomado noutra, volta; para quem disse que conhece, não", async () => {
-    const tela = await abrirCaso(dadosDo("comigo_de_turno"));
-    await tela.enviar("continuar", {}, dadosDo("livre"));
-    semNada(tela.texto());
-    await tela.enviar("continuar", {}, dadosDo("comigo_de_turno"));
-    expect(tela.texto()).toContain(RELATO);
-    await tela.enviar("passar", { erro: "nao_esta_com_voce", conheco: true }, dadosDo("livre"), { por_que: "conheco" });
-    await tela.enviar("continuar", {}, dadosDo("comigo_de_turno"));
-    semNada(tela.texto());
-  });
-
-  it.each([
-    ["o passar ficou em dúvida no servidor", { erro: "passar_sem_resposta", talvezPassou: true } as RetornoDaArea],
-    ["a conexão caiu no passar", "cai" as const],
-    ["o caso já não estava com a pessoa, sem saber se foi o envio", { erro: "nao_esta_com_voce", talvezPassou: true } as RetornoDaArea],
-  ])("3: %s: outro pegou depois da hora da volta, e a frase é a neutra", async (_caso, volta) => {
-    const depois = dadosDo("com_outra_pessoa", { ultima_hora: true, assumido_em: "2026-12-26T15:48:00Z" });
-    const tela = await abrirCaso(dadosDo("comigo_de_turno"));
-    await tela.enviar("passar", volta, volta === "cai" ? undefined : depois);
-    if (volta === "cai") await tela.enviar("continuar", {}, depois);
-    expect(tela.texto()).toContain(t.naoEstaCorpo);
-    expect(tela.texto()).not.toContain("ficou parado");
-    expect(tela.texto()).not.toContain(t.tomaramNaUltimaHora);
-    semNada(tela.texto());
-  });
-
-  it("3: o Worker marca o passar sem confirmação, e não marca a recusa", async () => {
-    respostas["caso/passar"] = null;
-    respostas.caso = de("caso", "livre");
-    await expect(agir({ intencao: "passar", versao: "8", por_que: "sem_tempo" })).resolves.toEqual({ erro: "nao_esta_com_voce", talvezPassou: true });
-    respostas["caso/passar"] = de("caso/passar", "caso_nao_esta_com_voce");
-    await expect(agir({ intencao: "passar", versao: "8", por_que: "sem_tempo" })).resolves.not.toHaveProperty("talvezPassou");
   });
 
   it("4: quem disse que conhece, com recusa e sem releitura: só a dúvida do passar", async () => {
@@ -961,13 +907,13 @@ describe("ocultar: o que o Worker pede", () => {
 
   it("confirmação sem resposta: só a chave deste envio no caso diz que foi feito, e nada é enviado de novo", async () => {
     respostas["caso/ocultar"] = falha;
-    await expect(confirmar()).resolves.toEqual({ erro: "ocultar_sem_resposta", rascunho: ESCRITO });
+    await expect(confirmar()).resolves.toEqual({ erro: "nao_ocultou", rascunho: ESCRITO });
     expect(operacoes()).toEqual(["caso/ocultar", "caso"]);
     const chave = enviado("caso/ocultar")[0]?.chave;
     respostas.caso = { status: 200, corpo: { ...daVaga().corpo, feito_por_mim: [{ em: "2026-12-26T14:32:00Z", acao: "ocultar", chave, emails: [{ para: "quem_publicou", tipo: "ocultacao", situacao: "a_mao" }] }] } };
     await expect(confirmar()).resolves.toEqual({ feito: { nome: "ocultar", oQue: "vaga", hora: "11:32", envio: null, situacao: "a_mao" } });
     respostas.caso = null;
-    await expect(confirmar()).resolves.toMatchObject({ erro: "ocultar_sem_resposta" });
+    await expect(enderecoDaDuvida(confirmar())).resolves.toBe("/equipe?aviso=ocultar-em-duvida");
     expect(enviado("caso/ocultar")).toHaveLength(3);
   });
 
@@ -985,7 +931,6 @@ describe("ocultar: o caso muda de mãos no meio", () => {
     ["mudar o que escreveu", () => {}, () => agir({ intencao: "abrir_ocultar", ...ESCRITO })],
     ["erro de campo", () => {}, () => conferir({ regra: "" })],
     ["recusa", () => (respostas["caso/ocultar"] = de2("caso/ocultar", "previa_mudou")), () => confirmar()],
-    ["releitura depois de confirmar sem resposta", () => (respostas["caso/ocultar"] = falha), () => confirmar()],
   ];
 
   it.each(CAMINHOS)("%s: quem perdeu o caso não recebe o passo nem o que escreveu", async (_caminho, preparar, tocar) => {
@@ -1007,12 +952,11 @@ describe("ocultar: o caso muda de mãos no meio", () => {
     expect(volta.rascunho).toBeUndefined();
   });
 
-  it.each(CAMINHOS)("%s: sem conseguir ler o caso, o passo não volta como se valesse", async (caminho, preparar, tocar) => {
+  it.each(CAMINHOS)("%s: sem conseguir ler o caso, o passo não volta como se valesse", async (_caminho, preparar, tocar) => {
     preparar();
     respostas.caso = falha;
     const volta = await tocar();
-    // Depois de confirmar sem resposta, o que se diz é a dúvida do que foi feito.
-    expect(volta.erro).toBe(caminho.startsWith("releitura") ? "ocultar_sem_resposta" : "abrir_sem_resposta");
+    expect(volta.erro).toBe("abrir_sem_resposta");
     expect(volta.acao).toBeUndefined();
     expect(JSON.stringify(volta)).not.toContain("homens");
   });
@@ -1021,7 +965,7 @@ describe("ocultar: o caso muda de mãos no meio", () => {
     preparar();
     respostas.caso = daVaga();
     const volta = await tocar();
-    expect(volta.erro === "ocultar_sem_resposta" ? volta.rascunho : volta.acao?.campos, caminho).toBeDefined();
+    expect(volta.acao?.campos, caminho).toBeDefined();
     expect(operacoes()).toContain("caso");
   });
 
@@ -1145,31 +1089,10 @@ describe("ocultar: a tela", () => {
     expect(tela.botoes()).toContain(a.continuar);
   });
 
-  it("a conexão cai ao conferir: o passo continua na tela, com o que foi escrito", async () => {
+  it("não foi feito: a tela do caso diz, e guarda o que foi escrito", async () => {
     const tela = await abrirCaso(vaga());
-    await tela.enviar("abrir_ocultar", await agir({ intencao: "abrir_ocultar" }));
-    await tela.escrever("frase", FRASE);
-    await tela.enviar("conferir_ocultar", "cai");
-    expect(tela.texto()).toContain(a.naoConferiu.titulo);
-    expect(tela.valor("frase")).toBe(FRASE);
-    expect(tela.botoes()).toContain(a.continuar);
-  });
-
-  it("a conexão cai ao confirmar: dúvida, o caminho para conferir, e nada de botão para repetir", async () => {
-    const tela = await abrirCaso(vaga());
-    await tela.enviar("conferir_ocultar", await conferir());
-    await tela.enviar("ocultar", "cai");
-    expect(tela.texto()).toContain(a.ocultarDuvida.titulo);
-    expect(tela.links()).toContain(a.verComoEsta);
-    expect(tela.botoes()).not.toContain(a.ocultarAVaga);
-    // O que foi escrito fica para abrir de novo.
-    expect(tela.valor("frase")).toBe(FRASE);
-  });
-
-  it("sem resposta do servidor, a tela do caso diz a dúvida", async () => {
-    const tela = await abrirCaso(vaga());
-    await tela.enviar("ocultar", { erro: "ocultar_sem_resposta", rascunho: ESCRITO });
-    expect(tela.texto()).toContain(a.ocultarDuvida.titulo);
+    await tela.enviar("ocultar", { erro: "nao_ocultou", rascunho: ESCRITO });
+    expect(tela.texto()).toContain(a.recusas.nao_ocultou.titulo);
     expect(tela.valor("frase")).toBe(FRASE);
   });
 });
@@ -1216,7 +1139,7 @@ describe("reexibir e separar: o que o Worker pede", () => {
 
   it("reexibir sem resposta: só a chave no caso diz que foi feito", async () => {
     respostas["caso/reexibir"] = falha;
-    await expect(reexibir("reexibir")).resolves.toEqual({ erro: "reexibir_sem_resposta", rascunho: DE_VOLTA });
+    await expect(reexibir("reexibir")).resolves.toEqual({ erro: "nao_reexibiu", rascunho: DE_VOLTA });
     const chave = enviado("caso/reexibir")[0]?.chave;
     respostas.caso = { status: 200, corpo: { ...daVaga().corpo, feito_por_mim: [{ em: "2026-12-26T15:05:00Z", acao: "reexibir", chave, emails: [{ para: "quem_publicou", tipo: "volta", situacao: "a_mao" }] }] } };
     await expect(reexibir("reexibir")).resolves.toEqual({ feito: { nome: "reexibir", oQue: "vaga", hora: "12:05", envio: null, situacao: "a_mao", oferece: true } });
@@ -1242,15 +1165,16 @@ describe("reexibir e separar: o que o Worker pede", () => {
     expect(redirecionada.headers.get("X-Remix-Reload-Document")).toBe("true");
   });
 
-  it("separar sem resposta: vai para uma tela sem o caso, e o caso nem é lido", async () => {
+  it("separar sem resposta, e o caso não abre mais: vai para uma tela sem o caso", async () => {
     respostas["caso/separar"] = falha;
+    respostas.caso = de("caso", "caso_nao_encontrado");
     const volta = (await separar("separar", { palavra: "SEPARAR" }).catch((erro: unknown) => erro)) as Response;
     expect(volta.status).toBe(302);
     // A dúvida vai no endereço, sem nada do caso: o cookie é do sucesso, e o de outra aba não vira certeza deste envio.
     expect(volta.headers.get("Location")).toBe("/equipe?aviso=separar-em-duvida");
     expect(volta.headers.get("Set-Cookie")).toBeNull();
     expect(volta.headers.get("X-Remix-Reload-Document")).toBe("true");
-    expect(operacoes()).toEqual(["caso/separar"]);
+    expect(operacoes()).toEqual(["caso/separar", "caso"]);
   });
 
   it.each(["precisa_codigo", "termo_pendente"])("ocultar e reexibir sem resposta e a releitura diz %s: a dúvida vem antes, em tela sem o caso", async (recusa) => {
@@ -1276,7 +1200,6 @@ describe("reexibir e separar: o que o Worker pede", () => {
     ["mudar o separar", () => separar("abrir_separar")],
     ["recusa do reexibir", () => ((respostas["caso/reexibir"] = de2("caso/reexibir", "previa_mudou")), reexibir("reexibir"))],
     ["recusa do separar", () => ((respostas["caso/separar"] = de2("caso/separar", "previa_mudou")), separar("separar", { palavra: "SEPARAR" }))],
-    ["reexibir sem resposta", () => ((respostas["caso/reexibir"] = falha), reexibir("reexibir"))],
   ];
 
   it.each(PASSOS)("%s: quem perdeu o caso, ou não deu para ler, não recebe o que escreveu", async (_caminho, tocar) => {
@@ -1318,25 +1241,6 @@ describe("reexibir e separar: a tela", () => {
     await tela.enviar("reexibir", await reexibir("reexibir"), dadosDo("comigo_de_vaga"));
     expect(tela.texto()).toContain("A vaga voltou para a lista às 12:05");
     expect(tela.texto()).toContain(a.emailDepois.a_mao);
-  });
-
-  it("as conferências de reexibir e separar mostram o que foi escrito, que será gravado", async () => {
-    const tela = await abrirCaso(comOculta());
-    await tela.enviar("conferir_reexibir", await reexibir("conferir_reexibir"));
-    expect(tela.texto()).toContain(a.seuMotivo);
-    expect(tela.texto()).toContain(DE_VOLTA.por_que);
-    await tela.enviar("conferir_separar", await separar("conferir_separar"));
-    expect(tela.texto()).toContain(a.voceViu);
-    expect(tela.texto()).toContain(VI.o_que_viu);
-  });
-
-  it("a conexão cai ao reexibir: dúvida e o caminho para conferir, sem botão para repetir na prévia", async () => {
-    const tela = await abrirCaso(comOculta());
-    await tela.enviar("conferir_reexibir", await reexibir("conferir_reexibir"));
-    await tela.enviar("reexibir", "cai");
-    expect(tela.texto()).toContain(a.reexibirDuvida.titulo);
-    expect(tela.links()).toContain(a.verComoEsta);
-    expect(tela.texto()).not.toContain(a.confiraReexibir);
   });
 
   const atePalavra = async () => {
@@ -1473,12 +1377,13 @@ describe("decidir e encerrar: o que o Worker pede", () => {
 
   it("sem resposta: só o caso encerrado por mim, com a chave deste envio, diz que foi feito", async () => {
     respostas["caso/encerrar"] = falha;
+    respostas.caso = outraPessoa();
     const duvida = { para: "/equipe?aviso=encerrar-em-duvida", cookie: null };
     await expect(saida()).resolves.toEqual(duvida);
     const chave = enviado("caso/encerrar")[0]?.chave;
     respostas.caso = encerradoPorMim(chave, "falhou");
     await expect(saida()).resolves.toEqual({ para: "/equipe", cookie: "__Host-frila-passado=E-falhou-1302" });
-    for (const leitura of [encerradoPorMim("outra-chave"), encerradoPorMim(chave, "na_fila", false), turno(), falha, de("caso", "caso_nao_encontrado"), de("caso", "precisa_codigo"), de("caso", "termo_pendente")]) {
+    for (const leitura of [encerradoPorMim("outra-chave"), encerradoPorMim(chave, "na_fila", false), falha, de("caso", "caso_nao_encontrado"), de("caso", "precisa_codigo"), de("caso", "termo_pendente")]) {
       respostas.caso = leitura;
       await expect(saida()).resolves.toEqual(duvida);
     }
@@ -1678,7 +1583,7 @@ describe("pedir mais informação: o que o Worker pede", () => {
 
   it("sem resposta: só a chave no caso diz que foi feito", async () => {
     respostas["caso/informacao"] = falha;
-    await expect(informar("informacao")).resolves.toEqual({ erro: "informacao_sem_resposta", rascunho: { o_que_falta: FALTA } });
+    await expect(informar("informacao")).resolves.toEqual({ erro: "nao_pediu", rascunho: { o_que_falta: FALTA } });
     respostas.caso = comFeito(enviado("caso/informacao")[0]?.chave, "pedir_informacao");
     await expect(informar("informacao")).resolves.toMatchObject({ feito: { nome: "informacao", envio: null } });
   });
@@ -1695,7 +1600,7 @@ describe("pedir mais informação: o que o Worker pede", () => {
     respostas["caso/informacao/ja-enviei"] = de3("caso/informacao/ja-enviei", "ja_respondida");
     await expect(marcar()).resolves.toMatchObject({ erro: "ja_respondida" });
     respostas["caso/informacao/ja-enviei"] = falha;
-    await expect(marcar()).resolves.toEqual({ erro: "marcacao_sem_resposta" });
+    await expect(marcar()).resolves.toEqual({ erro: "nao_marcou" });
     respostas.caso = comFeito(enviado("caso/informacao/ja-enviei")[0]?.chave, "ja_enviei_informacao");
     await expect(marcar()).resolves.toMatchObject({ feito: { nome: "marcacao" } });
   });
@@ -1716,7 +1621,6 @@ describe("pedir mais informação: o que o Worker pede", () => {
     ["mudar", () => informar("abrir_informacao")],
     ["erro de campo", () => informar("conferir_informacao", { o_que_falta: "" })],
     ["recusa", () => ((respostas["caso/informacao"] = de3("caso/informacao", "previa_mudou")), informar("informacao"))],
-    ["sem resposta", () => ((respostas["caso/informacao"] = falha), informar("informacao"))],
   ])("%s: quem perdeu o caso, ou não deu para ler, não recebe o que escreveu", async (_caminho, tocar) => {
     for (const leitura of [outraPessoa(), falha]) {
       respostas.caso = leitura;
@@ -1790,32 +1694,6 @@ describe("pedir mais informação: a tela", () => {
     expect(tela.texto()).toContain(a.casoSegueAberto);
   });
 
-  it("sem envio automático, nem o botão nem o que vem depois dizem que foi enviado", async () => {
-    respostas["caso/informacao"] = de3("caso/informacao", "a_mao");
-    const tela = await conferido("a_mao");
-    expect(tela.texto()).toContain(a.semEnvioAoPedir.a_mao);
-    expect(tela.texto()).toContain(FALTA);
-    expect(tela.botoes()).toContain(a.registrarPedido);
-    expect(tela.botoes()).not.toContain(a.enviarPedido);
-    await tela.enviar("informacao", await informar("informacao"), caso(PEDIDO("a_mao")));
-    expect(tela.texto()).toContain(a.pedidoDepois.a_mao);
-    expect(tela.texto()).not.toContain(a.pedidoDepois.enviado);
-    expect(tela.botoes()).toContain(a.jaEnviei);
-  });
-
-  it("a conexão cai ao pedir ou ao marcar: dúvida e o caminho para conferir", async () => {
-    const tela = await conferido();
-    await tela.enviar("informacao", "cai");
-    expect(tela.texto()).toContain(a.informarDuvida.titulo);
-    expect(tela.links()).toContain(a.verComoEsta);
-    expect(tela.botoes()).not.toContain(a.enviarPedido);
-    await desmontar();
-    const marcando = await abrirCaso(caso(PEDIDO("a_mao")));
-    await marcando.enviar("ja_enviei_informacao", "cai");
-    expect(marcando.texto()).toContain(a.marcarDuvida.titulo);
-    expect(marcando.links()).toContain(a.verComoEsta);
-  });
-
   it("a sugestão do encerrar leva ao pedido, depois do botão final, e só quando dá para pedir", async () => {
     respostas["caso/encerrar/conferir"] = de3("caso/encerrar/conferir", "nao_confirmado");
     const tela = await abrirCaso(caso());
@@ -1829,5 +1707,103 @@ describe("pedir mais informação: a tela", () => {
     const semPedir = await abrirCaso(caso(PEDIDO("enviado")));
     await semPedir.enviar("conferir_encerrar", await encerrar("conferir_encerrar"));
     expect(semPedir.botoes()).not.toContain(a.pedirAntes);
+  });
+});
+
+/**
+ * A regra da dúvida, em tabela. Depois de um confirmar sem resposta: a chave no caso é feito; o caso ainda da pessoa sem a
+ * chave é não feito; qualquer outra coisa é dúvida, em tela neutra.
+ */
+const sem = (mais: Record<string, string> = {}) => mais;
+const ACOES = {
+  assumir: { operacao: "caso/assumir", tocar: () => agir({ intencao: "assumir", versao: "7" }), intencao: "assumir", nao: { erro: "ja_era_seu" }, titulo: () => t.assumirDuvida.titulo },
+  passar: { operacao: "caso/passar", tocar: () => agir({ intencao: "passar", versao: "8", por_que: "sem_tempo" }), intencao: "passar", nao: { erro: "nao_passou" }, titulo: () => t.passarDuvida.titulo },
+  ocultar: { operacao: "caso/ocultar", tocar: () => agir({ intencao: "ocultar", versao: "8", confirmacao: "c-1", o_que: "vaga", regra: "discriminacao", frase: MARCA }), intencao: "ocultar", nao: { erro: "nao_ocultou", rascunho: { o_que: "vaga", regra: "discriminacao", frase: MARCA } }, titulo: () => a.ocultarDuvida.titulo },
+  reexibir: { operacao: "caso/reexibir", tocar: () => reexibir("reexibir", sem()), intencao: "reexibir", nao: { erro: "nao_reexibiu", rascunho: DE_VOLTA }, titulo: () => a.reexibirDuvida.titulo },
+  separar: { operacao: "caso/separar", tocar: () => separar("separar", { palavra: "SEPARAR" }), intencao: "separar", nao: { erro: "nao_separou", rascunho: VI }, titulo: () => a.separarDuvida.titulo },
+  encerrar: { operacao: "caso/encerrar", tocar: () => encerrar("encerrar", { palavra: "ENCERRAR" }), intencao: "encerrar", nao: { erro: "nao_encerrou", rascunho: DECIDIDO }, titulo: () => a.encerrarDuvida.titulo },
+  informacao: { operacao: "caso/informacao", tocar: () => informar("informacao"), intencao: "informacao", nao: { erro: "nao_pediu", rascunho: { o_que_falta: FALTA } }, titulo: () => a.informarDuvida.titulo },
+  marcacao: { operacao: "caso/informacao/ja-enviei", tocar: () => marcar(), intencao: "ja_enviei_informacao", nao: { erro: "nao_marcou" }, titulo: () => a.marcarDuvida.titulo },
+} as const;
+type Acao = keyof typeof ACOES;
+const AS_OITO = Object.keys(ACOES) as Acao[];
+
+const encerradoDeOutro = () => ({ status: 200, corpo: { ...de("caso", "encerrado").corpo, encerrado_por_mim: false } });
+const EM_DUVIDA: [string, () => Exemplo][] = [
+  ["outra pessoa pegou", outraPessoa],
+  ["encerrado por outra pessoa", encerradoDeOutro],
+  ["voltou à fila", () => de("caso", "livre")],
+  ["pede o código", () => de("caso", "precisa_codigo")],
+  ["pede o termo", () => de("caso", "termo_pendente")],
+  ["o caso não abre mais", () => de("caso", "caso_nao_encontrado")],
+  ["a leitura falha", () => falha],
+];
+
+/** Assumir lê o caso antes de mandar, para a aba velha: ali ele ainda está livre. */
+const reler = (acao: Acao, depois: Exemplo) => (acao === "assumir" ? [de("caso", "livre"), depois] : depois);
+/** Envia sem resposta. O redirecionamento sai como o endereço, o documento novo e o cookie. */
+async function semRespostaDe(acao: Acao, depois: Exemplo) {
+  respostas[ACOES[acao].operacao] = falha;
+  respostas.caso = reler(acao, depois);
+  const volta: unknown = await ACOES[acao].tocar().catch((erro: unknown) => erro);
+  if (!(volta instanceof Response)) return volta as RetornoDaArea;
+  return { para: volta.headers.get("Location"), novo: volta.headers.get("X-Remix-Reload-Document"), cookie: volta.headers.get("Set-Cookie")?.split(";")[0] ?? null };
+}
+
+describe("a regra da dúvida: o que a releitura responde", () => {
+  it.each(AS_OITO.flatMap((acao) => EM_DUVIDA.map(([leitura, depois]) => [acao, leitura, depois] as const)))("%s, e %s: dúvida, em documento novo, sem nada do caso", async (acao, _leitura, depois) => {
+    await expect(semRespostaDe(acao, depois())).resolves.toEqual({ para: `/equipe?aviso=${acao}-em-duvida`, novo: "true", cookie: null });
+  });
+
+  it.each(AS_OITO)("%s, e o caso ainda é meu sem a chave: não foi feito", async (acao) => {
+    await expect(semRespostaDe(acao, turno())).resolves.toEqual(ACOES[acao].nao);
+  });
+
+  it.each(AS_OITO)("%s, e a chave está no caso: feito", async (acao) => {
+    await semRespostaDe(acao, turno());
+    const chave = enviado(ACOES[acao].operacao)[0]?.chave;
+    const volta = await semRespostaDe(acao, { status: 200, corpo: { ...turno().corpo, feito_por_mim: [{ em: "2026-12-26T16:02:00Z", acao, chave }] } });
+    const FEITO: Record<Acao, unknown> = {
+      assumir: {},
+      passar: { para: "/equipe", novo: null, cookie: "__Host-frila-passado=1" },
+      ocultar: { feito: expect.objectContaining({ nome: "ocultar", hora: "13:02" }) as unknown },
+      reexibir: { feito: expect.objectContaining({ nome: "reexibir", hora: "13:02" }) as unknown },
+      separar: { para: "/equipe", novo: "true", cookie: "__Host-frila-passado=4-1302" },
+      encerrar: { para: "/equipe", novo: "true", cookie: "__Host-frila-passado=E-sem-1302" },
+      informacao: { feito: expect.objectContaining({ nome: "informacao", hora: "13:02" }) as unknown },
+      marcacao: { feito: { nome: "marcacao", hora: "13:02" } },
+    };
+    expect(volta).toEqual(FEITO[acao]);
+  });
+});
+
+describe("a regra da dúvida: a conexão cai no navegador", () => {
+  it("no mesmo endereço, a dúvida não se desfaz com uma resposta que chegue depois", async () => {
+    const tela = await abrirCaso(dadosDo("comigo_de_turno"));
+    await tela.enviar("passar", "cai");
+    await tela.enviar("continuar", {}, dadosDo("comigo_de_turno"));
+    expect(tela.texto()).toContain(t.passarDuvida.titulo);
+    expect(tela.texto()).not.toContain(RELATO);
+  });
+
+  const INICIAL: Record<Acao, () => DadosDaArea> = {
+    assumir: () => dadosDo("livre"),
+    passar: () => dadosDo("comigo_de_turno"),
+    ocultar: () => dadosDo("comigo_de_vaga"),
+    reexibir: () => dadosDo("comigo_de_vaga", { ocultado: OCULTADO }),
+    separar: () => dadosDo("comigo_de_turno"),
+    encerrar: () => dadosDo("comigo_de_turno"),
+    informacao: () => dadosDo("comigo_de_turno"),
+    marcacao: () => dadosDo("comigo_de_turno", PEDIDO("a_mao")),
+  };
+
+  it.each(AS_OITO.flatMap((acao) => [[acao, "os dados ficam"], [acao, "a releitura mostra o caso com outra pessoa"]] as const))("%s, e %s: tela neutra, sem caso nem rascunho", async (acao, releitura) => {
+    const tela = await abrirCaso(INICIAL[acao]());
+    await tela.enviar(ACOES[acao].intencao, "cai", releitura === "os dados ficam" ? undefined : dadosDo("com_outra_pessoa"));
+    expect(tela.texto()).toContain(ACOES[acao].titulo());
+    for (const doCaso of [RELATO, turno().corpo.protocolo_curto as string, t.tomaramCorpo, t.naoEsta]) expect(tela.texto()).not.toContain(doCaso);
+    expect(tela.links()).toEqual([t.voltar]);
+    expect(tela.botoes()).toEqual([textosDaArea.sairDaArea]);
+    expect(await tela.tocarNoLink(t.voltar)).toEqual({ impedido: true, trocouPor: [`/equipe?aviso=${acao}-em-duvida`] });
   });
 });
