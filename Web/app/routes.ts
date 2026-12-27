@@ -26,6 +26,8 @@ export default [
   route("aviso", "rotas/aviso.ts"),
   // A vaga pelo link, sem login (para compartilhar)
   route("v/:vagaId", "rotas/publico/vaga.tsx"),
+  // Denunciar imagem íntima sem ter conta. Só com DENUNCIA_SEM_CONTA = "ligado"; sem ela, 404.
+  route("denunciar-imagem-intima", "rotas/denunciar-imagem-intima.tsx"),
 
   // Conta suspensa, contestação e suporte (os dois lados)
   route("conta/suspensa", "rotas/conta/suspensa.tsx"),

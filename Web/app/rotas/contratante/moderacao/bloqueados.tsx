@@ -1,7 +1,7 @@
 import { apiDoUsuario } from "../../../servidor/deste-ambiente";
 import { exigirSessao } from "../../../servidor/guarda";
 import { textos } from "../../../textos/pt-BR";
-import { carregarBloqueios, desbloquear, TelaDeBloqueados } from "../../moderacao";
+import { carregarBloqueios, desbloquear, TelaDeBloqueados } from "../../bloqueios";
 import type { Route } from "./+types/bloqueados";
 
 const t = textos.contratanteModeracao;

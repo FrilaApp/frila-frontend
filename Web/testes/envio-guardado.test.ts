@@ -71,8 +71,8 @@ it.each([
 it("toda tela que usa o último envio declara os campos que lê", () => {
   const rotas = new URL("../app/rotas/", import.meta.url);
   const ler = (arquivo: string) => readFileSync(new URL(arquivo, rotas), "utf8");
-  // `moderacao.tsx` não é rota: é a tela que as quatro rotas de denúncia e bloqueio desenham.
-  const usam = (readdirSync(rotas, { recursive: true }) as string[]).filter((arquivo) => arquivo.endsWith(".tsx") && arquivo !== "moderacao.tsx" && /useUltimoEnvio\(\)|<TelaDeDenuncia|<TelaDeBloqueados|area\/tela/.test(ler(arquivo)));
+  // `moderacao.tsx` e `bloqueios.tsx` não são rotas: são as telas que as quatro rotas de denúncia e bloqueio desenham.
+  const usam = (readdirSync(rotas, { recursive: true }) as string[]).filter((arquivo) => arquivo.endsWith(".tsx") && !["moderacao.tsx", "bloqueios.tsx"].includes(arquivo) && /useUltimoEnvio\(\)|<TelaDeDenuncia|<TelaDeBloqueados|area\/tela/.test(ler(arquivo)));
   expect(usam).toHaveLength(10);
   expect(usam.filter((arquivo) => !ler(arquivo).includes("camposDaQueda"))).toEqual([]);
 });

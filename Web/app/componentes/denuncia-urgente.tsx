@@ -22,6 +22,7 @@ const MARCAS: Partial<Record<string, string>> = {
   "conteudo:recado_chamada": "recado",
   "papel_intimo:representante": "quem-intimo",
   "papel_violencia:representante": "quem-violencia",
+  "papel:representante": "quem",
 };
 export const abreNaUrgente = (nome: string, valor: string) => MARCAS[`${nome}:${valor}`];
 
@@ -37,7 +38,7 @@ const DE_POUCA_GENTE = `block ${ESCONDE} group-has-[[data-abre=recado]:checked]/
 
 type Campos = Partial<Record<string, string>>;
 
-function Grupo<Valor extends string>({
+export function Grupo<Valor extends string>({
   nome,
   titulo,
   ajuda,

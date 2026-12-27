@@ -6,7 +6,8 @@ import { apiDoUsuario, avisoDoBloqueioLigado } from "../../../servidor/deste-amb
 import { exigirSessao } from "../../../servidor/guarda";
 import { enderecoDeBloquear } from "../../../servidor/volta-para-bloquear";
 import { textos } from "../../../textos/pt-BR";
-import { agirNaDenuncia, CAMPOS_DA_DENUNCIA, carregarDenuncia, type LeituraDosMarcados, SEM_AVISO, semAtrasar, TelaDeDenuncia, turnosDePeCom } from "../../moderacao";
+import { type LeituraDosMarcados, SEM_AVISO, semAtrasar, turnosDePeCom } from "../../bloqueios";
+import { agirNaDenuncia, CAMPOS_DA_DENUNCIA, carregarDenuncia, TelaDeDenuncia } from "../../moderacao";
 import type { Route } from "./+types/denunciar";
 
 const t = textos.contratanteModeracao;
