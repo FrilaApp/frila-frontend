@@ -118,12 +118,13 @@ struct CausaDoCancelamentoTests {
         #expect(try JSONDecoder().decode(CancelamentoDaPosicao.self, from: guardado).motivo == mostrado)
     }
 
-    @Test("Motivo de saúde com espaço repetido, quebra de linha ou espaço que não quebra também perde o detalhe", arguments: [
+    @Test("Motivo de saúde com espaço repetido, quebra de linha espaço que não quebra ou caractere invisível também perde o detalhe", arguments: [
         "Problema  de saúde: Febre", "Problema\nde\tsaúde: Febre", "Problema\u{00A0}de\u{202F}saúde: Febre", "\u{00A0}\nproblema de \r\n saude",
+        "Pro\u{200B}blema\u{200C} de\u{200D} sa\u{2060}ú\u{FEFF}de: Febre",
     ])
     func motivoDeSaudeComOutrosEspacos(recebido: String) {
         #expect(CancelamentoDaPosicao(causa: .profissional, falta: false, motivo: recebido, canceladaEm: .now).motivo == "Imprevisto pessoal")
-        let outro = "Imprevisto  pessoal:\nViagem"
+        let outro = "Imprevisto  pessoal:\nVia\u{200B}gem"
         #expect(CancelamentoDaPosicao(causa: .profissional, falta: false, motivo: outro, canceladaEm: .now).motivo == outro, "os outros chegam como vieram")
     }
 

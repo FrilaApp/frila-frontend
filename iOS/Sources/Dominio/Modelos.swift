@@ -1261,8 +1261,9 @@ public struct CancelamentoDaPosicao: Codable, Hashable, Sendable {
     /// servidor e para o painel guardado no aparelho.
     private static func paraACasa(_ motivo: String?) -> String? {
         guard MarcaDeDadoRemovido(motivo) == nil else { return nil }
-        // Espaço repetido, quebra de linha e espaço que não quebra contam como um espaço só.
-        let antigo = motivo?.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        // Só para comparar: sem caractere invisível (categoria Cf), e todo espaço em sequência conta como um só.
+        let visivel = String(String.UnicodeScalarView((motivo ?? "").unicodeScalars.filter { $0.properties.generalCategory != .format }))
+        let antigo = visivel.split(whereSeparator: \.isWhitespace).joined(separator: " ")
             .range(of: "Problema de saúde", options: [.anchored, .caseInsensitive, .diacriticInsensitive])
         return antigo == nil ? motivo : "Imprevisto pessoal"
     }
