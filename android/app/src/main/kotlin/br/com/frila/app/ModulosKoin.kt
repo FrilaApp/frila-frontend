@@ -916,7 +916,11 @@ internal fun moduloFeaturesCom(
      */
     viewModel {
         val conta = get<ServicoConta>()
-        PorQueReceboVagasViewModel(carregarCriterios = conta::criteriosDeNotificacao)
+        val confianca = get<ServicoConfianca>()
+        PorQueReceboVagasViewModel(
+            carregarCriterios = conta::criteriosDeNotificacao,
+            sairDaEquipe = confianca::sairDaEquipe,
+        )
     }
     /**
      * Foto de perfil (L1-3): o detector e o preparo do JPEG são do aparelho (sem rede); só o envio fala com o servidor. O `Context` só é pedido

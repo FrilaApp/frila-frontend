@@ -1,6 +1,8 @@
 package br.com.frila.feature.perfil
 
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -43,6 +45,7 @@ class TelaPorQueReceboVagasTest {
         var recarregou = 0
         var contestou = 0
         var voltou = 0
+        val saidasConfirmadas = mutableListOf<EquipeDeConfiancaCriterioDto>()
     }
 
     private fun montar(
@@ -56,6 +59,7 @@ class TelaPorQueReceboVagasTest {
                     aoTentarRecarregar = { eventos.recarregou++ },
                     aoContestar = { eventos.contestou++ },
                     aoVoltar = { eventos.voltou++ },
+                    aoConfirmarSaidaDaEquipe = { eventos.saidasConfirmadas.add(it) },
                 )
             }
         }
@@ -207,5 +211,63 @@ class TelaPorQueReceboVagasTest {
         } finally {
             android.provider.Settings.Global.putFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         }
+    }
+
+    @Test
+    fun `clicar em Sair abre dialogo de confirmacao e cancelar nao aciona saida`() {
+        val eventos = montar()
+
+        rule.onNodeWithTag("sair-da-equipe-est-1")
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("Sair da equipe de Bar do Zé")
+            .performClick()
+
+        rule.onNodeWithText("Sair da equipe de Bar do Zé?").assertIsDisplayed()
+        rule.onNodeWithTag("cancelar-saida-da-equipe").performClick()
+
+        assertEquals(emptyList<EquipeDeConfiancaCriterioDto>(), eventos.saidasConfirmadas)
+        assertEquals(0, rule.onAllNodesWithText("Sair da equipe de Bar do Zé?").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `confirmar saida no dialogo aciona callback com a equipe correta`() {
+        val eventos = montar()
+
+        rule.onNodeWithTag("sair-da-equipe-est-1").performClick()
+        rule.onNodeWithText("Sair da equipe de Bar do Zé?").assertIsDisplayed()
+        rule.onNodeWithTag("confirmar-saida-da-equipe").performClick()
+
+        assertEquals(listOf(equipeBar), eventos.saidasConfirmadas)
+    }
+
+    @Test
+    fun `enquanto saindo mostra Saindo e desabilita botoes de todas as equipes`() {
+        val equipeCafe = EquipeDeConfiancaCriterioDto(estabelecimentoId = "est-2", nome = "Café Central")
+        montar(
+            estado = EstadoPorQueReceboVagas.Conteudo(
+                criterios = criteriosPadrao.copy(equipesDeConfianca = listOf(equipeBar, equipeCafe)),
+                saindoDaEquipeId = "est-1",
+            ),
+        )
+
+        rule.onNodeWithText("Saindo…").assertIsDisplayed()
+        rule.onNodeWithTag("sair-da-equipe-est-1").assertIsNotEnabled()
+        rule.onNodeWithTag("sair-da-equipe-est-2").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `renderiza aviso informativo e erro da equipe abaixo do cartao de equipes`() {
+        montar(
+            estado = EstadoPorQueReceboVagas.Conteudo(
+                criterios = criteriosPadrao,
+                avisoDaEquipe = PorQueReceboVagasViewModel.MENSAGEM_SAIU_DA_EQUIPE,
+                erroDaEquipe = PorQueReceboVagasViewModel.MENSAGEM_ERRO_AO_SAIR,
+            ),
+        )
+
+        rule.onNodeWithTag("aviso-equipe-por-que-recebo").assertIsDisplayed()
+        rule.onNodeWithText(PorQueReceboVagasViewModel.MENSAGEM_SAIU_DA_EQUIPE).assertIsDisplayed()
+        rule.onNodeWithTag("erro-equipe-por-que-recebo").assertIsDisplayed()
+        rule.onNodeWithText(PorQueReceboVagasViewModel.MENSAGEM_ERRO_AO_SAIR).assertIsDisplayed()
     }
 }
