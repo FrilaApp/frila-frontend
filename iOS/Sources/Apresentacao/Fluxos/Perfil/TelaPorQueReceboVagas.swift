@@ -21,22 +21,37 @@ public struct TelaPorQueReceboVagas: View {
     }
 
     public var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
-                Text(verbatim: TextosPerfilConta.explicacaoVagas)
-                    .font(FrilaTipo.corpo)
-                    .foregroundStyle(FrilaCor.texto)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("perfil-explicacao-vagas")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                criterios
-                secaoContestar
+        ScrollViewReader { rolagem in
+            ScrollView {
+                VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
+                    Text(verbatim: TextosPerfilConta.explicacaoVagas)
+                        .font(FrilaTipo.corpo)
+                        .foregroundStyle(FrilaCor.texto)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("perfil-explicacao-vagas")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    criterios
+                    secaoContestar
+                }
+                .padding(.horizontal, FrilaEspaco.grupo)
+                .padding(.top, FrilaEspaco.bloco)
+                .padding(.bottom, FrilaEspaco.grupo)
             }
-            .padding(.horizontal, FrilaEspaco.grupo)
-            .padding(.top, FrilaEspaco.bloco)
-            .padding(.bottom, FrilaEspaco.grupo)
+            .scrollDismissesKeyboard(.interactively)
+            // O identificador da tela fica só na rolagem: no conjunto, ele trocaria o dos botões do rodapé.
+            .accessibilityIdentifier("tela-por-que-recebo")
+            .rodapeAncoradoSe(formularioAberto) { rodape }
+            // O formulário abre no fim da folha, onde o grupo preso o esconderia.
+            .onChange(of: formularioAberto) { _, aberto in
+                guard aberto else { return }
+                Task { @MainActor in
+                    await Task.yield()
+                    rolagem.scrollTo(AlvoDaEscrita.ultimaLinha, anchor: .bottom)
+                }
+            }
+            .frilaSegueAEscrita(rolagem, escrevendo: focoNoRelato, texto: viewModel.relato, alvo: AlvoDaEscrita.ultimaLinha)
+            .frilaBarraOkNoTeclado(quando: focoNoRelato) { focoNoRelato = false }
         }
-        .scrollDismissesKeyboard(.interactively)
         .frilaKeyboardDismissScope()
         .background(FrilaCor.fundo)
         .navigationTitle(Text(verbatim: TextosPerfilConta.porQueRecebo))
@@ -57,7 +72,6 @@ public struct TelaPorQueReceboVagas: View {
         } message: { _ in
             Text(verbatim: TextosPorQueReceboVagas.avisoDeSaida)
         }
-        .accessibilityIdentifier("tela-por-que-recebo")
     }
 
     // MARK: Critérios
@@ -214,7 +228,8 @@ public struct TelaPorQueReceboVagas: View {
                 .padding(.top, FrilaEspaco.item)
             }
 
-            if let erro = viewModel.mensagemErro {
+            // Com o formulário aberto, o erro vai junto do botão, no pé.
+            if let erro = viewModel.mensagemErro, !formularioAberto {
                 AvisoFrila(verbatim: erro, tom: .erro)
                     .accessibilityIdentifier("aviso-erro-revisao")
             }
@@ -245,6 +260,7 @@ public struct TelaPorQueReceboVagas: View {
             .focused($focoNoRelato)
             .accessibilityIdentifier("campo-relato-despacho")
             .frilaFormField(id: "despacho-relato", isFocused: focoNoRelato, onDismiss: { focoNoRelato = false })
+            .frilaAlvoDaUltimaLinha()
 
             HStack(alignment: .firstTextBaseline, spacing: FrilaEspaco.item) {
                 if viewModel.relatoValido {
@@ -266,26 +282,35 @@ public struct TelaPorQueReceboVagas: View {
                     .accessibilityIdentifier("contador-relato-despacho")
                     .accessibilityLabel(Text(verbatim: viewModel.relatoValido ? TextosPorQueReceboVagas.relatoValidoAcessibilidade : Self.contador(viewModel.relato)))
             }
-
-            layoutDosBotoes {
-                BotaoPrimario(verbatim: TextosPorQueReceboVagas.botaoEnviar, carregando: viewModel.enviando) {
-                    Task { await viewModel.contestar() }
-                }
-                .accessibilityIdentifier("botao-enviar-revisao")
-
-                BotaoSecundario(verbatim: TextosPorQueReceboVagas.cancelar) {
-                    viewModel.cancelarFormulario()
-                }
-                .accessibilityIdentifier("botao-cancelar-revisao")
-            }
-            .padding(.top, FrilaEspaco.item)
         }
     }
 
-    /// Os dois botões empilhados em todos os tamanhos: lado a lado, "Enviar pedido" já quebrava em
-    /// duas linhas no tamanho padrão (V24 da conferência visual da 1.1), e em AX se estrangulavam
-    /// (QA do #105 na conta suspensa).
-    private var layoutDosBotoes: AnyLayout { AnyLayout(VStackLayout(spacing: FrilaEspaco.item)) }
+    private var formularioAberto: Bool {
+        viewModel.protocolo == nil && !viewModel.contestacaoJaAberta && viewModel.mostrarFormulario
+    }
+
+    /// Ancorado embaixo, como na conta suspensa: o erro do envio, "Enviar pedido" e "Cancelar", empilhados em todos os
+    /// tamanhos (lado a lado, "Enviar pedido" já quebrava em duas linhas no tamanho padrão).
+    @ViewBuilder
+    private var rodape: some View {
+        if let erro = viewModel.mensagemErro {
+            MensagemJuntoAoBotao(verbatim: erro)
+                .accessibilityIdentifier("aviso-erro-revisao")
+        }
+        BotaoPrimario(verbatim: TextosPorQueReceboVagas.botaoEnviar, carregando: viewModel.enviando) {
+            // Com o teclado aberto, a resposta ficaria fora de vista.
+            focoNoRelato = false
+            Task { await viewModel.contestar() }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .accessibilityIdentifier("botao-enviar-revisao")
+
+        BotaoSecundario(verbatim: TextosPorQueReceboVagas.cancelar) {
+            viewModel.cancelarFormulario()
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .accessibilityIdentifier("botao-cancelar-revisao")
+    }
 
     /// Caracteres do relato até o mínimo de 10: "3/10" e, a partir dele, "10/10".
     static func contador(_ relato: String) -> String {

@@ -32,30 +32,34 @@ public struct TelaContaSuspensa: View {
     @ViewBuilder
     private var conteudoDaTela: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
-                    Text(verbatim: TextosContaSuspensa.titulo)
-                        .font(FrilaTipo.tituloDaTela)
-                        .foregroundStyle(FrilaCor.texto)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                    avisoCabecalho
-                    secaoMotivoESuspensao
-                    secaoContestacao
-                    secaoAcoes
+            ScrollViewReader { rolagem in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
+                        Text(verbatim: TextosContaSuspensa.titulo)
+                            .font(FrilaTipo.tituloDaTela)
+                            .foregroundStyle(FrilaCor.texto)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                        avisoCabecalho
+                        secaoMotivoESuspensao
+                        secaoContestacao
+                        secaoAcoes
+                    }
+                    .padding(.top, FrilaEspaco.item)
+                    .padding(.horizontal, FrilaEspaco.grupo)
+                    .padding(.bottom, FrilaEspaco.secao)
+                    .frame(maxWidth: FrilaMetrica.larguraMaximaDeLeitura)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.top, FrilaEspaco.item)
-                .padding(.horizontal, FrilaEspaco.grupo)
-                .padding(.bottom, FrilaEspaco.secao)
-                .frame(maxWidth: FrilaMetrica.larguraMaximaDeLeitura)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .scrollDismissesKeyboard(.interactively)
+                .background(FrilaCor.fundo.ignoresSafeArea())
+                // O identificador da tela fica só na rolagem: no conjunto, ele trocaria o dos botões do rodapé.
+                .accessibilityIdentifier("tela-conta-suspensa")
+                .fundoSobORelogio()
+                .rodapeAncoradoSe(contestacaoEmAberto) { rodape }
+                .frilaSegueAEscrita(rolagem, escrevendo: focoNoRelato, texto: viewModel.relato, alvo: AlvoDaEscrita.ultimaLinha)
+                .frilaBarraOkNoTeclado(quando: focoNoRelato) { focoNoRelato = false }
             }
-            .scrollDismissesKeyboard(.interactively)
-            .background(FrilaCor.fundo.ignoresSafeArea())
-            // O identificador da tela fica só na rolagem: no conjunto, ele trocaria o dos botões do rodapé.
-            .accessibilityIdentifier("tela-conta-suspensa")
-            .fundoSobORelogio()
-            .rodapeAncoradoQuando(contestacaoEmAberto) { rodape }
             .toolbar(.hidden, for: .navigationBar)
             .task { await viewModel.carregar() }
         }
@@ -219,6 +223,7 @@ public struct TelaContaSuspensa: View {
             .focused($focoNoRelato)
             .accessibilityIdentifier("campo-relato-contestacao")
             .frilaFormField(id: "contestacao-relato", isFocused: focoNoRelato, onDismiss: { focoNoRelato = false })
+            .frilaAlvoDaUltimaLinha()
 
             HStack(spacing: FrilaEspaco.item) {
                 if viewModel.relatoValido {
@@ -251,18 +256,23 @@ public struct TelaContaSuspensa: View {
                 verbatim: TextosContaSuspensa.botaoEnviar,
                 carregando: viewModel.enviandoContestacao
             ) {
+                // Com o teclado aberto, a resposta ficaria fora de vista.
+                focoNoRelato = false
                 Task { await viewModel.enviarContestacao() }
             }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             .accessibilityIdentifier("botao-enviar-contestacao")
 
             BotaoSecundario(verbatim: TextosContaSuspensa.cancelar) {
                 viewModel.cancelarFormularioContestacao()
             }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             .accessibilityIdentifier("botao-cancelar-contestacao")
         } else {
             BotaoPrimario(verbatim: TextosContaSuspensa.botaoContestar) {
                 viewModel.abrirFormularioContestacao()
             }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             .accessibilityIdentifier("botao-contestar-suspensao")
         }
     }
@@ -347,17 +357,5 @@ public struct TelaContaSuspensa: View {
         .presentationDetents([.large])
         .presentationCornerRadius(FrilaRaio.folha)
         .presentationDragIndicator(.visible)
-    }
-}
-
-private extension View {
-    /// O rodapé ancorado só enquanto há ação que avança; sem ela, a tela fica sem a barra de baixo.
-    @ViewBuilder
-    func rodapeAncoradoQuando<Conteudo: View>(_ ativo: Bool, @ViewBuilder _ conteudo: () -> Conteudo) -> some View {
-        if ativo {
-            rodapeAncorado(conteudo)
-        } else {
-            self
-        }
     }
 }

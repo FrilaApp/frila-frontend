@@ -28,6 +28,8 @@ public struct TelaPublicarEscala: View {
     @State private var escolhendoFuncaoDe: UUID?
     @State private var editandoHorario: AlvoDeHorario?
     @FocusState private var foco: Foco?
+    /// Os campos de valor (um por vaga) são `UITextField` e não entram no `foco`.
+    @State private var valoresEmEdicao: Set<UUID> = []
     @AccessibilityFocusState private var focoDoAviso: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorScheme) private var colorScheme
@@ -97,6 +99,10 @@ public struct TelaPublicarEscala: View {
             .scrollDismissesKeyboard(.interactively)
             .disabled(modelo.enviando)
             .rodapeAncorado { rodape }
+            // O botão preso não conta para o sistema no iOS 27: digitando o valor, a folha segue o campo.
+            .frilaSegueAEscrita(leitor, escrevendo: !valoresEmEdicao.isEmpty,
+                                texto: modelo.vagas.first { valoresEmEdicao.contains($0.id) }?.valorTexto ?? "",
+                                alvo: "valor-\(valoresEmEdicao.first?.uuidString ?? "")", cursorSempreNoFim: true)
             // Cada tentativa que termina com mensagem (mesmo repetida): rola até ela e leva o foco de acessibilidade para ela.
             .onChange(of: modelo.avisosDaAcao) {
                 foco = nil
@@ -249,11 +255,13 @@ public struct TelaPublicarEscala: View {
                   idDoAviso: "escala-aviso-valor-\(indice)", id: "escala-erro-valor-\(indice)") {
                 // O campo do valor é um UITextField, que não encolhe abaixo do texto: em AX3 ou mais ele passaria da largura do
                 // cartão e empurraria a tela para o lado. Ele cresce até AX2; o resto da tela segue até AX5.
-                CampoValorVaga(texto: ligacao(vaga.id, \.valorTexto), aoSair: { modelo.saiuDoValor(vaga.id) })
+                CampoValorVaga(texto: ligacao(vaga.id, \.valorTexto), emEdicao: $valoresEmEdicao[contem: vaga.id],
+                               aoSair: { modelo.saiuDoValor(vaga.id) })
                     .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                     .caixaDoCampoFrila()
                     .disabled(modelo.camposBloqueados)
             }
+            .frilaAlvoDaUltimaLinha("valor-\(vaga.id.uuidString)")
 
             // Cada vaga tem o seu, com a sua função e a sua duração. O cartão é estreito: cresce até AX4.
             if let linha = modelo.paraComparar?.linha(da: vaga.funcaoID),
@@ -572,6 +580,7 @@ public struct TelaPublicarEscala: View {
                 foco = nil
                 Task { await modelo.publicar() }
             }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             .accessibilityIdentifier("escala-publicar")
         }
     }
@@ -728,4 +737,12 @@ public struct TelaPublicarEscala: View {
 extension VagaDoFormularioDaEscala {
     /// Só para o valor de partida de uma ligação cuja vaga acabou de sair da lista.
     static let referencia = VagaDoFormularioDaEscala(id: UUID(), funcaoID: nil, inicio: .distantFuture, fim: .distantFuture, valorTexto: "", pessoas: 1)
+}
+
+private extension Set {
+    /// Para ligar a um `Binding<Bool>`: o elemento está ou não no conjunto.
+    subscript(contem elemento: Element) -> Bool {
+        get { contains(elemento) }
+        set { if newValue { insert(elemento) } else { remove(elemento) } }
+    }
 }
