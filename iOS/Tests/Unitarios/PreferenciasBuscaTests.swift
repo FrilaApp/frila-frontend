@@ -145,6 +145,81 @@ struct PreferenciasBuscaTests {
         #expect(api.ultimaAlteracao?.removerPausa == false)
     }
 
+    @Test("Ligar e desligar antes de salvar não manda a pausa nem o aceite")
+    func idaEVoltaNaoManda() async {
+        let api = ApiComPreferenciasSalvas(.semPreferencias)
+        let vm = PreferenciasChamadaViewModel(api: api)
+        await vm.carregar()
+
+        vm.pausarChamadas = true
+        vm.pausarChamadas = false
+        vm.aceitaChamadas = true
+        vm.aceitaChamadas = false
+        await vm.salvar()
+
+        #expect(api.ultimaAlteracao?.removerPausa == false)
+        #expect(api.ultimaAlteracao?.pausadoAte == nil)
+        #expect(api.ultimaAlteracao?.aceitaChamadas == nil)
+        #expect(api.ultimaAlteracao?.versaoTextoBusca == nil)
+    }
+
+    @Test("Mudar só a data manda a pausa; voltar ao mesmo dia, não")
+    func mudarSoAData() async {
+        let pausa = Date(timeIntervalSince1970: 1_800_000_000)
+        let api = ApiComPreferenciasSalvas(.salvas(PreferenciaChamadas(pausadoAte: pausa)))
+        let vm = PreferenciasChamadaViewModel(api: api)
+        await vm.carregar()
+
+        vm.pausadoAte = pausa.addingTimeInterval(86_400)
+        vm.pausadoAte = pausa.addingTimeInterval(60)
+        await vm.salvar()
+        #expect(api.ultimaAlteracao?.pausadoAte == nil)
+
+        let outroDia = pausa.addingTimeInterval(86_400)
+        vm.pausadoAte = outroDia
+        await vm.salvar()
+        #expect(api.ultimaAlteracao?.pausadoAte == outroDia)
+        #expect(api.ultimaAlteracao?.removerPausa == false)
+    }
+
+    @Test("Salva a pausa e o aceite, mudar depois só a antecedência não os manda de novo")
+    func depoisDeSalvarNaoRepete() async {
+        let api = ApiComPreferenciasSalvas(.semPreferencias)
+        let vm = PreferenciasChamadaViewModel(api: api)
+        await vm.carregar()
+
+        vm.pausarChamadas = true
+        vm.aceitaChamadas = true
+        await vm.salvar()
+        #expect(api.ultimaAlteracao?.pausadoAte != nil)
+        #expect(api.ultimaAlteracao?.aceitaChamadas == true)
+
+        vm.antecedenciaMinimaH = 48
+        await vm.salvar()
+        #expect(api.ultimaAlteracao?.pausadoAte == nil)
+        #expect(api.ultimaAlteracao?.removerPausa == false)
+        #expect(api.ultimaAlteracao?.aceitaChamadas == nil)
+        #expect(api.ultimaAlteracao?.antecedenciaMinimaH == 48)
+    }
+
+    @Test("Gravação que falha não vira referência: repetir manda de novo")
+    func falhaERepeticaoManda() async {
+        let api = ApiComPreferenciasSalvas(.salvas(PreferenciaChamadas(pausadoAte: Date(timeIntervalSince1970: 1_800_000_000))))
+        let vm = PreferenciasChamadaViewModel(api: api)
+        await vm.carregar()
+        api.falharProximaGravacao()
+
+        vm.pausarChamadas = false
+        vm.aceitaChamadas = true
+        await vm.salvar()
+        #expect(!vm.sucesso)
+
+        await vm.salvar()
+        #expect(vm.sucesso)
+        #expect(api.ultimaAlteracao?.removerPausa == true)
+        #expect(api.ultimaAlteracao?.aceitaChamadas == true)
+    }
+
     @Test("Servidor sem preferencia_chamadas: a tela abre com os padrões e sem erro")
     func semPreferenciasSalvas() async {
         let vm = PreferenciasChamadaViewModel(api: ApiComPreferenciasSalvas(.semPreferencias))
@@ -238,6 +313,8 @@ private final class ApiComPreferenciasSalvas: ApiClienteEncaminhador, @unchecked
     private let trava = NSLock()
     private var _ultimaAlteracao: AlteracaoPreferenciaChamadas?
     private var leituras = 0
+    private var gravadas = PreferenciaChamadas()
+    private var falhar = false
 
     init(_ servidor: Servidor) {
         self.servidor = servidor
@@ -245,6 +322,7 @@ private final class ApiComPreferenciasSalvas: ApiClienteEncaminhador, @unchecked
     }
 
     var ultimaAlteracao: AlteracaoPreferenciaChamadas? { trava.withLock { _ultimaAlteracao } }
+    func falharProximaGravacao() { trava.withLock { falhar = true } }
 
     override func meuPerfilDetalhado() async throws -> PerfilProfissionalDetalhado {
         // O perfil profissional vem de um dublê de profissional; o cenário da busca é de contratante.
@@ -261,12 +339,21 @@ private final class ApiComPreferenciasSalvas: ApiClienteEncaminhador, @unchecked
     }
 
     override func definirPreferenciaChamadas(_ preferencias: AlteracaoPreferenciaChamadas) async throws -> PreferenciaChamadas {
-        trava.withLock { _ultimaAlteracao = preferencias }
-        return PreferenciaChamadas(
-            aceitaDeQuemJaTrabalhou: preferencias.aceitaDeQuemJaTrabalhou ?? true,
-            antecedenciaMinimaH: preferencias.antecedenciaMinimaH ?? 6,
-            aceitaChamadas: true
-        )
+        try trava.withLock {
+            _ultimaAlteracao = preferencias
+            if falhar {
+                falhar = false
+                throw ErroDaApi(codigo: .semRede)
+            }
+            if case let .salvas(lidas) = servidor, gravadas == PreferenciaChamadas() { gravadas = lidas }
+            gravadas = PreferenciaChamadas(
+                aceitaDeQuemJaTrabalhou: preferencias.aceitaDeQuemJaTrabalhou ?? gravadas.aceitaDeQuemJaTrabalhou,
+                pausadoAte: preferencias.removerPausa ? nil : preferencias.pausadoAte ?? gravadas.pausadoAte,
+                antecedenciaMinimaH: preferencias.antecedenciaMinimaH ?? gravadas.antecedenciaMinimaH,
+                aceitaChamadas: preferencias.aceitaChamadas ?? gravadas.aceitaChamadas
+            )
+            return gravadas
+        }
     }
 }
 
