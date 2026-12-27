@@ -70,15 +70,27 @@ private struct SegueAEscrita<Alvo: Hashable>: ViewModifier {
     /// (na hora ou na tecla seguinte) tira de vista o que ela escreve. Uma vez por foco, e só até a primeira tecla: o
     /// aviso de teclado aberto se repete em arrasto e pode chegar atrasado.
     @State private var ajustarAoAbrirOTeclado = false
+    /// O rodapé preso pode subir logo depois do ajuste de "o teclado abriu" e cobrir o campo que acabou de aparecer:
+    /// nesse caso o ajuste se repete, uma vez e só antes da primeira tecla.
+    @State private var repetirSeORodapeSubir = false
+    @State private var subidaDoRodape: CGFloat = 0
 
     func body(content: Content) -> some View {
         content
             .frilaAoAbrirOTeclado {
                 guard ajustarAoAbrirOTeclado else { return }
                 ajustarAoAbrirOTeclado = false
+                repetirSeORodapeSubir = true
+                mostrar()
+            }
+            .onPreferenceChange(SubidaDoRodape.self) { [$subidaDoRodape] nova in $subidaDoRodape.wrappedValue = nova }
+            .onChange(of: subidaDoRodape) { antes, depois in
+                guard depois > antes, repetirSeORodapeSubir else { return }
+                repetirSeORodapeSubir = false
                 mostrar()
             }
             .onChange(of: EscritaNaFolha(escrevendo: escrevendo, campo: alvo, texto: texto)) { antes, depois in
+                repetirSeORodapeSubir = false
                 ajustarAoAbrirOTeclado = EscritaNaFolha.ajustePendente(ajustarAoAbrirOTeclado, de: antes, para: depois,
                                                                        cursorSempreNoFim: cursorSempreNoFim)
                 if EscritaNaFolha.digitouNoFim(de: antes, para: depois) { mostrar() }
