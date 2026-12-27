@@ -5,7 +5,7 @@ import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../../compon
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
 import { aceiteDoBloqueioLigado } from "../../servidor/configuracao";
-import { apiDoUsuario, avisoDoBloqueioLigado } from "../../servidor/deste-ambiente";
+import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { bloquearCasa, ehUuid, listarBloqueios } from "../../servidor/profissional/moderacao";
 import { duvidaNaDenuncia } from "../../textos/envio-em-duvida-denuncia";
@@ -115,7 +115,7 @@ export async function action({ context, request }: Route.ActionArgs) {
         marcados: SEM_AVISO,
       };
     }
-    const marcados = avisoDoBloqueioLigado() ? await semAtrasar(turnosNaCasa(api, naSessao.alvo_id)) : SEM_AVISO;
+    const marcados = (await aceiteDoBloqueioLigado(api)) ? await semAtrasar(turnosNaCasa(api, naSessao.alvo_id)) : SEM_AVISO;
     return { acao: "desbloquear" as const, envio: "sucesso" as const, alvoId: naSessao.alvo_id, nome: naSessao.nome, marcados };
   }
 

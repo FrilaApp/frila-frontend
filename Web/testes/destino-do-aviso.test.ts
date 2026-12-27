@@ -18,7 +18,7 @@ import { argumentos, CASA, ok, OUTRA_CASA, recusa, redirecionamento } from "./co
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock("cloudflare:workers", () => ({ env: {} }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, avisoDoBloqueioLigado: () => false, pararDeProcurarLigado: () => false }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, pararDeProcurarLigado: () => false }));
 vi.mock("../app/servidor/eventos", () => ({ registrarEvento: () => undefined }));
 
 const [VAGA, POSICAO, TURNO, CHAMADA] = ["4", "5", "6", "7"].map((n) => `${n}0000000-0000-4000-8000-000000000001`) as [string, string, string, string];

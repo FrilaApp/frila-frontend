@@ -28,13 +28,14 @@ vi.mock("../app/servidor/deste-ambiente", () => ({
   apiDoUsuario: () => api,
   appleServicesId: () => null,
   authDesteAmbiente: () => null,
-  avisoDoBloqueioLigado: () => true,
   desejaUsarGoogleDireto: () => false,
   fotoEnviarLigado: () => false,
   funcoesDoUsuario: () => ({ POST: vi.fn() }),
   pararDeProcurarLigado: () => false,
   valorParaCompararLigado: () => false,
 }));
+// Com o recurso do bloqueio ligado, a casa pode cancelar um profissional só.
+vi.mock("../app/servidor/configuracao", async (original) => ({ ...(await original<object>()), aceiteDoBloqueioLigado: async () => true }));
 
 const TURNO_ID = "44444444-4444-4444-8444-444444444444";
 const POSICAO_ID = "55555555-5555-4555-8555-555555555555";

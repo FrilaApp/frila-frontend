@@ -23,7 +23,9 @@ import { argumentos, CASA, ok, OUTRA_CASA } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 const avisoLigado = vi.hoisted(() => ({ valor: false }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, avisoDoBloqueioLigado: () => avisoLigado.valor, appleServicesId: () => null }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, appleServicesId: () => null }));
+// O recurso do servidor que liga a frase e o aviso do turno marcado (testes/aceite-do-bloqueio.test.ts lê a resposta).
+vi.mock("../app/servidor/configuracao", async (original) => ({ ...(await original<object>()), aceiteDoBloqueioLigado: async () => avisoLigado.valor }));
 
 async function enviarSemJs(dados: Record<string, string>, caminho = "/bloqueados") {
   const context = new RouterContextProvider();
@@ -201,7 +203,7 @@ describe("telas do bloqueio (profissional)", () => {
     expect(api.POST).toHaveBeenCalledTimes(1);
     expect(api.POST.mock.calls[0]?.[0]).toBe("/rpc/desbloquear");
     expect(api.POST.mock.calls[0]?.[1]).toMatchObject({ body: { alvo_tipo: "estabelecimento", alvo_id: CASA } });
-    expect(api.GET.mock.calls.map((c) => c[0])).toEqual(["/rpc/listar_bloqueios", "/rpc/configuracao_do_app", "/rpc/listar_bloqueios"]);
+    expect(api.GET.mock.calls.map((c) => c[0])).toEqual(["/rpc/listar_bloqueios", "/rpc/listar_bloqueios"]);
 
     api.GET.mockResolvedValueOnce(ok([]));
     const loaderDepois = await carregarBloqueados(argumentos("/bloqueados"));
@@ -452,7 +454,7 @@ describe("telas do bloqueio (profissional)", () => {
     expect(dadosData).toContain("nada_enviado");
     const relidoData = await (await enviarDados(null, "/bloqueados.data")).text();
     expect(relidoData).toContain("confirmar");
-    expect(api.GET).toHaveBeenCalledTimes(3); // a leitura anterior, a lista e a configuração
+    expect(api.GET).toHaveBeenCalledTimes(2);
     api.GET.mockReset();
     api.GET.mockRejectedValueOnce(new TypeError("rede"));
     const acao = await agirNosBloqueados(argumentos("/bloqueados", { alvo: CASA, nome: "Bar Alfa", intencao: "confirmar_desbloqueio" }));
@@ -481,7 +483,7 @@ describe("telas do bloqueio (profissional)", () => {
     expect(dadosData).toContain("bloquear");
     const relidoData = await (await enviarDados(null, "/bloqueados.data")).text();
     expect(relidoData).toContain("confirmar");
-    expect(api.GET).toHaveBeenCalledTimes(2); // a lista e a configuração
+    expect(api.GET).toHaveBeenCalledTimes(1);
     api.POST.mockResolvedValueOnce(ok({ alvo_tipo: "estabelecimento", alvo_id: CASA }));
     const acao = await agirNosBloqueados(argumentos("/bloqueados", { alvo: CASA, nome: "Bar Alfa", intencao: "bloquear_de_novo" }));
     api.GET.mockResolvedValueOnce(ok([]));
