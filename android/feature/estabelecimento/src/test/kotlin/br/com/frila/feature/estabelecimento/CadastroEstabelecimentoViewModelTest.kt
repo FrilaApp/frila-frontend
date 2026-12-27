@@ -202,11 +202,21 @@ class CadastroEstabelecimentoViewModelTest {
             assertTrue(rede.pedidos.isEmpty(), "$lat/$lon")
             assertEquals(setOf(campo), vm.estado.value.errosDeCampo.keys, "$lat/$lon")
         }
-        val rede = Rede { ok() }
-        val vm = viewModelCom(rede)
-        vm.preencher(latitude = "-90", longitude = "180")
-        vm.cadastrar().join()
-        assertEquals(1, rede.pedidos.size)
+        // Limites válidos de faixa (-90, 180) não acusam erro de campo, mas fora do DF o cadastro é bloqueado.
+        val redeFora = Rede { ok() }
+        val vmFora = viewModelCom(redeFora)
+        vmFora.preencher(latitude = "-90", longitude = "180")
+        vmFora.cadastrar().join()
+        assertTrue(redeFora.pedidos.isEmpty())
+        assertTrue(vmFora.estado.value.errosDeCampo.isEmpty())
+        assertEquals(ErroGlobalCadastro.FORA_DO_DF, vmFora.estado.value.erro)
+
+        // Dentro do DF, vírgula e ponto nas coordenadas concluem normalmente.
+        val redeDf = Rede { ok() }
+        val vmDf = viewModelCom(redeDf)
+        vmDf.preencher(latitude = "-15,7942", longitude = "-47.8822")
+        vmDf.cadastrar().join()
+        assertEquals(1, redeDf.pedidos.size)
     }
 
     @Test
@@ -228,6 +238,7 @@ class CadastroEstabelecimentoViewModelTest {
         val vm = CadastroEstabelecimentoViewModel(
             cadastrar = { chamadas++; liberar.await(); br.com.frila.core.rede.EstabelecimentoDto("e1", "Bar", "12345678901", "outro", "Rua", "Gama", br.com.frila.core.rede.CoordenadaDto(-16.0, -48.0), "administrador") },
             escopo = CoroutineScope(Dispatchers.Unconfined),
+            buscador = buscadorLocal { _, _ -> MetadadosDeLocal(area = "DF", codigoDoPais = "BR") },
         )
         vm.preencher()
 
