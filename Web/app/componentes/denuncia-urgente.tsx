@@ -16,8 +16,14 @@ export type FaltaNaUrgente = "conteudo" | "papel" | "representacao";
  * Quem abre um grupo é o botão marcado, pela sua marca `data-abre`. Sem `_` nela: dentro dos colchetes o Tailwind troca
  * `_` por espaço, o seletor sai inválido e o grupo nunca abre.
  */
-export const abreNaUrgente = (nome: string, valor: string): string | undefined =>
-  ({ "motivo:conteudo_intimo": "intimo", "motivo:violencia_mulher": "violencia", "conteudo:recado_chamada": "recado", "papel_intimo:representante": "quem-intimo", "papel_violencia:representante": "quem-violencia" })[`${nome}:${valor}`];
+const MARCAS: Partial<Record<string, string>> = {
+  "motivo:conteudo_intimo": "intimo",
+  "motivo:violencia_mulher": "violencia",
+  "conteudo:recado_chamada": "recado",
+  "papel_intimo:representante": "quem-intimo",
+  "papel_violencia:representante": "quem-violencia",
+};
+export const abreNaUrgente = (nome: string, valor: string) => MARCAS[`${nome}:${valor}`];
 
 const ESCONDE = "supports-[selector(:has(*))]:hidden";
 const NOS_DOIS = `flex flex-col gap-4 ${ESCONDE} group-has-[[data-abre=intimo]:checked]/denuncia:flex group-has-[[data-abre=violencia]:checked]/denuncia:flex`;
