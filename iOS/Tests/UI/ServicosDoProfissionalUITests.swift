@@ -190,7 +190,15 @@ final class ServicosDoProfissionalUITests: XCTestCase {
         curso.typeText("Curso de barista")
         let adicionar = app.buttons["botao-adicionar-curso"]
         esperarQuadroQuieto(curso)
-        XCTAssertTrue(adicionar.isHittable, "o botão fica à vista com o teclado aberto")
+        // Enquanto se digita, o botão fica atrás do rodapé: sobe o conteúdo pela margem, sem arrastar até o teclado.
+        let margem = app.coordinate(withNormalizedOffset: .zero)
+        for _ in 0..<4 where adicionar.frame.maxY > salvar.frame.minY {
+            margem.withOffset(CGVector(dx: 12, dy: salvar.frame.minY - 60))
+                .press(forDuration: 0.05, thenDragTo: margem.withOffset(CGVector(dx: 12, dy: salvar.frame.minY - 180)),
+                       withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        XCTAssertTrue(teclado.exists, "o teclado segue aberto")
+        XCTAssertLessThan(adicionar.frame.maxY, salvar.frame.minY, "o botão está à vista")
         adicionar.tap()
         XCTAssertTrue(app.staticTexts["Curso de barista"].waitForExistence(timeout: 5), "um toque só adiciona o curso")
     }
