@@ -394,13 +394,8 @@ def conferir_erros(
                 snake = re.sub(r"(?<!^)(?=[A-Z])", "_", m.group(1)).lower()
                 codigos_swift.add(snake)
 
-    # Códigos de erro estáveis do contrato de operações ainda não consumidas pelo app iOS.
+    # Códigos de erro estáveis do contrato de operações ainda não consumidas pelo app iOS: nenhum hoje.
     CODIGOS_ERRO_NAO_CONSUMIDOS_PELO_APP: dict[str, str] = {}
-    CODIGOS_ERRO_NAO_CONSUMIDOS_PELO_APP.update({
-        cod: "Contrato 0.2.152: área da equipe, que só a web tem."
-        for cod in ("caso_encerrado", "caso_ja_assumido", "caso_mudou", "caso_nao_esta_com_voce", "precisa_codigo",
-                    "suspensao_decidida_por_voce", "termo_pendente")
-    })
 
     for cod in sorted(codigos_swift & CODIGOS_ERRO_NAO_CONSUMIDOS_PELO_APP.keys()):
         erros.append(f"Código de erro '{cod}' está na lista de pendentes e o app já o tem: tire da lista")
