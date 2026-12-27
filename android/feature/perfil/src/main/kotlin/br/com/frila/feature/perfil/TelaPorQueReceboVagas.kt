@@ -371,7 +371,12 @@ private fun LinhaDaEquipe(
             modifier = modifier
                 .fillMaxWidth()
                 .heightIn(min = FrilaMetricas.alvoMinimo)
-                .padding(start = FrilaEspacamento.bloco, end = FrilaEspacamento.item, vertical = FrilaEspacamento.fio),
+                .padding(
+                    start = FrilaEspacamento.bloco,
+                    top = FrilaEspacamento.fio,
+                    end = FrilaEspacamento.item,
+                    bottom = FrilaEspacamento.fio,
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
         ) {
