@@ -321,6 +321,52 @@ final class ContaSuspensaUITests: XCTestCase {
         }
     }
 
+    // MARK: A folha aberta pela vaga de um aviso
+
+    private func abrirFolhaPelaVagaDoAviso(_ extras: [String] = []) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FRILA_SCENARIO", "inelegivel-suspenso", "-FRILA_PUSH", "vaga",
+                               "-FRILA_PUSH_ID", "40000000-0000-0000-0000-000000000001"] + extras
+        AjudanteDeLancamentoUITests.preparar(app)
+        app.launch()
+        let candidatar = app.buttons["candidatar"]
+        XCTAssertTrue(candidatar.waitForExistence(timeout: Espera.aparecer), "o aviso abre a vaga")
+        tocar(candidatar)
+        let contestar = app.buttons["contestar"]
+        XCTAssertTrue(contestar.waitForExistence(timeout: Espera.aparecer))
+        tocar(contestar)
+        XCTAssertTrue(app.buttons["botao-contestar-suspensao"].waitForExistence(timeout: Espera.aparecer))
+        return app
+    }
+
+    func testSairDaContaPelaFolhaDaVagaDoAvisoSai() {
+        let app = abrirFolhaPelaVagaDoAviso()
+        sairDaContaSuspensa(app)
+        XCTAssertTrue(app.textFields["entrada-senha-email"].waitForExistence(timeout: Espera.aparecer),
+                      "a pessoa sai para a entrada")
+    }
+
+    /// A folha guarda a geração da sessão: o envio de quem saiu não leva quem entrou de volta à lista.
+    func testEnvioDaFolhaDeQuemSaiuNaoMexeNaTelaDeQuemEntrou() {
+        let app = abrirFolhaPelaVagaDoAviso(["-FRILA_ENVIO_PRESO", "-FRILA_CONTA_AO_SAIR", "reativada,soltar-envio"])
+        _ = escreverRelato(app)
+        tocarFechandoTeclado(app.buttons["botao-enviar-contestacao"], em: app)
+        sairDaContaSuspensa(app)
+        entrarComSenha(app, email: "pessoa@exemplo.com")
+        XCTAssertTrue(app.buttons["botao-contestar-suspensao"].waitForExistence(timeout: Espera.aparecer))
+
+        sairEVoltar(app)  // reativa a conta de quem entrou
+        let vaga = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'vaga-'")).firstMatch
+        XCTAssertTrue(vaga.waitForExistence(timeout: Espera.aparecer), "quem entrou chega à lista")
+        tocar(vaga)
+        let detalhe = app.descendants(matching: .any)["tela-detalhe-vaga"]
+        XCTAssertTrue(detalhe.waitForExistence(timeout: Espera.aparecer))
+
+        sairEVoltar(app)  // solta o envio de quem saiu
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertTrue(detalhe.exists, "quem entrou continua na vaga que abriu")
+    }
+
     func testContestacaoDigitadaNaoFicaSobOsBotoes() {
         let app = XCUIApplication()
         app.launchArguments = ["-FRILA_SCENARIO", "conta-suspensa"]
