@@ -59,7 +59,7 @@ Quase toda "falta" é uma ação dentro de uma tela que já existe, não uma tel
 | 31 | Folha de cancelamento (Contratante) | `FolhaDeCancelamento` | **Igual** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/painel/TelaCancelarVaga.kt:31` | — | 25/12 |
 | 32 | Histórico de turnos e extrato | `TelaHistoricoDeTurnos` | **Falta** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaHistoricoDeTurnos.kt:55` | PDF do histórico da casa: o Android oferece só CSV (F12) | 25/12 |
 | 33 | Confirmação de exclusão de conta | `TelaExclusaoDeConta (modal)` | **Igual** | `feature/conta/src/main/kotlin/br/com/frila/feature/conta/TelaExclusaoDeConta.kt:194` | — | 25/12 |
-| 34 | Por que recebo vagas (Transparência) | `TelaPorQueReceboVagas` | **Falta** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaPorQueReceboVagas.kt:40` | "Sair da equipe" (F12) | 25/12 |
+| 34 | Por que recebo vagas (Transparência) | `TelaPorQueReceboVagas` | **Igual** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaPorQueReceboVagas.kt:40` | — ("Sair da equipe" implementado no candidato N9 critério 2) | 25/12 |
 | 35 | Equipe de confiança (Favoritos) | `TelaEquipeDeConfianca` | **Igual** | `feature/equipe/src/main/kotlin/br/com/frila/feature/equipe/TelaEquipeDeConfianca.kt:46` | — | 25/12 |
 | 36 | Folha de suporte no turno | `FolhaSuporteTurno` | **Falta** | `feature/turnos/src/main/kotlin/br/com/frila/feature/turnos/TelaOcorrencia.kt:45` | "Copiar dados" do turno (F12) | 25/12 |
 | 37 | Folha de denúncia / bloqueio | `FolhaDeDenuncia` | **Igual** | `feature/suporte/src/main/kotlin/br/com/frila/feature/suporte/TelaDenuncia.kt:51` | — | 25/12 |
@@ -122,7 +122,7 @@ Caminhos do Android a partir de `android/`; do iPhone, a partir de `iOS/Sources/
 
 **F12. Ajustes pequenos (cada um cabe em meio dia).**
 
-- "Sair da equipe" em "Por que recebo vagas" (`TelaPorQueReceboVagas.kt`; a chamada já existe em `ServicoConfianca.kt:75`).
+- ~~"Sair da equipe" em "Por que recebo vagas" (`TelaPorQueReceboVagas.kt`; a chamada já existe em `ServicoConfianca.kt:75`).~~ *(Implementado no candidato N9 critério 2.)*
 - "Exportar meus dados" na conta suspensa (`TelaContaSuspensa.kt:115`).
 - "Tentar novamente" na lista de turnos da exclusão (`TelaExclusaoDeConta.kt:297`).
 - "Sair" na definição de senha obrigatória, ao reabrir o app com a senha pendente (`TelaDefinirSenha.kt`; iPhone: `FrilaApp.swift:654`).

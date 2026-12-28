@@ -1,5 +1,5 @@
 /**
- * A página pública de quem não tem conta (`notificar_conteudo`): chave do Worker, envio sem sessão, teto por campo,
+ * A página pública de quem não tem conta (função `notificar-conteudo`): chave do Worker, envio sem sessão, teto por campo,
  * origem assinada, repetição e recibo. Dados sintéticos.
  */
 import { createHmac } from "node:crypto";
@@ -88,7 +88,7 @@ describe("a página", () => {
       "Como aparece no perfil. Se não souber o nome nem tiver o link, conte abaixo o que lembrar.",
       "De 10 a 2.000 caracteres. Se não tiver o nome nem o link, diga onde e quando viu e de quem é o conteúdo.",
       "Não contamos a quem publicou quem fez a denúncia.",
-      "Usamos o seu nome, e-mail, relato e endereço de internet (IP) para analisar o aviso, responder a você e evitar abuso. O IP fica guardado por 6 meses. O nome, o e-mail e o relato, por 12 meses depois da decisão. Esses prazos só aumentam se a lei ou uma autoridade exigir. Quem publicou não fica sabendo quem avisou, salvo se a lei ou uma autoridade obrigar. Veja os seus direitos na ",
+      "Usamos o seu nome, e-mail, relato e endereço de internet (IP) para analisar o aviso, responder a você e evitar abuso. O IP fica guardado por 6 meses. O nome, o e-mail e o relato, por 12 meses depois da decisão. Esses prazos só aumentam em três casos: até a equipe analisar a suspeita de que o conteúdo mostra alguém com menos de 18 anos e, quando for o caso, comunicar à autoridade; por 6 meses depois dessa comunicação, ou até a autoridade validar o que recebeu, o que acontecer por último; ou se a lei ou uma autoridade exigir. Quem publicou não fica sabendo quem avisou, salvo se a lei ou uma autoridade obrigar. Veja os seus direitos na ",
     ]) expect(pagina.replace(/&#x27;/g, "'")).toContain(trecho);
     expect(pagina).not.toContain("pessoa exposta");
   });
@@ -116,7 +116,8 @@ describe("o envio", () => {
   it.each(["conteudo_intimo", "violencia_mulher"])("%s: vai o que foi respondido, só com a chave publicável, mesmo com sessão aberta", async (motivo) => {
     await enviar({ motivo, parece_menor: "nao_sei", perfil_tipo: "profissional", regiao: "Plano Piloto" }, { cabecalhos: { Cookie: "frila-acesso=token-de-quem-entrou" } });
     const [{ corpo, cabecalhos, endereco }] = enviados as [(typeof enviados)[number]];
-    expect(endereco).toBe("https://exemplo.supabase.co/rest/v1/rpc/notificar_conteudo");
+    expect(endereco).toBe("https://exemplo.supabase.co/functions/v1/notificar-conteudo");
+    expect(cabecalhos.get("apikey")).toBe("sb_publishable_sintetica");
     expect(cabecalhos.get("Authorization")).toBe("Bearer sb_publishable_sintetica");
     expect([...cabecalhos.values()].join()).not.toContain("token-de-quem-entrou");
     const { chave, ...resto } = corpo;
@@ -252,16 +253,20 @@ describe("o recibo", () => {
   it("protocolo e o que fazer, sem dizer se achou ou se saiu do ar, nem com resposta a mais", async () => {
     servidor.mockResolvedValue(json({ protocolo: PROTOCOLO, criada_em: "2026-12-27T12:00:00Z", conteudo_oculto: true }));
     const pagina = desenhar(await enviar());
-    expect(pagina).toContain("Recebemos o seu aviso, protocolo 6F1C2A4E. Uma pessoa da equipe vai olhar com prioridade. A resposta, ou o pedido de algum dado que faltar, vai para o seu e-mail. Guarde este número.");
+    expect(pagina).toContain("Recebemos o seu aviso, protocolo 6F1C2A4E. Uma pessoa da equipe vai olhar com prioridade. A resposta, ou o pedido de algum dado que faltar, vai para o seu e-mail. Para saber do caso, escreva para suporte@frilabr.com com este número, sem mandar a imagem.");
     expect(pagina).toContain(u.emPerigo);
     expect(pagina).not.toContain("saiu do ar");
+    // Sem conta o aviso pode esperar num alerta junto: a tela não afirma que a equipe já sabe.
+    expect(pagina).not.toContain("já foi avisada");
     expect(pagina).not.toContain("<form");
     expect(pagina).not.toContain(RELATO);
   });
 
   it("com Sim na idade, o texto aprovado", async () => {
     const pagina = desenhar(await enviar({ parece_menor: "sim" }));
-    expect(pagina).toContain("Recebemos o seu aviso, protocolo 6F1C2A4E. A equipe já foi avisada. Uma pessoa da equipe vai olhar com prioridade. Não salve, não copie e não envie a imagem a ninguém, nem a nós. Se houver perigo agora, ligue 190. Para denunciar às autoridades, ligue 100 (Disque 100), grátis, a qualquer hora. Guarde o número do protocolo.");
+    expect(pagina).toContain("Recebemos o seu aviso, protocolo 6F1C2A4E. Uma pessoa da equipe vai olhar com prioridade. Não salve, não copie e não envie a imagem a ninguém, nem a nós. Se houver perigo agora, ligue 190. Para denunciar às autoridades, ligue 100 (Disque 100), grátis, a qualquer hora. Guarde o número do protocolo.");
+    expect(pagina).not.toContain("saiu do ar");
+    expect(pagina).not.toContain("já foi avisada");
   });
 });
 
@@ -270,6 +275,7 @@ describe("servidor fora do ar ou sem resposta", () => {
     ["sem rede", async () => Promise.reject(new TypeError("rede fora"))],
     ["500", async () => json({}, 500)],
     ["503", async () => new Response("fora", { status: 503 })],
+    ["405", async () => json({ code: "metodo_nao_permitido" }, 405)],
     ["a função ainda não existe", async () => json({ code: "PGRST202" }, 404)],
     ["200 sem protocolo", async () => json({ criada_em: "2026-12-27T12:00:00Z" })],
   ] as const)("%s: não deu para confirmar, com 180, 190 e o suporte, nunca recebemos", async (_qual, resposta) => {

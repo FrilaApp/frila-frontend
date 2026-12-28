@@ -9,6 +9,11 @@ object TextosOcorrencia {
     const val ROTULO_RELATO = "Relato (vai só no e-mail de suporte)"
     const val CONFIRMACAO = "Agora envie seu relato por e-mail para que a Equipe Frila possa ajudar. O e-mail abre com ele já escrito."
     const val ABRIR_EMAIL = "Abrir e-mail de suporte"
+    /** Iguais a `TextosDoSuporte.botaoCopiarDados` e `dadosCopiados` do iOS. */
+    const val COPIAR_DADOS = "Copiar dados do e-mail"
+    const val DADOS_COPIADOS = "Dados copiados para a área de transferência."
+    const val TAG_COPIAR_DADOS = "botao-copiar-dados-suporte"
+    const val TAG_DADOS_COPIADOS = "aviso-dados-copiados"
 
     /** `403 sem_permissao` com `details: conta_suspensa` (paridade com `TextosDoSuporte.contaSuspensa` do iOS; o canal da conta suspensa é a contestação ou o e-mail). */
     const val CONTA_SUSPENSA = "Sua conta está suspensa. Acesse a contestação ou escreva para o suporte."
@@ -52,3 +57,15 @@ fun corpoDoEmailDeSuporte(turnoId: String, pedido: PedidoDeEmailDeSuporte): Stri
         relato,
     ).joinToString("\n")
 }
+
+/**
+ * Texto autossuficiente copiado para a área de transferência: endereço de suporte, assunto e identificação do turno
+ * (mesmos dados do intent de e-mail do Android, sem alegar paridade literal com `conteudoParaCopia` do iOS).
+ */
+fun textoParaCopiarDoEmailDeSuporte(emailDeSuporte: String, turnoId: String, pedido: PedidoDeEmailDeSuporte): String =
+    listOf(
+        "Para: $emailDeSuporte",
+        "Assunto: ${TextosOcorrencia.assuntoDoEmail(pedido.protocoloCurto)}",
+        "",
+        corpoDoEmailDeSuporte(turnoId, pedido),
+    ).joinToString("\n")

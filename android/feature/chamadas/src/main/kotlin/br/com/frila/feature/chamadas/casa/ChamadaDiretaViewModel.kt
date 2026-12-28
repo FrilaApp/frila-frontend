@@ -9,8 +9,12 @@ import br.com.frila.core.rede.CoordenadaDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.FuncaoDto
 import br.com.frila.core.rede.MeuEstabelecimentoDto
+import java.text.Normalizer
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
+import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +26,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+
+/**
+ * Dados do turno anterior para pré-preencher a folha quando a casa toca em "Chamar de novo" no fim do turno
+ * (rZB0pa5a / F6; paridade com `ChamadaDiretaViewModel.VagaAnterior` do iOS).
+ */
+data class VagaAnteriorChamada(
+    val funcao: String,
+    val valorCentavos: Long? = null,
+    val inicio: Instant? = null,
+    val fim: Instant? = null,
+)
 
 /**
  * A folha "Chamar profissional" (UC de contratação direta, J7, RN02/RN29; paridade com
@@ -47,6 +62,8 @@ data class EstadoChamadaDireta(
     val enviando: Boolean = false,
     /** Ligado só depois de a chave `chamada_direta` e a casa carregarem. Sem ele a folha não mostra os campos. */
     val recursoHabilitado: Boolean = false,
+    /** Verdadeiro quando a folha abriu pré-preenchida a partir de um turno anterior ("Chamar de novo"). */
+    val preenchidoPelaVagaAnterior: Boolean = false,
     val resultado: ChamadaDto? = null,
     val erro: String? = null,
     /** O aviso J7 da 3ª chamada em 7 dias (casa pessoa física); a tela mostra e chama [ChamadaDiretaViewModel.enviar]. */
@@ -110,6 +127,7 @@ class ChamadaDiretaViewModel(
     private val buscarFuncoes: suspend () -> List<FuncaoDto>,
     private val chamar: suspend (ChamarProfissionalDto) -> ChamadaDto,
     private val regiaoId: Int? = null,
+    private val vagaAnterior: VagaAnteriorChamada? = null,
     private val relogio: () -> Instant = Instant::now,
     private val novaChave: () -> String = { UUID.randomUUID().toString() },
     private val prazoMs: Long = PRAZO_PADRAO_MS,
@@ -127,8 +145,26 @@ class ChamadaDiretaViewModel(
 
     private fun estadoInicial(): EstadoChamadaDireta {
         val agora = relogio()
-        val inicio = agora.plus(Duration.ofHours(24))
-        return EstadoChamadaDireta(inicio = inicio, fim = inicio.plus(Duration.ofHours(4)), agora = agora)
+        val anterior = vagaAnterior
+        if (anterior == null) {
+            val inicio = agora.plus(Duration.ofHours(24))
+            return EstadoChamadaDireta(inicio = inicio, fim = inicio.plus(Duration.ofHours(4)), agora = agora)
+        }
+        val inicio = anterior.inicio?.let { proximoInicio(it, agora) } ?: agora.plus(Duration.ofHours(24))
+        val duracao = if (anterior.inicio != null && anterior.fim != null) {
+            Duration.between(anterior.inicio, anterior.fim)
+                .coerceIn(EstadoChamadaDireta.DURACAO_MINIMA, EstadoChamadaDireta.DURACAO_MAXIMA)
+        } else {
+            Duration.ofHours(4)
+        }
+        val valorTexto = anterior.valorCentavos?.takeIf { it > 0L }?.let(ValorEmReais::texto) ?: ""
+        return EstadoChamadaDireta(
+            inicio = inicio,
+            fim = inicio.plus(duracao),
+            valorTexto = valorTexto,
+            totalConfirmado = false,
+            agora = agora,
+        )
     }
 
     /** O início mais cedo que o seletor oferece: agora + 2 h. Um turno que já começou nem aparece. */
@@ -196,16 +232,23 @@ class ChamadaDiretaViewModel(
                 }
                 val (casa, funcoes) = dados
                 carregou = true
+                val funcaoDaVagaAnterior = vagaAnterior?.funcao?.takeIf { it.isNotBlank() }?.let { nomeAnterior ->
+                    val alvo = normalizarTexto(nomeAnterior)
+                    funcoes.firstOrNull { normalizarTexto(it.nome) == alvo }?.id
+                }
                 atualizar {
                     it.copy(
                         carregando = false,
                         funcoes = funcoes,
-                        funcaoId = it.funcaoId?.takeIf { id -> funcoes.any { f -> f.id == id } } ?: funcoes.firstOrNull()?.id,
+                        funcaoId = it.funcaoId?.takeIf { id -> funcoes.any { f -> f.id == id } }
+                            ?: funcaoDaVagaAnterior
+                            ?: funcoes.firstOrNull()?.id,
                         local = casa.endereco,
                         responsavel = casa.nome,
                         pontoDaCasa = casa.ponto,
                         regiaoDaCasa = casa.regiaoAdministrativa,
                         recursoHabilitado = true,
+                        preenchidoPelaVagaAnterior = vagaAnterior != null,
                     )
                 }
             } catch (erro: TimeoutCancellationException) {
@@ -293,5 +336,29 @@ class ChamadaDiretaViewModel(
 
     companion object {
         const val PRAZO_PADRAO_MS = 15_000L
+        private val FUSO_BRASIL: ZoneId = ZoneId.of("America/Sao_Paulo")
+        private val MARCAS_DIACRITICAS = Regex("\\p{InCombiningDiacriticalMarks}+")
+
+        /**
+         * Próxima ocorrência do mesmo dia da semana e horário (em `America/Sao_Paulo`) que respeita o início mínimo
+         * (`agora + 2 h`), espelhando `ChamadaDiretaViewModel.proximoInicio` do iOS.
+         */
+        internal fun proximoInicio(inicioAnterior: Instant, agora: Instant): Instant {
+            val anteriorLocal = inicioAnterior.atZone(FUSO_BRASIL)
+            val minimo = agora.plus(EstadoChamadaDireta.ANTECEDENCIA_MINIMA)
+            val minimoLocal = minimo.atZone(FUSO_BRASIL)
+            val horario = LocalTime.of(anteriorLocal.hour, anteriorLocal.minute)
+            val diasAteAlvo = ((anteriorLocal.dayOfWeek.value - minimoLocal.dayOfWeek.value) + 7) % 7
+            var candidato = minimoLocal.toLocalDate().plusDays(diasAteAlvo.toLong()).atTime(horario).atZone(FUSO_BRASIL)
+            if (candidato.toInstant().isBefore(minimo)) {
+                candidato = candidato.plusDays(7)
+            }
+            return candidato.toInstant()
+        }
+
+        private fun normalizarTexto(texto: String): String =
+            Normalizer.normalize(texto.trim(), Normalizer.Form.NFD)
+                .replace(MARCAS_DIACRITICAS, "")
+                .lowercase(Locale.ROOT)
     }
 }

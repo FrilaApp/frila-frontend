@@ -102,6 +102,20 @@ class ServicoVagas(private val provedorDeCliente: () -> ClienteSupabase) {
     }
 
     /**
+     * `GET /rest/v1/rpc/resolver_servico` (0.2.52, RN44): devolve até 5 funções ativas para o termo digitado,
+     * por sinônimo e por nome, sem acento e sem diferença de maiúscula. Termo com menos de 2 caracteres devolve
+     * lista vazia sem chamar a rede (mesmo comportamento do iOS `SupabaseApiCliente.resolverServico`).
+     */
+    suspend fun resolverServico(termo: String): List<FuncaoDto> {
+        val termoLimpo = termo.trim()
+        if (termoLimpo.length < 2) return emptyList()
+        val resposta = cliente.http.get(cliente.urlRpc("resolver_servico")) {
+            parameter("termo", termoLimpo.take(60))
+        }
+        return cliente.corpoOuErro(resposta)
+    }
+
+    /**
      * `GET /rest/v1/rpc/valores_para_comparar` (0.2.142): a tabela da convenção coletiva, com todas as funções de uma vez.
      * Sem parâmetro: a função escolhida e o valor digitado não saem do aparelho. Vazia com o recurso `valor_sugerido`
      * desligado ou a tabela vencida; `401 nao_autenticado` sem sessão.

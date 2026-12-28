@@ -7,7 +7,7 @@ import { contextoDaSessao } from "../contexto";
 import { PRIVACIDADE, TERMOS } from "../paginas-publicas";
 import { lerConfiguracaoDesteAmbiente, lerLinkDaAppStore } from "../servidor/abertura";
 import { lerMinhaConta } from "../servidor/conta";
-import { apiDoUsuario } from "../servidor/deste-ambiente";
+import { apiDoUsuario, paginaSemContaLigada } from "../servidor/deste-ambiente";
 import { condicoesPublicas } from "../servidor/publico";
 import { publico } from "../textos/publico";
 import { contaDados } from "../textos/conta-dados";
@@ -38,7 +38,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
     // Só o que a tela mostra: o token fica no servidor.
     entrou: sessao ? { email: sessao.email, conta } : null,
     // Para a página de quem não entrou: o que o marketing deixa mostrar com os recursos ligados.
-    condicoes: condicoesPublicas(leitura, linkDaAppStore),
+    condicoes: condicoesPublicas(leitura, linkDaAppStore, paginaSemContaLigada()),
     termosPendentes,
     termosVersao: VERSAO_DOS_TERMOS,
     aceiteFalhou: url.searchParams.get("termos") === "falhou",
@@ -93,7 +93,7 @@ export default function Inicio({ loaderData }: Route.ComponentProps) {
       {entrou ? (
         <section className="flex flex-col gap-3 rounded-cartao border border-borda bg-superficie p-4">
           <p>
-            {textos.conta.entrou} <strong className="break-all">{entrou.email ?? textos.conta.semEmail}</strong>.
+            {textos.conta.entrou} <strong className="wrap-anywhere">{entrou.email ?? textos.conta.semEmail}</strong>.
           </p>
           {entrou.conta?.estado === "ok" ? (
             <p>
@@ -103,20 +103,20 @@ export default function Inicio({ loaderData }: Route.ComponentProps) {
             <p>{textos.conta.estado[entrou.conta.estado]}</p>
           ) : null}
           {entrou.conta?.estado === "ok" && entrou.conta.perfil === "profissional" ? (
-            <p>
+            <p className="flex flex-wrap items-center gap-x-4">
               <Link to="/vagas" className="inline-flex min-h-12 items-center rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao">
                 {textos.conta.verVagas}
-              </Link>{" "}
-              <Link to="/turnos" className="inline-flex min-h-12 items-center px-4 text-lg font-bold underline underline-offset-4">
+              </Link>
+              <Link to="/turnos" className="inline-flex min-h-12 items-center text-lg font-bold underline underline-offset-4">
                 {textos.profissional.turnos.titulo}
-              </Link>{" "}
-              <Link to="/perfil" className="inline-flex min-h-12 items-center px-4 text-lg font-bold underline underline-offset-4">
+              </Link>
+              <Link to="/perfil" className="inline-flex min-h-12 items-center text-lg font-bold underline underline-offset-4">
                 {textos.profissional.perfil.verPerfil}
-              </Link>{" "}
-              <Link to="/chamadas" className="inline-flex min-h-12 items-center px-4 text-lg font-bold underline underline-offset-4">
+              </Link>
+              <Link to="/chamadas" className="inline-flex min-h-12 items-center text-lg font-bold underline underline-offset-4">
                 {textos.profissional.chamadas.titulo}
-              </Link>{" "}
-              <Link to="/bloqueados" className="inline-flex min-h-12 items-center px-4 text-lg font-bold underline underline-offset-4">
+              </Link>
+              <Link to="/bloqueados" className="inline-flex min-h-12 items-center text-lg font-bold underline underline-offset-4">
                 {textos.profissional.moderacao.bloqueados}
               </Link>
             </p>
@@ -158,11 +158,11 @@ export default function Inicio({ loaderData }: Route.ComponentProps) {
           <Link to="/conta" className="inline-flex min-h-12 items-center text-lg font-bold underline underline-offset-4">
             {contaDados.abrir}
           </Link>
-          <p>
+          <p className="flex flex-wrap items-center gap-x-4">
             <Link to="/instalar" className="inline-flex min-h-12 items-center font-semibold underline underline-offset-4">
               {textos.pwa.instalar.link}
-            </Link>{" "}
-            <Link to="/avisos" className="inline-flex min-h-12 items-center px-4 font-semibold underline underline-offset-4">
+            </Link>
+            <Link to="/avisos" className="inline-flex min-h-12 items-center font-semibold underline underline-offset-4">
               {textos.pwa.avisos.link}
             </Link>
           </p>

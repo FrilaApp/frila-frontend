@@ -57,11 +57,6 @@ export function profissionaisDaCasaLigado(): boolean {
   return (env as { PROFISSIONAIS_DA_CASA?: string }).PROFISSIONAIS_DA_CASA === "ligado";
 }
 
-/** O aviso do turno confirmado antes de bloquear? Só com `AVISO_BLOQUEIO_COM_TURNO = "ligado"` (dev), até o Prod seguir a regra. */
-export function avisoDoBloqueioLigado(): boolean {
-  return (env as { AVISO_BLOQUEIO_COM_TURNO?: string }).AVISO_BLOQUEIO_COM_TURNO === "ligado";
-}
-
 /**
  * A denúncia aberta de uma vaga manda `vaga_id` (contrato 0.2.139)? Só com `VAGA_ID_NA_DENUNCIA = "ligado"` (teste): o
  * servidor que ainda não aceita o parâmetro recusa a denúncia inteira.

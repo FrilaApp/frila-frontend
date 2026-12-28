@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao } from "../app/contexto";
 import TurnoDaCasa, { action as agirNoTurno, loader as carregarTurno } from "../app/rotas/contratante/turno/detalhe";
-import { loader as carregarLista } from "../app/rotas/contratante/turno/lista";
+import TurnosDaCasa, { loader as carregarLista } from "../app/rotas/contratante/turno/lista";
 
 const CASA_A = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
 const CASA_B = "2c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
@@ -34,7 +34,9 @@ const turno = (mudancas: Record<string, unknown> = {}) => ({
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 const chave = vi.hoisted(() => ({ ligada: true }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ pararDeProcurarLigado: () => false, apiDoUsuario: () => api, avisoDoBloqueioLigado: () => chave.ligada }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ pararDeProcurarLigado: () => false, apiDoUsuario: () => api,  }));
+// O recurso do servidor que liga o cancelamento de um profissional só (testes/aceite-do-bloqueio.test.ts lê a resposta).
+vi.mock("../app/servidor/configuracao", async (original) => ({ ...(await original<object>()), aceiteDoBloqueioLigado: async () => chave.ligada }));
 const resposta = (status: number, corpo: unknown) =>
   status < 300 ? { data: corpo, response: new Response(null, { status }) } : { error: corpo, response: new Response(null, { status }) };
 const casas = [
@@ -294,5 +296,40 @@ describe("cancelar só este profissional", () => {
     expect(api.POST).not.toHaveBeenCalled();
     api.POST.mockResolvedValue(resposta(401, {}));
     await expect(cancelar("Mudou a escala")).rejects.toHaveProperty("status", 302);
+  });
+});
+
+describe("turno cancelado, do lado da casa", () => {
+  async function telas(mudancas: Record<string, unknown>) {
+    servidor({ [CASA_A]: [turno({ estado: "cancelada", ...mudancas })] });
+    const ficha = await carregarTurno(argumentos(`/casa/turnos/${TURNO_ID}`));
+    const lista = await carregarLista(argumentos("/casa/turnos"));
+    const html = (Componente: unknown, loaderData: unknown) => {
+      const Stub = createRoutesStub([{ path: "/", Component: () => createElement(Componente as never, { loaderData } as never) }]);
+      return renderToStaticMarkup(createElement(Stub, { initialEntries: ["/"] }));
+    };
+    return [html(TurnoDaCasa, ficha), html(TurnosDaCasa, lista)];
+  }
+
+  it.each([
+    ["sem chegada", {}],
+    ["a caminho", { a_caminho_em: minutosAtras(30) }],
+    ["chegada sem confirmar", { checkin_em: minutosAtras(10), checkin_tipo: "manual" }],
+  ])("%s: não diz o que a casa ainda esperaria, nem chama a pessoa de confirmada", async (_nome, mudancas) => {
+    for (const html of await telas(mudancas)) {
+      expect(html).toContain("Cancelado");
+      expect(html).not.toContain("check-in");
+      expect(html).not.toContain("a caminho");
+      expect(html).not.toContain("Falta confirmar");
+      expect(html).not.toContain("Profissional confirmado");
+      expect(html).not.toContain(">Chegada<");
+    }
+  });
+
+  it("o que já foi registrado continua à vista, e o turno que vale segue como antes", async () => {
+    for (const html of await telas({ verificacao: "verificado", checkin_em: minutosAtras(10) })) expect(html).toContain("Presença verificada.");
+    const [ficha] = await telas({ estado: "confirmada" });
+    expect(ficha).toContain("Profissional confirmado");
+    expect(ficha).toContain("Ainda não fez o check-in.");
   });
 });

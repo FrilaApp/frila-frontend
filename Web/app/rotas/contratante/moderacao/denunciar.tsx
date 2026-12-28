@@ -1,8 +1,9 @@
+import { aceiteDoBloqueioLigado } from "../../../servidor/configuracao";
 import type { Api } from "../../../servidor/api";
 import { caminhoDeVolta } from "../../../servidor/contratante/perfil-profissional";
 import { listarMinhasCasas, listarTurnosDaCasa } from "../../../servidor/contratante/turno/turnos";
 import { perguntasSobreOProfissional } from "../../../servidor/denuncia-urgente";
-import { apiDoUsuario, avisoDoBloqueioLigado } from "../../../servidor/deste-ambiente";
+import { apiDoUsuario } from "../../../servidor/deste-ambiente";
 import { exigirSessao } from "../../../servidor/guarda";
 import { enderecoDeBloquear } from "../../../servidor/volta-para-bloquear";
 import { textos } from "../../../textos/pt-BR";
@@ -43,11 +44,15 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const casa = parametros.get("casa") ?? "";
   const volta = parametros.get("volta");
   const dados = { ...carregarDenuncia(request), casa: /^[0-9a-f-]{36}$/i.test(casa) ? casa : null, volta: volta ? caminhoDeVolta(volta) : null };
-  const [marcados, perguntas] = await Promise.all([
-    dados.alvo && avisoDoBloqueioLigado() ? semAtrasar(turnosNasCasas(api, dados.alvo)) : SEM_AVISO,
-    dados.alvo ? perguntasSobreOProfissional(api) : null,
+  const alvo = dados.alvo;
+  // Uma leitura só do recurso: ele liga a frase e o aviso dos turnos, que só então são lidos.
+  const ligado = alvo ? aceiteDoBloqueioLigado(api) : Promise.resolve(false);
+  const [marcados, perguntas, aceite] = await Promise.all([
+    ligado.then((sim) => (alvo && sim ? semAtrasar(turnosNasCasas(api, alvo)) : SEM_AVISO)),
+    alvo ? perguntasSobreOProfissional(api) : null,
+    ligado,
   ]);
-  return { ...dados, marcados, perguntas };
+  return { ...dados, marcados, perguntas, aceite };
 }
 
 export async function action({ context, request }: Route.ActionArgs) {
@@ -57,7 +62,8 @@ export async function action({ context, request }: Route.ActionArgs) {
 
 export default function DenunciarProfissional({ loaderData, actionData }: Route.ComponentProps) {
   const { volta } = loaderData;
+  const textosDaTela = loaderData.aceite ? { ...t, sobreBloquear: t.sobreBloquearComAceite } : t;
   const casa = loaderData.casa ? `?casa=${loaderData.casa}` : "";
   const bloquearEm = loaderData.alvo ? enderecoDeBloquear("/casa/denunciar", loaderData.alvo, loaderData.casa) : null;
-  return <TelaDeDenuncia dados={loaderData} resposta={actionData} t={volta ? { ...t, voltar: textos.contratantePerfil.voltar } : t} bloqueadosEm={`/casa/bloqueados${casa}`} turnosEm={`/casa/turnos${casa}`} voltarPara={volta ?? `/casa/turnos${casa}`} bloquearEm={bloquearEm} />;
+  return <TelaDeDenuncia dados={loaderData} resposta={actionData} t={volta ? { ...textosDaTela, voltar: textos.contratantePerfil.voltar } : textosDaTela} bloqueadosEm={`/casa/bloqueados${casa}`} turnosEm={`/casa/turnos${casa}`} voltarPara={volta ?? `/casa/turnos${casa}`} bloquearEm={bloquearEm} sobreBloquearNaCaixa={loaderData.aceite === true} />;
 }

@@ -32,7 +32,7 @@ import java.util.UUID
  * testes injetam um escopo próprio em vez de depender de `viewModelScope`/`Dispatchers.Main`.
  */
 class OcorrenciaTurnoViewModel(
-    private val turnoId: String,
+    internal val turnoId: String,
     private val servicoTurnos: ServicoTurnos,
     private val geradorDeChave: () -> String = { UUID.randomUUID().toString() },
     escopo: CoroutineScope? = null,

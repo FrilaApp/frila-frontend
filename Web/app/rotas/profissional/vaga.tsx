@@ -173,7 +173,7 @@ export default function DetalheDaVaga({ loaderData, actionData }: Route.Componen
         <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
       ) : (
         <>
-          <h1 className="font-titulo text-3xl font-bold">
+          <h1 className="font-titulo text-3xl font-bold first-letter:uppercase">
             {vaga.funcao} · {vaga.valor}
           </h1>
           {vaga.oculta ? <p role="status">{t.oculta}</p> : null}
@@ -193,7 +193,7 @@ export default function DetalheDaVaga({ loaderData, actionData }: Route.Componen
             {vaga.observacoes ? <Linha rotulo={t.observacoes} valor={vaga.observacoes} /> : null}
             <Linha
               rotulo={t.modo}
-              valor={`${vaga.modo === "urgencia" ? tv.urgencia : tv.selecao} · ${tv.posicoes.replace("{n}", String(vaga.posicoes))}`}
+              valor={[vaga.modo === "urgencia" ? tv.urgencia : tv.selecao, vaga.posicoes === 1 ? tv.posicoesUm : vaga.posicoes > 1 ? tv.posicoes.replace("{n}", String(vaga.posicoes)) : ""].filter(Boolean).join(" · ")}
             />
           </dl>
           <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.vaga} para="tela" />

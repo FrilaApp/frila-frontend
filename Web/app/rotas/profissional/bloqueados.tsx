@@ -4,7 +4,8 @@ import { Form, Link, redirect, useNavigation } from "react-router";
 import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
-import { apiDoUsuario, avisoDoBloqueioLigado } from "../../servidor/deste-ambiente";
+import { aceiteDoBloqueioLigado } from "../../servidor/configuracao";
+import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { bloquearCasa, ehUuid, listarBloqueios } from "../../servidor/profissional/moderacao";
 import { duvidaNaDenuncia } from "../../textos/envio-em-duvida-denuncia";
@@ -69,8 +70,8 @@ export function meta() {
 export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const confirmar = new URL(request.url).searchParams.get("confirmar") ?? "";
-  const leitura = await carregarBloqueios(apiDoUsuario(sessao), "estabelecimento");
-  return { ...leitura, confirmar: ehUuid(confirmar) ? confirmar : null };
+  const [leitura, aceite] = await Promise.all([carregarBloqueios(apiDoUsuario(sessao), "estabelecimento"), aceiteDoBloqueioLigado(apiDoUsuario(sessao))]);
+  return { ...leitura, confirmar: ehUuid(confirmar) ? confirmar : null, aceite };
 }
 
 /**
@@ -114,11 +115,11 @@ export async function action({ context, request }: Route.ActionArgs) {
         marcados: SEM_AVISO,
       };
     }
-    const marcados = avisoDoBloqueioLigado() ? await semAtrasar(turnosNaCasa(api, naSessao.alvo_id)) : SEM_AVISO;
+    const marcados = (await aceiteDoBloqueioLigado(api)) ? await semAtrasar(turnosNaCasa(api, naSessao.alvo_id)) : SEM_AVISO;
     return { acao: "desbloquear" as const, envio: "sucesso" as const, alvoId: naSessao.alvo_id, nome: naSessao.nome, marcados };
   }
 
-  const resultado = await bloquearCasa(api, alvoId, false, "estabelecimento");
+  const resultado = await bloquearCasa(api, alvoId, false, "estabelecimento", formulario.get("regra_do_bloqueio"));
   if (!resultado.ok) {
     if (resultado.motivo === "sem_sessao") throw redirect("/entrar");
     return {
@@ -187,6 +188,7 @@ export default function Bloqueados({ loaderData, actionData }: Route.ComponentPr
             enviando={enviando}
             enviandoTexto={t.enviando}
             descricao={avisoDoTurno(actionData.marcados, true) ? "aviso-do-turno" : undefined}
+            aceite={loaderData.aceite}
           />
         </>
       ) : null}

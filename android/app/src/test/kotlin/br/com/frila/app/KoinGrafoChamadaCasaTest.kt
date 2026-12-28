@@ -5,6 +5,7 @@ import br.com.frila.core.rede.ServicoChamadaDireta
 import br.com.frila.feature.chamadas.casa.AcompanharChamadasViewModel
 import br.com.frila.feature.chamadas.casa.BuscaDeProfissionaisViewModel
 import br.com.frila.feature.chamadas.casa.ChamadaDiretaViewModel
+import br.com.frila.feature.chamadas.casa.VagaAnteriorChamada
 import br.com.frila.feature.chamadas.casa.EstadoPerfilPublico
 import br.com.frila.feature.chamadas.casa.PerfilPublicoViewModel
 import io.ktor.client.engine.mock.MockEngine
@@ -81,6 +82,16 @@ class KoinGrafoChamadaCasaTest : KoinTest {
         assertNotNull(get<PerfilPublicoViewModel> { parametersOf("22222222-2222-2222-2222-222222222222") })
         assertNotNull(get<ChamadaDiretaViewModel> { parametersOf("22222222-2222-2222-2222-222222222222", "11111111-1111-1111-1111-111111111111", null) })
         assertNotNull(get<ChamadaDiretaViewModel> { parametersOf("22222222-2222-2222-2222-222222222222", "11111111-1111-1111-1111-111111111111", 7) })
+        assertNotNull(
+            get<ChamadaDiretaViewModel> {
+                parametersOf(
+                    "22222222-2222-2222-2222-222222222222",
+                    "11111111-1111-1111-1111-111111111111",
+                    null,
+                    VagaAnteriorChamada(funcao = "Garçom", valorCentavos = 16000),
+                )
+            },
+        )
         assertNotNull(get<AcompanharChamadasViewModel> { parametersOf("55555555-5555-5555-5555-555555555555") })
         assertNotNull(get<BuscaDeProfissionaisViewModel> { parametersOf("11111111-1111-1111-1111-111111111111") })
     }

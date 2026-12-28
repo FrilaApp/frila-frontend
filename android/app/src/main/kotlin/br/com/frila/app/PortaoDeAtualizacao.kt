@@ -16,6 +16,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -34,6 +35,10 @@ data class RecursosDoAppDto(
     val buscaProfissionais: Boolean = false,
     /** Tabela da convenção coletiva ao publicar a vaga (contrato 0.2.142); desligada por padrão. */
     val valorSugerido: Boolean = false,
+    /** Imagem íntima e violência contra a mulher na denúncia (contrato 0.2.139); desligada por padrão. */
+    val denunciaUrgente: Boolean = false,
+    /** A frase da regra na tela de bloquear; desligada por padrão. */
+    val aceiteDoBloqueio: Boolean = false,
 )
 
 /**
@@ -83,6 +88,8 @@ internal fun configuracaoDoAppDeJson(json: JsonObject): ConfiguracaoDoAppDto {
             checkinPorCodigo = recursos?.get("checkin_por_codigo")?.jsonPrimitive?.booleanOrNull ?: false,
             buscaProfissionais = recursos?.get("busca_profissionais")?.jsonPrimitive?.booleanOrNull ?: false,
             valorSugerido = recursos?.get("valor_sugerido")?.jsonPrimitive?.booleanOrNull ?: false,
+            denunciaUrgente = recursos?.get("denuncia_urgente")?.jsonPrimitive?.booleanOrNull ?: false,
+            aceiteDoBloqueio = recursos?.get("aceite_do_bloqueio")?.jsonPrimitive?.booleanOrNull ?: false,
         ),
         reenviarOtpEmSegundos = json["reenviar_otp_em_segundos"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 },
     )

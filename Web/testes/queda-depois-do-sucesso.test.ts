@@ -17,7 +17,7 @@ import { duvidaNaConta as daConta } from "../app/textos/envio-em-duvida-pessoa";
 import { textos } from "../app/textos/pt-BR";
 import { abrir, fecharTela, type Rota } from "./queda-apoio";
 
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => null, avisoDoBloqueioLigado: () => false, pararDeProcurarLigado: () => false }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => null, pararDeProcurarLigado: () => false }));
 vi.mock("cloudflare:workers", () => ({ env: {} }));
 
 afterEach(fecharTela);

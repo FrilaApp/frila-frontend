@@ -45,7 +45,7 @@ export default function ComoFuncionaCasa({ loaderData }: Route.ComponentProps) {
           {t.acao}
         </Link>
       </p>
-      <RodapePublico linkDaAppStore={c.linkDaAppStore} />
+      <RodapePublico condicoes={c} />
     </main>
   );
 }

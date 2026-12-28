@@ -1,5 +1,7 @@
 package br.com.frila.app
 
+import org.koin.core.scope.Scope
+import br.com.frila.core.rede.BloqueioDto
 import android.content.Context
 import android.util.Log
 import androidx.lifecycle.SavedStateHandle
@@ -40,6 +42,7 @@ import br.com.frila.core.rede.ServicoTelemetria
 import br.com.frila.core.rede.SessaoDaExclusaoMudou
 import br.com.frila.core.rede.SituacaoDaConta
 import br.com.frila.core.rede.contaDaSessaoParaTelemetria
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.cancel
 import br.com.frila.core.rede.ClienteSupabase
 import br.com.frila.core.rede.GestorClienteKtor
@@ -104,6 +107,7 @@ import br.com.frila.feature.chamadas.casa.AcompanharChamadasViewModel
 import br.com.frila.feature.chamadas.casa.BuscaDeProfissionaisViewModel
 import br.com.frila.feature.chamadas.casa.GuardaDaBusca
 import br.com.frila.feature.chamadas.casa.ChamadaDiretaViewModel
+import br.com.frila.feature.chamadas.casa.VagaAnteriorChamada
 import br.com.frila.feature.chamadas.casa.ChamarOutraPessoaViewModel
 import br.com.frila.feature.chamadas.casa.PerfilPublicoViewModel
 import br.com.frila.feature.chamadas.casa.ServicoDeRegioes
@@ -134,7 +138,9 @@ import br.com.frila.feature.perfil.PerfilViewModel
 import br.com.frila.feature.perfil.PreparadorDeJpegDoAparelho
 import br.com.frila.feature.suporte.BloqueioDeAlvoViewModel
 import br.com.frila.feature.suporte.BloqueiosViewModel
+import br.com.frila.feature.suporte.ChavesIncertas
 import br.com.frila.feature.suporte.DenunciaViewModel
+import br.com.frila.feature.suporte.VERSAO_DA_REGRA_DO_BLOQUEIO
 import br.com.frila.feature.turnos.AvaliacaoViewModel
 import br.com.frila.feature.turnos.contratante.AcompanhamentoContratanteViewModel
 import br.com.frila.feature.turnos.contratante.ContextoDoTurnoContratante
@@ -621,6 +627,14 @@ internal fun moduloFeaturesCom(
             enviarVagaId = vagaIdNaDenunciaAtivo,
             bloqueios = bloqueios,
             estadoSalvo = estadoSalvo,
+            denunciaUrgente = recursosGuardados()?.denunciaUrgente == true,
+            denunciaUrgenteDepois = getOrNull<Context>()?.let { contexto ->
+                CacheDeConfiguracaoDoAppPreferencias(contexto).aoMudar("android", BuildConfig.VERSION_NAME)
+                    .map { it?.recursos?.denunciaUrgente == true }
+            },
+            vagaDoTurno = { turno -> get<ServicoTurnos>().listarMeusTurnos().firstOrNull { it.id == turno }?.vaga?.id },
+            bloquearComRegra = bloqueioComRegra(confianca, bloqueios),
+            chavesIncertas = chavesIncertas(),
         )
     }
     // GpINsbhj: o bloqueio avulso de quem chamou (chamada recebida) e, no item 187, do perfil público visto pela casa.
@@ -632,6 +646,7 @@ internal fun moduloFeaturesCom(
             alvoId = alvoId,
             bloquear = { tipo, id -> bloqueios.registrandoAposSucesso(tipo, id) { confianca.bloquear(tipo, id) } },
             bloqueios = bloqueios,
+            bloquearComRegra = bloqueioComRegra(confianca, bloqueios),
         )
     }
     viewModel { (estabelecimentoId: String) ->
@@ -784,7 +799,11 @@ internal fun moduloFeaturesCom(
     viewModel { (id: String) ->
         PerfilPublicoViewModel(id = id, buscar = get<ServicoChamadaDireta>()::perfilPublico)
     }
-    viewModel { (profissionalId: String, estabelecimentoId: String, regiaoId: Int?) ->
+    viewModel { parametros ->
+        val profissionalId: String = parametros[0]
+        val estabelecimentoId: String = parametros[1]
+        val regiaoId = parametros.values.getOrNull(2) as? Int
+        val vagaAnterior = parametros.values.getOrNull(3) as? VagaAnteriorChamada
         val chamadas = get<ServicoChamadaDireta>()
         val membros = get<ServicoMembros>()
         val vagas = get<ServicoVagas>()
@@ -797,6 +816,7 @@ internal fun moduloFeaturesCom(
             buscarFuncoes = vagas::listarFuncoes,
             chamar = chamadas::chamarProfissional,
             regiaoId = regiaoId,
+            vagaAnterior = vagaAnterior,
         )
     }
     viewModel { parametros ->
@@ -889,13 +909,15 @@ internal fun moduloFeaturesCom(
      */
     viewModel {
         val perfil = get<ServicoPerfil>()
+        val vagas = get<ServicoVagas>()
         FuncoesEHorariosViewModel(
             carregarPerfil = perfil::obterMeuPerfilProfissional,
-            carregarFuncoes = get<ServicoVagas>()::listarFuncoes,
+            carregarFuncoes = vagas::listarFuncoes,
             criarPerfil = perfil::criarPerfilProfissional,
             atualizarPerfil = perfil::atualizarPerfilProfissional,
             // Sem perfil, a tela o cria já com o ponto base, como o iOS (#1434).
             opcoesDePontoBase = GeocodificadorDfOffline.REGIOES_ADMINISTRATIVAS.map { OpcaoDePontoBase(it.nome, it.centroide) },
+            resolverFuncoes = vagas::resolverServico,
         )
     }
     /**
@@ -914,7 +936,11 @@ internal fun moduloFeaturesCom(
      */
     viewModel {
         val conta = get<ServicoConta>()
-        PorQueReceboVagasViewModel(carregarCriterios = conta::criteriosDeNotificacao)
+        val confianca = get<ServicoConfianca>()
+        PorQueReceboVagasViewModel(
+            carregarCriterios = conta::criteriosDeNotificacao,
+            sairDaEquipe = confianca::sairDaEquipe,
+        )
     }
     /**
      * Foto de perfil (L1-3): o detector e o preparo do JPEG são do aparelho (sem rede); só o envio fala com o servidor. O `Context` só é pedido
@@ -1043,6 +1069,7 @@ internal fun moduloFeaturesCom(
             listar = confianca::listarBloqueios,
             desfazer = { tipo, id -> bloqueios.removendoAposSucesso(tipo, id) { confianca.desbloquear(tipo, id) } },
             bloquear = { tipo, id -> bloqueios.registrandoAposSucesso(tipo, id) { confianca.bloquear(tipo, id) } },
+            bloquearComRegra = bloqueioComRegra(confianca, bloqueios),
         )
     }
     viewModel { (estabelecimentoId: String, profissionalId: String) ->
@@ -1083,3 +1110,26 @@ internal fun moduloFeaturesCom(
 }
 
 val todosOsModulos = listOf(moduloSeguranca, moduloRede, moduloNotificacoes, moduloLocalizacao, moduloFeatures, moduloDestinoDaConta)
+
+/** A última configuração que o app recebeu, sem pedido novo: a tela nasce com ela e não muda no meio. */
+private fun Scope.recursosGuardados(): RecursosDoAppDto? {
+    val cache = getOrNull<CacheDeConfiguracaoDoApp>() ?: getOrNull<Context>()?.let { CacheDeConfiguracaoDoAppPreferencias(it) }
+    return cache?.ler("android", BuildConfig.VERSION_NAME)?.recursos
+}
+
+/** `null` com `recursos.aceite_do_bloqueio` desligado: a tela e o pedido são os de sempre. */
+private fun Scope.bloqueioComRegra(
+    confianca: ServicoConfianca,
+    bloqueios: BloqueiosDaSessao,
+): (suspend (String, String) -> BloqueioDto)? {
+    if (recursosGuardados()?.aceiteDoBloqueio != true) return null
+    return { tipo, id ->
+        bloqueios.registrandoAposSucesso(tipo, id) { confianca.bloquearComRegra(tipo, id, VERSAO_DA_REGRA_DO_BLOQUEIO) }
+    }
+}
+
+private fun Scope.chavesIncertas(): ChavesIncertas {
+    val contexto = getOrNull<Context>() ?: return ChavesIncertas.Nenhuma
+    val sessao = get<ArmazenamentoDeSessao>()
+    return ChavesIncertasDaConta(contexto, conta = { contaDaSessaoParaTelemetria(sessao.obterSessao()) })
+}

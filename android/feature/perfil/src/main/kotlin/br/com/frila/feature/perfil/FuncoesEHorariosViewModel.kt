@@ -34,6 +34,11 @@ data class EstadoFuncoesEHorarios(
     /** As regiões que a criação do perfil oferece como ponto base. Vazia: esta tela não escolhe o ponto base. */
     val opcoesDePontoBase: List<OpcaoDePontoBase> = emptyList(),
     val pontoBaseEscolhido: OpcaoDePontoBase? = null,
+    val buscaFuncao: String = "",
+    val buscandoFuncao: Boolean = false,
+    val sugestoesFuncao: List<FuncaoDto> = emptyList(),
+    val erroBuscaFuncao: String? = null,
+    val janelaEmEdicao: JanelaDeDisponibilidadeDto? = null,
 ) {
     /** Sem perfil, a tela cria um: funções, ponto base e horários de uma vez, como o modo `criacao` do iOS. */
     val criandoPerfil: Boolean
@@ -59,9 +64,12 @@ class FuncoesEHorariosViewModel(
     private val atualizarPerfil: suspend (AlteracaoDoPerfilProfissionalDto) -> PerfilProfissionalDto,
     private val opcoesDePontoBase: List<OpcaoDePontoBase> = emptyList(),
     escopo: CoroutineScope? = null,
+    private val resolverFuncoes: (suspend (String) -> List<FuncaoDto>)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
+    private var buscaFuncaoJob: Job? = null
+    private var buscaFuncaoToken: Long = 0L
 
     private val _estado = MutableStateFlow(EstadoFuncoesEHorarios(opcoesDePontoBase = opcoesDePontoBase))
     val estado: StateFlow<EstadoFuncoesEHorarios> = _estado.asStateFlow()
@@ -119,12 +127,120 @@ class FuncoesEHorariosViewModel(
         }
     }
 
+    fun aoMudarBuscaFuncao(termo: String) {
+        buscaFuncaoJob?.cancel()
+        buscaFuncaoJob = null
+        buscaFuncaoToken++
+        _estado.update {
+            it.copy(
+                buscaFuncao = termo,
+                buscandoFuncao = false,
+                sugestoesFuncao = emptyList(),
+                erroBuscaFuncao = null,
+            )
+        }
+    }
+
+    /** Busca funções por sinônimo no servidor (`GET /rpc/resolver_servico`, RN44) quando há 2+ caracteres. */
+    fun buscarFuncao(): Job {
+        val resolver = resolverFuncoes ?: return escopoDeTrabalho.launch {}
+        val termo = _estado.value.buscaFuncao.trim()
+        if (termo.length < 2) {
+            buscaFuncaoJob?.cancel()
+            buscaFuncaoJob = null
+            buscaFuncaoToken++
+            _estado.update { it.copy(buscandoFuncao = false, sugestoesFuncao = emptyList(), erroBuscaFuncao = null) }
+            return escopoDeTrabalho.launch {}
+        }
+        buscaFuncaoJob?.cancel()
+        val token = ++buscaFuncaoToken
+        _estado.update { it.copy(buscandoFuncao = true, sugestoesFuncao = emptyList(), erroBuscaFuncao = null) }
+        val novoJob = escopoDeTrabalho.launch {
+            try {
+                val encontradas = resolver(termo)
+                if (token != buscaFuncaoToken || _estado.value.buscaFuncao.trim() != termo) return@launch
+                _estado.update { it.copy(buscandoFuncao = false, sugestoesFuncao = encontradas) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ErroDaApi) {
+                if (token != buscaFuncaoToken || _estado.value.buscaFuncao.trim() != termo) return@launch
+                _estado.update { it.copy(buscandoFuncao = false, sugestoesFuncao = emptyList(), erroBuscaFuncao = mensagemDoErro(e)) }
+            } catch (_: Exception) {
+                if (token != buscaFuncaoToken || _estado.value.buscaFuncao.trim() != termo) return@launch
+                _estado.update { it.copy(buscandoFuncao = false, sugestoesFuncao = emptyList(), erroBuscaFuncao = TextosFuncoesEHorarios.ERRO_GENERICO) }
+            }
+        }
+        buscaFuncaoJob = novoJob
+        return novoJob
+    }
+
     fun escolherPontoBase(opcao: OpcaoDePontoBase) = _estado.update { it.copy(pontoBaseEscolhido = opcao, erro = null) }
 
     fun selecionarDia(dia: Int) {
         if (dia in 0..6) {
-            _estado.update { it.copy(diaSelecionado = dia, erroValidacaoHorario = null) }
+            _estado.update { it.copy(diaSelecionado = dia, erroValidacaoHorario = null, janelaEmEdicao = null) }
         }
+    }
+
+    fun iniciarEdicaoJanela(janela: JanelaDeDisponibilidadeDto) {
+        _estado.update { it.copy(diaSelecionado = janela.diaSemana, janelaEmEdicao = janela, erroValidacaoHorario = null) }
+    }
+
+    fun cancelarEdicaoJanela() {
+        _estado.update { it.copy(janelaEmEdicao = null, erroValidacaoHorario = null) }
+    }
+
+    /** Substitui [original] pela nova faixa validada, mantendo a grade ordenada e sem duplicatas. */
+    fun editarJanela(original: JanelaDeDisponibilidadeDto, diaSemana: Int, inicio: String, fim: String): Boolean {
+        val atual = _estado.value
+        if (original !in atual.disponibilidades) {
+            _estado.update {
+                it.copy(
+                    janelaEmEdicao = if (it.janelaEmEdicao == original) null else it.janelaEmEdicao,
+                    erroValidacaoHorario = null,
+                )
+            }
+            return false
+        }
+        val nova = validarJanela(diaSemana, inicio, fim) ?: return false
+        val jaExiste = atual.disponibilidades.any {
+            it != original && it.diaSemana == nova.diaSemana && it.inicio == nova.inicio && it.fim == nova.fim
+        }
+        if (jaExiste) {
+            _estado.update { it.copy(erroValidacaoHorario = TextosFuncoesEHorarios.ERRO_JANELA_DUPLICADA) }
+            return false
+        }
+        val listaOrdenada = (atual.disponibilidades - original + nova).sortedWith(
+            compareBy({ it.diaSemana }, { converterParaMinutos(it.inicio) }, { converterParaMinutos(it.fim) }),
+        )
+        _estado.update {
+            it.copy(
+                disponibilidades = listaOrdenada,
+                janelaEmEdicao = null,
+                erroValidacaoHorario = null,
+                erro = if (it.precisaDefinirPontoBase) TextosFuncoesEHorarios.ERRO_SEM_PONTO_BASE else null,
+            )
+        }
+        return true
+    }
+
+    private fun validarJanela(diaSemana: Int, inicio: String, fim: String): JanelaDeDisponibilidadeDto? {
+        if (diaSemana !in 0..6) {
+            _estado.update { it.copy(erroValidacaoHorario = TextosFuncoesEHorarios.ERRO_DIA_INVALIDO) }
+            return null
+        }
+        val iniFormatado = padronizarHora(inicio)
+        val fimFormatado = padronizarHora(fim)
+        val regex = Regex("^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$")
+        if (!regex.matches(iniFormatado) || !regex.matches(fimFormatado)) {
+            _estado.update { it.copy(erroValidacaoHorario = TextosFuncoesEHorarios.ERRO_FORMATO_HORA) }
+            return null
+        }
+        if (iniFormatado == fimFormatado) {
+            _estado.update { it.copy(erroValidacaoHorario = TextosFuncoesEHorarios.ERRO_HORARIOS_IGUAIS) }
+            return null
+        }
+        return JanelaDeDisponibilidadeDto(diaSemana = diaSemana, inicio = iniFormatado, fim = fimFormatado)
     }
 
     fun adicionarJanela(diaSemana: Int, inicio: String, fim: String): Boolean {
@@ -171,8 +287,11 @@ class FuncoesEHorariosViewModel(
 
     fun removerJanela(janela: JanelaDeDisponibilidadeDto) {
         _estado.update {
+            val encerrouEdicao = it.janelaEmEdicao == janela
             it.copy(
                 disponibilidades = it.disponibilidades - janela,
+                janelaEmEdicao = if (encerrouEdicao) null else it.janelaEmEdicao,
+                erroValidacaoHorario = if (encerrouEdicao) null else it.erroValidacaoHorario,
                 erro = if (it.precisaDefinirPontoBase) TextosFuncoesEHorarios.ERRO_SEM_PONTO_BASE else null,
             )
         }

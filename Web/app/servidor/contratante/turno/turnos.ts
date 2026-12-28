@@ -81,11 +81,15 @@ export function reaberturaPorAtraso(turno: TurnoDaCasa, agora: Date): { pode: bo
   };
 }
 
-/** Em que pé está a chegada, pelo que o turno diz; quem decide a verificação é o servidor. */
-export function chegadaDo(turno: TurnoDaCasa): "saiu" | "verificada" | "naoVerificada" | "pendente" | "aCaminho" | "aguardando" {
+/**
+ * Em que pé está a chegada, pelo que o turno diz; quem decide a verificação é o servidor. No turno cancelado só vale o que já
+ * foi registrado: sem isso, `null`, porque a casa não espera mais a chegada nem tem presença a confirmar.
+ */
+export function chegadaDo(turno: TurnoDaCasa): "saiu" | "verificada" | "naoVerificada" | "pendente" | "aCaminho" | "aguardando" | null {
   if (turno.checkout_em) return "saiu";
   if (turno.verificacao === "verificado") return "verificada";
   if (turno.verificacao === "nao_verificado") return "naoVerificada";
+  if (turno.estado === "cancelada") return null;
   if (turno.checkin_em) return "pendente";
   return turno.a_caminho_em ? "aCaminho" : "aguardando";
 }

@@ -67,7 +67,7 @@ export function InicioPublico({ condicoes }: { condicoes: CondicoesPublicas }) {
           {t.iphoneAcao}
         </a>
       ) : null}
-      <RodapePublico linkDaAppStore={condicoes.linkDaAppStore} />
+      <RodapePublico condicoes={condicoes} />
     </main>
   );
 }

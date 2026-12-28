@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -43,7 +44,11 @@ import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
+import br.com.frila.core.dominio.modelo.ConteudoDenunciado
 import br.com.frila.core.dominio.modelo.MotivoDenuncia
+import br.com.frila.core.dominio.modelo.PapelDeQuemAvisa
+import br.com.frila.core.dominio.modelo.PareceMenor
+import br.com.frila.core.dominio.modelo.RepresentacaoDeQuemAvisa
 import br.com.frila.core.dominio.modelo.TipoDeAlvo
 import br.com.frila.core.rede.ProtocoloDto
 
@@ -57,6 +62,7 @@ fun TelaDenuncia(
     alvoTipo: TipoDeAlvo = TipoDeAlvo.PROFISSIONAL,
 ) {
     val estado by viewModel.estado.collectAsState()
+    LaunchedEffect(viewModel) { viewModel.acompanharRecursos() }
     ConteudoDenuncia(
         estado = estado,
         associadaAoTurno = viewModel.associadaAoTurno,
@@ -66,6 +72,7 @@ fun TelaDenuncia(
         aoEscolherMotivo = viewModel::escolherMotivo,
         aoEditarRelato = viewModel::editarRelato,
         aoEnviar = { viewModel.enviarDenuncia() },
+        aoResponder = viewModel::responder,
         aoAbrirBloqueio = viewModel::abrirDialogoBloqueio,
         aoCancelarBloqueio = viewModel::cancelarBloqueio,
         aoConfirmarBloqueio = { viewModel.confirmarBloqueio() },
@@ -101,7 +108,9 @@ fun ConteudoDenuncia(
     aoLigar: (numero: String) -> Unit,
     modifier: Modifier = Modifier,
     alvoTipo: TipoDeAlvo = TipoDeAlvo.PROFISSIONAL,
+    aoResponder: ((RespostasUrgentes) -> RespostasUrgentes) -> Unit = {},
 ) {
+    ProtegerNosRecentes()
     val protocolo = estado.protocolo
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -133,7 +142,8 @@ fun ConteudoDenuncia(
                             mensagem = TextosSuporte.DUVIDA_DENUNCIA_MUDOU,
                         )
                     }
-                    estado.erroDenuncia?.let { mensagem ->
+                    val falta = TextosDenunciaUrgente.FALTAM_TITULO.takeIf { estado.faltam.isNotEmpty() }
+                    (estado.erroDenuncia ?: falta)?.let { mensagem ->
                         MensagemJuntoAoBotao(
                             texto = mensagem,
                             modifier = Modifier.semantics {
@@ -165,7 +175,7 @@ fun ConteudoDenuncia(
             Emergencia(aoLigar)
 
             if (protocolo != null) {
-                DenunciaEnviada(protocolo = protocolo)
+                DenunciaEnviada(protocolo = protocolo, frasesDaUrgente = estado.frasesDaUrgente, equipeAvisada = estado.equipeAvisada)
             } else {
                 FormularioDenuncia(
                     estado = estado,
@@ -175,6 +185,7 @@ fun ConteudoDenuncia(
                     aoMarcarSobreAFoto = aoMarcarSobreAFoto,
                     aoEscolherMotivo = aoEscolherMotivo,
                     aoEditarRelato = aoEditarRelato,
+                    aoResponder = aoResponder,
                 )
             }
 
@@ -185,7 +196,8 @@ fun ConteudoDenuncia(
     if (estado.dialogoBloqueioAberto) {
         DialogoDeConfirmacao(
             titulo = TextosSuporte.BLOQUEIO_TITULO,
-            mensagem = TextosSuporte.efeitoBloqueio(alvoTipo),
+            mensagem = TextosSuporte.efeitoBloqueio(alvoTipo, estado.regraNoDialogo),
+            comRegraDoBloqueio = estado.regraNoDialogo,
             textoConfirmar = TextosSuporte.BLOQUEIO_CONFIRMAR,
             aoConfirmar = aoConfirmarBloqueio,
             textoCancelar = TextosSuporte.CANCELAR,
@@ -222,19 +234,21 @@ private fun FormularioDenuncia(
     aoMarcarSobreAFoto: (Boolean) -> Unit,
     aoEscolherMotivo: (MotivoDenuncia) -> Unit,
     aoEditarRelato: (String) -> Unit,
+    aoResponder: ((RespostasUrgentes) -> RespostasUrgentes) -> Unit,
 ) {
+    val motivoUrgente = estado.motivo?.takeIf { it.urgente && estado.urgente != null }
+    // Chegando com a tela aberta, os dois motivos e as perguntas deles vão depois de tudo, sem deslocar o campo em uso.
+    val tardios = estado.urgente?.noFim == true
     Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.grupo)) {
         FrilaGrupoDeLinhas(titulo = TextosSuporte.SECAO_MOTIVO) {
-            MotivoDenuncia.entries.forEach { motivo ->
-                linha {
-                    FrilaLinhaDeOpcao(
-                        titulo = TextosSuporte.nome(motivo),
-                        marcada = estado.motivo == motivo,
-                        aoClicar = { aoEscolherMotivo(motivo) },
-                        habilitada = !estado.enviando,
-                    )
-                }
+            val motivos = if (tardios) MotivoDenuncia.COMUNS else estado.urgente?.let { MotivoDenuncia.URGENTES + MotivoDenuncia.COMUNS } ?: MotivoDenuncia.COMUNS
+            motivos.forEach { motivo ->
+                linha { LinhaDoMotivo(estado, motivo, aoEscolherMotivo) }
             }
+        }
+
+        if (motivoUrgente != null && !tardios) {
+            PerguntasDaUrgente(estado = estado, motivo = motivoUrgente, aoResponder = aoResponder)
         }
 
         CampoDeTexto(
@@ -247,8 +261,15 @@ private fun FormularioDenuncia(
             apoio = if (estado.relatoValido) TextosSuporte.RELATO_VALIDO else TextosSuporte.RELATO_DICA,
         )
 
-        if (podeDenunciarFoto) {
+        if (!tardios && motivoUrgente != null && estado.respostas.conteudo == ConteudoDenunciado.RECADO_CHAMADA) {
+            Text(TextosDenunciaUrgente.POUCA_GENTE, style = FrilaTipo.nome, color = FrilaTema.cores.tinta)
+        }
+
+        if (podeDenunciarFoto && motivoUrgente == null) {
             InterruptorSobreAFoto(ligado = estado.sobreAFoto, editavel = !estado.enviando, aoMudar = aoMarcarSobreAFoto)
+            if (estado.sobreAFoto && estado.urgente != null) {
+                PerguntaDaIdade(estado = estado, aoResponder = aoResponder)
+            }
         }
 
         if (associadaAoTurno || associadaAChamada) {
@@ -261,6 +282,119 @@ private fun FormularioDenuncia(
                 }
             }
         }
+        if (tardios) {
+            FrilaGrupoDeLinhas {
+                MotivoDenuncia.URGENTES.forEach { motivo -> linha { LinhaDoMotivo(estado, motivo, aoEscolherMotivo) } }
+            }
+            if (motivoUrgente != null) {
+                PerguntasDaUrgente(estado = estado, motivo = motivoUrgente, aoResponder = aoResponder)
+                if (estado.respostas.conteudo == ConteudoDenunciado.RECADO_CHAMADA) {
+                    Text(TextosDenunciaUrgente.POUCA_GENTE, style = FrilaTipo.nome, color = FrilaTema.cores.tinta)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LinhaDoMotivo(estado: EstadoDenuncia, motivo: MotivoDenuncia, aoEscolher: (MotivoDenuncia) -> Unit) {
+    FrilaLinhaDeOpcao(
+        titulo = TextosSuporte.nome(motivo),
+        marcada = estado.motivo == motivo,
+        aoClicar = { aoEscolher(motivo) },
+        habilitada = !estado.enviando,
+    )
+}
+
+@Composable
+private fun PerguntasDaUrgente(
+    estado: EstadoDenuncia,
+    motivo: MotivoDenuncia,
+    aoResponder: ((RespostasUrgentes) -> RespostasUrgentes) -> Unit,
+) {
+    val perguntas = estado.urgente ?: return
+    val respostas = estado.respostas
+    val intimo = motivo == MotivoDenuncia.CONTEUDO_INTIMO
+    val editavel = !estado.enviando
+    fun erro(falta: FaltaNaUrgente, texto: String) = texto.takeIf { falta in estado.faltam }
+
+    GrupoDeOpcoes(
+        titulo = TextosDenunciaUrgente.O_QUE,
+        opcoes = perguntas.opcoes,
+        rotulo = TextosDenunciaUrgente::conteudo,
+        marcada = respostas.conteudo,
+        editavel = editavel,
+        erro = erro(FaltaNaUrgente.CONTEUDO, TextosDenunciaUrgente.FALTA_CONTEUDO),
+        aoEscolher = { escolha -> aoResponder { it.copy(conteudo = escolha) } },
+    )
+    GrupoDeOpcoes(
+        titulo = if (intimo) TextosDenunciaUrgente.QUEM_E else TextosDenunciaUrgente.SOBRE_VOCE,
+        opcoes = PapelDeQuemAvisa.entries,
+        rotulo = if (intimo) TextosDenunciaUrgente::papelNoIntimo else TextosDenunciaUrgente::papelNaViolencia,
+        marcada = respostas.papel(motivo),
+        editavel = editavel,
+        erro = erro(FaltaNaUrgente.PAPEL, TextosDenunciaUrgente.FALTA_PAPEL),
+        aoEscolher = { escolha ->
+            aoResponder { if (intimo) it.copy(papelNoIntimo = escolha) else it.copy(papelNaViolencia = escolha) }
+        },
+    )
+    if (respostas.papel(motivo) == PapelDeQuemAvisa.REPRESENTANTE) {
+        GrupoDeOpcoes(
+            titulo = TextosDenunciaUrgente.COMO_REPRESENTA,
+            opcoes = RepresentacaoDeQuemAvisa.entries,
+            rotulo = TextosDenunciaUrgente::representacao,
+            marcada = respostas.representacao(motivo),
+            editavel = editavel,
+            erro = erro(FaltaNaUrgente.REPRESENTACAO, TextosDenunciaUrgente.FALTA_REPRESENTACAO),
+            aoEscolher = { escolha ->
+                aoResponder { if (intimo) it.copy(representacaoNoIntimo = escolha) else it.copy(representacaoNaViolencia = escolha) }
+            },
+        )
+    }
+    PerguntaDaIdade(estado = estado, aoResponder = aoResponder)
+}
+
+@Composable
+private fun PerguntaDaIdade(estado: EstadoDenuncia, aoResponder: ((RespostasUrgentes) -> RespostasUrgentes) -> Unit) {
+    GrupoDeOpcoes(
+        titulo = TextosDenunciaUrgente.IDADE,
+        opcoes = PareceMenor.entries,
+        rotulo = TextosDenunciaUrgente::idade,
+        marcada = estado.respostas.pareceMenor,
+        editavel = !estado.enviando,
+        ajuda = TextosDenunciaUrgente.AJUDA_DA_IDADE,
+        aoEscolher = { escolha -> aoResponder { it.copy(pareceMenor = escolha) } },
+    )
+}
+
+@Composable
+private fun <T> GrupoDeOpcoes(
+    titulo: String,
+    opcoes: List<T>,
+    rotulo: (T) -> String,
+    marcada: T?,
+    editavel: Boolean,
+    aoEscolher: (T) -> Unit,
+    ajuda: String? = null,
+    erro: String? = null,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.junto)) {
+        // A pergunta vai fora do título de seção do grupo, para sair por inteiro e sem caixa alta.
+        Text(titulo, style = FrilaTipo.nome, color = FrilaTema.cores.tinta, modifier = Modifier.semantics { heading() })
+        ajuda?.let { Text(it, style = FrilaTipo.apoio, color = FrilaTema.cores.tintaSuave) }
+        FrilaGrupoDeLinhas {
+            opcoes.forEach { opcao ->
+                linha {
+                    FrilaLinhaDeOpcao(
+                        titulo = rotulo(opcao),
+                        marcada = marcada == opcao,
+                        aoClicar = { aoEscolher(opcao) },
+                        habilitada = editavel,
+                    )
+                }
+            }
+        }
+        erro?.let { MensagemJuntoAoBotao(texto = it) }
     }
 }
 
@@ -285,7 +419,7 @@ private fun InterruptorSobreAFoto(ligado: Boolean, editavel: Boolean, aoMudar: (
 }
 
 @Composable
-private fun DenunciaEnviada(protocolo: ProtocoloDto) {
+private fun DenunciaEnviada(protocolo: ProtocoloDto, frasesDaUrgente: List<String>?, equipeAvisada: Boolean) {
     val cores = FrilaTema.cores
     CartaoFrila(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
@@ -298,6 +432,13 @@ private fun DenunciaEnviada(protocolo: ProtocoloDto) {
                     liveRegion = LiveRegionMode.Polite
                 },
             )
+            if (frasesDaUrgente != null) {
+                frasesDaUrgente.forEach { Text(text = it, style = FrilaTipo.corpo, color = cores.tinta) }
+                return@Column
+            }
+            if (equipeAvisada) {
+                Text(text = TextosDenunciaUrgente.A_EQUIPE_JA_SABE, style = FrilaTipo.corpo, color = cores.tinta)
+            }
             Text(
                 text = "${TextosSuporte.PROTOCOLO}: #${protocolo.protocoloCurto}",
                 style = FrilaTipo.corpo,

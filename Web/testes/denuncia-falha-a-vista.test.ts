@@ -12,7 +12,7 @@ import { criarJanela, No } from "./dom-minimo";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock("cloudflare:workers", () => ({ env: {} }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, avisoDoBloqueioLigado: () => false, vagaNaDenunciaLigada: () => false }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, vagaNaDenunciaLigada: () => false }));
 const CHAVE = "3f2e1d0c-9b8a-4765-8432-10fedcba9876";
 const loaderData = { alvo: "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d", turno: null, casa: null, chave: CHAVE, marcados: { turnos: [], completa: true } };
 const falha = (erro: string, protocolo: string | null = null) => ({ protocolo, prazoRespostaAte: null, bloqueada: false, erro, chave: CHAVE, bloqueioPendente: protocolo !== null });

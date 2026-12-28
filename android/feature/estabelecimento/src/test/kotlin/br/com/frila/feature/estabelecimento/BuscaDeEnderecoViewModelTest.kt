@@ -25,7 +25,7 @@ class BuscaDeEnderecoViewModelTest {
         }
     }
 
-    private val asaSul = EnderecoEncontrado("CLS 408, Asa Sul, Brasília", -15.8150, -47.9150, "Plano Piloto")
+    private val asaSul = EnderecoEncontrado("CLS 408, Asa Sul, Brasília", -15.8150, -47.9150, "Plano Piloto", cidade = "Brasília", area = "DF", codigoDoPais = "BR")
     private val semRegiao = EnderecoEncontrado("Rua 1, Cidade Tal", -15.9, -47.9, null)
 
     private fun viewModel(buscador: BuscadorDeEndereco?) = CadastroEstabelecimentoViewModel(

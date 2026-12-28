@@ -1,5 +1,7 @@
 package br.com.frila.feature.turnos
 
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -36,6 +38,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -348,6 +351,40 @@ class TelaOcorrenciaTest {
             compose.onNodeWithText(MotivoOcorrencia.OUTRO.descricao).performScrollTo().performClick()
             compose.waitForIdle()
             compose.onNodeWithText("Envie de novo por esta tela, sem sair: assim não abre dois chamados.").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `copiar dados na confirmacao grava assunto e corpo no clipboard e avisa usuario`() {
+        runBlocking {
+            val viewModel = criarViewModel()
+            val contexto = RuntimeEnvironment.getApplication()
+            val clipboard = contexto.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+
+            compose.setContent {
+                FrilaTheme {
+                    TelaOcorrencia(
+                        viewModel = viewModel,
+                        emailDeSuporte = "suporte@exemplo.test",
+                    )
+                }
+            }
+
+            compose.onNodeWithText(MotivoOcorrencia.OUTRO.descricao).performClick()
+            viewModel.atualizarRelato("Relato para copiar.")
+            viewModel.enviar()?.join()
+            compose.waitForIdle()
+
+            compose.onNodeWithText(TextosOcorrencia.DADOS_COPIADOS).assertDoesNotExist()
+            compose.onNodeWithText(TextosOcorrencia.COPIAR_DADOS).performScrollTo().performClick()
+            compose.waitForIdle()
+
+            compose.onNodeWithText(TextosOcorrencia.DADOS_COPIADOS).assertIsDisplayed()
+            val copiado = clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+            assertTrue(copiado.contains("Para: suporte@exemplo.test"))
+            assertTrue(copiado.contains("Assunto: Ocorrência no turno · protocolo #6F1C2A4E"))
+            assertTrue(copiado.contains("- ID: turno-123"))
+            assertTrue(copiado.contains("Relato para copiar."))
         }
     }
 }

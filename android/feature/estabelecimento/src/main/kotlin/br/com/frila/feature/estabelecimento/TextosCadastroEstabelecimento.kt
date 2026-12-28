@@ -32,6 +32,12 @@ object TextosCadastroEstabelecimento {
     const val REGIAO = "Região Administrativa"
     const val REGIAO_SELECIONAR = "Selecione a Região Administrativa"
     const val REGIAO_AJUDA = "A Região Administrativa do DF onde o estabelecimento fica. Ex.: Plano Piloto, Águas Claras, Taguatinga."
+    /** Igual a `TextosDeCobertura.estabelecimento` do iOS (`AvisoForaDoDF.swift`): cadastro fora do DF bloqueado. */
+    const val AVISO_FORA_DO_DF =
+        "Este endereço fica fora do Distrito Federal. Por enquanto, o Frila atende apenas o Distrito Federal, então não é possível concluir o cadastro fora do DF."
+    /** Igual a `TextosDeCobertura.coberturaNaoConfirmada` do iOS (`AvisoForaDoDF.swift`): fail-closed sem UF confiável. */
+    const val ERRO_COBERTURA_NAO_CONFIRMADA =
+        "Não foi possível confirmar se este endereço fica no Distrito Federal. Busque o endereço pela lista ou tente novamente com conexão."
     const val PONTO = "Ponto do estabelecimento"
     const val PONTO_NAO_MARCADO = "Ponto ainda não marcado. Ele sai do endereço que você escolher na busca."
     const val PONTO_MARCADO = "Ponto marcado em: %s"

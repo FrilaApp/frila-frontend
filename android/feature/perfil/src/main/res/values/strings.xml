@@ -8,6 +8,13 @@
     <string name="funcoes_horarios_secao_disponibilidade">Disponibilidade semanal</string>
     <string name="funcoes_horarios_dica_disponibilidade">Adicione faixas de horário para cada dia da semana em que pode trabalhar:</string>
     <string name="funcoes_horarios_adicionar_horario">Adicionar horário</string>
+    <string name="funcoes_horarios_salvar_horario">Salvar horário</string>
+    <string name="funcoes_horarios_cancelar_edicao">Cancelar edição</string>
+    <string name="funcoes_horarios_editar_horario">Editar</string>
+    <string name="funcoes_horarios_buscar_funcao">Buscar função ou sinônimo</string>
+    <string name="funcoes_horarios_botao_buscar_funcao">Buscar por sinônimo</string>
+    <string name="funcoes_horarios_buscando_funcao">Buscando funções…</string>
+    <string name="funcoes_horarios_sem_funcao_encontrada">Nenhuma função encontrada para esta busca.</string>
     <string name="funcoes_horarios_remover_horario">Remover</string>
     <string name="funcoes_horarios_sem_horarios">Sem horários definidos para este dia (livre).</string>
     <string name="funcoes_horarios_inicio">Início</string>
@@ -54,6 +61,13 @@
     <string name="por_que_recebo_vagas_secao_equipes">Equipes de confiança</string>
     <string name="por_que_recebo_vagas_equipes_explicacao">As vagas destes estabelecimentos chegam mesmo além da distância máxima, desde que a função e os horários batam.</string>
     <string name="por_que_recebo_vagas_sem_equipes">Você ainda não faz parte da equipe de confiança de nenhum estabelecimento.</string>
+    <string name="por_que_recebo_vagas_sair">Sair</string>
+    <string name="por_que_recebo_vagas_saindo">Saindo…</string>
+    <string name="por_que_recebo_vagas_sair_da_equipe_de">Sair da equipe de %s</string>
+    <string name="por_que_recebo_vagas_pergunta_saida">Sair da equipe de %s?</string>
+    <string name="por_que_recebo_vagas_aviso_saida">As vagas desta casa deixam de chegar além da sua distância máxima. A casa não é avisada e não há penalidade. Para voltar, ela precisa incluir você de novo.</string>
+    <string name="por_que_recebo_vagas_confirmar_saida">Sair da equipe</string>
+    <string name="por_que_recebo_vagas_cancelar">Cancelar</string>
     <string name="por_que_recebo_vagas_secao_frequencia">Frequência</string>
     <string name="por_que_recebo_vagas_frequencia">No máximo uma notificação a cada %d minutos.</string>
     <string name="por_que_recebo_vagas_vazio_titulo">Nenhum critério cadastrado</string>

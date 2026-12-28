@@ -388,7 +388,7 @@ class EntradaComSenhaViewModel(
     companion object {
         const val TTL_OAUTH_MILLIS = 600_000L // 10 minutos
         const val MENSAGEM_CREDENCIAIS_NEUTRA =
-            "E-mail ou senha incorretos. Confira os dados ou defina uma senha para sua conta."
+            "E-mail ou senha incorretos. Confira os dados ou toque em \"Esqueci minha senha\"."
         const val MENSAGEM_CONFLITO_IDENTIDADE =
             "Esta conta social não pôde ser vinculada automaticamente. Entre com seu e-mail e senha."
         const val MENSAGEM_ERRO_SOCIAL_PADRAO =

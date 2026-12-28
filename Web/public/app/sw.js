@@ -4,7 +4,7 @@
 // - Sem rede numa navegação dentro de /app, mostra a página guardada.
 // O domínio é dividido com o site: só mexe nos caches com os prefixos abaixo.
 const PREFIXOS = ["frila-casca-", "frila-aviso-"];
-const CACHE = "frila-casca-v2";
+const CACHE = "frila-casca-v3";
 const SEM_CONEXAO = "/app/sem-conexao";
 const TEXTO_NEUTRO = "/app/avisos/texto-neutro";
 

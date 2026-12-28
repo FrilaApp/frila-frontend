@@ -25,6 +25,8 @@ data class EstadoBloqueioDeAlvo(
     val bloqueado: Boolean = false,
     val erro: String? = null,
     val respostaPerdida: Boolean = false,
+    /** A frase da regra está no diálogo aberto (ou estava no que foi confirmado). */
+    val regraNoDialogo: Boolean = false,
 )
 
 /**
@@ -39,6 +41,8 @@ class BloqueioDeAlvoViewModel(
     /** O que a sessão já bloqueou (I1PonzKJ): a tela abre sabendo se este alvo já foi bloqueado. `null` ignora. */
     private val bloqueios: BloqueiosDaSessao? = null,
     escopo: CoroutineScope? = null,
+    /** Só com `recursos.aceite_do_bloqueio`: a confirmação mostra a frase da regra, e o bloqueio leva a versão dela. */
+    private val bloquearComRegra: (suspend (alvoTipo: String, alvoId: String) -> BloqueioDto)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -59,7 +63,11 @@ class BloqueioDeAlvoViewModel(
 
     fun abrirDialogo() {
         _estado.update {
-            if (it.bloqueado || it.bloqueando) it else it.copy(dialogoAberto = true, erro = null, respostaPerdida = false)
+            if (it.bloqueado || it.bloqueando) {
+                it
+            } else {
+                it.copy(dialogoAberto = true, regraNoDialogo = bloquearComRegra != null, erro = null, respostaPerdida = false)
+            }
         }
     }
 
@@ -74,7 +82,8 @@ class BloqueioDeAlvoViewModel(
         _estado.update { it.copy(dialogoAberto = false, bloqueando = true, erro = null, respostaPerdida = false) }
         return escopoDeTrabalho.launch {
             try {
-                bloquear(alvoTipo.chave, alvoId)
+                val pedir = bloquearComRegra?.takeIf { atual.regraNoDialogo } ?: bloquear
+                pedir(alvoTipo.chave, alvoId)
                 _estado.update { it.copy(bloqueando = false, bloqueado = true) }
             } catch (_: TimeoutCancellationException) {
                 _estado.update { it.copy(bloqueando = false, respostaPerdida = true, erro = null) }

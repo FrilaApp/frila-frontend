@@ -25,7 +25,8 @@ export const profissional = {
     distanciaDaVaga: "a {distancia}",
     // Mesma frase do Android (DistanciaDaVaga.kt): com endereco_liberado = false (casa sem CNPJ), nunca dizer só "até X km".
     distanciaAteCentroDaRegiao: "até {distancia} do centro da região",
-    posicoes: "{n} lugar(es)",
+    posicoesUm: "1 lugar",
+    posicoes: "{n} lugares",
     urgencia: "Entra quem aceitar primeiro",
     selecao: "A casa escolhe entre os candidatos",
     semPontoBase: "Para ver as vagas por distância, cadastre o seu ponto base no app do Frila.",
@@ -269,7 +270,7 @@ export const profissional = {
     },
     verPerfil: "Meu perfil",
   },
-  // Foto de perfil: as frases do iPhone (TextosFotoDePerfil), sem "nova análise", que a web ainda não pede.
+  // Foto de perfil: as frases do iPhone (TextosFotoDePerfil).
   foto: {
     link: "Foto de perfil",
     tituloDaAba: "Foto de perfil · Frila",
@@ -296,6 +297,13 @@ export const profissional = {
       nao_e_pessoa_ou_servico: "A foto precisa mostrar você. Logos, desenhos e paisagens não servem como foto de perfil.",
       nao_analisada: "Não conseguimos analisar agora. Tente de novo.",
     },
+    pedirNovaAnalise: "Pedir nova análise",
+    pedindoNovaAnalise: "Pedindo…",
+    novaAnalisePedida: "Nova análise pedida.",
+    // Só com o botão à vista; o iPhone diz o mesmo.
+    naoPublicadaComNovaAnalise: "Não conseguimos analisar sua foto agora. Peça uma nova análise ou tente outra foto.",
+    // Sem o botão (já pedida, ou o arquivo saiu), o caminho é o suporte. Não promete revisão por pessoa (contrato 0.2.54).
+    falarComSuporte: "Se achar que houve engano, escreva para suporte@frilabr.com.",
     guardada: "Foto guardada",
     recursoDesligadoComFoto:
       "Fotos de perfil estão indisponíveis por enquanto. Sua foto fica guardada, e você pode removê-la quando quiser.",
@@ -322,6 +330,8 @@ export const profissional = {
       metadados: "Essa foto ainda leva dados escondidos, como a localização, e não foi enviada. Tente outra foto.",
       dimensoes: "Essa foto passou do tamanho máximo e não foi enviada. Tente outra foto.",
       recusada_pelo_servidor: "Essa foto não pôde ser enviada. Tente outra foto.",
+      nao_cabe: "Não dá mais para pedir nova análise dessa foto.",
+      mudou: "Sua foto mudou desde que esta tela abriu. Nada foi pedido: confira a foto antes de pedir a análise.",
       recurso_desligado: "Fotos de perfil estão indisponíveis por enquanto. Quando voltarem, você poderá enviar a sua.",
       envio_indisponivel: "Por enquanto, não dá para enviar foto pela web.",
       nao_gravada: "A foto não foi gravada. Escolha a foto de novo.",

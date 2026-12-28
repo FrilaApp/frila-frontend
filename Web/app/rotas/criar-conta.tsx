@@ -145,7 +145,7 @@ export default function CriarConta({ actionData }: Route.ComponentProps) {
           titulo={textos.criarConta.tituloDoCodigo}
           descricao={
             <>
-              {textos.criarConta.corpoDoCodigo} <strong className="break-all text-tinta">{estado.email}</strong>.
+              {textos.criarConta.corpoDoCodigo} <strong className="wrap-anywhere text-tinta">{estado.email}</strong>.
             </>
           }
           email={estado.email}

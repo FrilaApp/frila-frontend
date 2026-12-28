@@ -13,23 +13,58 @@ import java.util.Locale
  * ela, um retângulo que envolve o DF. O retângulo é folgado de propósito e inclui um pedaço do Entorno em Goiás, então um ponto
  * de fora pode passar por dentro. O aviso é informativo: nunca impede o cadastro nem decide quem recebe vaga (isso é do servidor).
  */
+/**
+ * Resultado da classificação de cobertura para fluxos que exigem confirmação do Distrito Federal
+ * (ex.: cadastro de estabelecimento). Sem unidade federativa confiável dentro do retângulo folgado,
+ * devolve [INDETERMINADO] para que o fluxo resolva via geocodificação reversa ou falhe fechado.
+ */
+enum class ClassificacaoCoberturaDF {
+    DENTRO_DO_DF,
+    FORA_DO_DF,
+    INDETERMINADO,
+}
+
 object CoberturaDoDF {
     /** Retângulo que envolve o Distrito Federal (limites do GDF, com folga de cerca de 1 km). */
     internal val LATITUDES = -16.06..-15.49
     internal val LONGITUDES = -48.30..-47.29
 
     /**
+     * Classifica o ponto em [ClassificacaoCoberturaDF.DENTRO_DO_DF], [ClassificacaoCoberturaDF.FORA_DO_DF]
+     * ou [ClassificacaoCoberturaDF.INDETERMINADO].
+     *
+     * Sem [area] (UF) confiável, um ponto dentro do retângulo folgado do DF (que inclui o Entorno em GO)
+     * nunca é promovido a [ClassificacaoCoberturaDF.DENTRO_DO_DF]: retorna [ClassificacaoCoberturaDF.INDETERMINADO].
+     */
+    fun classificar(
+        latitude: Double,
+        longitude: Double,
+        area: String? = null,
+        codigoDoPais: String? = null,
+    ): ClassificacaoCoberturaDF {
+        val pais = codigoDoPais?.trim()?.uppercase(Locale.ROOT)
+        if (!pais.isNullOrEmpty() && pais != "BR") return ClassificacaoCoberturaDF.FORA_DO_DF
+        val uf = normalizar(area)
+        if (!uf.isNullOrEmpty()) {
+            return if (uf in NOMES_DO_DF) ClassificacaoCoberturaDF.DENTRO_DO_DF else ClassificacaoCoberturaDF.FORA_DO_DF
+        }
+        return if (latitude in LATITUDES && longitude in LONGITUDES) {
+            ClassificacaoCoberturaDF.INDETERMINADO
+        } else {
+            ClassificacaoCoberturaDF.FORA_DO_DF
+        }
+    }
+
+    fun classificar(coordenada: Coordenada, area: String? = null, codigoDoPais: String? = null): ClassificacaoCoberturaDF =
+        classificar(coordenada.latitude, coordenada.longitude, area, codigoDoPais)
+
+    /**
      * `true` quando o ponto está fora do Distrito Federal. [area] é a unidade federativa como o geocodificador a devolveu
      * ("DF", "Distrito Federal", "Federal District", "GO"…) e, quando vem, vale mais que o retângulo; [codigoDoPais] é o código
      * ISO do país ("BR"…), quando o geocodificador o traz.
      */
-    fun estaForaDoDF(latitude: Double, longitude: Double, area: String? = null, codigoDoPais: String? = null): Boolean {
-        val pais = codigoDoPais?.trim()?.uppercase(Locale.ROOT)
-        if (!pais.isNullOrEmpty() && pais != "BR") return true
-        val uf = normalizar(area)
-        if (!uf.isNullOrEmpty()) return uf !in NOMES_DO_DF
-        return !(latitude in LATITUDES && longitude in LONGITUDES)
-    }
+    fun estaForaDoDF(latitude: Double, longitude: Double, area: String? = null, codigoDoPais: String? = null): Boolean =
+        classificar(latitude, longitude, area, codigoDoPais) == ClassificacaoCoberturaDF.FORA_DO_DF
 
     fun estaForaDoDF(coordenada: Coordenada, area: String? = null, codigoDoPais: String? = null): Boolean =
         estaForaDoDF(coordenada.latitude, coordenada.longitude, area, codigoDoPais)

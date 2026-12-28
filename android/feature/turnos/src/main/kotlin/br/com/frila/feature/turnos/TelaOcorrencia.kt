@@ -17,6 +17,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import br.com.frila.core.designsystem.componentes.AvisoFrila
 import br.com.frila.core.designsystem.componentes.BotaoPrimario
@@ -26,6 +29,7 @@ import br.com.frila.core.designsystem.componentes.CanaisDoLigue180
 import br.com.frila.core.designsystem.componentes.FrilaBarraDeTopo
 import br.com.frila.core.designsystem.componentes.FrilaGrupoDeLinhas
 import br.com.frila.core.designsystem.componentes.FrilaLinhaDeOpcao
+import br.com.frila.core.designsystem.componentes.MensagemJuntoAoBotao
 import br.com.frila.core.designsystem.componentes.RodapeAncorado
 import br.com.frila.core.designsystem.componentes.TituloDaTela
 import br.com.frila.core.designsystem.componentes.TomAviso
@@ -58,6 +62,7 @@ fun TelaOcorrencia(
 
     when (estado.status) {
         StatusOcorrencia.SUCESSO -> ConfirmacaoDeOcorrencia(
+            turnoId = viewModel.turnoId,
             pedido = PedidoDeEmailDeSuporte(
                 protocoloCurto = estado.protocolo?.ocorrenciaId?.take(8)?.replace("-", "")?.uppercase() ?: "",
                 motivo = estado.motivo,
@@ -157,6 +162,7 @@ private fun FormularioDeOcorrencia(
 
 @Composable
 private fun ConfirmacaoDeOcorrencia(
+    turnoId: String,
     pedido: PedidoDeEmailDeSuporte,
     emailDeSuporte: String,
     aoAbrirEmailDeSuporte: (PedidoDeEmailDeSuporte) -> Boolean,
@@ -165,6 +171,8 @@ private fun ConfirmacaoDeOcorrencia(
 ) {
     // Sem app de e-mail, o relato só existe aqui: a tela diz, mantém o texto selecionável e deixa tentar de novo.
     var emailFalhou by rememberSaveable { mutableStateOf(false) }
+    var dadosCopiados by rememberSaveable { mutableStateOf(false) }
+    val areaDeTransferencia = LocalClipboardManager.current
     val protocoloCurto = pedido.protocoloCurto
     Scaffold(
         modifier = modifier,
@@ -207,6 +215,23 @@ private fun ConfirmacaoDeOcorrencia(
                     }
                 }
             }
+            if (dadosCopiados) {
+                MensagemJuntoAoBotao(
+                    texto = TextosOcorrencia.DADOS_COPIADOS,
+                    modifier = Modifier.testTag(TextosOcorrencia.TAG_DADOS_COPIADOS),
+                )
+            }
+            BotaoSecundario(
+                texto = TextosOcorrencia.COPIAR_DADOS,
+                aoClicar = {
+                    val conteudo = textoParaCopiarDoEmailDeSuporte(emailDeSuporte, turnoId, pedido)
+                    areaDeTransferencia.setText(AnnotatedString(conteudo))
+                    dadosCopiados = true
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(TextosOcorrencia.TAG_COPIAR_DADOS),
+            )
         }
     }
 }

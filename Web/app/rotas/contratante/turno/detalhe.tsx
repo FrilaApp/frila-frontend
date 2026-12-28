@@ -8,7 +8,8 @@ import { avaliarOProfissional } from "../../../servidor/contratante/turno/avalia
 import { confirmarPresenca, gerarCodigo, reabrirPorAtraso } from "../../../servidor/contratante/turno/presenca";
 import { buscaEncerradaNaVaga } from "../../../servidor/contratante/painel";
 import { casaDaTela, chegadaDo, listarMinhasCasas, listarTurnosDaCasa, reaberturaPorAtraso } from "../../../servidor/contratante/turno/turnos";
-import { apiDoUsuario, avisoDoBloqueioLigado, pararDeProcurarLigado } from "../../../servidor/deste-ambiente";
+import { aceiteDoBloqueioLigado } from "../../../servidor/configuracao";
+import { apiDoUsuario, pararDeProcurarLigado } from "../../../servidor/deste-ambiente";
 import { registrarEvento } from "../../../servidor/eventos";
 import { exigirSessao } from "../../../servidor/guarda";
 import { formatarPeriodo, formatarValor } from "../../../servidor/profissional/formato";
@@ -43,8 +44,9 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
   const presencaPendente = turno.estado !== "cancelada" && turno.checkin_em !== null && turno.verificacao === "pendente";
   // A tolerância é do servidor (422 antes dela); a tela só não oferece o botão antes da hora.
   const atraso = reaberturaPorAtraso(turno, new Date());
-  // Nasce junto com o aviso do bloqueio, que leva para cá, e atrás da mesma chave.
-  const podeCancelar = avisoDoBloqueioLigado() && turno.estado === "confirmada" && turno.checkin_em === null && Date.now() < Date.parse(turno.vaga.inicio_em);
+  // Nasce junto com o aviso do bloqueio, que leva para cá, e atrás do mesmo recurso.
+  const podeCancelar =
+    turno.estado === "confirmada" && turno.checkin_em === null && Date.now() < Date.parse(turno.vaga.inicio_em) && (await aceiteDoBloqueioLigado(api));
   // Só para não prometer que o lugar reabre: quem não vai ver essas frases não paga a leitura.
   const buscaEncerrada = !pararDeProcurarLigado() || !(podeCancelar || atraso.pode) ? false : await buscaEncerradaNaVaga(api, casa.id, turno.vaga);
   // Não deu para saber se a busca parou: a tela não promete que o lugar reabre.
@@ -108,8 +110,8 @@ export async function action({ context, request }: Route.ActionArgs) {
   }
   if (intencao === "cancelar") {
     const motivo = String(formulario.get("motivo") ?? "");
-    // Esconder o botão não basta: sem a chave, o envio feito à mão também não cancela.
-    if (!avisoDoBloqueioLigado()) return { cancelamento: "indisponivel" as const };
+    // Esconder o botão não basta: sem o recurso, o envio feito à mão também não cancela.
+    if (!(await aceiteDoBloqueioLigado(api))) return { cancelamento: "indisponivel" as const };
     // A mesma operação do profissional que desiste: o servidor sabe quem chama, e cancelamento da casa não conta falta.
     const cancelamento = await desistirDoTurno(api, String(formulario.get("posicao_id") ?? ""), motivo);
     const resultado = cancelamento.ok ? ("cancelado" as const) : cancelamento.motivo;
@@ -176,7 +178,7 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
-      <h1 className="font-titulo text-3xl font-bold">{turno ? turno.funcao : t.turno.titulo}</h1>
+      <h1 className="font-titulo text-3xl font-bold first-letter:uppercase">{turno ? turno.funcao : t.turno.titulo}</h1>
       {estado === "nao_encontrado" ? <p>{t.turno.naoEncontrado}</p> : estado !== "ok" ? <p role="alert">{t.avisos[estado]}</p> : null}
       <EnvioEmDuvida resposta={actionData} frase={duvidaNaCasa.turno} para="turnos" casa={casaId} />
       {resultado && !RECUSAS.has(resultado) ? (
@@ -213,7 +215,7 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
       {turno ? (
         <>
           <dl className="rounded-cartao border border-borda bg-superficie p-4">
-            <dt className="font-semibold">{t.turno.profissional}</dt>
+            <dt className="font-semibold">{turno.estado === "cancelada" ? t.turno.profissionalDoCancelado : t.turno.profissional}</dt>
             <dd className="mb-2">
               <Link
                 to={`/casa/profissionais/${turno.profissionalId}?volta=${encodeURIComponent(`/casa/turnos/${turno.id}?casa=${casaId ?? ""}`)}`}
@@ -232,8 +234,12 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
                 <dd className="mb-2">{t.estado[turno.estado]}</dd>
               </>
             ) : null}
-            <dt className="font-semibold">{t.turno.chegada}</dt>
-            <dd>{t.chegada[turno.chegada]}</dd>
+            {turno.chegada ? (
+              <>
+                <dt className="font-semibold">{t.turno.chegada}</dt>
+                <dd>{t.chegada[turno.chegada]}</dd>
+              </>
+            ) : null}
           </dl>
           {turno.podeVerCodigo ? (
             <Form method="post" className="flex flex-col gap-3 rounded-cartao border border-borda p-4">

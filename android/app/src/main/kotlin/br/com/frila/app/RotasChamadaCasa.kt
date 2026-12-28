@@ -30,6 +30,7 @@ import br.com.frila.feature.chamadas.casa.TelaBuscaDeProfissionais
 import br.com.frila.feature.chamadas.casa.TelaChamadaDireta
 import br.com.frila.feature.chamadas.casa.TelaChamarOutraPessoa
 import br.com.frila.feature.chamadas.casa.TelaPerfilPublico
+import br.com.frila.feature.chamadas.casa.VagaAnteriorChamada
 import br.com.frila.feature.suporte.AcoesDeSeguranca
 import java.time.Instant
 import org.koin.androidx.compose.koinViewModel
@@ -44,7 +45,9 @@ import org.koin.core.parameter.parametersOf
 internal object RotasChamadaCasa {
     /** `comChamar=false` abre o perfil só para ler (os candidatos da vaga, como o iOS); ausente vale `true` (a busca). */
     const val PERFIL_PUBLICO = "chamada/perfil/{estabelecimentoId}/{profissionalId}?comChamar={comChamar}"
-    const val CHAMAR = "chamada/chamar/{estabelecimentoId}/{profissionalId}?regiaoId={regiaoId}"
+    const val CHAMAR =
+        "chamada/chamar/{estabelecimentoId}/{profissionalId}" +
+            "?regiaoId={regiaoId}&funcao={funcao}&valorCentavos={valorCentavos}&inicio={inicio}&fim={fim}"
     /** `buscaEncerrada=true`: a casa parou de procurar gente para a vaga, então a tela não oferece publicar para todos. */
     const val ACOMPANHAR = "chamada/acompanhar/{vagaId}?buscaEncerrada={buscaEncerrada}&estabelecimentoId={estabelecimentoId}"
 
@@ -58,13 +61,30 @@ internal object RotasChamadaCasa {
 
     private const val SEM_REGIAO = -1
 
+    private const val SEM_VALOR = -1L
+
     fun perfilPublico(estabelecimentoId: String, profissionalId: String, comChamar: Boolean = true) =
         "chamada/perfil/${Uri.encode(estabelecimentoId)}/${Uri.encode(profissionalId)}" + (if (comChamar) "" else "?comChamar=false")
 
-    /** [regiaoId] é o da busca, quando a chamada nasce dela (0.2.88). */
-    fun chamar(estabelecimentoId: String, profissionalId: String, regiaoId: Int? = null) =
-        "chamada/chamar/${Uri.encode(estabelecimentoId)}/${Uri.encode(profissionalId)}" +
-            (regiaoId?.let { "?regiaoId=$it" } ?: "")
+    /** [regiaoId] é o da busca, quando a chamada nasce dela (0.2.88); [vagaAnterior] vem de "Chamar de novo" no turno (rZB0pa5a / F6). */
+    fun chamar(
+        estabelecimentoId: String,
+        profissionalId: String,
+        regiaoId: Int? = null,
+        vagaAnterior: VagaAnteriorChamada? = null,
+    ): String {
+        val params = buildList {
+            regiaoId?.let { add("regiaoId=$it") }
+            vagaAnterior?.let { anterior ->
+                if (anterior.funcao.isNotBlank()) add("funcao=${Uri.encode(anterior.funcao)}")
+                anterior.valorCentavos?.takeIf { it > 0L }?.let { add("valorCentavos=$it") }
+                anterior.inicio?.let { add("inicio=${it.epochSecond}") }
+                anterior.fim?.let { add("fim=${it.epochSecond}") }
+            }
+        }
+        val query = if (params.isEmpty()) "" else "?${params.joinToString("&")}"
+        return "chamada/chamar/${Uri.encode(estabelecimentoId)}/${Uri.encode(profissionalId)}$query"
+    }
 
     fun acompanhar(vagaId: String, buscaEncerrada: Boolean = false, estabelecimentoId: String? = null): String {
         val params = buildList {
@@ -100,6 +120,30 @@ internal object RotasChamadaCasa {
         type = NavType.IntType
         defaultValue = SEM_REGIAO
     }
+
+    internal fun vagaAnteriorDaRota(
+        funcao: String?,
+        valorCentavos: Long?,
+        inicio: Long?,
+        fim: Long?,
+    ): VagaAnteriorChamada? {
+        val funcaoLimpa = funcao?.takeIf { it.isNotBlank() }
+        val valor = valorCentavos?.takeIf { it > 0L }
+        val inicioInstante = inicio?.takeIf { it != SEM_HORARIO }?.let(Instant::ofEpochSecond)
+        val fimInstante = fim?.takeIf { it != SEM_HORARIO }?.let(Instant::ofEpochSecond)
+        if (funcaoLimpa == null && valor == null && inicioInstante == null && fimInstante == null) return null
+        return VagaAnteriorChamada(
+            funcao = funcaoLimpa.orEmpty(),
+            valorCentavos = valor,
+            inicio = inicioInstante,
+            fim = fimInstante,
+        )
+    }
+
+    internal val argumentosDeVagaAnterior = listOf(
+        navArgument("funcao") { type = NavType.StringType; nullable = true; defaultValue = null },
+        navArgument("valorCentavos") { type = NavType.LongType; defaultValue = SEM_VALOR },
+    ) + argumentoDeHorario
 }
 
 internal fun NavGraphBuilder.rotasDaChamadaDiretaCasa(
@@ -166,14 +210,20 @@ internal fun NavGraphBuilder.rotasDaChamadaDiretaCasa(
             navArgument("estabelecimentoId") { type = NavType.StringType },
             navArgument("profissionalId") { type = NavType.StringType },
             RotasChamadaCasa.argumentoDeRegiao,
-        ),
+        ) + RotasChamadaCasa.argumentosDeVagaAnterior,
     ) { entrada ->
         RotaProtegida(guardaBiometrico) {
             val estabelecimentoId = entrada.arguments?.getString("estabelecimentoId").orEmpty()
             val profissionalId = entrada.arguments?.getString("profissionalId").orEmpty()
             val regiaoId = RotasChamadaCasa.regiaoDaRota(entrada.arguments?.getInt("regiaoId"))
+            val vagaAnterior = RotasChamadaCasa.vagaAnteriorDaRota(
+                funcao = entrada.arguments?.getString("funcao"),
+                valorCentavos = entrada.arguments?.getLong("valorCentavos"),
+                inicio = entrada.arguments?.getLong("inicio"),
+                fim = entrada.arguments?.getLong("fim"),
+            )
             val viewModel: ChamadaDiretaViewModel = koinViewModel(
-                parameters = { parametersOf(profissionalId, estabelecimentoId, regiaoId) },
+                parameters = { parametersOf(profissionalId, estabelecimentoId, regiaoId, vagaAnterior) },
             )
             TelaChamadaDireta(
                 viewModel = viewModel,

@@ -44,7 +44,16 @@ class CadastroEstabelecimentoViewModelTest {
         val pedidos = mutableListOf<Pedido>()
     }
 
-    private fun viewModelCom(rede: Rede): CadastroEstabelecimentoViewModel {
+    private fun buscadorLocal(resultado: suspend (Double, Double) -> MetadadosDeLocal?) = object : BuscadorDeEndereco {
+        override val disponivel: Boolean = false
+        override suspend fun buscar(consulta: String): List<EnderecoEncontrado> = emptyList()
+        override suspend fun consultarLocal(latitude: Double, longitude: Double): MetadadosDeLocal? = resultado(latitude, longitude)
+    }
+
+    private fun viewModelCom(
+        rede: Rede,
+        buscador: BuscadorDeEndereco? = buscadorLocal { _, _ -> MetadadosDeLocal(area = "DF", codigoDoPais = "BR") },
+    ): CadastroEstabelecimentoViewModel {
         val engine = MockEngine { request ->
             val corpo = (request.body as? TextContent)?.text?.let { ClienteSupabase.jsonFrila.parseToJsonElement(it).jsonObject }
             rede.pedidos += Pedido(request.url.encodedPath, corpo)
@@ -54,6 +63,7 @@ class CadastroEstabelecimentoViewModelTest {
         return CadastroEstabelecimentoViewModel(
             cadastrar = servico::cadastrarEstabelecimento,
             escopo = CoroutineScope(Dispatchers.Unconfined),
+            buscador = buscador,
         )
     }
 
@@ -192,11 +202,21 @@ class CadastroEstabelecimentoViewModelTest {
             assertTrue(rede.pedidos.isEmpty(), "$lat/$lon")
             assertEquals(setOf(campo), vm.estado.value.errosDeCampo.keys, "$lat/$lon")
         }
-        val rede = Rede { ok() }
-        val vm = viewModelCom(rede)
-        vm.preencher(latitude = "-90", longitude = "180")
-        vm.cadastrar().join()
-        assertEquals(1, rede.pedidos.size)
+        // Limites válidos de faixa (-90, 180) não acusam erro de campo, mas fora do DF o cadastro é bloqueado.
+        val redeFora = Rede { ok() }
+        val vmFora = viewModelCom(redeFora)
+        vmFora.preencher(latitude = "-90", longitude = "180")
+        vmFora.cadastrar().join()
+        assertTrue(redeFora.pedidos.isEmpty())
+        assertTrue(vmFora.estado.value.errosDeCampo.isEmpty())
+        assertEquals(ErroGlobalCadastro.FORA_DO_DF, vmFora.estado.value.erro)
+
+        // Dentro do DF, vírgula e ponto nas coordenadas concluem normalmente.
+        val redeDf = Rede { ok() }
+        val vmDf = viewModelCom(redeDf)
+        vmDf.preencher(latitude = "-15,7942", longitude = "-47.8822")
+        vmDf.cadastrar().join()
+        assertEquals(1, redeDf.pedidos.size)
     }
 
     @Test
@@ -218,6 +238,7 @@ class CadastroEstabelecimentoViewModelTest {
         val vm = CadastroEstabelecimentoViewModel(
             cadastrar = { chamadas++; liberar.await(); br.com.frila.core.rede.EstabelecimentoDto("e1", "Bar", "12345678901", "outro", "Rua", "Gama", br.com.frila.core.rede.CoordenadaDto(-16.0, -48.0), "administrador") },
             escopo = CoroutineScope(Dispatchers.Unconfined),
+            buscador = buscadorLocal { _, _ -> MetadadosDeLocal(area = "DF", codigoDoPais = "BR") },
         )
         vm.preencher()
 
@@ -354,5 +375,161 @@ class CadastroEstabelecimentoViewModelTest {
             listOf("food_service", "evento", "varejo", "logistica", "servico_domestico", "outro"),
             TipoEstabelecimento.entries.map { it.chave },
         )
+    }
+
+    @Test
+    fun `QFQf3KB9 - endereco fora do DF pela busca ativa aviso e bloqueia conclusao do cadastro`() = runBlocking {
+        val rede = Rede { ok() }
+        val vm = viewModelCom(rede)
+        vm.editarNome("Restaurante Goiânia")
+        vm.editarDocumento("11222333000181")
+        vm.escolherEndereco(
+            EnderecoEncontrado(
+                texto = "Av. Goiás, 100, Goiânia - GO",
+                latitude = -16.6869,
+                longitude = -49.2648,
+                regiaoAdministrativa = null,
+                cidade = "Goiânia",
+                area = "GO",
+                codigoDoPais = "BR",
+            ),
+        )
+
+        assertTrue(vm.estado.value.foraDoDF)
+        assertFalse(vm.estado.value.podeCadastrar)
+
+        vm.cadastrar().join()
+
+        assertEquals(0, rede.pedidos.size)
+        assertNull(vm.estado.value.estabelecimentoCriado)
+        assertEquals(ErroGlobalCadastro.FORA_DO_DF, vm.estado.value.erro)
+    }
+
+    @Test
+    fun `QFQf3KB9 - coordenada fora do DF a mao bloqueia conclusao do cadastro`() = runBlocking {
+        val rede = Rede { ok() }
+        val vm = viewModelCom(rede)
+        vm.editarNome("Bar São Paulo")
+        vm.editarDocumento("11222333000181")
+        vm.editarEndereco("Av. Paulista, 1000")
+        vm.editarLatitude("-23.5614")
+        vm.editarLongitude("-46.6559")
+
+        assertTrue(vm.estado.value.foraDoDF)
+        assertFalse(vm.estado.value.podeCadastrar)
+
+        vm.cadastrar().join()
+
+        assertEquals(0, rede.pedidos.size)
+        assertNull(vm.estado.value.estabelecimentoCriado)
+        assertEquals(ErroGlobalCadastro.FORA_DO_DF, vm.estado.value.erro)
+    }
+
+    @Test
+    fun `QFQf3KB9 - voltar de fora do DF para endereco no DF desbloqueia e conclui cadastro`() = runBlocking {
+        val rede = Rede { ok() }
+        val vm = viewModelCom(rede)
+        vm.editarNome("Restaurante Brasília")
+        vm.editarDocumento("11222333000181")
+        vm.escolherEndereco(
+            EnderecoEncontrado(
+                texto = "Av. Goiás, 100, Goiânia - GO",
+                latitude = -16.6869,
+                longitude = -49.2648,
+                regiaoAdministrativa = null,
+                cidade = "Goiânia",
+                area = "GO",
+                codigoDoPais = "BR",
+            ),
+        )
+        assertTrue(vm.estado.value.foraDoDF)
+
+        vm.escolherEndereco(
+            EnderecoEncontrado(
+                texto = "CLS 405, Asa Sul, Brasília - DF",
+                latitude = -15.8150,
+                longitude = -47.9050,
+                regiaoAdministrativa = "Plano Piloto",
+                cidade = "Brasília",
+                area = "DF",
+                codigoDoPais = "BR",
+            ),
+        )
+
+        assertFalse(vm.estado.value.foraDoDF)
+        assertTrue(vm.estado.value.podeCadastrar)
+
+        vm.cadastrar().join()
+
+        assertEquals(1, rede.pedidos.size)
+        assertNotNull(vm.estado.value.estabelecimentoCriado)
+        assertEquals("Plano Piloto", rede.pedidos.single().corpo!!["regiao_administrativa"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `QFQf3KB9 - busca no Entorno em Goias dentro do retangulo bloqueia imediatamente`() = runBlocking {
+        val rede = Rede { ok() }
+        val vm = viewModelCom(rede)
+        vm.editarNome("Restaurante Águas Lindas")
+        vm.editarDocumento("11222333000181")
+        vm.escolherEndereco(
+            EnderecoEncontrado(
+                texto = "Av. JK, Águas Lindas de Goiás - GO",
+                latitude = -15.9000,
+                longitude = -48.2800,
+                regiaoAdministrativa = null,
+                cidade = "Águas Lindas de Goiás",
+                area = "GO",
+                codigoDoPais = "BR",
+            ),
+        )
+
+        assertTrue(vm.estado.value.foraDoDF)
+        assertFalse(vm.estado.value.podeCadastrar)
+
+        vm.cadastrar().join()
+
+        assertEquals(0, rede.pedidos.size)
+        assertEquals(ErroGlobalCadastro.FORA_DO_DF, vm.estado.value.erro)
+    }
+
+    @Test
+    fun `QFQf3KB9 - coordenada manual no Entorno classificada como GO via reverse geocode bloqueia sem enviar`() = runBlocking {
+        val rede = Rede { ok() }
+        val vm = viewModelCom(
+            rede = rede,
+            buscador = buscadorLocal { _, _ -> MetadadosDeLocal(area = "GO", codigoDoPais = "BR") },
+        )
+        vm.editarNome("Bar Entorno")
+        vm.editarDocumento("11222333000181")
+        vm.editarEndereco("Av. JK, Águas Lindas")
+        vm.escolherRegiao("Ceilândia")
+        vm.editarLatitude("-15.9000")
+        vm.editarLongitude("-48.2800")
+
+        vm.cadastrar().join()
+
+        assertEquals(0, rede.pedidos.size)
+        assertNull(vm.estado.value.estabelecimentoCriado)
+        assertTrue(vm.estado.value.foraDoDF)
+        assertEquals(ErroGlobalCadastro.FORA_DO_DF, vm.estado.value.erro)
+    }
+
+    @Test
+    fun `QFQf3KB9 - coordenada manual no Entorno sem reverse geocode falha fechado e nao envia`() = runBlocking {
+        val rede = Rede { ok() }
+        val vm = viewModelCom(rede = rede, buscador = null)
+        vm.editarNome("Bar Entorno")
+        vm.editarDocumento("11222333000181")
+        vm.editarEndereco("Av. JK, Águas Lindas")
+        vm.escolherRegiao("Ceilândia")
+        vm.editarLatitude("-15.9000")
+        vm.editarLongitude("-48.2800")
+
+        vm.cadastrar().join()
+
+        assertEquals(0, rede.pedidos.size)
+        assertNull(vm.estado.value.estabelecimentoCriado)
+        assertEquals(ErroGlobalCadastro.COBERTURA_NAO_CONFIRMADA, vm.estado.value.erro)
     }
 }

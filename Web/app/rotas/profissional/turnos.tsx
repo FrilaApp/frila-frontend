@@ -53,7 +53,7 @@ export default function Turnos({ loaderData }: Route.ComponentProps) {
         {turnos.map((turno) => (
           <li key={turno.id}>
             <Link to={`/turnos/${turno.id}`} className="flex flex-col gap-1 rounded-cartao border border-borda bg-superficie p-4">
-              <span className="text-lg font-bold">
+              <span className="text-lg font-bold first-letter:uppercase">
                 {turno.funcao} · {turno.valor}
               </span>
               <span>{turno.periodo}</span>

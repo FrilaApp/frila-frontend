@@ -55,13 +55,14 @@ export const contratante = {
       expirada: "{nomes} não respondeu a tempo.",
       cancelada: "A chamada para {nomes} foi cancelada.",
       // Quem aceitou e depois saiu, pela causa que o servidor informa. O nome fica na lista de lugares.
-      // "A pessoa saiu do turno" e `chameOuPublique` são os mesmos do aviso que o celular da casa recebe.
+      // "A pessoa saiu do turno" e `chameOuPublique` são os mesmos do aviso que o celular da casa recebe. Sem causa que a casa
+      // possa ler (`outro`), não se diz que alguém saiu: é a frase do iPhone.
       saiu: {
         profissional: "A pessoa saiu do turno.",
         estabelecimento: "A casa tirou a pessoa deste turno.",
         reabertura_por_atraso: "A pessoa não chegou, e a casa reabriu a vaga.",
         no_show_sem_checkin: "A pessoa não registrou a chegada.",
-        outro: "A pessoa saiu do turno.",
+        outro: "Posição cancelada.",
       },
       chameOuPublique: "Ninguém está vendo esta vaga. Chame outra pessoa ou publique para todos.",
       // A menos de 2 horas do início o servidor não aceita chamada nova; perto do fim, nem publicar.

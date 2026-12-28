@@ -112,7 +112,7 @@ export default function Vagas({ loaderData }: Route.ComponentProps) {
                   to={`/vagas/${vaga.id}`}
                   className="flex flex-col gap-1 rounded-cartao border border-borda bg-superficie p-4"
                 >
-                  <span className="text-lg font-bold">
+                  <span className="text-lg font-bold first-letter:uppercase">
                     {vaga.funcao} · {vaga.valor}
                   </span>
                   <span>{vaga.periodo}</span>
@@ -120,7 +120,8 @@ export default function Vagas({ loaderData }: Route.ComponentProps) {
                     {vaga.casa} · {vaga.regiao} · {vaga.distancia}
                   </span>
                   <span className="text-sm text-tinta-suave">
-                    {t.posicoes.replace("{n}", String(vaga.posicoes))} · {vaga.modo === "urgencia" ? t.urgencia : t.selecao}
+                    {vaga.posicoes === 1 ? `${t.posicoesUm} · ` : vaga.posicoes > 1 ? `${t.posicoes.replace("{n}", String(vaga.posicoes))} · ` : null}
+                    {vaga.modo === "urgencia" ? t.urgencia : t.selecao}
                   </span>
                 </Link>
               </li>
