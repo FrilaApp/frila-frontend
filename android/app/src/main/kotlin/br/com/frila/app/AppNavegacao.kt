@@ -2161,6 +2161,13 @@ fun AppNavegacao(
                         aoAcompanharTurno = { vagaId, posicaoId ->
                             navController.navigate(Rotas.turnoDoContratante(estabelecimentoId, vagaId, posicaoId))
                         },
+                        aoAbrirAjustesDeNotificacao = {
+                            abrirForaDoApp(
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, contextoDaNavegacao.packageName),
+                                AvisoDeAberturaExterna.semAjustesDeNotificacao,
+                            )
+                        },
                     )
                     restantesDe?.let { item ->
                         val republicar: RepublicarPosicoesRestantesViewModel = koinViewModel(
