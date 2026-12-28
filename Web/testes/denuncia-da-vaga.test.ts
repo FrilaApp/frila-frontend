@@ -1,7 +1,6 @@
 /**
- * A denúncia aberta da vaga diz qual vaga, só onde o Worker tem `VAGA_ID_NA_DENUNCIA` (o servidor antigo recusa o
- * parâmetro, e a denúncia inteira se perderia). A denúncia vale mais que o vínculo: se o servidor recusar a vaga, ela
- * vai sem a vaga. Dados sintéticos.
+ * A denúncia aberta da vaga diz qual vaga, só onde o Worker tem `VAGA_ID_NA_DENUNCIA`. A denúncia vale mais que o
+ * vínculo: se o servidor recusar a vaga, ela vai sem a vaga. Dados sintéticos.
  */
 import { readFileSync } from "node:fs";
 import { createElement, type ComponentType } from "react";
@@ -178,10 +177,10 @@ it("o link de denúncia do detalhe da vaga diz qual é a vaga", async () => {
 });
 
 describe("a chave VAGA_ID_NA_DENUNCIA", () => {
-  it("no wrangler.jsonc: ligada no teste e ausente em producao", () => {
+  it("no wrangler.jsonc: ligada no teste e em producao", () => {
     const semComentarios = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8").replace(/^\/\*[\s\S]*?\*\//, "").replace(/^\s*\/\/.*$/gm, "");
     const config = JSON.parse(semComentarios) as { vars: Record<string, string>; env: { producao: { vars: Record<string, string> } } };
     expect(config.vars.VAGA_ID_NA_DENUNCIA).toBe("ligado");
-    expect(config.env.producao.vars).not.toHaveProperty("VAGA_ID_NA_DENUNCIA");
+    expect(config.env.producao.vars.VAGA_ID_NA_DENUNCIA).toBe("ligado");
   });
 });
