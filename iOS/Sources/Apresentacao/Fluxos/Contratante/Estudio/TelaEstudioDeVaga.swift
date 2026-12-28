@@ -87,8 +87,7 @@ struct TelaEstudioDeVaga: View {
                           let texto = TextoParaComparar(linha, inicio: periodo.inicio, fim: periodo.fim) else { return nil }
                     return AnyView(BlocoParaCompararView(texto: texto, venceEm: linha.venceEm, estilo: .estudio(escuro: isDark))
                         .id(linha.funcaoID))
-                },
-                casaComCNPJ: FrilaOpportunityDetailView.temCNPJ(documento: vaga.estabelecimento?.documento)
+                }
             )
         )
     }

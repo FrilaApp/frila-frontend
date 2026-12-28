@@ -12,17 +12,6 @@
         }
       }
     },
-    "Se a sua casa foi cadastrada com CPF, o profissional vê só a região até ser confirmado." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se a sua casa foi cadastrada com CPF, o profissional vê só a região até ser confirmado."
-          }
-        }
-      }
-    },
     "Enquanto o bloqueio durar, vocês não se cruzam em novas vagas, buscas, candidaturas e chamadas. O bloqueio vale para todos os estabelecimentos em que você está na equipe, enquanto você estiver nela. Outra pessoa da equipe também pode desfazer.": {
       "extractionState": "manual",
       "localizations": {
