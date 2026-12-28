@@ -267,6 +267,40 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         enviar.tap()
     }
 
+    // MARK: Campo do responsável e rodapé
+
+    /// No iPhone SE o sistema rolava só até a linha de texto, e a borda de baixo do campo ficava sob o rodapé.
+    func testResponsavelNoLocalApareceInteiroAcimaDoRodape() {
+        let app = abrir(["-FRILA_ABRIR_EQUIPE_CONFIANCA", "-FRILA_SCENARIO", "chamada-direta"])
+        let chamar = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'chamar-de-novo-'")).firstMatch
+        XCTAssertTrue(chamar.waitForExistence(timeout: 15))
+        rolarAte(chamar, em: app)
+        chamar.tap()
+
+        let campo = app.textFields["responsavel-chamada"]
+        let primeiroDoRodape = app.staticTexts["chamada-o-que-falta"]
+        XCTAssertTrue(campo.waitForExistence(timeout: 10))
+        XCTAssertTrue(primeiroDoRodape.waitForExistence(timeout: 5))
+        let barra = app.navigationBars["Chamar profissional"]
+        func conferir(_ momento: String) {
+            // Folga para a folha e o teclado assentarem.
+            RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+            // O rodapé começa 16 pt acima do primeiro texto dele.
+            let topoDoRodape = primeiroDoRodape.frame.minY - 16
+            XCTAssertLessThanOrEqual(campo.frame.maxY, topoDoRodape + 0.5, "\(momento): o campo passa por baixo do rodapé (\(campo.frame))")
+            XCTAssertGreaterThanOrEqual(campo.frame.minY, barra.frame.maxY - 1, "\(momento): o campo passa por baixo da barra (\(campo.frame))")
+            anexar(app, "responsavel-\(momento)")
+        }
+
+        conferir("aberta")
+        campo.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(campo, timeout: 5))
+        conferir("com-teclado")
+        campo.typeText("\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        conferir("teclado-fechado")
+    }
+
     // MARK: B-124
 
     /// Fora da faixa de referência a chamada avisa e não trava: o texto aparece abaixo do campo, o Enviar segue ligado e a

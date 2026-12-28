@@ -49,6 +49,9 @@ public struct TelaChamadaDireta: View {
     private var formularioVisivel: Bool { viewModel.resultado == nil && viewModel.recursoHabilitado }
 
     private var escrevendoORecado: Bool { campoEmFoco == .recado }
+
+    private var textoEmEdicao: String { campoEmFoco == .responsavel ? viewModel.responsavel : viewModel.recado }
+
     public var body: some View {
         ScrollViewReader { rolagem in
             ScrollView {
@@ -93,7 +96,10 @@ public struct TelaChamadaDireta: View {
                 }
             }
             .rodapeAncoradoSe(formularioVisivel && !tamanhoDoTexto.isAccessibilitySize) { rodape }
-            .frilaSegueAEscrita(rolagem, escrevendo: escrevendoORecado, texto: viewModel.recado, alvo: AlvoDaEscrita.ultimaLinha)
+            // O sistema rola só até a linha de texto e deixa a borda da caixa sob o rodapé. No responsável, de uma linha, a
+            // caixa inteira aparece junto com o cursor, esteja ele onde estiver.
+            .frilaSegueAEscrita(rolagem, escrevendo: campoEmFoco != nil, texto: textoEmEdicao, alvo: campoEmFoco ?? .recado,
+                                cursorSempreNoFim: campoEmFoco == .responsavel)
             .frilaBarraOkNoTeclado(quando: escrevendoORecado) { campoEmFoco = nil }
         }
         .alert(Text(verbatim: TextosChamadaDireta.j7Titulo), isPresented: $viewModel.mostrarJ7) {
@@ -173,6 +179,7 @@ public struct TelaChamadaDireta: View {
                     .focused($campoEmFoco, equals: .responsavel)
                     .textInputAutocapitalization(.words)
                     .accessibilityIdentifier("responsavel-chamada")
+                    .frilaAlvoDaUltimaLinha(Campo.responsavel)
             }
             VStack(alignment: .leading, spacing: FrilaEspaco.item) {
                 rotulo(Text(verbatim: TextosChamadaDireta.valor))
@@ -234,7 +241,7 @@ public struct TelaChamadaDireta: View {
                     .focused($campoEmFoco, equals: .recado)
                     .accessibilityIdentifier("chamada-recado")
                     .caixaDoCampoFrila(emFoco: campoEmFoco == .recado)
-                    .frilaAlvoDaUltimaLinha()
+                    .frilaAlvoDaUltimaLinha(Campo.recado)
                 if viewModel.recado.tamanhoNoServidor > 300 {
                     Text(verbatim: TextosChamadaDireta.recadoLongo)
                         .font(FrilaTipo.apoio)
