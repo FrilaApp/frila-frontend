@@ -192,6 +192,22 @@ class SincronizadorDeAcoesTest {
         assertTrue(fila.pendentes().isEmpty())
     }
 
+    @Test fun `checkin recusado por fora_da_janela sai da fila so com a chegada ja gravada`() = runTest {
+        listOf(true, false).forEach { gravado ->
+            fila.limpar(); turnosConferidos.clear()
+            fila.enfileirar(acao())
+            falha = { erro(CodigoErroAPI.FORA_DA_JANELA) }
+            SincronizadorDeAcoes(
+                fila, { conta() }, TipoAcaoPendente.entries.associateWith { envio },
+                checkoutJaGravado = { error("a chegada não pergunta pela saída") },
+                checkinJaGravado = { turno -> turnosConferidos += turno; gravado },
+            ).sincronizar()
+            assertEquals(listOf("turno-1"), turnosConferidos)
+            assertTrue(fila.pendentes().isEmpty())
+            assertEquals(if (gravado) 0 else 1, fila.recusadas().size, "gravado=$gravado")
+        }
+    }
+
     @Test fun `cancelamento recusado por presenca confirmada guarda o motivo, e a outra recusa nao`() = runTest {
         listOf("presenca_confirmada" to true, null to false).forEach { (detalhes, esperado) ->
             fila.limpar()

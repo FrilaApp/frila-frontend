@@ -38,6 +38,10 @@ class ServicoTurnos(private val provedorDeCliente: () -> ClienteSupabase) {
     suspend fun checkoutGravado(turnoId: String): Boolean =
         listarMeusTurnos().any { it.id == turnoId && it.checkoutEm != null }
 
+    /** O mesmo para o check-in (`checkin_em`). */
+    suspend fun checkinGravado(turnoId: String): Boolean =
+        listarMeusTurnos().any { it.id == turnoId && it.checkinEm != null }
+
     /**
      * O id do turno de pé da conta na vaga [vagaId], ou `null` quando não há turno confirmado.
      * Vem de `meus_turnos`, e não da candidatura: ela segue `aceita` depois de o turno ser

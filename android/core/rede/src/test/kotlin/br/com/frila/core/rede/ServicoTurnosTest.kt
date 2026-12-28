@@ -80,6 +80,14 @@ class ServicoTurnosTest {
     }
 
     @Test
+    fun `checkinGravado e verdadeiro so para o turno pedido com checkin_em`() = runTest {
+        val gravado = turnoJson.replace("\"checkin_em\": null", "\"checkin_em\": \"2026-11-01T21:00:00Z\"")
+        assertTrue(servicoComTurnos("[$gravado]").checkinGravado("11111111-1111-1111-1111-111111111111"))
+        val sem = turnoJson.replace(Regex("\"checkin_em\": \"[^\"]*\""), "\"checkin_em\": null")
+        assertFalse(servicoComTurnos("[$sem]").checkinGravado("11111111-1111-1111-1111-111111111111"), "turno sem checkin_em")
+    }
+
+    @Test
     fun `checkoutGravado propaga a falha da leitura, nunca responde gravado`() = runTest {
         val servico = ServicoTurnos(
             ClienteSupabase(
