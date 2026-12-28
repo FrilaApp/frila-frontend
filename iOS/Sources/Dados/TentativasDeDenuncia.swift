@@ -4,16 +4,23 @@ import Foundation
 import FrilaDominio
 
 /// A chave das denúncias sem resposta, por conta. Se o servidor gravou e o app fechou antes de saber, o mesmo pedido
-/// volta com a mesma chave e recebe o mesmo protocolo. Guarda só a chave e um resumo (SHA-256) do pedido: nunca o
-/// relato nem a imagem.
+/// volta com a mesma chave e recebe o mesmo protocolo. Guarda só a chave, a hora e um resumo (SHA-256) do pedido: nunca
+/// o relato nem a imagem. Vale 24 horas. Chave confirmada, ou de conta que saiu, não volta nesta execução.
 final class TentativasDeDenuncia: @unchecked Sendable {
+    static let validade: TimeInterval = 24 * 3600
+    private struct Guardada: Codable { let chave: UUID; let criadaEm: Date }
+
     private let armazenamento: any ArmazenamentoDasTentativas
+    private let agora: @Sendable () -> Date
     private let trava = NSLock()
     /// O que o aparelho não conseguiu guardar: vale enquanto o app estiver aberto.
-    private var memoria: [UUID: [String: UUID]] = [:]
+    private var memoria: [UUID: [String: Guardada]] = [:]
+    private var encerradas: Set<UUID> = []
+    private var saidas: [UUID: Date] = [:]
 
-    init(armazenamento: any ArmazenamentoDasTentativas) {
+    init(armazenamento: any ArmazenamentoDasTentativas, agora: @escaping @Sendable () -> Date = { Date() }) {
         self.armazenamento = armazenamento
+        self.agora = agora
     }
 
     /// A chave já usada por este mesmo pedido; sem ela, a da denúncia, que fica guardada antes de sair. Falha do aparelho
@@ -21,45 +28,57 @@ final class TentativasDeDenuncia: @unchecked Sendable {
     func reservar(_ denuncia: Denuncia, conta: UUID) -> UUID {
         let resumo = Self.resumo(denuncia)
         return trava.withLock {
-            if let chave = memoria[conta]?[resumo] { return chave }
+            if let guardada = memoria[conta]?[resumo], vale(guardada, conta) { return guardada.chave }
             // Sem conseguir ler, não grava por cima do que está guardado.
             var guardadas = try? ler(conta)
-            if let chave = guardadas?[resumo] { return chave }
-            guardadas?[resumo] = denuncia.chave
+            if let guardada = guardadas?[resumo] { return guardada.chave }
+            let nova = Guardada(chave: denuncia.chave, criadaEm: agora())
+            guardadas?[resumo] = nova
             do {
                 guard let guardadas else { throw CancellationError() }
                 try armazenamento.gravar(JSONEncoder().encode(guardadas), conta: conta.uuidString)
             } catch {
-                memoria[conta, default: [:]][resumo] = denuncia.chave
+                memoria[conta, default: [:]][resumo] = nova
             }
-            return denuncia.chave
+            return nova.chave
         }
     }
 
     /// Resposta conhecida: a chave não serve mais.
     func esquecer(_ chave: UUID, conta: UUID) {
         trava.withLock {
-            memoria[conta] = memoria[conta]?.filter { $0.value != chave }
-            guard let guardadas = try? ler(conta) else { return }
-            let restantes = guardadas.filter { $0.value != chave }
-            guard !restantes.isEmpty, let dados = try? JSONEncoder().encode(restantes) else {
-                try? armazenamento.remover(conta: conta.uuidString)
-                return
-            }
-            try? armazenamento.gravar(dados, conta: conta.uuidString)
+            encerradas.insert(chave)
+            _ = try? ler(conta)
         }
     }
 
     func limpar(conta: UUID) {
         trava.withLock {
+            saidas[conta] = agora()
             memoria[conta] = nil
             try? armazenamento.remover(conta: conta.uuidString)
         }
     }
 
-    private func ler(_ conta: UUID) throws -> [String: UUID] {
+    private func vale(_ guardada: Guardada, _ conta: UUID) -> Bool {
+        let idade = agora().timeIntervalSince(guardada.criadaEm)
+        return idade >= 0 && idade < Self.validade && !encerradas.contains(guardada.chave)
+            && guardada.criadaEm > (saidas[conta] ?? .distantPast)
+    }
+
+    /// Só o que ainda vale. O resto (vencido, sem hora, com hora no futuro ou já encerrado) sai do aparelho aqui.
+    private func ler(_ conta: UUID) throws -> [String: Guardada] {
         guard let dados = try armazenamento.ler(conta: conta.uuidString) else { return [:] }
-        return (try? JSONDecoder().decode([String: UUID].self, from: dados)) ?? [:]
+        let todas = try? JSONDecoder().decode([String: Guardada].self, from: dados)
+        let vivas = (todas ?? [:]).filter { vale($0.value, conta) }
+        if vivas.count != todas?.count {
+            if vivas.isEmpty {
+                try? armazenamento.remover(conta: conta.uuidString)
+            } else if let restantes = try? JSONEncoder().encode(vivas) {
+                try? armazenamento.gravar(restantes, conta: conta.uuidString)
+            }
+        }
+        return vivas
     }
 
     /// O pedido inteiro, menos a chave, na ordem fixa dos campos.
@@ -128,13 +147,21 @@ struct TentativasNoKeychain: ArmazenamentoDasTentativas {
 final class TentativasEmMemoria: ArmazenamentoDasTentativas, @unchecked Sendable {
     private let trava = NSLock()
     private var itens: [String: Data] = [:]
+    var falharAoLer = false
     var falharAoGravar = false
+    var falharAoRemover = false
+    private struct Falha: Error {}
 
-    func ler(conta: String) throws -> Data? { trava.withLock { itens[conta] } }
+    func ler(conta: String) throws -> Data? {
+        if falharAoLer { throw Falha() }
+        return trava.withLock { itens[conta] }
+    }
     func gravar(_ dados: Data, conta: String) throws {
-        struct Falha: Error {}
         if falharAoGravar { throw Falha() }
         trava.withLock { itens[conta] = dados }
     }
-    func remover(conta: String) throws { trava.withLock { itens[conta] = nil } }
+    func remover(conta: String) throws {
+        if falharAoRemover { throw Falha() }
+        trava.withLock { itens[conta] = nil }
+    }
 }
