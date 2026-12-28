@@ -4014,7 +4014,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 fotoDePerfil: atual.fotoDePerfil, chamadaDireta: atual.chamadaDireta, perfilRico: atual.perfilRico,
                 checkinPorCodigo: atual.checkinPorCodigo, buscaProfissionais: atual.buscaProfissionais,
                 documentoProfissionalObrigatorio: true, valorSugerido: atual.valorSugerido,
-                denunciaUrgente: atual.denunciaUrgente, aceiteDoBloqueio: atual.aceiteDoBloqueio)
+                denunciaUrgente: atual.denunciaUrgente, aceiteDoBloqueio: atual.aceiteDoBloqueio,
+                cancelarConvite: atual.cancelarConvite)
         case .reativada: mudarEstadoDaConta(.ativa, motivo: nil)
         case .outra: mudarEstadoDaConta(.suspensa, motivo: "Outra denúncia confirmada pela Equipe Frila")
         case .semRede: redeCaida = true
