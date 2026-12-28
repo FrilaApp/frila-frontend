@@ -295,6 +295,7 @@ final class SegurancaUITests: XCTestCase {
         relato.tap()
         relato.typeText("Relato de teste com mais de dez letras.")
         let teclado = app.keyboards.firstMatch
+        XCTAssertTrue(teclado.waitForExistence(timeout: Espera.aparecer), "o teclado abre")
         for abertura in 2...3 {
             XCTAssertTrue(fecharTecladoPeloOk(app), "o teclado fecha pelo Ok")
             XCTAssertTrue(teclado.waitForNonExistence(timeout: Espera.aparecer))

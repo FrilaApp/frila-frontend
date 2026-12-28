@@ -11,13 +11,13 @@ struct FrilaVoltaAoValor: Equatable {
 
     /// Outro campo, ou o valor outra vez: a pessoa seguiu adiante. Sem isto, um toque em outro campo antes de o teclado
     /// sair deixaria a volta guardada, e a tela pularia para o valor quando ela fechasse o outro teclado.
-    mutating func comecouAEditar() {
-        pendente = false
-        naoRepetir()
-    }
+    mutating func comecouAEditar() { seguiuAdiante() }
 
-    /// Salto de etapa: quem foi ler outra coisa não é puxado de volta.
-    mutating func naoRepetir() { faltaRepetir = false }
+    /// Salto de etapa ou dedo na folha, mesmo antes de o teclado sair: quem foi ler outra coisa não é puxado de volta.
+    mutating func seguiuAdiante() {
+        pendente = false
+        faltaRepetir = false
+    }
 
     /// Se é para voltar ao valor agora. A volta vale uma vez.
     mutating func tecladoSaiu() -> Bool {
@@ -27,11 +27,11 @@ struct FrilaVoltaAoValor: Equatable {
         return true
     }
 
-    /// A fase da rolagem mudou. Se é para voltar ao valor outra vez: só ao assentar, uma vez, e nunca depois de o dedo
-    /// ter pego a folha.
+    /// A fase da rolagem mudou. Se é para voltar ao valor outra vez: só ao assentar, uma vez. O dedo na folha cancela
+    /// a volta, a primeira e a repetida.
     mutating func rolagemMudou(parada: Bool, noDedo: Bool) -> Bool {
         rolando = !parada
-        if noDedo { naoRepetir() }
+        if noDedo { seguiuAdiante() }
         guard parada, faltaRepetir else { return false }
         faltaRepetir = false
         return true

@@ -875,7 +875,7 @@ public struct FrilaJobCreationStudioView: View {
     /// Rola até a seção com mola e trava a detecção para o cabeçalho não piscar pelas seções intermediárias.
     private func jump(to section: FrilaJobFormSection, scrollProxy: ScrollViewProxy) {
         isJumpingToSection = true
-        voltaAoValor.naoRepetir()
+        voltaAoValor.seguiuAdiante()
         activeSection = section.rawValue + 1
         withAnimation(FrilaMovimento.animacao(.interpolatingSpring(stiffness: 350, damping: 25), reduzir: reduceMotion)) {
             scrollProxy.scrollTo(section, anchor: .top)

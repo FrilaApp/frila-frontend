@@ -61,9 +61,23 @@ struct VoltaAoValorTests {
         switch como {
         case 0: _ = volta.rolagemMudou(parada: false, noDedo: true)
         case 1: volta.comecouAEditar()
-        default: volta.naoRepetir()
+        default: volta.seguiuAdiante()
         }
         let repetiu = volta.rolagemMudou(parada: true, noDedo: false)
         #expect(!repetiu)
+    }
+
+    @Test("Dedo na folha, outro campo ou salto de etapa depois do OK e antes de o teclado sair: não volta", arguments: 0...2)
+    func quemSeguiuAdianteAntesDeOTecladoSairFica(como: Int) {
+        var volta = FrilaVoltaAoValor()
+        volta.confirmouOValor()
+        switch como {
+        case 0: _ = volta.rolagemMudou(parada: false, noDedo: true)
+        case 1: volta.comecouAEditar()
+        default: volta.seguiuAdiante()
+        }
+        let voltou = volta.tecladoSaiu()
+        let repetiu = volta.rolagemMudou(parada: true, noDedo: false)
+        #expect(!voltou && !repetiu)
     }
 }
