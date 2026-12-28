@@ -254,7 +254,10 @@ describe("o recibo", () => {
   it("protocolo e o que fazer, sem dizer se achou ou se saiu do ar, nem com resposta a mais", async () => {
     servidor.mockResolvedValue(json({ protocolo: PROTOCOLO, criada_em: "2026-12-27T12:00:00Z", conteudo_oculto: true }));
     const pagina = desenhar(await enviar());
-    expect(pagina).toContain("Recebemos o seu aviso, protocolo 6F1C2A4E. Uma pessoa da equipe vai olhar com prioridade. A resposta, ou o pedido de algum dado que faltar, vai para o seu e-mail. Para saber do caso, escreva para suporte@frilabr.com com este número, sem mandar a imagem.");
+    // O protocolo vai num trecho próprio, que se seleciona inteiro num toque; a frase continua uma só.
+    expect(pagina).toMatch(/<span class="[^"]*select-all[^"]*">6F1C2A4E<\/span>/);
+    expect(pagina.replace(/<\/?span[^>]*>/g, "")).toContain("Recebemos o seu aviso, protocolo 6F1C2A4E. Anote este número agora, porque o recibo por e-mail pode não chegar. Uma pessoa da equipe vai olhar com prioridade, nos prazos das Regras da Comunidade. A resposta, ou o pedido de algum dado que faltar, vai para o seu e-mail. Para saber do caso, escreva para suporte@frilabr.com com este número, sem mandar a imagem.");
+    expect(pagina).toMatch(/<div role="status" tabindex="-1" autofocus=""/i);
     expect(pagina).toContain(u.emPerigo);
     expect(pagina).not.toContain("saiu do ar");
     // Sem conta o aviso pode esperar num alerta junto: a tela não afirma que a equipe já sabe.
@@ -263,9 +266,12 @@ describe("o recibo", () => {
     expect(pagina).not.toContain(RELATO);
   });
 
-  it("com Sim na idade, o texto aprovado", async () => {
+  it.each([true, false])("com Sim na idade, o texto de quem não tem conta, o mesmo com o conteúdo achado ou não (%s)", async (oculto) => {
+    servidor.mockResolvedValue(json({ protocolo: PROTOCOLO, criada_em: "2026-12-27T12:00:00Z", conteudo_oculto: oculto }));
     const pagina = desenhar(await enviar({ parece_menor: "sim" }));
-    expect(pagina).toContain("Recebemos o seu aviso, protocolo 6F1C2A4E. Uma pessoa da equipe vai olhar com prioridade. Não salve, não copie e não envie a imagem a ninguém, nem a nós. Se houver perigo agora, ligue 190. Para denunciar às autoridades, ligue 100 (Disque 100), grátis, a qualquer hora. Guarde o número do protocolo.");
+    expect(pagina.replace(/<\/?span[^>]*>/g, "")).toContain("Recebemos o seu aviso, protocolo 6F1C2A4E. Anote este número agora, porque o recibo por e-mail pode não chegar. Não salve, não copie e não envie a imagem a ninguém, nem a nós. Se houver perigo agora, ligue 190. Para denunciar às autoridades, ligue 100 (Disque 100), grátis, a qualquer hora. Uma pessoa da equipe vai olhar com prioridade, nos prazos das Regras da Comunidade. Se faltar algum dado, pedimos pelo seu e-mail. Para saber do caso, escreva para suporte@frilabr.com com este número, sem mandar a imagem.");
+    // Caso separado segura o e-mail da decisão: a tela não promete resposta.
+    expect(pagina).not.toContain("A resposta");
     expect(pagina).not.toContain("saiu do ar");
     expect(pagina).not.toContain("já foi avisada");
   });
