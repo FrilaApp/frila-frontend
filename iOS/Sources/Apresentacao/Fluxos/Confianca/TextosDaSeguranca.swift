@@ -15,7 +15,7 @@ enum TextosDaSeguranca {
     static let efeitoBloqueio = String(localized: "Vocês não voltam a se cruzar em notificações, listas ou candidaturas. O bloqueio vale para todo o estabelecimento e você pode desfazer quando quiser no seu perfil.", bundle: bundleApresentacao)
     /// Quem bloqueia um estabelecimento é o profissional: o texto é o do Jurídico (T13), igual haja ou não outro estabelecimento.
     static let efeitoBloqueioDeEstabelecimento = String(localized: "Enquanto o bloqueio durar, vocês não se cruzam em novas vagas, buscas, candidaturas e chamadas. Ele vale para a equipe de hoje do estabelecimento e, se houver, para outros estabelecimentos em que essas pessoas estejam. Você pode desfazer quando quiser no seu perfil.", bundle: bundleApresentacao)
-    /// Quem bloqueia um profissional é a casa. Só com a regra do bloqueio ligada no servidor (T13, palavra por palavra).
+    /// Quem bloqueia um profissional é a casa. Só com a regra do bloqueio ligada no servidor.
     static let efeitoBloqueioDeProfissionalComRegra = String(localized: "Enquanto o bloqueio durar, vocês não se cruzam em novas vagas, buscas, candidaturas e chamadas. O bloqueio vale para todos os estabelecimentos em que você está na equipe, enquanto você estiver nela. Outra pessoa da equipe também pode desfazer.", bundle: bundleApresentacao)
     /// O que a folha do bloqueio diz. A folha só existe com a regra ligada; o alerta segue com o texto de sempre.
     static func efeitoNaFolha(de tipo: TipoPerfilPublico) -> String {
