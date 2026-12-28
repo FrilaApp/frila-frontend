@@ -1,5 +1,6 @@
 package br.com.frila.feature.suporte
 
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -102,6 +103,17 @@ class RegraDoBloqueioTest {
 
     @Test
     fun casaComARegraLeOTextoDaEquipe() = textoDaConfirmacao(TipoDeAlvo.PROFISSIONAL, comRegra, TextosSuporte.BLOQUEIO_EFEITO_CASA)
+
+    @Test
+    fun aCasaLeUmaVezSoQueOutraPessoaDaEquipePodeDesfazer() {
+        val vm = avulso(comRegra)
+        rule.setContent { FrilaTheme { AcoesDeSeguranca(nome = "Ana", viewModel = vm, aoDenunciar = {}) } }
+
+        rule.onNodeWithTag("seguranca-bloquear").performClick()
+
+        val vezes = rule.onAllNodesWithText("utra pessoa da equipe também pode desfazer", substring = true).fetchSemanticsNodes().size
+        assertEquals(1, vezes)
+    }
 
     @Test
     fun casaSemARegraLeOTextoDeSempre() = textoDaConfirmacao(TipoDeAlvo.PROFISSIONAL, null, TextosSuporte.BLOQUEIO_EFEITO)
