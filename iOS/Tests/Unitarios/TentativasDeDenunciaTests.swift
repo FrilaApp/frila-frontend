@@ -110,6 +110,15 @@ struct TentativasDeDenunciaTests {
         #expect(outra() != chave, "venceu")
     }
 
+    @Test("Chave já confirmada que volta numa denúncia (outra tela, aberta antes) não sai de novo", arguments: [true, false])
+    func chaveEncerradaDeOutraTela(confirmada: Bool) throws {
+        let tentativas = TentativasDeDenuncia(armazenamento: TentativasEmMemoria())
+        let daTela = denuncia()
+        #expect(tentativas.reservar(daTela, conta: conta) == daTela.chave)
+        if confirmada { tentativas.esquecer(daTela.chave, conta: conta) }
+        #expect((tentativas.reservar(daTela, conta: conta) == daTela.chave) == !confirmada)
+    }
+
     @Test("Envio sem resposta continua com a mesma chave, também com o aparelho falhando")
     func semResposta() throws {
         let guarda = TentativasEmMemoria()

@@ -32,7 +32,8 @@ final class TentativasDeDenuncia: @unchecked Sendable {
             // Sem conseguir ler, não grava por cima do que está guardado.
             var guardadas = try? ler(conta)
             if let guardada = guardadas?[resumo] { return guardada.chave }
-            let nova = Guardada(chave: denuncia.chave, criadaEm: agora())
+            // Uma tela aberta antes pode trazer a chave que outra já confirmou.
+            let nova = Guardada(chave: encerradas.contains(denuncia.chave) ? UUID() : denuncia.chave, criadaEm: agora())
             memoria[conta, default: [:]][resumo] = nova
             guardadas?[resumo] = nova
             if let guardadas, let dados = try? JSONEncoder().encode(guardadas) {
