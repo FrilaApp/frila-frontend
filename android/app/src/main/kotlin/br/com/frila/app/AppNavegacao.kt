@@ -3,7 +3,16 @@ package br.com.frila.app
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -16,14 +25,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -688,13 +698,11 @@ fun AppNavegacao(
     val documentoLiberado = conferirDocumentoDaRota(loginDocumentoAtivo, guardaDocumento, navController,
         armazenamentoDeSessao, statusConectividade)
     androidx.compose.runtime.CompositionLocalProvider(LocalDocumentoLiberado provides documentoLiberado) {
-    Column(modifier = Modifier.fillMaxSize()) {
-    Box(
-        modifier = Modifier
-            .weight(1f)
-            .fillMaxWidth()
-            // Com a barra de abas embaixo, é ela que recua para a barra de navegação do sistema: a tela não recua de novo.
-            .then(if (comBarraDaRaiz) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier),
+    Column(modifier = Modifier.fillMaxSize().background(br.com.frila.core.designsystem.tema.FrilaTema.cores.fundo)) {
+    FaixaEConteudo(
+        status = statusConectividade,
+        // Com a barra de abas embaixo, é ela que recua para a barra de navegação do sistema: a tela não recua de novo.
+        modifier = if (comBarraDaRaiz) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier,
     ) {
         if (!documentoLiberado) androidx.compose.material3.Text("Conferindo sua conta…", modifier = Modifier.align(Alignment.Center))
         NavHost(navController = navController, startDestination = destinoInicial) {
@@ -2453,12 +2461,6 @@ fun AppNavegacao(
             }
         }
 
-        // RNF01 (cartão 9Q0sJIzW): banner flutuante centralizado sobre o NavHost — nunca dentro
-        // de uma tela de feature individual (escopo explícito do cartão).
-        BannerDeConectividade(
-            status = statusConectividade,
-            modifier = Modifier.align(Alignment.TopCenter).padding(16.dp),
-        )
         if (abrindoPeloAviso) SinalDeAbrindoPeloAviso(Modifier.align(Alignment.BottomCenter))
         if (avisoNaoAbriu) {
             DialogoDeAberturaExterna(aviso = AvisoDeAberturaExterna.semRespostaAoAviso, aoFechar = { avisoNaoAbriu = false })
@@ -2572,14 +2574,46 @@ private fun vagaDaPilha(
         ?.let { feedNaPilha.encontrarVagaPorId(vagaId) }
 }
 
+/**
+ * A faixa "Sem conexão" em cima e as telas embaixo dela, sem cobrir nada. RNF01 (cartão 9Q0sJIzW): uma faixa só, do app, nunca
+ * dentro de uma tela de feature. Enquanto a faixa está à vista, inclusive abrindo ou fechando, o lugar dela nunca fica menor
+ * que a barra do sistema e a tela não recua de novo para a barra: o título anda junto com a faixa, sem salto.
+ */
+@Composable
+internal fun ColumnScope.FaixaEConteudo(status: StatusConectividade, modifier: Modifier = Modifier, conteudo: @Composable BoxScope.() -> Unit) {
+    val faixa = remember { MutableTransitionState(status == StatusConectividade.SEM_CONEXAO) }
+    faixa.targetState = status == StatusConectividade.SEM_CONEXAO
+    val aVista = faixa.currentState || faixa.targetState
+    val alto = WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
+    val alturaDaBarra = with(LocalDensity.current) { alto.getTop(this).toDp() }
+    Box(Modifier.heightIn(min = if (aVista) alturaDaBarra else 0.dp)) {
+        BannerDeConectividade(status = status, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), faixa = faixa)
+    }
+    Box(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .then(if (aVista) Modifier.consumeWindowInsets(alto) else Modifier)
+            .then(modifier),
+        content = conteudo,
+    )
+}
+
 /** Extraído para ser testável sozinho, sem montar o grafo Koin/NavHost completo. */
 @Composable
-fun BannerDeConectividade(status: StatusConectividade, modifier: Modifier = Modifier) {
-    AnimatedVisibility(
-        visible = status == StatusConectividade.SEM_CONEXAO,
-        modifier = modifier,
-    ) {
+fun BannerDeConectividade(
+    status: StatusConectividade,
+    modifier: Modifier = Modifier,
+    faixa: MutableTransitionState<Boolean> = remember { MutableTransitionState(status == StatusConectividade.SEM_CONEXAO) },
+) {
+    faixa.targetState = status == StatusConectividade.SEM_CONEXAO
+    AnimatedVisibility(visibleState = faixa) {
         AvisoFrila(
+            // O app desenha de borda a borda: a faixa fica abaixo da barra do sistema e fora do recorte da tela. As margens vão
+            // dentro da animação, para encolherem junto com a faixa.
+            modifier = Modifier
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .then(modifier),
             tom = TomAviso.ALERTA,
             mensagem = "Sem conexão com a internet. Verifique sua rede.",
         )
