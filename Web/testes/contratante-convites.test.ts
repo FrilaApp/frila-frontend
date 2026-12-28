@@ -234,6 +234,33 @@ describe("convites pendentes: o link guardado na tela montada", () => {
     expect(aberta.todos("TEXTAREA")).toHaveLength(0);
   });
 
+  it.each([
+    ["caiu a rede", {}],
+    ["caiu a rede na hora", { naHora: true }],
+  ])("cancelamento que %s: a lista passa por desatualizada, sem cancelar, com consultar de novo", async (_nome, como) => {
+    const aberta = await abrir(membros, dados, []);
+    await aberta.mandar(cancelar(), como);
+    const confere = () => {
+      expect(aberta.texto()).toContain(duvidaNaCasa.cancelarConvite);
+      expect(aberta.texto()).toContain("convidada@example.com");
+      expect(aberta.texto()).toContain(t.convites.desatualizada);
+      expect(aberta.texto()).not.toContain(t.convites.cancelar);
+      expect(aberta.links().map(([texto]) => texto)).toContain(t.convites.consultar);
+    };
+    confere();
+    // Outro envio que também cai não relê a lista: ela continua desatualizada.
+    await aberta.mandar(gerarB);
+    expect(aberta.texto()).not.toContain(t.convites.cancelar);
+    expect(aberta.texto()).toContain(t.convites.desatualizada);
+  });
+
+  it("o servidor respondeu sem concluir: a lista foi relida, e o cancelar continua", async () => {
+    const aberta = await abrir(membros, dados, [semConclusao]);
+    await aberta.mandar(cancelar());
+    expect(aberta.texto()).toContain(t.convites.cancelar);
+    expect(aberta.texto()).not.toContain(t.convites.desatualizada);
+  });
+
   it("cancelar outro convite não tira o link de A", async () => {
     const aberta = await abrir(membros, dados, [conviteA, semConclusao]);
     await aberta.mandar(gerarA);

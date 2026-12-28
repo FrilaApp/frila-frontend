@@ -18,7 +18,12 @@ const t = textos.contratanteMembros;
 const instante = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 /** O aviso de sucesso vem do endereço: o envio que cai depois dele abre a dúvida e o tira (ver `pwa/sem-internet.tsx`). */
-export const handle = { duvidaSemResposta: true, camposDaQueda: ["intencao", "convite_id"] };
+export const handle = {
+  duvidaSemResposta: true,
+  camposDaQueda: ["intencao", "convite_id"],
+  // Cancelamento que caiu no caminho: a lista não foi relida. A marca fica até o servidor voltar a responder.
+  marcaDaQueda: (envio: FormData | undefined) => (envio?.get("intencao") === "cancelar_convite" ? { listaVelha: true } : {}),
+};
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -177,6 +182,7 @@ export default function MembrosDaCasa({ loaderData, actionData }: Route.Componen
   if (cancelando && emTela && (!alvo || alvo === emTela) && !cancelados.includes(emTela)) marcarCancelados([...cancelados, emTela]);
   const oferecido = pronto ?? (duvida && guardado.casa === casa.id ? guardado.convite : null);
   const convite = oferecido && !cancelados.includes(oferecido.conviteId) ? oferecido : null;
+  const listaVelha = Boolean((actionData as { listaVelha?: boolean } | undefined)?.listaVelha);
   const cancelado = Boolean(actionData && "cancelado" in actionData);
   // Só depois de a lista ser relida: antes disso o cancelado ainda está nela.
   const avisoDaVez = cancelado ? (gerando ? null : t.convites.cancelado) : aviso;
@@ -274,6 +280,14 @@ export default function MembrosDaCasa({ loaderData, actionData }: Route.Componen
       {convites ? (
         <section className="flex flex-col gap-4" aria-labelledby="convites-pendentes">
           <h2 id="convites-pendentes" className="font-titulo text-xl font-bold">{t.convites.titulo}</h2>
+          {listaVelha ? (
+            <>
+              <p role="status">{t.convites.desatualizada}</p>
+              <Link to={`/casa/membros?casa=${casa.id}`} reloadDocument className={classeDoLink}>
+                {t.convites.consultar}
+              </Link>
+            </>
+          ) : null}
           {convites.estado !== "ok" ? <p role="status">{t.convites.indisponivel}</p> : convites.lista.length === 0 ? <p>{t.convites.vazia}</p> : (
             <ul className="flex flex-col gap-4">
               {convites.lista.map((pendente) => (
@@ -282,19 +296,21 @@ export default function MembrosDaCasa({ loaderData, actionData }: Route.Componen
                   <p>{t.papeis[pendente.papel]}</p>
                   <p>{preencher(t.convites.criado, { quando: formatarPrazo(pendente.criado_em) })}</p>
                   <p>{preencher(t.convites.ate, { quando: formatarPrazo(pendente.expira_em) })}</p>
-                  <details>
-                    <summary className="min-h-11 cursor-pointer py-2 font-semibold underline underline-offset-4">{t.convites.cancelar}</summary>
-                    <Form method="post" className="flex flex-col gap-3" aria-busy={gerando}>
-                      <input type="hidden" name="casa" value={casa.id} />
-                      <input type="hidden" name="convite_id" value={pendente.convite_id} />
-                      <input type="hidden" name="intencao" value="cancelar_convite" />
-                      <label className="flex min-h-12 items-center gap-3">
-                        <input type="checkbox" required name="confirmado" value="sim" className="size-5 shrink-0" />
-                        <span>{t.convites.confirmar}</span>
-                      </label>
-                      <button type="submit" disabled={gerando} aria-label={preencher(t.convites.cancelarDe, { email: pendente.email })} className={classeDoBotao}>{gerando ? t.enviando : t.confirmar}</button>
-                    </Form>
-                  </details>
+                  {listaVelha ? null : (
+                    <details>
+                      <summary className="min-h-11 cursor-pointer py-2 font-semibold underline underline-offset-4">{t.convites.cancelar}</summary>
+                      <Form method="post" className="flex flex-col gap-3" aria-busy={gerando}>
+                        <input type="hidden" name="casa" value={casa.id} />
+                        <input type="hidden" name="convite_id" value={pendente.convite_id} />
+                        <input type="hidden" name="intencao" value="cancelar_convite" />
+                        <label className="flex min-h-12 items-center gap-3">
+                          <input type="checkbox" required name="confirmado" value="sim" className="size-5 shrink-0" />
+                          <span>{t.convites.confirmar}</span>
+                        </label>
+                        <button type="submit" disabled={gerando} aria-label={preencher(t.convites.cancelarDe, { email: pendente.email })} className={classeDoBotao}>{gerando ? t.enviando : t.confirmar}</button>
+                      </Form>
+                    </details>
+                  )}
                 </li>
               ))}
             </ul>

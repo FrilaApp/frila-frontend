@@ -39,6 +39,8 @@ export const contratanteMembros = {
     cancelarDe: "Cancelar convite de {email}",
     confirmar: "Confirmo que o link deste convite deixará de valer.",
     cancelado: "Convite cancelado. O link dele não vale mais.",
+    desatualizada: "Esta lista pode estar desatualizada.",
+    consultar: "Consultar de novo",
   },
   falhasDaLista: {
     so_administrador: "Só o administrador da casa pode ver e gerenciar as pessoas.",
