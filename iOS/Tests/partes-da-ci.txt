@@ -91,3 +91,13 @@ FrilaUITests/TurnoDoContratanteUITests            # 1,7 min
 FrilaUITests/VagaEncerradaTrabalhadaUITests       # 0,4 min
 FrilaUITests/VagasUITests                         # 1,1 min
 FrilaUITests/VarreduraFinal11UITests              # 0,8 min
+
+# Seção acrescentada em 28/12/2026 para a última parte não chegar ao limite do job. Minutos de teste medidos na CI
+# nesse dia (EscalaDeEvento, na execução de 26/12, com o mesmo fator das outras). Só divide o que já rodava junto.
+[parte 4]   # projeção ~78 min
+FrilaUITests/BuscaDeProfissionaisUITests          # 27,4 min
+FrilaUITests/CancelamentoDoProfissionalUITests    # 9,4 min
+FrilaUITests/CapturasR8aUITests                   # 8,3 min
+FrilaUITests/BloqueioComTurnoConfirmadoUITests    # 7,3 min
+FrilaUITests/AvisoNasObservacoesUITests           # 7,1 min
+FrilaUITests/EscalaDeEventoUITests                # ~18 min
