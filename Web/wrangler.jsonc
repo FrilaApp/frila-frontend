@@ -59,7 +59,10 @@
 		"EQUIPE_AREA": "ligado",
 		// "ligado" deixa aparecer o texto "Para comparar" ao publicar vaga e escala, se o recurso `valor_sugerido` também
 		// estiver ligado no servidor. Ligada também no env "producao" (testes/valor-para-comparar.test.ts confere).
-		"VALOR_PARA_COMPARAR": "ligado"
+		"VALOR_PARA_COMPARAR": "ligado",
+		// "ligado" lista os convites pendentes em "Pessoas da casa" e deixa cancelar um. SÓ no dev. Ausente no env "producao"
+		// (testes/contratante-convites.test.ts confere).
+		"CANCELAR_CONVITE": "ligado"
 	},
 	// Obrigatórias, fora do repositório: `.dev.vars` no local, variáveis do Worker no painel.
 	"secrets": {

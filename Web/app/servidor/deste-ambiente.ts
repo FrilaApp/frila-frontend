@@ -78,6 +78,11 @@ export function valorParaCompararLigado(): boolean {
   return (env as { VALOR_PARA_COMPARAR?: string }).VALOR_PARA_COMPARAR === "ligado";
 }
 
+/** Os convites pendentes da casa e o cancelar (contrato 0.2.158)? Só com `CANCELAR_CONVITE = "ligado"` (dev). */
+export function cancelarConviteLigado(): boolean {
+  return (env as { CANCELAR_CONVITE?: string }).CANCELAR_CONVITE === "ligado";
+}
+
 /** O que a tela da própria foto de perfil usa para falar com o servidor (`profissional/foto.ts`). */
 export function fotoDesteAmbiente(sessao: SessaoAtual) {
   const ambiente = ambienteDoSupabase(env);

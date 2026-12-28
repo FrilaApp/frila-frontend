@@ -1,6 +1,6 @@
 /** A tela de verdade, com o middleware de verdade que segura a queda da rede. Usado pelos testes de dúvida. */
 import { act, createElement, Fragment, type ComponentType } from "react";
-import { createMemoryRouter, Outlet, RouterProvider, useActionData } from "react-router";
+import { createMemoryRouter, Outlet, RouterProvider, useActionData, useLoaderData } from "react-router";
 import { expect, vi } from "vitest";
 
 import { AvisoSemInternet, segurarQuedaDaRede } from "../app/pwa/sem-internet";
@@ -17,7 +17,7 @@ export async function fecharTela() {
 export type Rota = { default: unknown; handle?: unknown };
 
 /** A tela aberta. Cada `mandar` envia os campos; `respostas` são as dos primeiros envios, e do seguinte em diante a rede cai. */
-export async function abrir(rota: Rota, loaderData: unknown, respostas: (object | null)[] = [], { naHora = false } = {}) {
+export async function abrir(rota: Rota, loaderData: unknown, respostas: (object | null)[] = [], { naHora = false, releituras }: { naHora?: boolean; releituras?: (object | null)[] } = {}) {
   const { janela, documento, corpo } = criarJanela("https://frilabr.com/app/tela", () => {});
   vi.stubGlobal("window", janela);
   vi.stubGlobal("document", documento);
@@ -35,7 +35,12 @@ export async function abrir(rota: Rota, loaderData: unknown, respostas: (object 
     });
   }
   const Tela = rota.default as ComponentType<Record<string, unknown>>;
-  const ComResposta = () => createElement(Tela, { loaderData, actionData: useActionData() });
+  // Com `releituras`, os dados da página são os do roteador: cada leitura devolve a próxima da lista, e a que falta (ou é
+  // `null`) cai.
+  const ComResposta = () => {
+    const lidos = useLoaderData();
+    return createElement(Tela, { loaderData: releituras ? lidos : loaderData, actionData: useActionData() });
+  };
   // A ação fica presa até o teste soltar: a tela desenha o envio no ar sem depender de relógio.
   let presa: Promise<void> | undefined;
   const roteador = createMemoryRouter([
@@ -46,9 +51,15 @@ export async function abrir(rota: Rota, loaderData: unknown, respostas: (object 
       element: createElement(Fragment, null, createElement(AvisoSemInternet), createElement(Outlet)),
       children: [
         {
+          id: "tela",
           index: true,
           handle: rota.handle,
-          loader: () => null,
+          loader: () => {
+            if (!releituras) return null;
+            const lida = releituras.shift();
+            if (!lida) throw new TypeError("Failed to fetch");
+            return lida;
+          },
           action: async () => {
             await presa;
             return enviar();
@@ -57,7 +68,7 @@ export async function abrir(rota: Rota, loaderData: unknown, respostas: (object 
         },
       ],
     },
-  ]);
+  ], releituras ? { hydrationData: { loaderData: { tela: loaderData } } } : undefined);
   const { createRoot } = await import("react-dom/client");
   const raiz = createRoot(corpo as unknown as Element);
   await act(async () => raiz.render(createElement(RouterProvider, { router: roteador })));
@@ -84,6 +95,16 @@ export async function abrir(rota: Rota, loaderData: unknown, respostas: (object 
       await vi.waitFor(() => expect(roteador.state.navigation.state).toBe("idle"));
     });
   };
+  /** Toca num botão que não envia formulário: o DOM mínimo não dispara eventos, então chama o `onClick` do React. */
+  const tocar = async (rotulo: string) => {
+    const botao = corpo.todos("BUTTON").find((el) => el.textContent === rotulo);
+    const props = Object.entries(botao ?? {}).find(([nome]) => nome.startsWith("__reactProps"))?.[1] as { onClick?: () => unknown } | undefined;
+    if (!props?.onClick) throw new Error(`sem botão "${rotulo}" para tocar`);
+    await act(async () => {
+      await props.onClick?.();
+      await vi.waitFor(() => expect(roteador.state.revalidation).toBe("idle"));
+    });
+  };
   const texto = () => corpo.textContent;
   const nomeDo = (el: No) => el.getAttribute("name") ?? (el as unknown as { name?: string }).name;
   /** Digita no campo como a pessoa: o DOM mínimo não dispara eventos, então chama o `onChange` que o React pôs nele. */
@@ -96,6 +117,7 @@ export async function abrir(rota: Rota, loaderData: unknown, respostas: (object 
   return {
     mandar,
     digitar,
+    tocar,
     todos: (nome: string) => corpo.todos(nome),
     radio: (valor: string) => corpo.todos("INPUT").find((el) => nomeDo(el) === "motivo" && (el as No & { value: string }).value === valor),
     texto,
