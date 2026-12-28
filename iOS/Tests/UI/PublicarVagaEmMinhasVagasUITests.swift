@@ -204,8 +204,8 @@ final class PublicarVagaEmMinhasVagasUITests: XCTestCase {
         XCTAssertTrue(mostraDinheiro(app, 160))
     }
 
-    func testPublicarVagaEmAX5SeletorDeDataETocavel() throws {
-        throw XCTSkip("Acessibilidade em AX5 adiada (decisão do Cauê, 21/10)")
+    func testPublicarVagaEmAX5SeletorDeDataETocavel() {
+        continueAfterFailure = false
         let app = abrir(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
 
         XCTAssertTrue(app.descendants(matching: .any)["minhas-vagas"].waitForExistence(timeout: 15))
@@ -215,24 +215,37 @@ final class PublicarVagaEmMinhasVagasUITests: XCTestCase {
 
         XCTAssertTrue(app.descendants(matching: .any)["publicar-vaga-formulario"].waitForExistence(timeout: 10))
 
+        // A tela é uma só rolagem com três trechos, de cima para baixo: função, horário e valor. Em AX5 o cabeçalho e o
+        // rodapé presos deixam uma faixa estreita no aparelho pequeno, e o que passa por baixo do cabeçalho ainda conta
+        // como tocável para o XCTest: a prova é o toque abrir o seletor.
+        for (nome, id) in [("Início", "datepicker-inicio"), ("Fim", "datepicker-fim")] {
+            let seletor = app.buttons[id]
+            XCTAssertTrue(seletor.waitForExistence(timeout: Espera.aparecer), "Campo \(nome) deve existir")
+            trazerParaAFaixaDoConteudo(seletor, em: app)
+            salvarCaptura("03-publicar-vaga-xxxl-\(id)")
+            seletor.tap()
+            XCTAssertTrue(app.pickerWheels.firstMatch.waitForExistence(timeout: Espera.aparecer), "o toque em \(nome) abre o seletor")
+            salvarCaptura("03-publicar-vaga-xxxl-\(id)-aberto")
+            // Fora do cartão do seletor, a camada se fecha. Em AX5 o cartão ocupa quase a tela: sobra a margem do lado.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
+            XCTAssertTrue(app.pickerWheels.firstMatch.waitForNonExistence(timeout: Espera.aparecer), "o seletor fecha")
+        }
+
         let campoValor = app.textFields["valor-vaga-campo"]
-        let campoPosicoes = app.descendants(matching: .any)["posicoes-vaga-campo"]
-        rolarAte(campoValor, em: app)
-        XCTAssertTrue(campoValor.waitForExistence(timeout: Espera.aparecer))
-        XCTAssertTrue(campoPosicoes.waitForExistence(timeout: Espera.aparecer))
-        XCTAssertGreaterThan(campoPosicoes.frame.width, 150, "Campo de posições deve ter largura útil em coluna no tamanho XXXL")
+        trazerParaAFaixaDoConteudo(campoValor, em: app)
+        XCTAssertTrue(campoValor.isHittable, "o valor é alcançável em AX5")
 
-        let dpInicio = app.descendants(matching: .any)["datepicker-inicio"]
-        rolarAte(dpInicio, em: app)
-        XCTAssertTrue(dpInicio.waitForExistence(timeout: Espera.aparecer), "Campo Início deve existir")
-        XCTAssertTrue(dpInicio.isHittable, "Campo Início deve ser tocável em AX5")
-
-        let dpFim = app.descendants(matching: .any)["datepicker-fim"]
-        rolarAte(dpFim, em: app)
-        XCTAssertTrue(dpFim.waitForExistence(timeout: Espera.aparecer), "Campo Fim deve existir")
-        XCTAssertTrue(dpFim.isHittable, "Campo Fim deve ser tocável em AX5")
-
-        rolarAte(campoValor, em: app)
+        let mais = app.buttons["posicoes-vaga-mais"]
+        trazerParaAFaixaDoConteudo(mais, em: app)
+        let contador = app.descendants(matching: .any)["posicoes-vaga-campo"]
+        let antes = contador.label
+        mais.tap()
+        XCTAssertNotEqual(contador.label, antes, "o toque em mais uma vaga muda a contagem")
+        for botao in [app.buttons["posicoes-vaga-menos"], mais] {
+            XCTAssertAlvoMinimo(botao.frame.width)
+            XCTAssertAlvoMinimo(botao.frame.height)
+            XCTAssertLessThanOrEqual(botao.frame.maxX, app.windows.firstMatch.frame.maxX, "o contador cabe na largura")
+        }
         salvarCaptura("03-publicar-vaga-xxxl")
     }
 
@@ -508,6 +521,19 @@ final class PublicarVagaEmMinhasVagasUITests: XCTestCase {
 
     /// Rolagem até o elemento: fecha o teclado (ele cobre o que está embaixo) e usa a rolagem
     /// comum dos testes, que respeita o alinhamento por seção do Estúdio.
+    /// Arrasta a medida que falta, sem embalo, até o meio do elemento ficar na faixa entre o cabeçalho e o rodapé presos.
+    private func trazerParaAFaixaDoConteudo(_ elemento: XCUIElement, em app: XCUIApplication) {
+        let altura = app.windows.firstMatch.frame.height
+        for _ in 0..<20 {
+            let falta = elemento.frame.midY - altura * 0.65
+            if abs(falta) < altura * 0.08 { return }
+            let passo = max(-160, min(160, falta))
+            let inicio = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+            inicio.press(forDuration: 0.05, thenDragTo: inicio.withOffset(CGVector(dx: 0, dy: -passo)),
+                         withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+    }
+
     private func rolarAte(_ elemento: XCUIElement, em app: XCUIApplication) {
         fecharTeclado(app)
         trazerParaAJanela(elemento, em: app)
