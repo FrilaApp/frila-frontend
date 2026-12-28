@@ -184,6 +184,27 @@ class TelasDaCasaTest {
     }
 
     @Test
+    fun folhaPreenchidaPelaVagaAnteriorMostraAvisoInformativoEAusenteSemVagaAnterior() {
+        var preenchido by mutableStateOf(true)
+        rule.setContent {
+            FrilaTheme {
+                val tela = folha { copy(preenchidoPelaVagaAnterior = preenchido) }
+                ConteudoChamadaDireta(
+                    tela = tela,
+                    acoes = AcoesChamadaDireta(),
+                    inicioMinimo = { agora.plus(Duration.ofHours(2)) },
+                    faixaDoTermino = { tela.inicio.plus(Duration.ofHours(2))..tela.inicio.plus(Duration.ofHours(16)) },
+                )
+            }
+        }
+        rule.onNodeWithText(TextosChamadaCasa.PREENCHIDO_COM_ULTIMA_VAGA).assertIsDisplayed()
+
+        preenchido = false
+        rule.waitForIdle()
+        rule.onNodeWithText(TextosChamadaCasa.PREENCHIDO_COM_ULTIMA_VAGA).assertDoesNotExist()
+    }
+
+    @Test
     fun folhaComValorAcimaDe2000ReaisMostraAvisoEMantemEnviarHabilitado() {
         var enviou = 0
         montarFolha(folha { copy(valorTexto = "2000,01", totalConfirmado = true) }, AcoesChamadaDireta(aoEnviar = { enviou++ }))

@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -212,6 +213,13 @@ private fun Campos(
     faixaDoTermino: () -> ClosedRange<Instant>,
 ) {
     val editavel = tela.podeEditar
+    if (tela.preenchidoPelaVagaAnterior) {
+        AvisoFrila(
+            tom = TomAviso.INFORMATIVO,
+            mensagem = TextosChamadaCasa.PREENCHIDO_COM_ULTIMA_VAGA,
+            modifier = Modifier.testTag("aviso-preenchido-ultima-vaga"),
+        )
+    }
     SeletorDeFuncao(tela, acoes.aoEscolherFuncao, editavel)
     LinhaDeLeitura(TextosChamadaCasa.LOCAL, tela.local)
     CampoDeHorario(TextosChamadaCasa.INICIO, tela.inicio, editavel, minimo = inicioMinimo, maximo = null, aoEscolher = acoes.aoMudarInicio)

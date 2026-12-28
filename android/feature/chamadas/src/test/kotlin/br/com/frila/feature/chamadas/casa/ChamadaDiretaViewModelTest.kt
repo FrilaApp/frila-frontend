@@ -48,6 +48,7 @@ class ChamadaDiretaViewModelTest {
         rede: RedeDeTeste,
         recurso: Boolean = true,
         regiaoId: Int? = null,
+        vagaAnterior: VagaAnteriorChamada? = null,
         prazoMs: Long = 5_000,
     ): ChamadaDiretaViewModel {
         var contador = 0
@@ -59,6 +60,7 @@ class ChamadaDiretaViewModelTest {
             buscarFuncoes = rede.vagas::listarFuncoes,
             chamar = rede.chamadas::chamarProfissional,
             regiaoId = regiaoId,
+            vagaAnterior = vagaAnterior,
             relogio = { agora },
             novaChave = { "chave-${++contador}" },
             prazoMs = prazoMs,
@@ -93,6 +95,7 @@ class ChamadaDiretaViewModelTest {
         // O padrão do iOS: começa amanhã, com 4 h de duração.
         assertEquals(agora.plus(Duration.ofHours(24)), tela.inicio)
         assertEquals(Duration.ofHours(4), tela.duracao)
+        assertFalse(tela.preenchidoPelaVagaAnterior)
     }
 
     @Test
@@ -643,5 +646,91 @@ class ChamadaDiretaViewModelTest {
         val corpo = vm.corpoEnviado(rede)
         assertTrue(corpo["inclui_transporte"]!!.jsonPrimitive.boolean)
         assertFalse(corpo["exige_material_proprio"]!!.jsonPrimitive.boolean)
+    }
+
+    // --- rZB0pa5a (F6): pré-preenchimento a partir da vaga anterior ("Chamar de novo") ----------------
+
+    @Test
+    fun `chamar de novo preenche funcao sem acento, valor, proximo horario no fuso do Brasil e duracao sem confirmar total`() = runBlocking {
+        // agora = 2026-11-16T15:00:00Z = segunda 12:00 BRT; mínimo = segunda 14:00 BRT (17:00Z).
+        // Vaga anterior: segunda 18:00 BRT -> 23:00 BRT (5 h), ou seja, hoje mesmo ainda está >= mínimo!
+        val inicioAnterior = Instant.parse("2026-11-09T21:00:00Z") // segunda 18:00 BRT
+        val fimAnterior = Instant.parse("2026-11-10T02:00:00Z") // terça 23:00 BRT (5 h)
+        val rede = rede()
+        val vm = viewModelCom(
+            rede = rede,
+            vagaAnterior = VagaAnteriorChamada(
+                funcao = "barman",
+                valorCentavos = 16550,
+                inicio = inicioAnterior,
+                fim = fimAnterior,
+            ),
+        )
+
+        vm.carregar().join()
+
+        val tela = vm.estado.value
+        assertTrue(tela.preenchidoPelaVagaAnterior)
+        assertEquals(barman, tela.funcaoId)
+        assertEquals("165,50", tela.valorTexto)
+        assertEquals(Instant.parse("2026-11-16T21:00:00Z"), tela.inicio)
+        assertEquals(Duration.ofHours(5), tela.duracao)
+        assertFalse(tela.totalConfirmado)
+        assertFalse(tela.refeicao)
+        assertFalse(tela.transporte)
+        assertFalse(tela.materialProprio)
+        assertFalse(tela.podeEnviar)
+    }
+
+    @Test
+    fun `chamar de novo avanca 7 dias quando o horario do mesmo dia da semana fica abaixo de 2 horas`() = runBlocking {
+        // agora = segunda 12:00 BRT (15:00Z); mínimo = segunda 14:00 BRT (17:00Z).
+        // Vaga anterior: segunda 13:30 BRT (16:30Z) < 17:00Z -> próxima segunda 2026-11-23T16:30:00Z.
+        // Duração anterior de 20 h é limitada ao máximo de 16 h; função "garcom" casa com "Garçom".
+        val inicioAnterior = Instant.parse("2026-11-09T16:30:00Z")
+        val fimAnterior = inicioAnterior.plus(Duration.ofHours(20))
+        val rede = rede()
+        val vm = viewModelCom(
+            rede = rede,
+            vagaAnterior = VagaAnteriorChamada(
+                funcao = "garcom",
+                valorCentavos = 20000,
+                inicio = inicioAnterior,
+                fim = fimAnterior,
+            ),
+        )
+
+        vm.carregar().join()
+
+        val tela = vm.estado.value
+        assertTrue(tela.preenchidoPelaVagaAnterior)
+        assertEquals(garcom, tela.funcaoId)
+        assertEquals("200", tela.valorTexto)
+        assertEquals(Instant.parse("2026-11-23T16:30:00Z"), tela.inicio)
+        assertEquals(Duration.ofHours(16), tela.duracao)
+    }
+
+    @Test
+    fun `chamar de novo com funcao ausente no catalogo cai na primeira funcao e limita duracao minima em 2 horas`() = runBlocking {
+        val inicioAnterior = Instant.parse("2026-11-11T21:00:00Z") // quarta 18:00 BRT
+        val fimAnterior = inicioAnterior.plus(Duration.ofMinutes(45))
+        val rede = rede()
+        val vm = viewModelCom(
+            rede = rede,
+            vagaAnterior = VagaAnteriorChamada(
+                funcao = "Cozinheiro",
+                valorCentavos = 15000,
+                inicio = inicioAnterior,
+                fim = fimAnterior,
+            ),
+        )
+
+        vm.carregar().join()
+
+        val tela = vm.estado.value
+        assertTrue(tela.preenchidoPelaVagaAnterior)
+        assertEquals(garcom, tela.funcaoId)
+        assertEquals(Instant.parse("2026-11-18T21:00:00Z"), tela.inicio)
+        assertEquals(Duration.ofHours(2), tela.duracao)
     }
 }
