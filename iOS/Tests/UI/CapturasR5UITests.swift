@@ -203,8 +203,8 @@ final class CapturasR5UITests: XCTestCase {
         capturar("previa", ax5: ax5)
     }
 
-    /// A prévia mostra o que o profissional vê antes da confirmação: quem recebe nunca aparece, e o endereço de casa
-    /// cadastrada com CPF vira região.
+    /// A prévia mostra o que o profissional vê antes da confirmação: quem recebe nunca aparece. Sobre o endereço ela
+    /// não promete nada: ele é mostrado como está.
     private func previaAntesDaConfirmacao(ax5: Bool) {
         let app = abrirEstudio(ax5: ax5)
         let responsavel = app.textFields["responsavel-local-campo"]
@@ -217,8 +217,10 @@ final class CapturasR5UITests: XCTestCase {
         botao.tap()
         XCTAssertTrue(app.buttons["Fechar"].waitForExistence(timeout: Espera.aparecer))
 
-        let aviso = app.staticTexts["previa-endereco-de-casa-cpf"]
-        XCTAssertTrue(aviso.waitForExistence(timeout: Espera.aparecer), "o aviso do endereço fica junto dele")
+        let endereco = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'CLS 405'")).firstMatch
+        XCTAssertTrue(endereco.waitForExistence(timeout: Espera.aparecer), "o endereço aparece")
+        let promessa = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'só a região' OR label CONTAINS[c] 'até ser confirmado'")).firstMatch
+        XCTAssertFalse(promessa.exists, "a prévia não promete esconder o endereço")
         capturar("previa-antes-endereco", ax5: ax5)
         let quemRecebe = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Informado após a confirmação'")).firstMatch
         rolarAte(quemRecebe, em: app)

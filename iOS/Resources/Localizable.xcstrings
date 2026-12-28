@@ -12,17 +12,6 @@
         }
       }
     },
-    "Se a sua casa foi cadastrada com CPF, o profissional vê só a região até ser confirmado." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se a sua casa foi cadastrada com CPF, o profissional vê só a região até ser confirmado."
-          }
-        }
-      }
-    },
     "A lista de convites pode estar desatualizada." : {
       "extractionState" : "manual",
       "localizations" : {
