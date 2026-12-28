@@ -27,4 +27,12 @@ class ChavesDeDenunciaEBloqueioTest {
         assertEquals(true, guardado.recursos.denunciaUrgente)
         assertEquals(true, guardado.recursos.aceiteDoBloqueio)
     }
+
+    @Test
+    fun cancelarConviteSoLigadoQuandoOServidorDizEContinuaLigadoNoQueOAppGuarda() {
+        assertEquals(false, recursos("""{"plataforma":"android","versao_minima":"1.0.0","recursos":{}}""").recursos.cancelarConvite)
+        val dto = recursos("""{"plataforma":"android","versao_minima":"1.0.0","recursos":{"cancelar_convite":true}}""")
+
+        assertEquals(true, configuracaoDoAppDeJson(dto.paraJson()).recursos.cancelarConvite)
+    }
 }

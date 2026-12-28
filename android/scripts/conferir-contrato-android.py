@@ -233,6 +233,7 @@ def main() -> None:
         "SairDaEquipeDto": "/rpc/sair_da_equipe",
         "ConvidarMembroDto": "/rpc/convidar_membro",
         "AceitarConviteMembroDto": "/rpc/aceitar_convite_membro",
+        "CancelarConviteDto": "/rpc/cancelar_convite_membro",
         "RemoverMembroDto": "/rpc/remover_membro",
         "TransferirAdministracaoDto": "/rpc/transferir_administracao",
         "EscolherCandidatoDto": "/rpc/escolher_candidato",
@@ -267,6 +268,8 @@ def main() -> None:
         "EventoRegistradoDto": "/rpc/registrar_evento",
         "UploadMidiaDto": "/rpc/solicitar_upload_midia",
         "ConviteMembroDto": "/rpc/convidar_membro",
+        "ConvitePendenteDto": "/rpc/convites_do_estabelecimento",
+        "ConviteCanceladoDto": "/rpc/cancelar_convite_membro",
         "MembroAdicionadoDto": "/rpc/aceitar_convite_membro",
         "MembroRemovidoDto": "/rpc/remover_membro",
         "AdministracaoTransferidaDto": "/rpc/transferir_administracao",
@@ -450,6 +453,8 @@ def main() -> None:
             else:
                 conteudo = rpc_op.get("responses", {}).get("200", {}).get("content", {})
             schema = conteudo.get("application/json", {}).get("schema", {})
+            # Resposta em lista: o DTO é o item.
+            schema = schema.get("items", schema)
             if not schema:
                 erros.append(f"DTO '{dto_name}' referencia RPC '{rpc_path}', mas rota não possui {rotulo} schema no OpenAPI")
                 continue

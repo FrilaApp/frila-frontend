@@ -39,6 +39,8 @@ data class RecursosDoAppDto(
     val denunciaUrgente: Boolean = false,
     /** A frase da regra na tela de bloquear; desligada por padrão. */
     val aceiteDoBloqueio: Boolean = false,
+    /** Convites pendentes da equipe e cancelar convite (contrato 0.2.159); desligado por padrão. */
+    val cancelarConvite: Boolean = false,
 )
 
 /**
@@ -90,6 +92,7 @@ internal fun configuracaoDoAppDeJson(json: JsonObject): ConfiguracaoDoAppDto {
             valorSugerido = recursos?.get("valor_sugerido")?.jsonPrimitive?.booleanOrNull ?: false,
             denunciaUrgente = recursos?.get("denuncia_urgente")?.jsonPrimitive?.booleanOrNull ?: false,
             aceiteDoBloqueio = recursos?.get("aceite_do_bloqueio")?.jsonPrimitive?.booleanOrNull ?: false,
+            cancelarConvite = recursos?.get("cancelar_convite")?.jsonPrimitive?.booleanOrNull ?: false,
         ),
         reenviarOtpEmSegundos = json["reenviar_otp_em_segundos"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 },
     )

@@ -697,6 +697,10 @@ internal fun moduloFeaturesCom(
             convidar = membros::convidarMembro,
             remover = membros::removerMembro,
             transferir = membros::transferirAdministracao,
+            // Só com a chave do servidor lida e ligada; sem ela, nenhum pedido novo.
+            convitesLigados = recursosGuardados()?.cancelarConvite == true,
+            listarConvites = membros::listarConvites,
+            cancelarConvite = membros::cancelarConvite,
             // A web do MESMO ambiente do app: o debug (Supabase DEV) abre a web DEV, o release abre a web Prod.
             montarLink = { token -> EnderecosOficiais.padrao.copy(origemDaWeb = OrigemDaWeb.doAmbiente()).linkDoConvite(token) },
         )

@@ -64,6 +64,25 @@ object TextosEquipeDaCasa {
         }
     }
 
+    // Convites pendentes (contrato 0.2.158)
+    const val CONVITES_PENDENTES = "Convites pendentes"
+    const val SEM_CONVITES = "Nenhum convite pendente."
+    const val ERRO_DOS_CONVITES = "Não foi possível ler os convites pendentes."
+    const val CONVITE_CRIADO_EM = "Criado em %s"
+    const val CONVITE_VALE_ATE = "Vale até %s"
+    const val CANCELAR_CONVITE = "Cancelar convite"
+    const val CANCELAR_CONVITE_DE = "Cancelar convite de %s"
+    const val CONFIRMAR_CANCELAMENTO = "Cancelar este convite?"
+    const val EFEITO_CANCELAMENTO = "O link do convite de %s deixará de valer."
+    const val VOLTAR_DO_CANCELAMENTO = "Voltar"
+    const val CONVITE_CANCELADO = "Convite cancelado. O link dele não vale mais."
+    const val CONVITE_JA_ACEITO = "Esse convite já foi aceito e a pessoa entrou na casa. Para tirá-la, use a lista de quem faz parte da casa."
+    const val CONVITE_EXPIRADO = "Esse convite venceu e já não vale. Não é preciso cancelar."
+    const val CONVITE_NAO_PENDENTE = "Esse convite não está mais pendente."
+    const val CANCELAMENTO_SEM_RESPOSTA = "Não foi possível confirmar o cancelamento. Veja se o convite ainda está nos pendentes."
+    const val CONTA_SUSPENSA_NO_CONVITE = "Sua conta está suspensa. Não é possível cancelar convites agora."
+    const val PERFIL_SEM_CASA = "Esta conta é de profissional e não administra casa."
+
     // Ações sobre a pessoa
     const val REMOVER = "Remover"
     const val REMOVER_DE = "Remover %s"

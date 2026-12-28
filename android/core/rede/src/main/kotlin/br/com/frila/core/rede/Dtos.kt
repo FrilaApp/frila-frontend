@@ -536,6 +536,25 @@ data class ConvidarMembroDto(
 )
 
 /** Resposta de `/rpc/convidar_membro`: o `token` é opaco (64 hex), de uso único, válido por 7 dias. */
+/** Um convite que ainda pode ser aceito (`convites_do_estabelecimento`, 0.2.158). Sem o token: o banco não o guarda. */
+@Serializable
+data class ConvitePendenteDto(
+    @SerialName("convite_id") val conviteId: String,
+    @SerialName("email") val email: String,
+    @SerialName("papel") val papel: String,
+    @SerialName("criado_em") val criadoEm: String,
+    @SerialName("expira_em") val expiraEm: String,
+)
+
+@Serializable
+data class CancelarConviteDto(@SerialName("convite_id") val conviteId: String)
+
+@Serializable
+data class ConviteCanceladoDto(
+    @SerialName("convite_id") val conviteId: String,
+    @SerialName("cancelado") val cancelado: Boolean,
+)
+
 @Serializable
 data class ConviteMembroDto(
     @SerialName("convite_id") val conviteId: String,
