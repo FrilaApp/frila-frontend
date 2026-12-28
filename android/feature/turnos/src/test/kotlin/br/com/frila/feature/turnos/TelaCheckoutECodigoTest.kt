@@ -225,11 +225,8 @@ class TelaCheckoutECodigoTest {
     private fun filaComASaidaRecusada(): FilaDeAcoes {
         val fila = FilaDeAcoes(File(pasta.root, "fila.json"))
         fila.enfileirar(AcaoPendente(TipoAcaoPendente.CHECKOUT, "conta-sintetica", "2026-11-02T02:50:00Z", turnoId = "t1"))
-        runBlocking {
-            SincronizadorDeAcoes(fila, { "conta-sintetica" }, mapOf(
-                TipoAcaoPendente.CHECKOUT to { _: AcaoPendente -> throw ErroDaApi(CodigoErroAPI.FORA_DA_JANELA, "fora_da_janela", null, "sintético") },
-            )).sincronizar()
-        }
+        val recusar: suspend (AcaoPendente) -> Unit = { throw ErroDaApi(CodigoErroAPI.FORA_DA_JANELA, "fora_da_janela", null, "sintético") }
+        runBlocking { SincronizadorDeAcoes(fila, { "conta-sintetica" }, mapOf(TipoAcaoPendente.CHECKOUT to recusar)).sincronizar() }
         assertTrue(fila.pendentes().isEmpty())
         return fila
     }
