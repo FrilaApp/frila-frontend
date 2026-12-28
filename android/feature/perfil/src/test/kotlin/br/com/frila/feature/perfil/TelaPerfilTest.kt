@@ -1701,4 +1701,63 @@ class TelaPerfilTest {
             assertFalse(viewModel.estado.value.revogandoDispositivos)
         }
     }
+
+    @Test
+    fun `conta da casa exibe tipo, acesso e reputacao quando informados`() {
+        runBlocking {
+            val viewModel = criarViewModel(respostaContaJson = contaJson("contratante"))
+            viewModel.carregar().join()
+            val resumo = ResumoDaCasa(
+                nome = "Bar da Lia",
+                tipoRotulo = "Alimentação",
+                acessoRotulo = "Administrador",
+                reputacao = br.com.frila.core.rede.ReputacaoDto(positivas = 9, total = 10, turnosConsiderados = 10, turnosRealizados = 12, taxaComparecimento = 0.9),
+            )
+
+            rule.setContent {
+                FrilaTheme {
+                    TelaPerfil(
+                        viewModel = viewModel,
+                        aoAbrirExclusaoDeConta = {},
+                        resumoDaCasa = resumo,
+                    )
+                }
+            }
+            rule.waitForIdle()
+
+            rule.onNodeWithText("Bar da Lia").assertIsDisplayed()
+            rule.onNodeWithTag("conta-casa-tipo").assertIsDisplayed()
+            rule.onNodeWithText("Tipo: Alimentação").assertIsDisplayed()
+            rule.onNodeWithTag("conta-casa-acesso").assertIsDisplayed()
+            rule.onNodeWithText("Seu acesso: Administrador").assertIsDisplayed()
+            rule.onNodeWithText("9 de 10 recomendariam de novo").assertIsDisplayed()
+            rule.onNodeWithText("Taxa de comparecimento: 90%").assertIsDisplayed()
+            rule.onNodeWithText("12 turnos realizados").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `conta da casa omite tipo e acesso nulos e mostra sem historico sem reputacao`() {
+        runBlocking {
+            val viewModel = criarViewModel(respostaContaJson = contaJson("contratante"))
+            viewModel.carregar().join()
+            val resumo = ResumoDaCasa(nome = "Casa Nova", tipoRotulo = null, acessoRotulo = null, reputacao = null)
+
+            rule.setContent {
+                FrilaTheme {
+                    TelaPerfil(
+                        viewModel = viewModel,
+                        aoAbrirExclusaoDeConta = {},
+                        resumoDaCasa = resumo,
+                    )
+                }
+            }
+            rule.waitForIdle()
+
+            rule.onNodeWithText("Casa Nova").assertIsDisplayed()
+            rule.onAllNodesWithTag("conta-casa-tipo").fetchSemanticsNodes().let { assertEquals(0, it.size) }
+            rule.onAllNodesWithTag("conta-casa-acesso").fetchSemanticsNodes().let { assertEquals(0, it.size) }
+            rule.onNodeWithText("Sem histórico de avaliações").assertIsDisplayed()
+        }
+    }
 }
