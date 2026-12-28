@@ -100,7 +100,6 @@ internal fun PreviaDaVaga(estado: EstadoPublicarVaga, aoPublicar: () -> Unit, ao
                         qualificador = "(${duracaoCurta(estado.duracao)} de turno)",
                     )
                     FrilaLinhaDeDado(icone = Icons.Default.Place, valor = enderecoComRegiao(estado.local.trim(), estado.regiaoAdministrativa))
-                    Text(text = TextosPublicarVaga.PREVIA_ENDERECO_COM_CPF, style = FrilaTipo.apoio, color = cores.tintaSuave)
                     estado.traje.trim().takeIf { it.isNotEmpty() }?.let {
                         FrilaLinhaDeDado(icone = IconeCamisa, valor = "${TextosAberturaDeVaga.TRAJE}: $it")
                     }

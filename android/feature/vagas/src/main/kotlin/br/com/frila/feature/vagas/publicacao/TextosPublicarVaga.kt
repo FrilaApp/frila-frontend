@@ -80,7 +80,6 @@ object TextosPublicarVaga {
     const val PREVIA_EXPLICACAO = "É assim que o profissional vai ver a vaga antes de ser confirmado. Nada foi publicado ainda."
     /** A mesma frase que o servidor manda no lugar do nome a quem ainda não foi confirmado. */
     const val PREVIA_QUEM_RECEBE = "Informado após a confirmação"
-    const val PREVIA_ENDERECO_COM_CPF = "Se a sua casa foi cadastrada com CPF, o profissional vê só a região até ser confirmado."
     const val PREVIA_VOLTAR = "Voltar e corrigir"
     const val PUBLICANDO = "Publicando…"
     const val TENTAR_NOVAMENTE = "Tentar novamente"
