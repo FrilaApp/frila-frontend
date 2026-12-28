@@ -119,10 +119,12 @@ public final class EquipeDaCasaViewModel {
     public private(set) var cancelandoConvite: UUID?
     /// O resultado do último cancelamento, junto da lista de pendentes.
     public private(set) var mensagemDosConvites: String?
-    /// Saiu um cancelamento sem sucesso confirmado e a lista ainda não foi relida: ela pode não valer mais.
+    /// A lista na tela é a de uma leitura anterior: a releitura falhou, ou um envio incerto ainda não foi conferido.
     public private(set) var convitesDesatualizados = false
 
     public var podeGerenciar: Bool { papel == .administrador }
+    /// "Nenhum convite pendente." só com a lista lida e em dia.
+    public var mostraSemConvites: Bool { convitesPendentes == .conteudo([]) && !convitesDesatualizados }
     public var ocupado: Bool { gerandoConvite || agindoEm != nil || cancelandoConvite != nil }
 
     private let listar: @Sendable (UUID) async throws -> [MembroDaCasa]
@@ -263,7 +265,8 @@ public final class EquipeDaCasaViewModel {
             } else if erro?.funcaoAusente == true {
                 convitesPendentes = .oculto
             } else if case .conteudo = convitesPendentes {
-                // Com a lista na tela, a falha da releitura não a apaga.
+                // A lista na tela fica, mas é a de antes: a tela avisa e oferece consultar de novo.
+                convitesDesatualizados = true
             } else {
                 convitesPendentes = .erro(TextosDaEquipeDaCasa.erroDosConvites)
             }

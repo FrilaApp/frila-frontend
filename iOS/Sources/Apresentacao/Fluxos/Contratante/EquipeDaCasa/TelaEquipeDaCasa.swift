@@ -209,11 +209,13 @@ public struct TelaEquipeDaCasa: View {
                 case let .conteudo(pendentes):
                     if pendentes.isEmpty {
                         tituloDosPendentes
-                        Text(verbatim: TextosDaEquipeDaCasa.semConvites)
-                            .font(FrilaTipo.corpo)
-                            .foregroundStyle(FrilaCor.textoSecundario)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("equipe-sem-convites")
+                        if modelo.mostraSemConvites {
+                            Text(verbatim: TextosDaEquipeDaCasa.semConvites)
+                                .font(FrilaTipo.corpo)
+                                .foregroundStyle(FrilaCor.textoSecundario)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("equipe-sem-convites")
+                        }
                     } else {
                         FrilaGrupoDeLinhas(verbatim: TextosDaEquipeDaCasa.convitesPendentes, linhasComIcone: false) {
                             ForEach(pendentes) { convite in linhaDoPendente(convite) }

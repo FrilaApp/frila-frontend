@@ -16,6 +16,8 @@ private actor ServidorDeConvites {
     private var porteira: CheckedContinuation<Void, Never>?
     private var segurar = false
     var idDoProximoConvite: UUID?
+    private var segurarLeitura = false
+    private var porteiraDaLeitura: CheckedContinuation<Void, Never>?
 
     init(_ pendentes: [ConvitePendente]) { self.pendentes = pendentes }
 
@@ -26,10 +28,19 @@ private actor ServidorDeConvites {
     func segurarCancelamento() { segurar = true }
     func soltarCancelamento() { segurar = false; porteira?.resume(); porteira = nil }
 
-    func listar() throws -> [ConvitePendente] {
+    func segurarProximaLeitura() { segurarLeitura = true }
+    func soltarLeitura() { porteiraDaLeitura?.resume(); porteiraDaLeitura = nil }
+
+    func listar() async throws -> [ConvitePendente] {
         leituras += 1
         if let falhaDaLista { throw falhaDaLista }
-        return pendentes
+        // A resposta é a do momento em que o pedido chegou, mesmo que ela demore a voltar.
+        let resposta = pendentes
+        if segurarLeitura {
+            segurarLeitura = false
+            await withCheckedContinuation { porteiraDaLeitura = $0 }
+        }
+        return resposta
     }
 
     func cancelar(_ id: UUID) async throws {
@@ -322,6 +333,50 @@ struct ConvitesPendentesViewModelTests {
         #expect(vm.convitesPendentes == .oculto)
         #expect(api.pedidosDeConfiguracao == 0)
         #expect(api.leiturasDeConvites == 0)
+    }
+
+    @Test("A releitura que falha fora do cancelamento também deixa a lista desatualizada")
+    func releituraQueFalhaForaDoCancelamento() async {
+        let servidor = ServidorDeConvites([a])
+        let vm = await abrir(servidor)
+        await servidor.falharLista(ErroDaApi(codigo: .semRede))
+        await gerar(em: vm)
+        #expect(vm.convitesDesatualizados)
+        #expect(vm.convitesPendentes == .conteudo([a]))
+
+        await servidor.falharLista(nil)
+        await vm.carregarConvites()
+        #expect(!vm.convitesDesatualizados)
+    }
+
+    @Test("Lista vazia e desatualizada não diz que não há convite pendente")
+    func vaziaEDesatualizada() async {
+        let servidor = ServidorDeConvites([])
+        let vm = await abrir(servidor)
+        #expect(vm.mostraSemConvites)
+        await servidor.falharLista(ErroDaApi(codigo: .semRede))
+        await gerar(em: vm)
+        #expect(!vm.mostraSemConvites)
+    }
+
+    @Test("A leitura que saiu antes do cancelamento e chega depois não traz o convite de volta")
+    func respostaAntigaDepoisDoCancelamento() async {
+        let servidor = ServidorDeConvites([a, b])
+        let vm = await abrir(servidor)
+        await servidor.segurarProximaLeitura()
+        let antiga = Task { await vm.carregarConvites() }
+        for _ in 0..<2000 {
+            if await servidor.leituras == 2 { break }
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+        #expect(await servidor.leituras == 2)
+
+        await cancelar(a, em: vm)
+        await servidor.soltarLeitura()
+        await antiga.value
+
+        #expect(vm.convitesPendentes == .conteudo([b]))
+        #expect(vm.mensagemDosConvites == TextosDaEquipeDaCasa.conviteCancelado)
     }
 
     @Test("403 sem detalhes tira a administração, a lista e o link")
