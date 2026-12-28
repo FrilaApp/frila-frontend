@@ -879,6 +879,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 let causa: CausaDoCancelamento = cenario == .turnoCanceladoComFalta ? .reaberturaPorAtraso : (cenario == .turnoCanceladoOutro ? .outro : .profissional)
                 let cancelamento: CancelamentoDoTurno? = cenario == .turnoCanceladoSemDetalhes ? nil :
                     CancelamentoDoTurno(causa: causa, falta: cenario == .turnoCanceladoComFalta, canceladaEm: relogio.agora)
+                // Check-in guardado no aparelho e recusado pelo cancelamento: o servidor não tem esse registro.
+                let semRegistro = ProcessInfo.processInfo.arguments.contains("-FRILA_CHECKIN_CANCELADO_NA_FILA_UI_TEST")
                 turnosCancelados = turnos.map { t in
                     // Contrato 0.2.131: o cancelado volta à regra de quem não confirmou.
                     let vista = enderecoEscondido ? VagaResumo(
@@ -886,7 +888,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
                         regiaoAdministrativa: t.vaga.regiaoAdministrativa, periodo: t.vaga.periodo, valor: t.vaga.valor,
                         origem: t.vaga.origem, vagaOrigemId: t.vaga.vagaOrigemId) : t.vaga
                     return Turno(id: t.id, posicaoID: t.posicaoID, vaga: vista, contraparte: t.contraparte,
-                          contatoVisivelAte: t.contatoVisivelAte, checkin: t.checkin, checkout: t.checkout,
+                          contatoVisivelAte: t.contatoVisivelAte, checkin: semRegistro ? nil : t.checkin,
+                          checkout: semRegistro ? nil : t.checkout,
                           verificacao: t.verificacao, valorAcordado: t.valorAcordado, podeAvaliar: false,
                           estado: .cancelada, avaliacaoInformada: true, cancelamento: cancelamento)
                 }
