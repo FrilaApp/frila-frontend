@@ -13,7 +13,7 @@ final class TentativasDeDenuncia: @unchecked Sendable {
     private let armazenamento: any ArmazenamentoDasTentativas
     private let agora: @Sendable () -> Date
     private let trava = NSLock()
-    /// O que o aparelho não conseguiu guardar: vale enquanto o app estiver aberto.
+    /// A primeira fonte: toda chave reservada ou lida nesta execução. O aparelho serve para o app reaberto.
     private var memoria: [UUID: [String: Guardada]] = [:]
     private var encerradas: Set<UUID> = []
     private var saidas: [UUID: Date] = [:]
@@ -33,12 +33,10 @@ final class TentativasDeDenuncia: @unchecked Sendable {
             var guardadas = try? ler(conta)
             if let guardada = guardadas?[resumo] { return guardada.chave }
             let nova = Guardada(chave: denuncia.chave, criadaEm: agora())
+            memoria[conta, default: [:]][resumo] = nova
             guardadas?[resumo] = nova
-            do {
-                guard let guardadas else { throw CancellationError() }
-                try armazenamento.gravar(JSONEncoder().encode(guardadas), conta: conta.uuidString)
-            } catch {
-                memoria[conta, default: [:]][resumo] = nova
+            if let guardadas, let dados = try? JSONEncoder().encode(guardadas) {
+                try? armazenamento.gravar(dados, conta: conta.uuidString)
             }
             return nova.chave
         }
@@ -78,6 +76,7 @@ final class TentativasDeDenuncia: @unchecked Sendable {
                 try? armazenamento.gravar(restantes, conta: conta.uuidString)
             }
         }
+        memoria[conta, default: [:]].merge(vivas) { lembrada, lida in vale(lembrada, conta) ? lembrada : lida }
         return vivas
     }
 

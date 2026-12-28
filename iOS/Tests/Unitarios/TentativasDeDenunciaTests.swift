@@ -76,6 +76,40 @@ struct TentativasDeDenunciaTests {
         #expect(try guarda.ler(conta: conta.uuidString) == nil, "apagada na leitura")
     }
 
+    @Test("Gravada com sucesso, a chave segue valendo na mesma execução mesmo que a leitura falhe depois", arguments: [false, true])
+    func leituraFalhaDepoisDeGravar(reaberto: Bool) throws {
+        let guarda = TentativasEmMemoria()
+        var tentativas = TentativasDeDenuncia(armazenamento: guarda)
+        let a = tentativas.reservar(denuncia(), conta: conta)
+        if reaberto {
+            // Uma leitura boa depois de reabrir, por causa de outro pedido, também fica lembrada.
+            tentativas = TentativasDeDenuncia(armazenamento: guarda)
+            _ = tentativas.reservar(Denuncia(alvo: alvo, motivo: .outro, relato: "Outro relato, também longo.", chave: UUID()), conta: conta)
+        }
+        guarda.falharAoLer = true
+        #expect(tentativas.reservar(denuncia(), conta: conta) == a)
+    }
+
+    @Test("Só com a memória (leitura falhando), confirmar, sair da conta e passar 24 horas continuam valendo")
+    func soNaMemoria() throws {
+        let guarda = TentativasEmMemoria(), relogio = Relogio()
+        let tentativas = TentativasDeDenuncia(armazenamento: guarda, agora: { relogio.agora })
+        var chave = tentativas.reservar(denuncia(), conta: conta)
+        guarda.falharAoLer = true
+        func outra() -> UUID { tentativas.reservar(denuncia(), conta: conta) }
+        #expect(outra() == chave)
+        tentativas.esquecer(chave, conta: conta)
+        relogio.agora += 1
+        #expect(outra() != chave, "confirmada")
+        chave = outra()
+        tentativas.limpar(conta: conta)
+        relogio.agora += 1
+        #expect(outra() != chave, "a conta saiu")
+        chave = outra()
+        relogio.agora += 24 * 3600
+        #expect(outra() != chave, "venceu")
+    }
+
     @Test("Envio sem resposta continua com a mesma chave, também com o aparelho falhando")
     func semResposta() throws {
         let guarda = TentativasEmMemoria()
