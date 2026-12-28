@@ -281,6 +281,35 @@ final class SegurancaUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["protocolo-denuncia"].waitForExistence(timeout: Espera.aparecer))
     }
 
+    /// Fechado pelo "Ok" e aberto de novo, o teclado não pode ficar por cima do botão.
+    func testReabrirOTecladoMantemOEnvioInteiroAcimaDele() {
+        let app = abrirVaga()
+        abrirPerfil(app)
+        trazerParaATela(app.buttons["denunciar"], em: app)
+        app.buttons["denunciar"].tap()
+        let enviar = app.buttons["enviar-denuncia"]
+        XCTAssertTrue(enviar.waitForExistence(timeout: Espera.aparecer))
+        escolherMotivo("Assédio", em: app)
+        let relato = app.descendants(matching: .any)["relato-denuncia"].firstMatch
+        rolarAcimaDoRodape(relato, rodape: enviar, em: app)
+        relato.tap()
+        relato.typeText("Relato de teste com mais de dez letras.")
+        let teclado = app.keyboards.firstMatch
+        for abertura in 2...3 {
+            XCTAssertTrue(fecharTecladoPeloOk(app), "o teclado fecha pelo Ok")
+            XCTAssertTrue(teclado.waitForNonExistence(timeout: Espera.aparecer))
+            esperarParar(enviar)
+            rolarAcimaDoRodape(relato, rodape: enviar, em: app)
+            relato.tap()
+            XCTAssertTrue(teclado.waitForExistence(timeout: Espera.aparecer), "o teclado abre de novo")
+            esperarParar(enviar)
+            let ok = app.buttons["recolher-teclado"]
+            let borda = ok.exists ? ok.frame.minY : teclado.frame.minY
+            XCTAssertTrue(enviar.isHittable && enviar.frame.maxY <= borda,
+                          "abertura \(abertura): o envio fica inteiro acima do teclado (y=\(borda)): \(enviar.frame)")
+        }
+    }
+
     /// Na letra máxima, sem motivo, a frase que diz o que falta aparece inteira, com o envio desligado.
     func testSemMotivoAFolhaDizOQueFaltaNaLetraMaxima() {
         let app = abrirVaga(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
