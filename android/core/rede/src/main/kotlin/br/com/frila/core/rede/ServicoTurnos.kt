@@ -2,11 +2,11 @@ package br.com.frila.core.rede
 
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.modelo.ResultadoCancelamento
+import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
-import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -296,7 +296,7 @@ class ServicoTurnos(private val provedorDeCliente: () -> ClienteSupabase) {
             ?.substringBefore(";")
             ?.trim()
             ?.lowercase()
-        val bytes = resposta.readRawBytes()
+        val bytes = resposta.body<ByteArray>()
         if (tipoRecebido != esperado || bytes.isEmpty()) {
             throw ErroDaApi(
                 codigo = CodigoErroAPI.RESPOSTA_INVALIDA,
