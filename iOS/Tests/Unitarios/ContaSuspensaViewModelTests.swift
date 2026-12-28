@@ -36,7 +36,8 @@ struct ContaSuspensaViewModelTests {
         #expect(vm.situacao == nil)
         #expect(vm.protocolo == nil)
         #expect(!vm.emAnalise)
-        #expect(vm.podeContestar)
+        // Antes de ler a situação não se sabe se já há protocolo.
+        #expect(!vm.podeContestar)
 
         await vm.carregar()
 

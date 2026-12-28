@@ -3218,6 +3218,13 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// O 409 vale também para a contestação já respondida. `situacao_da_conta` mantém o protocolo
     /// nos dois casos, sem expor o resultado da análise (0.2.36).
     public func contestarSuspensao(relato: String) async throws -> Protocolo {
+        #if DEBUG
+        if prenderProximoEnvio {
+            prenderProximoEnvio = false
+            await withCheckedContinuation { envioPreso = $0 }
+            throw erro("sem_suspensao_ativa")
+        }
+        #endif
         try verificarRede()
         guard conta != nil else { throw erro("nao_autenticado") }
         guard let atual = suspensao else { throw erro("sem_suspensao_ativa") }
@@ -3891,9 +3898,60 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// Derruba e devolve a rede no meio de um teste (o cenário `.semRede` é fixo desde a criação).
     public func definirRedeCaida(_ caida: Bool) { redeCaida = caida }
 
+    #if DEBUG
+    /// O que muda no servidor enquanto a pessoa está fora do app, para os testes de tela da conta suspensa.
+    public enum MudancaForaDoApp: String, Sendable {
+        /// Suspende quem já está dentro do app; quem percebe é a guarda (`GuardaDeDocumento`).
+        case suspensa
+        case reativada
+        /// Uma suspensão diferente da que a pessoa estava vendo.
+        case outra
+        case semRede = "sem-rede"
+        /// Responde o envio de contestação que `-FRILA_ENVIO_PRESO` deixou esperando: a suspensão já não existia.
+        case soltarEnvio = "soltar-envio"
+        /// O aviso (push) sobre a situação da conta. Quem o entrega é o app, não o dublê.
+        case aviso
+    }
+
+    /// O envio de contestação que espera o teste mandar responder.
+    private var envioPreso: CheckedContinuation<Void, Never>?
+    private var prenderProximoEnvio = ProcessInfo.processInfo.arguments.contains("-FRILA_ENVIO_PRESO")
+
+    public func mudarForaDoApp(_ mudanca: MudancaForaDoApp) {
+        switch mudanca {
+        case .suspensa:
+            mudarEstadoDaConta(.suspensa, motivo: "Denúncia grave confirmada pela Equipe Frila")
+            // A guarda só pergunta a situação com o documento obrigatório ligado.
+            let atual = recursosEfetivos
+            recursosConfigurados = RecursosDoApp(
+                fotoDePerfil: atual.fotoDePerfil, chamadaDireta: atual.chamadaDireta, perfilRico: atual.perfilRico,
+                checkinPorCodigo: atual.checkinPorCodigo, buscaProfissionais: atual.buscaProfissionais,
+                documentoProfissionalObrigatorio: true, valorSugerido: atual.valorSugerido,
+                denunciaUrgente: atual.denunciaUrgente, aceiteDoBloqueio: atual.aceiteDoBloqueio)
+        case .reativada: mudarEstadoDaConta(.ativa, motivo: nil)
+        case .outra: mudarEstadoDaConta(.suspensa, motivo: "Outra denúncia confirmada pela Equipe Frila")
+        case .semRede: redeCaida = true
+        case .aviso: break
+        case .soltarEnvio:
+            envioPreso?.resume()
+            envioPreso = nil
+        }
+    }
+
+    private func mudarEstadoDaConta(_ estado: EstadoConta, motivo: String?) {
+        if let atual = conta {
+            conta = Conta(id: atual.id, perfil: atual.perfil, nome: atual.nome, telefone: atual.telefone, email: atual.email,
+                          nascimento: atual.nascimento, estado: estado)
+        }
+        suspensao = motivo.map { Suspensao(motivo: $0, desde: relogio.agora, contestacao: nil) }
+    }
+    #endif
+
     private func verificarFalhaGeral() throws {
         try verificarRede()
-        if cenario == .contaSuspensa || cenario == .contestacaoRespondida { throw erro("sem_permissao", detalhes: "conta_suspensa") }
+        if cenario == .contaSuspensa || cenario == .contestacaoRespondida, conta?.estado != .ativa {
+            throw erro("sem_permissao", detalhes: "conta_suspensa")
+        }
     }
 
     /// Erro montado a partir do envelope em `erros.json`, como o cliente real recebe.

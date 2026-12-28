@@ -6,6 +6,7 @@ import FrilaInfraestrutura
 import MapKit
 import UserNotifications
 #endif
+import os
 import OSLog
 import SwiftData
 import SwiftUI
@@ -137,11 +138,32 @@ struct FrilaApp: App {
     private static var esquemaDeCorDosArgumentos: ColorScheme? { nil }
     #endif
 
+    #if DEBUG
+    /// `-FRILA_CONTA_AO_SAIR suspensa,reativada`: o que muda no servidor enquanto a pessoa está fora do app, um item a
+    /// cada ida para o segundo plano. Só contra o dublê.
+    private static func mudarContaAoSair(_ duble: ApiClienteEmMemoria) {
+        let argumentos = ProcessInfo.processInfo.arguments
+        guard let indice = argumentos.firstIndex(of: "-FRILA_CONTA_AO_SAIR"), argumentos.indices.contains(indice + 1) else { return }
+        let mudancas = argumentos[indice + 1].split(separator: ",")
+            .compactMap { ApiClienteEmMemoria.MudancaForaDoApp(rawValue: String($0)) }
+        let fila = OSAllocatedUnfairLock(initialState: mudancas)
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+        ) { _ in
+            guard let mudanca = fila.withLock({ $0.isEmpty ? nil : $0.removeFirst() }) else { return }
+            if mudanca == .aviso { NotificationCenter.default.post(name: .frilaAvisoSimuladoDaConta, object: nil) }
+            Task { await duble.mudarForaDoApp(mudanca) }
+        }
+    }
+    #endif
+
     private static func cliente(para ambiente: ConfiguracaoAmbiente) throws(ErroDeConfiguracao) -> any ApiCliente {
         switch ambiente.selecao {
         case .emMemoria:
             #if DEBUG
-            return ApiClienteEmMemoria.pelosArgumentos()
+            let duble = ApiClienteEmMemoria.pelosArgumentos()
+            mudarContaAoSair(duble)
+            return duble
             #else
             // O dublê e os argumentos de lançamento ficam fora do Release (#96), que nunca abre com
             // dados simulados.
@@ -207,10 +229,17 @@ struct FrilaApp: App {
             }
             let pedido = valor("-FRILA_PERMISSAO_PUSH")
             if pedido == "sistema" { return PermissaoDePushDoSistema() }
-            return PermissaoDePushSimulada(
+            let simulada = PermissaoDePushSimulada(
                 estado: pedido.flatMap(EstadoDaPermissaoDePush.init(rawValue:)) ?? .concedida,
                 resposta: valor("-FRILA_PERMISSAO_PUSH_RESPOSTA").flatMap(EstadoDaPermissaoDePush.init(rawValue:)) ?? .concedida
             )
+            // `-FRILA_PERMISSAO_PUSH_AO_SAIR negada`: a pessoa sai do app e muda a permissão nos Ajustes.
+            if let aoSair = valor("-FRILA_PERMISSAO_PUSH_AO_SAIR").flatMap(EstadoDaPermissaoDePush.init(rawValue:)) {
+                NotificationCenter.default.addObserver(
+                    forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+                ) { _ in simulada.mudarNosAjustes(para: aoSair) }
+            }
+            return simulada
         }
         #endif
         return PermissaoDePushDoSistema()
@@ -344,6 +373,10 @@ private struct EntradaDoApp: View {
             // Quem entra depois não herda o aviso da conta excluída.
             .onChange(of: contaID) { _, conta in
                 if conta != nil { avisoDeContaExcluida.texto = nil }
+            }
+            // Sem destino é sessão terminada: o que foi pedido nela não age na próxima.
+            .onChange(of: destinoAtual == nil) { _, saiu in
+                if saiu { SessaoDaConta.compartilhada.encerrar() }
             }
             // A atualização automática só relê com uma conta dentro de um dos dois fluxos: na entrada,
             // no cadastro e na conta suspensa nada é pedido. Saída, encerramento e troca de conta
@@ -514,6 +547,11 @@ private struct EntradaDoApp: View {
         .onChange(of: roteadorDePush.reavaliacoesDaConta) {
             Task { await avaliarSessao() }
         }
+        #if DEBUG
+        .onReceive(NotificationCenter.default.publisher(for: .frilaAvisoSimuladoDaConta)) { _ in
+            roteadorDePush.tocar(payload: ["tipo": TipoDeAviso.suspensao.rawValue], entregueEm: .now)
+        }
+        #endif
         // Sem ampliar o observador (que só avisa encerramento): ao voltar a ficar ativo, a entrada
         // confere a sessão de novo. Cobre quem entrou pela seção de validação (Debug) e saiu do app.
         .onChange(of: fase) { antiga, nova in
@@ -641,6 +679,8 @@ private struct EntradaDoApp: View {
                     viewModel: ContaSuspensaViewModel(
                         situacao: situacao,
                         api: api,
+                        contaAindaVale: SessaoDaConta.compartilhada.conferencia(),
+                        rascunho: SessaoDaConta.compartilhada.rascunho,
                         aoReativar: {
                             Task { await avaliarSessao() }
                         },

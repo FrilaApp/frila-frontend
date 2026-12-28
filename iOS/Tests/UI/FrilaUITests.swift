@@ -465,6 +465,40 @@ final class CandidaturaUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["resultado-confirmada"].waitForExistence(timeout: 10))
     }
 
+    /// Sem ter lido a situação não se sabe se já há protocolo: a folha mostra a falha e oferece tentar de novo.
+    func testContaSuspensaSemSituacaoMostraFalhaETentarNovamente() {
+        conferirFolhaSemSituacao(nome: "conta-suspensa-sem-situacao")
+    }
+
+    func testContaSuspensaSemSituacaoEmAX5() {
+        conferirFolhaSemSituacao(nome: "conta-suspensa-sem-situacao-ax5",
+                                 extras: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+    }
+
+    private func conferirFolhaSemSituacao(nome: String, extras: [String] = []) {
+        // A rede cai quando o app vai para o segundo plano, antes de a folha ler a situação.
+        let app = abrirDetalheECandidatar("inelegivel-suspenso", argumentos: ["-FRILA_CONTA_AO_SAIR", "sem-rede"] + extras)
+        XCTAssertTrue(app.descendants(matching: .any)["resultado-conta-suspensa"].waitForExistence(timeout: Espera.aparecer))
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 1.5)
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15))
+        tocar(app.buttons["contestar"])
+
+        let tentar = app.buttons["botao-tentar-situacao"]
+        XCTAssertTrue(tentar.waitForExistence(timeout: Espera.aparecer), "a folha oferece tentar de novo")
+        XCTAssertTrue(app.descendants(matching: .any)["aviso-erro-contestacao"].waitForExistence(timeout: Espera.aparecer),
+                      "a folha diz que a leitura falhou")
+        XCTAssertFalse(app.buttons["botao-contestar-suspensao"].exists)
+        let captura = XCTAttachment(screenshot: app.screenshot())
+        captura.name = nome
+        captura.lifetime = .keepAlways
+        add(captura)
+        tocar(tentar)
+        XCTAssertTrue(tentar.waitForExistence(timeout: Espera.aparecer), "sem rede, continua oferecendo tentar de novo")
+        XCTAssertFalse(app.buttons["botao-contestar-suspensao"].exists)
+    }
+
     func testContaSuspensaNaCandidaturaAbreContestacaoEEnviaRelato() {
         let app = abrirDetalheECandidatar("inelegivel-suspenso")
         XCTAssertTrue(app.descendants(matching: .any)["resultado-conta-suspensa"].waitForExistence(timeout: 10))
