@@ -220,6 +220,7 @@ public final class MeuTurnoViewModel {
         guard let lidos = try? await api.meusTurnos(), let atualizado = lidos.first(where: { $0.id == turno.id }) else { return }
         turno = atualizado
         presenca?.aplicar(turnoLido: atualizado)
+        await descartarRecusasSuperadas()
         revisaoDoRelogio += 1
     }
 

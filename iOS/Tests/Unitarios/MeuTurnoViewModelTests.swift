@@ -797,6 +797,25 @@ struct AtualizarMeuTurnoTests {
         #expect(vm.liberacaoDaAvaliacao == aberto.vaga.periodo.fim)
     }
 
+    @Test("Puxar para atualizar traz a saída, e a recusa dela some")
+    func atualizarDescartaARecusaSuperada() async throws {
+        let aberto = try turno(verificacao: .verificado)
+        let lido = try turno(verificacao: .verificado, comCheckout: true, base: aberto)
+        let api = ApiClienteDuble()
+        api.onMeusTurnos = { [aberto] in [aberto] }
+        let (fila, acao) = try await naFila(.checkout, de: aberto)
+        try await fila.recusar(acao, codigo: .foraDaJanela)
+        let (vm, _) = comFila(aberto, api: api, fila: fila)
+        await vm.carregarRecusasDaFila()
+        #expect(vm.recusasDaFila.count == 1)
+
+        api.onMeusTurnos = { [lido] in [lido] }
+        await vm.atualizar()
+
+        #expect(vm.recusasDaFila.isEmpty)
+        #expect(try await fila.recusadas().isEmpty)
+    }
+
     private func meuTurno(_ aberto: Turno, api: any ApiCliente, presenca: PresencaDoTurnoViewModel) -> MeuTurnoViewModel {
         MeuTurnoViewModel(
             turno: aberto, api: api, contaID: UUID(), armazenamentoAvaliacoes: ArmazenamentoAvaliacoesEmMemoria(),
