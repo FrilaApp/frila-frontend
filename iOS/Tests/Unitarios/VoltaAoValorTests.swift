@@ -28,4 +28,42 @@ struct VoltaAoValorTests {
         let voltou = volta.tecladoSaiu()
         #expect(!voltou)
     }
+
+    @Test("Volta dada com a folha rolando: repete quando ela assenta, uma vez só")
+    func repeteAoAssentar() {
+        var volta = FrilaVoltaAoValor()
+        _ = volta.rolagemMudou(parada: false, noDedo: false)
+        volta.confirmouOValor()
+        _ = volta.tecladoSaiu()
+        _ = volta.tecladoSaiu()
+        let primeira = volta.rolagemMudou(parada: true, noDedo: false)
+        _ = volta.rolagemMudou(parada: false, noDedo: false)
+        let segunda = volta.rolagemMudou(parada: true, noDedo: false)
+        #expect(primeira && !segunda)
+    }
+
+    @Test("Volta dada com a folha parada: não há o que repetir")
+    func folhaParadaNaoRepete() {
+        var volta = FrilaVoltaAoValor()
+        volta.confirmouOValor()
+        _ = volta.tecladoSaiu()
+        _ = volta.rolagemMudou(parada: false, noDedo: false)
+        let repetiu = volta.rolagemMudou(parada: true, noDedo: false)
+        #expect(!repetiu)
+    }
+
+    @Test("Dedo na folha, outro campo ou salto de etapa antes de assentar: a pessoa não é puxada de volta", arguments: 0...2)
+    func quemSeguiuAdianteFica(como: Int) {
+        var volta = FrilaVoltaAoValor()
+        _ = volta.rolagemMudou(parada: false, noDedo: false)
+        volta.confirmouOValor()
+        _ = volta.tecladoSaiu()
+        switch como {
+        case 0: _ = volta.rolagemMudou(parada: false, noDedo: true)
+        case 1: volta.comecouAEditar()
+        default: volta.naoRepetir()
+        }
+        let repetiu = volta.rolagemMudou(parada: true, noDedo: false)
+        #expect(!repetiu)
+    }
 }
