@@ -68,6 +68,8 @@ data class EstadoPublicarVaga(
     val fim: Instant,
     val modo: ModoDaVaga = ModoDaVaga.URGENCIA,
     val local: String = "",
+    /** A região do cadastro da casa; vai junto do endereço na vaga. */
+    val regiaoAdministrativa: String = "",
     /** Texto digitado, em reais. */
     val valor: String = "",
     val posicoes: String = "1",
@@ -235,6 +237,7 @@ class PublicarVagaViewModel(
             inicio = inicio,
             fim = inicio.plus(DURACAO_PADRAO),
             local = estabelecimento.endereco,
+            regiaoAdministrativa = estabelecimento.regiaoAdministrativa,
             agora = instanteAtual,
         )
     }
@@ -335,6 +338,20 @@ class PublicarVagaViewModel(
     /** Quando avisar a casa se a vaga seguir vazia. Só 2, 3 e 6 horas (as opções do iOS, `MaisOpcoesDoEstudio`); outro valor é ignorado. */
     fun escolherAlertaAntecedencia(minutos: Int) {
         if (minutos in EstadoPublicarVaga.ALERTAS_DE_ANTECEDENCIA_MIN) editar { copy(alertaAntecedenciaMin = minutos) }
+    }
+
+    /**
+     * Antes de abrir a prévia: a mesma conferência do publicar, para ela nunca mostrar campo vazio ou horário que não vale. Com
+     * erro, marca os campos como o publicar faria e devolve `false`. Não envia nada.
+     */
+    fun conferirParaPrevia(): Boolean {
+        if (!_estado.value.podeEditar) return false
+        val hora = relogio()
+        val erros = validar(_estado.value.copy(agora = hora))
+        _estado.update {
+            it.copy(errosDeCampo = erros, erro = ErroGlobalPublicacao.CONFIRA_CAMPOS.takeIf { erros.isNotEmpty() }, agora = hora)
+        }
+        return erros.isEmpty()
     }
 
     /**

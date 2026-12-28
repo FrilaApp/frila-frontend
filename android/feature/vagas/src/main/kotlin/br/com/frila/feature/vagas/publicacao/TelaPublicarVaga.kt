@@ -87,6 +87,8 @@ data class AcoesPublicarVaga(
     val aoAlternarRateio: (Boolean) -> Unit = {},
     val aoEscolherAlertaAntecedencia: (Int) -> Unit = {},
     val aoPublicar: () -> Unit = {},
+    /** `false` quando ainda há o que corrigir: os campos ficam marcados e a prévia não abre. */
+    val aoConferirPrevia: () -> Boolean = { true },
     val aoVoltar: () -> Unit = {},
     /** Abre a convenção coletiva no navegador ("Ver a fonte"). */
     val aoAbrirFonte: (String) -> Unit = {},
@@ -132,6 +134,7 @@ fun TelaPublicarVaga(
             aoAlternarRateio = viewModel::alternarRateio,
             aoEscolherAlertaAntecedencia = viewModel::escolherAlertaAntecedencia,
             aoPublicar = { viewModel.publicar() },
+            aoConferirPrevia = { viewModel.conferirParaPrevia() },
             aoVoltar = aoVoltar,
             aoAbrirFonte = aoAbrirFonte,
         ),
@@ -158,10 +161,27 @@ fun ConteudoPublicarVaga(
 ) {
     var seletorDeFuncaoAberto by rememberSaveable { mutableStateOf(false) }
     var maisOpcoesAberto by rememberSaveable { mutableStateOf(false) }
+    var previaAberta by rememberSaveable { mutableStateOf(false) }
+    // Fora do formulário, para ele voltar da prévia no mesmo ponto.
+    val rolagem = rememberScrollState()
     // O erro de um campo de "Mais opções" (traje, observações) escondido pelo fechado não chega à pessoa: abre a seção.
     val erroEmMaisOpcoes = CampoPublicacao.OBSERVACOES in estado.errosDeCampo || CampoPublicacao.TRAJE in estado.errosDeCampo
     LaunchedEffect(erroEmMaisOpcoes) { if (erroEmMaisOpcoes) maisOpcoesAberto = true }
     val cores = FrilaTema.cores
+
+    if (previaAberta && estado.podeEditar) {
+        PreviaDaVaga(
+            estado = estado,
+            aoPublicar = {
+                // Fecha antes de publicar: o segundo toque não encontra o botão, e o que der errado aparece no formulário.
+                previaAberta = false
+                acoes.aoPublicar()
+            },
+            aoVoltar = { previaAberta = false },
+            modifier = modifier,
+        )
+        return
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -181,6 +201,13 @@ fun ConteudoPublicarVaga(
                     MensagemJuntoAoBotao(TextosPublicarVaga.PENDENTE)
                 }
                 if (estado.concluida) MensagemJuntoAoBotao(TextosPublicarVaga.CONCLUIDA)
+                if (estado.podeEditar) {
+                    BotaoSecundario(
+                        texto = TextosPublicarVaga.PREVIA,
+                        aoClicar = { previaAberta = acoes.aoConferirPrevia() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 BotaoPrimario(
                     texto = when {
                         estado.naFila -> TextosPublicarVaga.PUBLICAR
@@ -199,7 +226,7 @@ fun ConteudoPublicarVaga(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(preenchimento)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(rolagem)
                 .padding(horizontal = FrilaEspacamento.grupo, vertical = FrilaEspacamento.bloco),
             verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.grupo),
         ) {

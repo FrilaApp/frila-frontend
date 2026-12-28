@@ -75,6 +75,10 @@ object TextosPublicarVaga {
     /** Texto exato aprovado pelo Jurídico (pedido 22). */
     const val OBSERVACOES_AJUDA = "Ex.: o que levar e como é o serviço."
     const val PUBLICAR = "Publicar vaga"
+    const val PREVIA = "Prévia"
+    const val PREVIA_TITULO = "Prévia da vaga"
+    const val PREVIA_EXPLICACAO = "É assim que o profissional vai ver a vaga. Nada foi publicado ainda."
+    const val PREVIA_VOLTAR = "Voltar e corrigir"
     const val PUBLICANDO = "Publicando…"
     const val TENTAR_NOVAMENTE = "Tentar novamente"
     const val PENDENTE =

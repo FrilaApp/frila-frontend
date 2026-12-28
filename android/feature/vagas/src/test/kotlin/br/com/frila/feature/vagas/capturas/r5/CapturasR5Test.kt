@@ -32,6 +32,7 @@ import br.com.frila.feature.vagas.painel.ItemMinhaVaga
 import br.com.frila.feature.vagas.painel.ListaMinhasVagas
 import br.com.frila.feature.vagas.painel.SecaoMinhasVagas
 import br.com.frila.feature.vagas.painel.TurnoDoItem
+import br.com.frila.feature.vagas.publicacao.PreviaDaVaga
 import br.com.frila.feature.vagas.publicacao.AcoesPublicarVaga
 import br.com.frila.feature.vagas.publicacao.CampoPublicacao
 import br.com.frila.feature.vagas.publicacao.ConteudoPublicarVaga
@@ -164,6 +165,28 @@ class CapturasR5Test {
         compose.setContent {
             FrilaTheme(temaEscuro = false) { ConteudoPublicarVaga(estado = estado, acoes = AcoesPublicarVaga()) }
         }
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w411dp-h1400dp-xhdpi", fontScale = 1f)
+    fun `previa da vaga em letra normal`() {
+        val estado = estadoDePublicar {
+            copy(funcaoId = "f1", valor = "140", posicoes = "2", incluiRefeicao = true, responsavelLocal = "Pessoa de teste",
+                regiaoAdministrativa = "Asa Sul", observacoes = "Trazer avental.")
+        }
+        compose.setContent { FrilaTheme(temaEscuro = false) { PreviaDaVaga(estado = estado, aoPublicar = {}, aoVoltar = {}) } }
+        compose.capturar("publicar-previa-letra-10")
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w411dp-h2400dp-xhdpi", fontScale = 2f)
+    fun `previa da vaga em letra maxima`() {
+        val estado = estadoDePublicar {
+            copy(funcaoId = "f1", valor = "140", posicoes = "2", incluiRefeicao = true, responsavelLocal = "Pessoa de teste",
+                regiaoAdministrativa = "Asa Sul", observacoes = "Trazer avental.")
+        }
+        compose.setContent { FrilaTheme(temaEscuro = false) { PreviaDaVaga(estado = estado, aoPublicar = {}, aoVoltar = {}) } }
+        compose.capturar("publicar-previa-letra-20")
     }
 
     @Test
