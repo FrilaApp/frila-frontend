@@ -193,6 +193,33 @@ final class ModoSelecaoDoContratanteUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Ana Cunha"].exists)
     }
 
+    func testAvisoDeFalhaNaEscolhaFicaVisivelEmAX5() {
+        let app = abrirVaga(cenario: "escolha-perde-corrida", extras: ["-UIPreferredContentSizeCategoryName", Self.ax5])
+
+        let escolher = app.buttons["escolher-candidato-\(ana)"]
+        XCTAssertTrue(escolher.waitForExistence(timeout: 10))
+        rolarAte(escolher, em: app)
+        escolher.tap()
+        let pergunta = app.alerts["Confirmar a escolha?"]
+        XCTAssertTrue(pergunta.waitForExistence(timeout: 5))
+        pergunta.buttons["confirmar-escolha-botao"].firstMatch.tap()
+
+        let falha = app.descendants(matching: .any)["falha-da-escolha"]
+        XCTAssertTrue(falha.waitForExistence(timeout: 10))
+
+        let tela = app.windows.firstMatch.frame
+        let visivel = NSPredicate { _, _ in
+            falha.isHittable && falha.frame.minY >= 0 && falha.frame.minY < tela.height - 80
+        }
+        let expectativa = expectation(for: visivel, evaluatedWith: falha)
+        let resultado = XCTWaiter.wait(for: [expectativa], timeout: 5)
+        XCTAssertEqual(
+            resultado,
+            .completed,
+            "aviso de falha fora da vista em AX5: frame=\(falha.frame), tela=\(tela), isHittable=\(falha.isHittable)"
+        )
+    }
+
     // MARK: Critério 2, do lado da casa
 
     func testSelecaoQueFechouSemEscolhaAbrePeloAvisoEDizOQueAconteceu() {

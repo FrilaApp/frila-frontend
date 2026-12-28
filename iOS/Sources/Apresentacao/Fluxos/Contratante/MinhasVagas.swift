@@ -888,6 +888,7 @@ private struct DestinoDaVagaDoContratante: View {
 private struct TelaDetalheVagaContratante: View {
     @Environment(BloqueiosDaSessao.self) private var bloqueios
     @Environment(RoteadorDoContratante.self) private var roteadorDoAmbiente: RoteadorDoContratante?
+    @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
     let vaga: VagaNoPainel
     let api: any ApiCliente
     let fila: (any FilaDeAcoes)?
@@ -915,7 +916,9 @@ private struct TelaDetalheVagaContratante: View {
     private let formatador = FormatadorFrila()
 
     var body: some View {
-        conteudoDaTela
+        ScrollViewReader { leitor in
+            conteudoDaTela(leitor: leitor)
+        }
             .task {
                 chamadaHabilitada = (try? await PrazoDaAbertura.esperar(.seconds(15)) {
                     try await api.configuracaoDoApp()
@@ -934,7 +937,7 @@ private struct TelaDetalheVagaContratante: View {
     private var vagaDasChamadas: VagaNoPainel? { chamadaHabilitada && vaga.soPorChamada ? vaga : nil }
 
     @ViewBuilder
-    private var conteudoDaTela: some View {
+    private func conteudoDaTela(leitor: ScrollViewProxy) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
                 if republicacaoConcluida {
@@ -1016,7 +1019,16 @@ private struct TelaDetalheVagaContratante: View {
                 }
 
                 if vaga.modo == .selecao {
-                    SecaoDeCandidatos(vaga: vaga, api: api, relerVaga: relerVaga) { perfilSelecionado = $0 }
+                    SecaoDeCandidatos(
+                        vaga: vaga,
+                        api: api,
+                        relerVaga: relerVaga,
+                        aoMostrarAviso: {
+                            withAnimation(FrilaMovimento.animacao(.easeOut(duration: 0.25), reduzir: reduzirMovimento)) {
+                                leitor.scrollTo(SecaoDeCandidatos.idDoAviso, anchor: .top)
+                            }
+                        }
+                    ) { perfilSelecionado = $0 }
                 }
 
                 VStack(alignment: .leading, spacing: FrilaEspaco.item) {

@@ -377,18 +377,24 @@ enum SituacaoDaSelecao: Equatable {
 /// A seção "Candidatos" do detalhe da vaga em seleção, em Minhas vagas, com os cartões de candidato dos quadros
 /// "Candidata" e "Acompanhar" do MidFi do Fabrício.
 public struct SecaoDeCandidatos: View {
+    public static let idDoAviso = "secao-candidatos-aviso"
+
     @Environment(BloqueiosDaSessao.self) private var bloqueios: BloqueiosDaSessao?
     private let vaga: VagaNoPainel
+    private let aoMostrarAviso: () -> Void
     private let abrirPerfil: (PerfilPublico) -> Void
     @State private var viewModel: CandidatosDaVagaViewModel
+    @AccessibilityFocusState private var focoNaFalha: Bool
 
     public init(
         vaga: VagaNoPainel,
         api: any ApiCliente,
         relerVaga: @escaping @MainActor () async -> VagaNoPainel?,
+        aoMostrarAviso: @escaping () -> Void = {},
         abrirPerfil: @escaping (PerfilPublico) -> Void = { _ in }
     ) {
         self.vaga = vaga
+        self.aoMostrarAviso = aoMostrarAviso
         self.abrirPerfil = abrirPerfil
         _viewModel = State(initialValue: CandidatosDaVagaViewModel(vagaID: vaga.vaga.id, api: api, relerVaga: relerVaga))
     }
@@ -443,6 +449,16 @@ public struct SecaoDeCandidatos: View {
         .task(id: vaga.candidatosPendentes) {
             if situacao.listaCandidatos { await viewModel.carregar() }
         }
+        .onChange(of: viewModel.falha) { _, novaFalha in
+            guard let novaFalha, Self.mostraFalha(novaFalha, situacao: situacao) else { return }
+            Task { @MainActor in
+                await Task.yield()
+                aoMostrarAviso()
+                focoNaFalha = false
+                await Task.yield()
+                focoNaFalha = true
+            }
+        }
         .modifier(ConfirmacaoDaEscolha(viewModel: viewModel, ultimaPosicao: vaga.posicoes.count { $0.estado == .aberta } == 1))
     }
 
@@ -461,6 +477,8 @@ public struct SecaoDeCandidatos: View {
         }
         if let falha = viewModel.falha, Self.mostraFalha(falha, situacao: situacao) {
             AvisoFrila(verbatim: TextosDosCandidatos.falha(falha, desatualizada: viewModel.desatualizada), tom: falha == .semConexao ? .alerta : .erro)
+                .id(Self.idDoAviso)
+                .accessibilityFocused($focoNaFalha)
                 .accessibilityIdentifier("falha-da-escolha")
         }
         if viewModel.desatualizada {
