@@ -15,7 +15,7 @@ const TOKEN = /^[0-9a-f]{64}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const prazo = () => AbortSignal.timeout(8000);
 
-export type Convite = { ok: true; token: string; expiraEm: string } | { ok: false; motivo: "email" | "papel" | "so_administrador" | "nao_encontrado" | "sem_sessao" | "indisponivel" };
+export type Convite = { ok: true; conviteId: string; token: string; expiraEm: string } | { ok: false; motivo: "email" | "papel" | "so_administrador" | "nao_encontrado" | "sem_sessao" | "indisponivel" };
 
 export async function convidarMembro(api: Api | null, casaId: string, email: string, papel: string): Promise<Convite> {
   if (!EMAIL.test(email)) return { ok: false, motivo: "email" };
@@ -24,7 +24,7 @@ export async function convidarMembro(api: Api | null, casaId: string, email: str
   if (!api) return { ok: false, motivo: "indisponivel" };
   try {
     const { data, error, response } = await api.POST("/rpc/convidar_membro", { body: { estabelecimento_id: casaId, email, papel: papel as Papel }, signal: prazo() });
-    if (data && TOKEN.test(data.token)) return { ok: true, token: data.token, expiraEm: data.expira_em };
+    if (data && TOKEN.test(data.token)) return { ok: true, conviteId: data.convite_id, token: data.token, expiraEm: data.expira_em };
     if (response.status === 401) return { ok: false, motivo: "sem_sessao" };
     if (response.status === 403) return { ok: false, motivo: "so_administrador" };
     if (response.status === 404) return { ok: false, motivo: "nao_encontrado" };
@@ -94,7 +94,7 @@ export async function mudarMembro(api: Api | null, casaId: string, membroId: str
 
 /* Convites pendentes (contrato 0.2.158). Os tipos ficam aqui até o espelho do contrato trazer as duas funções. */
 export type ConvitePendente = { convite_id: string; email: string; papel: Papel; criado_em: string; expira_em: string };
-type Resposta<Dados> = Promise<{ data?: Dados; error?: { code?: string }; response: Response }>;
+type Resposta<Dados> = Promise<{ data?: Dados; error?: { code?: string; details?: string | null }; response: Response }>;
 type ApiDosConvites = {
   GET(caminho: "/rpc/convites_do_estabelecimento", opcoes: { params: { query: { estabelecimento_id: string } }; signal: AbortSignal }): Resposta<ConvitePendente[]>;
   POST(caminho: "/rpc/cancelar_convite_membro", opcoes: { body: { convite_id: string }; signal: AbortSignal }): Resposta<{ cancelado: boolean }>;
@@ -102,14 +102,14 @@ type ApiDosConvites = {
 
 export type ListaDeConvites = { estado: "ok"; lista: ConvitePendente[] } | { estado: "sem_sessao" | "indisponivel"; lista: [] };
 
-/** `null`: não há o que mostrar (servidor sem a função, ou quem chama já não administra a casa). */
+/** `null`: não há o que mostrar (servidor sem a função, ou falta permissão). Outra falha diz para tentar de novo. */
 export async function lerConvites(api: Api | null, casaId: string): Promise<ListaDeConvites | null> {
   if (!api) return { estado: "indisponivel", lista: [] };
   try {
-    const { data, response } = await (api as unknown as ApiDosConvites).GET("/rpc/convites_do_estabelecimento", { params: { query: { estabelecimento_id: casaId } }, signal: prazo() });
+    const { data, error, response } = await (api as unknown as ApiDosConvites).GET("/rpc/convites_do_estabelecimento", { params: { query: { estabelecimento_id: casaId } }, signal: prazo() });
     if (data) return { estado: "ok", lista: data.map(({ convite_id, email, papel, criado_em, expira_em }) => ({ convite_id, email, papel, criado_em, expira_em })) };
     if (response.status === 401) return { estado: "sem_sessao", lista: [] };
-    if (response.status >= 400 && response.status < 500) return null;
+    if (response.status === 403 || response.status === 404 || error?.code === "perfil_incompativel") return null;
     return { estado: "indisponivel", lista: [] };
   } catch {
     return { estado: "indisponivel", lista: [] };
@@ -118,7 +118,7 @@ export async function lerConvites(api: Api | null, casaId: string): Promise<List
 
 export type Cancelamento =
   | { ok: true }
-  | { ok: false; motivo: "convite_ja_aceito" | "convite_expirado" | "convite_nao_encontrado" | "so_administrador" | "sem_sessao" | "indisponivel" };
+  | { ok: false; motivo: "convite_ja_aceito" | "convite_expirado" | "convite_nao_encontrado" | "so_administrador" | "perfil_incompativel" | "conta_suspensa" | "sem_sessao" | "indisponivel" };
 
 export async function cancelarConvite(api: Api | null, conviteId: string): Promise<Cancelamento> {
   if (!ehUuid(conviteId)) return { ok: false, motivo: "convite_nao_encontrado" };
@@ -127,7 +127,8 @@ export async function cancelarConvite(api: Api | null, conviteId: string): Promi
     const { data, error, response } = await (api as unknown as ApiDosConvites).POST("/rpc/cancelar_convite_membro", { body: { convite_id: conviteId }, signal: prazo() });
     if (data) return { ok: true };
     if (response.status === 401) return { ok: false, motivo: "sem_sessao" };
-    if (response.status === 403) return { ok: false, motivo: "so_administrador" };
+    if (error?.code === "perfil_incompativel") return { ok: false, motivo: "perfil_incompativel" };
+    if (response.status === 403 && error?.code === "sem_permissao") return { ok: false, motivo: error.details === "conta_suspensa" ? "conta_suspensa" : "so_administrador" };
     if (error?.code === "convite_ja_aceito" || error?.code === "convite_expirado") return { ok: false, motivo: error.code };
     if (error?.code === "nao_encontrado") return { ok: false, motivo: "convite_nao_encontrado" };
     return { ok: false, motivo: "indisponivel" };

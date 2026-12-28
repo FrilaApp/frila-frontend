@@ -53,6 +53,8 @@ export const contratanteMembros = {
     indisponivel: "Não foi possível concluir agora. Tente novamente.",
     confirmacao: "Confirme a alteração antes de enviar.",
     ultimo_administrador: "Não é possível remover o último administrador. Transfira a administração para outra pessoa antes.",
+    perfil_incompativel: "Esta conta é de profissional e não administra casa.",
+    conta_suspensa: "Sua conta está suspensa. Não é possível cancelar convites agora.",
     convite_ja_aceito: "Esse convite já foi aceito e a pessoa entrou na casa. Para tirá-la, use a lista de quem faz parte da casa.",
     convite_expirado: "Esse convite venceu e já não vale. Não é preciso cancelar.",
     convite_nao_encontrado: "Esse convite não está mais pendente. Atualize a tela para ver a lista.",

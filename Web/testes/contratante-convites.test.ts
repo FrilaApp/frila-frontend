@@ -2,16 +2,19 @@ import { readFileSync } from "node:fs";
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import MembrosDaCasa, { action, loader } from "../app/rotas/contratante/membros";
+import MembrosDaCasa, * as membros from "../app/rotas/contratante/membros";
+import { duvidaNaCasa } from "../app/textos/envio-em-duvida-casa";
 import { textos } from "../app/textos/pt-BR";
-import { argumentos, CASA, ok, recusa, redirecionamento, semResposta } from "./contratante-apoio";
+import { argumentos, CASA, ok, OUTRA_CASA, recusa, redirecionamento, semResposta } from "./contratante-apoio";
+import { abrir, fecharTela } from "./queda-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 const chave = vi.hoisted(() => ({ ligada: true }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, cancelarConviteLigado: () => chave.ligada }));
 
+const { action, loader } = membros;
 const t = textos.contratanteMembros;
 const CONVITE = "b027f000-0000-4000-8000-0000000000e1";
 const convite = { convite_id: CONVITE, email: "convidada@example.com", papel: "operador", criado_em: "2026-12-20T13:00:00Z", expira_em: "2026-12-27T13:00:00Z" };
@@ -103,7 +106,8 @@ describe("convites pendentes: cancelar", () => {
       for (const [nome, valor] of Object.entries({ intencao: "cancelar_convite", casa: CASA, convite_id: CONVITE, confirmado: "sim" })) formulario.set(nome, valor);
       await router.navigate("/casa/membros", { formMethod: "post", formData: formulario });
       expect(api.POST).toHaveBeenCalledExactlyOnceWith("/rpc/cancelar_convite_membro", expect.objectContaining({ body: { convite_id: CONVITE }, signal: expect.any(AbortSignal) }));
-      expect(router.state.loaderData.membros).toMatchObject({ convites: { estado: "ok", lista: [] }, aviso: t.convites.cancelado });
+      expect(router.state.loaderData.membros).toMatchObject({ convites: { estado: "ok", lista: [] } });
+      expect(router.state.actionData?.membros).toEqual({ cancelado: true });
     } finally {
       router.dispose();
     }
@@ -118,7 +122,7 @@ describe("convites pendentes: cancelar", () => {
   ])("recusa %s %s tem texto próprio e não vira dúvida", async (status, codigo, falha) => {
     api.POST.mockResolvedValue(recusa(status, codigo));
     const retorno = await action(pedido());
-    expect(retorno).toEqual({ falha });
+    expect(retorno).toEqual({ falha, intencao: "cancelar_convite" });
     expect(await tela(retorno)).toContain(t.erros[falha as keyof typeof t.erros]);
   });
 
@@ -137,6 +141,114 @@ describe("convites pendentes: cancelar", () => {
     expect(api.POST).not.toHaveBeenCalled();
     api.POST.mockResolvedValue(recusa(401));
     expect(await redirecionamento(action(pedido()))).toBe("/entrar");
+  });
+});
+
+const OUTRO = "b027f000-0000-4000-8000-0000000000e2";
+
+describe("convites pendentes: o cancelar confere antes de agir", () => {
+  const casas = [{ id: CASA, nome: "Casa Sintética", papel: "administrador" }, { id: OUTRA_CASA, nome: "Outra Sintética", papel: "administrador" }];
+  const mundo = (porCasa: Record<string, unknown[]>, lista: unknown[] = casas) =>
+    api.GET.mockImplementation(async (caminho: string, opcoes?: { params: { query: { estabelecimento_id: string } } }) =>
+      caminho === "/rpc/meus_estabelecimentos" ? ok(lista) : ok(porCasa[opcoes?.params.query.estabelecimento_id ?? ""] ?? []),
+    );
+
+  it.each([
+    ["casa que não é uuid", { casa: "x&cancelado=1" }, "convite_nao_encontrado"],
+    ["casa que não é da conta", { casa: "b027f000-0000-4000-8000-0000000000c9" }, "convite_nao_encontrado"],
+    ["convite de outra casa da conta", { casa: OUTRA_CASA }, "convite_nao_encontrado"],
+  ])("%s: nada é enviado", async (_nome, extra, falha) => {
+    mundo({ [CASA]: [convite] });
+    expect(await action(pedido(extra))).toMatchObject({ falha });
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("casa em que é operador: nada é enviado", async () => {
+    mundo({ [CASA]: [convite] }, [{ id: CASA, nome: "Casa Sintética", papel: "operador" }]);
+    expect(await action(pedido())).toMatchObject({ falha: "so_administrador" });
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("aceito nesse meio-tempo (já fora de qualquer lista): o servidor diz, e a mensagem chega", async () => {
+    mundo({});
+    api.POST.mockResolvedValue(recusa(409, "convite_ja_aceito"));
+    expect(await action(pedido())).toMatchObject({ falha: "convite_ja_aceito" });
+  });
+
+  it.each([
+    [recusa(422, "perfil_incompativel"), "perfil_incompativel"],
+    [recusa(403, "sem_permissao"), "so_administrador"],
+    [recusa(403, "sem_permissao", "conta_suspensa"), "conta_suspensa"],
+    [recusa(403, "outra"), "indisponivel"],
+  ])("recusa do servidor com texto do que houve (%#)", async (resposta, falha) => {
+    api.POST.mockResolvedValue(resposta);
+    const retorno = await action(pedido());
+    expect(retorno).toMatchObject({ falha });
+    expect(await tela(retorno)).toContain(t.erros[falha as keyof typeof t.erros]);
+  });
+
+  it("429 na leitura não some com a seção: diz para tentar de novo", async () => {
+    servidor(recusa(429, "limite_excedido"));
+    expect(await tela()).toContain(t.convites.indisponivel);
+    servidor(recusa(403, "sem_permissao"));
+    expect(await tela()).not.toContain(t.convites.titulo);
+  });
+
+  it("sem JavaScript, a dúvida do cancelamento fala dos pendentes", async () => {
+    api.POST.mockResolvedValue(semResposta());
+    const html = await tela(await action(pedido()));
+    expect(html).toContain(duvidaNaCasa.cancelarConvite);
+    expect(html).not.toContain(duvidaNaCasa.membros);
+  });
+
+  it("o parâmetro no endereço sozinho não anuncia cancelamento, ligada ou desligada", async () => {
+    expect(await tela(undefined, "?cancelado=1")).not.toContain(t.convites.cancelado);
+    chave.ligada = false;
+    expect(await tela(undefined, "?cancelado=1")).not.toContain(t.convites.cancelado);
+  });
+});
+
+describe("convites pendentes: o link guardado na tela montada", () => {
+  afterEach(fecharTela);
+  const casa = { id: CASA, nome: "Casa Sintética", administrador: true };
+  const dados = { casa, membros: [], estado: "ok", aviso: null, convites: { estado: "ok", lista: [convite] } };
+  const conviteA = { conviteId: CONVITE, link: "https://frilabr.com/app/convite#aaaa", ate: "27/12, 10:00", email: "convidada@example.com", papel: "operador" };
+  const gerarA = { intencao: "convidar", email: "convidada@example.com", papel: "operador" };
+  const cancelar = (id = CONVITE) => ({ intencao: "cancelar_convite", casa: CASA, convite_id: id, confirmado: "sim" });
+  const gerarB = { intencao: "convidar", email: "outra@example.com", papel: "operador" };
+  const semConclusao = { falha: "indisponivel", intencao: "cancelar_convite", duvida: true };
+
+  it.each([
+    ["deu certo", { cancelado: true }, {}],
+    ["ficou sem resposta", semConclusao, {}],
+    ["caiu a rede", null, {}],
+    ["caiu a rede na hora", null, { naHora: true }],
+  ])("cancelar A %s e convidar B com queda: o link de A não volta", async (_nome, resposta, como) => {
+    const aberta = await abrir(membros, dados, [conviteA, resposta]);
+    await aberta.mandar(gerarA);
+    expect(aberta.todos("TEXTAREA")).toHaveLength(1);
+    await aberta.mandar(cancelar(), como);
+    expect(aberta.todos("TEXTAREA")).toHaveLength(0);
+    await aberta.mandar(gerarB);
+    expect(aberta.texto()).toContain(duvidaNaCasa.convidar);
+    expect(aberta.todos("TEXTAREA")).toHaveLength(0);
+  });
+
+  it("cancelar outro convite não tira o link de A", async () => {
+    const aberta = await abrir(membros, dados, [conviteA, semConclusao]);
+    await aberta.mandar(gerarA);
+    await aberta.mandar(cancelar(OUTRO));
+    await aberta.mandar(gerarB);
+    expect(aberta.todos("TEXTAREA")).toHaveLength(1);
+  });
+
+  it("o aviso de cancelado sai quando outra ação responde erro", async () => {
+    const aberta = await abrir(membros, dados, [{ cancelado: true }, { falha: "convite_ja_aceito", intencao: "cancelar_convite" }]);
+    await aberta.mandar(cancelar());
+    expect(aberta.texto()).toContain(t.convites.cancelado);
+    await aberta.mandar(cancelar(OUTRO));
+    expect(aberta.texto()).toContain(t.erros.convite_ja_aceito);
+    expect(aberta.texto()).not.toContain(t.convites.cancelado);
   });
 });
 

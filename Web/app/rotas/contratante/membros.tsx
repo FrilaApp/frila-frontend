@@ -5,6 +5,7 @@ import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../../compon
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { type Cancelamento, cancelarConvite, type Convite, convidarMembro, lerConvites, lerMembros, type MudancaDeMembro, mudarMembro, PAPEIS, type Papel } from "../../servidor/contratante/membros";
+import { ehUuid } from "../../servidor/contratante/publicar-vaga";
 import { apiDoUsuario, cancelarConviteLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
@@ -17,7 +18,7 @@ const t = textos.contratanteMembros;
 const instante = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 /** O aviso de sucesso vem do endereço: o envio que cai depois dele abre a dúvida e o tira (ver `pwa/sem-internet.tsx`). */
-export const handle = { duvidaSemResposta: true, camposDaQueda: ["intencao"] };
+export const handle = { duvidaSemResposta: true, camposDaQueda: ["intencao", "convite_id"] };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -42,13 +43,14 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     ...lista,
     estado,
     convites,
-    aviso: consulta.has("removido") ? t.removido : consulta.has("transferido") ? t.transferido : consulta.has("cancelado") ? t.convites.cancelado : null,
+    aviso: consulta.has("removido") ? t.removido : consulta.has("transferido") ? t.transferido : null,
   };
 }
 
 type Retorno =
-  | { link: string; ate: string; email: string; papel: Papel }
-  | { falha: Exclude<Extract<Convite | MudancaDeMembro | Cancelamento, { ok: false }>["motivo"], "sem_sessao"> | "confirmacao"; email?: string; papel?: string };
+  | { conviteId: string; link: string; ate: string; email: string; papel: Papel }
+  | { cancelado: true }
+  | { intencao?: "cancelar_convite"; falha: Exclude<Extract<Convite | MudancaDeMembro | Cancelamento, { ok: false }>["motivo"], "sem_sessao"> | "confirmacao"; email?: string; papel?: string };
 
 function formatarPrazo(expiraEm: string | null | undefined): string {
   if (!expiraEm) return "";
@@ -80,6 +82,28 @@ export function mensagemDoConvite({
   });
 }
 
+type FalhaDoCancelamento = Exclude<Cancelamento, { ok: true }>["motivo"];
+
+/**
+ * Antes de cancelar: a casa do formulário é desta conta, que a administra, e o convite não é de outra casa dela. Convite
+ * fora de todas as listas segue: foi aceito, venceu ou já saiu, e quem diz qual é o servidor.
+ */
+async function conferirConvite(api: ReturnType<typeof apiDoUsuario>, casaId: string, conviteId: string): Promise<FalhaDoCancelamento | null> {
+  if (!ehUuid(casaId) || !ehUuid(conviteId)) return "convite_nao_encontrado";
+  const leitura = await lerMinhasCasas(api);
+  if (leitura.estado !== "ok") return leitura.estado === "perfil_profissional" ? "perfil_incompativel" : leitura.estado;
+  const casa = leitura.casas.find(({ id }) => id === casaId);
+  if (!casa) return "convite_nao_encontrado";
+  if (casa.papel !== "administrador") return "so_administrador";
+  const outras = leitura.casas.filter(({ id, papel }) => id !== casaId && papel === "administrador");
+  for (const { id } of [casa, ...outras]) {
+    const pendentes = await lerConvites(api, id);
+    if (pendentes?.estado !== "ok") return pendentes?.estado === "sem_sessao" ? "sem_sessao" : "indisponivel";
+    if (pendentes.lista.some(({ convite_id }) => convite_id === conviteId)) return id === casaId ? null : "convite_nao_encontrado";
+  }
+  return null;
+}
+
 /** O link leva o token no fragmento (`#…`): abrir o link não manda o token a servidor nenhum. */
 export async function action({ request, context }: Route.ActionArgs): Promise<Retorno> {
   const sessao = exigirSessao(context);
@@ -87,15 +111,17 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
   const formulario = await request.formData();
   const intencao = String(formulario.get("intencao") ?? "convidar");
   if (intencao === "cancelar_convite") {
-    if (!cancelarConviteLigado()) return { falha: "indisponivel" };
-    if (formulario.get("confirmado") !== "sim") return { falha: "confirmacao" };
-    const casaId = String(formulario.get("casa") ?? "");
-    const resultado = await cancelarConvite(envio.api, String(formulario.get("convite_id") ?? ""));
-    if (!resultado.ok) {
-      if (resultado.motivo === "sem_sessao") throw redirect("/entrar");
-      return envio.comDuvida({ falha: resultado.motivo });
-    }
-    throw redirect(`/casa/membros?casa=${casaId}&cancelado=1`);
+    // A intenção volta na resposta: sem JavaScript, é por ela que a tela sabe o que ficou em dúvida.
+    const falhou = (falha: Exclude<FalhaDoCancelamento, "sem_sessao"> | "confirmacao") => ({ falha, intencao: "cancelar_convite" as const });
+    if (!cancelarConviteLigado()) return falhou("indisponivel");
+    if (formulario.get("confirmado") !== "sim") return falhou("confirmacao");
+    const conviteId = String(formulario.get("convite_id") ?? "");
+    const recusa = await conferirConvite(envio.api, String(formulario.get("casa") ?? ""), conviteId);
+    const resultado: Cancelamento = recusa ? { ok: false, motivo: recusa } : await cancelarConvite(envio.api, conviteId);
+    // Sem redirect: o aviso é a resposta deste envio, e sai com a do próximo. O Router relê a lista do mesmo jeito.
+    if (resultado.ok) return { cancelado: true };
+    if (resultado.motivo === "sem_sessao") throw redirect("/entrar");
+    return envio.comDuvida(falhou(resultado.motivo));
   }
   if (intencao !== "convidar") {
     if (intencao !== "remover" && intencao !== "transferir") return { falha: "indisponivel" };
@@ -107,7 +133,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
       return envio.comDuvida({ falha: resultado.motivo });
     }
     // O redirect volta ao loader: lista e papel da conta são relidos, inclusive ao remover a si próprio.
-    throw redirect(`/casa/membros?casa=${casaId}&${intencao === "remover" ? "removido" : "transferido"}=1`);
+    throw redirect(`/casa/membros?${new URLSearchParams({ casa: casaId })}&${intencao === "remover" ? "removido" : "transferido"}=1`);
   }
   const email = String(formulario.get("email") ?? "").trim();
   const papel = String(formulario.get("papel") ?? "");
@@ -117,6 +143,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
     return envio.comDuvida({ falha: convite.motivo, email, papel });
   }
   return {
+    conviteId: convite.conviteId,
     link: `${new URL(request.url).origin}/app/convite#${convite.token}`,
     ate: formatarPrazo(convite.expiraEm),
     email,
@@ -131,7 +158,8 @@ const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline 
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function MembrosDaCasa({ loaderData, actionData }: Route.ComponentProps) {
-  const gerando = useNavigation().state !== "idle";
+  const navegacao = useNavigation().state;
+  const gerando = navegacao !== "idle";
   const { casa, membros, estado, convites, aviso } = loaderData;
   const falha = actionData && "falha" in actionData ? actionData : null;
   const pronto = actionData && "link" in actionData ? actionData : null;
@@ -141,9 +169,17 @@ export default function MembrosDaCasa({ loaderData, actionData }: Route.Componen
   if (pronto && pronto !== guardado.convite) guardar({ casa: casa.id, convite: pronto });
   const duvida = emDuvida(actionData);
   const ultimo = useUltimoEnvio();
-  const cancelando = ultimo?.get("intencao") === "cancelar_convite";
-  // Na dúvida de um cancelamento, o link guardado pode ser o do convite cancelado: a tela não diz que ele vale.
-  const convite = pronto ?? (duvida && !cancelando && guardado.casa === casa.id ? guardado.convite : null);
+  const cancelando = ultimo ? ultimo.get("intencao") === "cancelar_convite" : falha?.intencao === "cancelar_convite";
+  // Assim que sai um cancelamento que pode ser o do link guardado, ele não é mais oferecido, com ou sem resposta.
+  const [cancelados, marcarCancelados] = useState<readonly string[]>([]);
+  const alvo = ultimo?.get("convite_id");
+  const emTela = guardado.convite?.conviteId;
+  if (cancelando && emTela && (!alvo || alvo === emTela) && !cancelados.includes(emTela)) marcarCancelados([...cancelados, emTela]);
+  const oferecido = pronto ?? (duvida && guardado.casa === casa.id ? guardado.convite : null);
+  const convite = oferecido && !cancelados.includes(oferecido.conviteId) ? oferecido : null;
+  const cancelado = Boolean(actionData && "cancelado" in actionData);
+  // Só depois de a lista ser relida: antes disso o cancelado ainda está nela.
+  const avisoDaVez = cancelado ? (gerando ? null : t.convites.cancelado) : aviso;
   // Sem JavaScript não há último envio: a resposta do convite é a que traz o e-mail.
   const convidando = ultimo ? ultimo.get("intencao") === "convidar" : Boolean(falha?.email);
   return (
@@ -153,9 +189,9 @@ export default function MembrosDaCasa({ loaderData, actionData }: Route.Componen
       </Link>
       <p className="font-titulo text-xl font-bold">{casa.nome}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
-      <EnvioEmDuvida resposta={actionData} frase={convidando ? duvidaNaCasa.convidar : cancelando ? duvidaNaCasa.cancelarConvite : duvidaNaCasa.membros} para="tela" avisos={["removido", "transferido", "cancelado"]} casa={casa.id} />
+      <EnvioEmDuvida resposta={actionData} frase={convidando ? duvidaNaCasa.convidar : cancelando ? duvidaNaCasa.cancelarConvite : duvidaNaCasa.membros} para="tela" avisos={["removido", "transferido"]} casa={casa.id} />
       {falha && semDuvida(actionData) ? <ErroGeral id="falha-membros" focar={actionData}>{t.erros[falha.falha]}</ErroGeral> : null}
-      {aviso && semDuvida(actionData) === actionData ? <p role="status">{aviso}</p> : null}
+      {avisoDaVez && semDuvida(actionData) === actionData ? <p role="status">{avisoDaVez}</p> : null}
       <section className="flex flex-col gap-4" aria-labelledby="lista-de-membros">
         <h2 id="lista-de-membros" className="font-titulo text-xl font-bold">{t.lista}</h2>
         {estado !== "ok" ? <p role="status">{t.falhasDaLista[estado]}</p> : membros.length === 0 ? <p>{t.vazia}</p> : (
