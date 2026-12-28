@@ -138,15 +138,16 @@ public struct FrilaShimmerModifier: ViewModifier {
                             .scaleEffect(x: 2.2, y: 2.2)
                             .offset(x: phase * size.width)
                             .blendMode(isDark ? .plusLighter : .sourceAtop)
+                            // A animação sem fim fica presa a este retângulo. Aberta com `withAnimation`, ela pegava também
+                            // o layout que mudasse junto, e a tela ficava indo e voltando sozinha.
+                            .animation(FrilaMovimento.animacao(.timingCurve(0.4, 0.0, 0.2, 1.0, duration: 1.8)
+                                .repeatForever(autoreverses: false), reduzir: FrilaMovimentoReduzido.ativo), value: phase)
                     }
                     .mask(content)
                 }
                 .onAppear {
                     guard !reduceMotion && isActive else { return }
-                    withAnimation(FrilaMovimento.animacao(.timingCurve(0.4, 0.0, 0.2, 1.0, duration: 1.8)
-                        .repeatForever(autoreverses: false), reduzir: FrilaMovimentoReduzido.ativo)) {
-                        phase = 2.2
-                    }
+                    phase = 2.2
                 }
         }
     }
