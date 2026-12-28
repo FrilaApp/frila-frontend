@@ -12,6 +12,16 @@ public struct FrilaOpportunityDetailView: View {
     /// Enxerto: na prévia de quem publica, o botão principal diz "Publicar vaga" em vez de "Candidatar-me".
     public let isPublisherPreview: Bool
     public let onApply: (() -> Void)?
+    /// Na prévia: `true` só quando o app sabe, por um dado que já tem, que a casa foi cadastrada com CNPJ.
+    public let casaComCNPJ: Bool
+
+    /// Só a resposta do cadastro traz o documento; a leitura da casa não traz (RN15), e aí não se sabe.
+    static func temCNPJ(documento: String?) -> Bool {
+        (documento ?? "").filter { $0.isLetter || $0.isNumber }.count == 14
+    }
+
+    static let quemRecebeSoDepois = String(localized: "Informado após a confirmação", bundle: bundleApresentacao)
+    static let enderecoDeCasaCPF = String(localized: "Se a sua casa foi cadastrada com CPF, o profissional vê só a região até ser confirmado.", bundle: bundleApresentacao)
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -23,12 +33,14 @@ public struct FrilaOpportunityDetailView: View {
         isDark: Bool = false,
         showsNavigationTitle: Bool = true,
         isPublisherPreview: Bool = false,
+        casaComCNPJ: Bool = false,
         onApply: (() -> Void)? = nil
     ) {
         self.item = item
         self.isDark = isDark
         self.showsNavigationTitle = showsNavigationTitle
         self.isPublisherPreview = isPublisherPreview
+        self.casaComCNPJ = casaComCNPJ
         self.onApply = onApply
     }
 
@@ -72,6 +84,15 @@ public struct FrilaOpportunityDetailView: View {
                 headerSubtitleView
             }
             .accessibilityElement(children: .combine)
+
+            // O que a casa vê aqui não é o que aparece antes da confirmação numa casa cadastrada com CPF.
+            if isPublisherPreview, !casaComCNPJ, !item.address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(verbatim: Self.enderecoDeCasaCPF)
+                    .font(FrilaTypography.caption)
+                    .foregroundColor(FrilaColor.dynamicTextMuted(isDark: isDark))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("previa-endereco-de-casa-cpf")
+            }
 
             // Card 1: Quando, Horário, Valor e Posições (2x2 Grid)
             VStack(alignment: .leading, spacing: 14) {
@@ -151,7 +172,9 @@ public struct FrilaOpportunityDetailView: View {
                     inclusaoRow(label: "Traje", value: trimmedDress)
                 }
 
-                let trimmedContact = item.contactPerson.trimmingCharacters(in: .whitespacesAndNewlines)
+                // Na prévia o nome nunca aparece: nenhuma casa o mostra antes da confirmação.
+                let trimmedContact = isPublisherPreview ? Self.quemRecebeSoDepois
+                    : item.contactPerson.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !trimmedContact.isEmpty {
                     inclusaoRow(label: "Quem recebe você", value: trimmedContact)
                 }
@@ -321,15 +344,20 @@ public struct FrilaOpportunityDetailView: View {
     }
 
     private func inclusaoRow(label: String, value: String) -> some View {
-        HStack {
+        // Em letra de acessibilidade o valor vai embaixo do rótulo: lado a lado, a frase quebrava no meio das palavras.
+        let linha = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout())
+        return linha {
             Text("\(label):", tableName: "Estudio", bundle: bundleApresentacao)
                 .font(FrilaTypography.body)
                 .foregroundColor(FrilaColor.dynamicTextPrimary(isDark: isDark))
             Text(verbatim: value)
                 .font(FrilaTypography.bodyBold)
                 .foregroundColor(FrilaColor.dynamicTextPrimary(isDark: isDark))
-            Spacer()
+            if !dynamicTypeSize.isAccessibilitySize { Spacer() }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - Layout de Portfólio / Acervo (Archival)

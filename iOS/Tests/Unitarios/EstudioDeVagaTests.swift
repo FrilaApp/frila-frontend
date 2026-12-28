@@ -440,6 +440,14 @@ struct EstudioDeVagaTests {
         #expect(await api.chamadasAPublicarVaga == 0)
     }
 
+    @Test("A prévia só trata a casa como de CNPJ quando o documento que o app já tem é um CNPJ")
+    func casaComCNPJSoComDocumento() {
+        #expect(FrilaOpportunityDetailView.temCNPJ(documento: "12345678000190"))
+        #expect(!FrilaOpportunityDetailView.temCNPJ(documento: "12345678901"))
+        #expect(!FrilaOpportunityDetailView.temCNPJ(documento: ""), "a leitura da casa não traz o documento")
+        #expect(!FrilaOpportunityDetailView.temCNPJ(documento: nil))
+    }
+
     @Test("Valor por hora não existe no contrato: não publica")
     func semValorPorHora() async throws {
         let api = ApiClienteEmMemoria(relogio: RelogioDoEstudio(agora: agora))
