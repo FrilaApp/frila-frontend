@@ -114,6 +114,7 @@ import br.com.frila.feature.vagas.escala.TextosEscala
 import br.com.frila.feature.vagas.painel.CancelarVagaViewModel
 import br.com.frila.feature.vagas.painel.ItemMinhaVaga
 import br.com.frila.feature.vagas.painel.ListaMinhasVagas
+import br.com.frila.feature.vagas.painel.DadosCopiadosDaVaga
 import br.com.frila.feature.vagas.painel.MinhasVagasViewModel
 import br.com.frila.feature.vagas.painel.RepublicarPosicoesRestantesViewModel
 import br.com.frila.feature.vagas.painel.RepublicarVagaViewModel
@@ -238,7 +239,8 @@ object Rotas {
 
     // Lote 2 do Android (L2-8).
     const val CANCELAR_VAGA = "cancelar_vaga/{vagaId}?inicioDaVaga={inicioDaVaga}&podeParar={podeParar}"
-    const val REPUBLICAR_VAGA = "republicar_vaga/{vagaId}?selecao={selecao}&duracaoMin={duracaoMin}"
+    const val REPUBLICAR_VAGA =
+        "republicar_vaga/{vagaId}?selecao={selecao}&duracaoMin={duracaoMin}&funcao={funcao}&valor={valor}&local={local}&regiao={regiao}"
     const val MINHAS_CANDIDATURAS = "minhas_candidaturas"
     const val BLOQUEIOS = "bloqueios"
     const val CONTESTAR_DESPACHO = "contestar_despacho"
@@ -354,8 +356,10 @@ object Rotas {
     const val PARAR_DE_PROCURAR = "parar_de_procurar"
 
     /** `duracaoMin` é a duração da vaga de origem, em minutos: o novo horário sugerido a mantém. */
-    fun republicarVaga(vagaId: String, selecao: Boolean, duracaoMin: Long) =
-        "republicar_vaga/${Uri.encode(vagaId)}?selecao=$selecao&duracaoMin=$duracaoMin"
+    fun republicarVaga(vagaId: String, duracaoMin: Long, copiados: DadosCopiadosDaVaga) =
+        "republicar_vaga/${Uri.encode(vagaId)}?selecao=${copiados.selecao}&duracaoMin=$duracaoMin" +
+            "&funcao=${Uri.encode(copiados.funcao)}&valor=${copiados.valorCentavos}" +
+            "&local=${Uri.encode(copiados.local)}&regiao=${Uri.encode(copiados.regiao)}"
 
     fun publicarVaga(estabelecimentoId: String) = "publicar_vaga/${Uri.encode(estabelecimentoId)}"
 
@@ -2127,7 +2131,8 @@ fun AppNavegacao(
                         aoVoltar = if (papelDaRaiz is PapelDaRaiz.Contratante) null else ({ navController.popBackStack() }),
                         aoCancelarVaga = { item -> navController.navigate(Rotas.cancelarVaga(item.id, item.inicio, item.podePararDeProcurar)) },
                         aoRepublicarVaga = { item ->
-                            navController.navigate(Rotas.republicarVaga(item.id, item.selecao, duracaoDaVagaEmMinutos(item.inicio, item.fim)))
+                            val copiados = DadosCopiadosDaVaga(item.selecao, item.funcao, item.valorCentavos, item.local, item.regiaoAdministrativa)
+                            navController.navigate(Rotas.republicarVaga(item.id, duracaoDaVagaEmMinutos(item.inicio, item.fim), copiados))
                         },
                         aoRepublicarPosicoesRestantes = { item -> restantesDe = item },
                         aoVerCandidatos = { vagaId, posicoesAbertas, inicioDaVaga ->
@@ -2190,6 +2195,10 @@ fun AppNavegacao(
                     navArgument("vagaId") { type = NavType.StringType },
                     navArgument("selecao") { type = NavType.StringType; defaultValue = "false" },
                     navArgument("duracaoMin") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("funcao") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("valor") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("local") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("regiao") { type = NavType.StringType; defaultValue = "" },
                 ),
             ) { entrada ->
                 RotaProtegida(guardaBiometrico) {
@@ -2199,7 +2208,14 @@ fun AppNavegacao(
                         entrada.arguments?.getString("duracaoMin")?.toLongOrNull() ?: RepublicarVagaViewModel.DURACAO_MINIMA.toMinutes(),
                     )
                     val viewModel: RepublicarVagaViewModel = koinViewModel(parameters = { parametersOf(vagaId, selecao, duracao) })
-                    TelaRepublicarVaga(viewModel = viewModel, aoFechar = { navController.popBackStack() })
+                    val copiados = DadosCopiadosDaVaga(
+                        selecao = selecao,
+                        funcao = entrada.arguments?.getString("funcao").orEmpty(),
+                        valorCentavos = entrada.arguments?.getString("valor")?.toLongOrNull() ?: 0,
+                        local = entrada.arguments?.getString("local").orEmpty(),
+                        regiao = entrada.arguments?.getString("regiao").orEmpty(),
+                    )
+                    TelaRepublicarVaga(viewModel = viewModel, copiados = copiados, aoFechar = { navController.popBackStack() })
                 }
             }
 

@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,6 +28,12 @@ import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTheme
 import br.com.frila.core.localizacao.ProvedorDeLocalizacao
 import br.com.frila.core.dominio.modelo.Coordenada
+import br.com.frila.core.dominio.modelo.CodigoErroAPI
+import br.com.frila.core.rede.AcaoPendente
+import br.com.frila.core.rede.ErroDaApi
+import br.com.frila.core.rede.FilaDeAcoes
+import br.com.frila.core.rede.SincronizadorDeAcoes
+import br.com.frila.core.rede.TipoAcaoPendente
 import br.com.frila.core.rede.ClienteSupabase
 import br.com.frila.core.rede.ResultadoRegistroDto
 import br.com.frila.core.rede.ServicoTurnos
@@ -35,6 +42,7 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +51,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -57,6 +66,9 @@ class TelaCheckoutECodigoTest {
 
     @get:Rule
     val compose = createComposeRule()
+
+    @get:Rule
+    val pasta = TemporaryFolder()
 
     private val semLocalizacao = object : ProvedorDeLocalizacao {
         override suspend fun obterCoordenadaAtual(): Coordenada? = null
@@ -75,6 +87,7 @@ class TelaCheckoutECodigoTest {
         verificacao: String = "verificado",
         checkoutEm: String? = null,
         checkoutDistanciaM: Int? = null,
+        estado: String = "confirmada",
     ) = """
         {
           "id": "t1", "posicao_id": "p1",
@@ -87,7 +100,7 @@ class TelaCheckoutECodigoTest {
           "checkin_distancia_m": null, "checkin_confirmado_em": null,
           "checkout_em": ${checkoutEm?.let { "\"$it\"" }}, "checkout_distancia_m": $checkoutDistanciaM,
           "verificacao": "$verificacao", "valor_acordado_centavos": 16000, "pode_avaliar": false,
-          "estado": "confirmada", "avaliacao": null, "cancelamento": null
+          "estado": "$estado", "avaliacao": null, "cancelamento": null
         }
     """.trimIndent()
 
@@ -116,6 +129,7 @@ class TelaCheckoutECodigoTest {
         relogio: () -> Instant = { agora },
         esperar: suspend (Long) -> Unit = { kotlinx.coroutines.awaitCancellation() },
         dono: LifecycleOwner? = null,
+        fila: FilaDeAcoes? = null,
     ): Rede {
         val meusTurnos = MeusTurnosViewModel(
             servicoTurnos = ServicoTurnos(
@@ -145,6 +159,8 @@ class TelaCheckoutECodigoTest {
                                     provedorDeLocalizacao = semLocalizacao,
                                     instanteAtual = { agora },
                                     escopo = CoroutineScope(Dispatchers.Default),
+                                    filaDeAcoes = fila,
+                                    contaAtual = { "conta-sintetica" },
                                 )
                             }
                         },
@@ -159,6 +175,80 @@ class TelaCheckoutECodigoTest {
 
     private fun contar(texto: String) = compose.onAllNodesWithText(texto).fetchSemanticsNodes().size
 
+    private fun selo(texto: String) = compose.onAllNodesWithContentDescription("Status: $texto").fetchSemanticsNodes().size
+
+    // ---- Concluído depois da saída ----
+
+    @Test
+    fun `registrada a saida, o turno vira Concluido com a hora, sem o servidor encerrar`() {
+        montar(turnoJson(), noMeioDoTurno)
+        assertEquals(1, selo("Presença marcada"))
+
+        compose.onNodeWithText(TextosCheckoutECodigo.BOTAO_CHECKOUT).performScrollTo().performClick()
+        compose.onNodeWithText(TextosCheckoutECodigo.CONFIRMAR_CHECKOUT).performClick()
+
+        compose.waitUntil(5_000) { selo("Concluído") == 1 }
+        assertEquals(0, selo("Presença marcada"))
+        assertEquals(1, contar("Check-out registrado às 20:00."))
+    }
+
+    @Test
+    fun `saida que o servidor ja tem mostra Concluido depois do fim do turno`() {
+        montar(turnoJson(checkoutEm = "2026-11-02T03:10:00Z"), logoDepoisDoFim)
+
+        assertEquals(1, selo("Concluído"))
+        assertEquals(1, contar("Check-out registrado às 00:10."))
+    }
+
+    @Test
+    fun `sem saida registrada o turno nunca aparece como Concluido, nem passado o horario`() {
+        montar(turnoJson(), passouDaJanelaDoCheckout)
+
+        assertEquals(0, selo("Concluído"))
+        assertEquals(1, selo("Presença marcada"))
+    }
+
+    @Test
+    fun `check-out recusado nao marca o turno como Concluido`() {
+        montar(turnoJson(), noMeioDoTurno, statusDoCheckout = HttpStatusCode.InternalServerError, corpoDoCheckout = "erro")
+
+        compose.onNodeWithText(TextosCheckoutECodigo.BOTAO_CHECKOUT).performScrollTo().performClick()
+        compose.onNodeWithText(TextosCheckoutECodigo.CONFIRMAR_CHECKOUT).performClick()
+
+        compose.waitUntil(5_000) { contar(TextosCheckoutECodigo.BOTAO_CHECKOUT_TENTAR_DE_NOVO) > 0 }
+        assertEquals(0, selo("Concluído"))
+    }
+
+    // ---- Recusa do check-out guardado, depois do prazo ----
+
+    /** A fila como fica depois que a rede voltou tarde e o servidor recusou a saída; a tela é aberta de novo em seguida. */
+    private fun filaComASaidaRecusada(): FilaDeAcoes {
+        val fila = FilaDeAcoes(File(pasta.root, "fila.json"))
+        fila.enfileirar(AcaoPendente(TipoAcaoPendente.CHECKOUT, "conta-sintetica", "2026-11-02T02:50:00Z", turnoId = "t1"))
+        val recusar: suspend (AcaoPendente) -> Unit = { throw ErroDaApi(CodigoErroAPI.FORA_DA_JANELA, "fora_da_janela", null, "sintético") }
+        runBlocking { SincronizadorDeAcoes(fila, { "conta-sintetica" }, mapOf(TipoAcaoPendente.CHECKOUT to recusar)).sincronizar() }
+        assertTrue(fila.pendentes().isEmpty())
+        return fila
+    }
+
+    @Test
+    fun `ao reabrir depois do prazo, a recusa do check-out guardado aparece, sem botao para repetir`() {
+        montar(turnoJson(), passouDaJanelaDoCheckout, fila = filaComASaidaRecusada())
+
+        compose.waitUntil(5_000) { contar(TextosDaFilaDePresenca.CHECKOUT_RECUSADO) == 1 }
+        assertEquals(0, contar(TextosCheckoutECodigo.BOTAO_CHECKOUT))
+        assertEquals(0, selo("Concluído"))
+    }
+
+    @Test
+    fun `no turno ja encerrado pelo servidor sem saida, a recusa aparece no historico`() {
+        montar(turnoJson(estado = "cumprida"), passouDaJanelaDoCheckout, fila = filaComASaidaRecusada())
+
+        compose.onNodeWithText("Histórico").performClick()
+
+        compose.waitUntil(5_000) { contar(TextosDaFilaDePresenca.CHECKOUT_RECUSADO) == 1 }
+    }
+
     // ---- Check-out ----
 
     @Test
@@ -172,7 +262,8 @@ class TelaCheckoutECodigoTest {
         assertEquals("o toque sozinho não registra nada", emptyList<String>(), rede.caminhos)
         compose.onNodeWithText(TextosCheckoutECodigo.CONFIRMAR_CHECKOUT).performClick()
 
-        compose.waitUntil(5_000) { contar(TextosCheckoutECodigo.CHECKOUT_FEITO) > 0 }
+        val comHora = TextosCheckoutECodigo.checkoutRegistrado(noMeioDoTurno, null)
+        compose.waitUntil(5_000) { contar(comHora) > 0 }
         assertEquals(listOf("/rest/v1/rpc/fazer_checkout"), rede.caminhos)
         assertEquals(0, contar(TextosCheckoutECodigo.BOTAO_CHECKOUT))
     }
