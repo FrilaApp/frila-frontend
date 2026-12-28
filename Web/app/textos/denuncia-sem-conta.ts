@@ -40,5 +40,5 @@ export const denunciaSemConta = {
   },
   falha: "Tente de novo. Se não der, escreva para suporte@frilabr.com, sem mandar a imagem. Em perigo, ligue 190. Para violência contra a mulher, ligue 180, a qualquer hora.",
   // Igual para todos: nunca diz se o conteúdo foi achado, nem que a equipe já foi avisada.
-  recibo: "Recebemos o seu aviso, protocolo {protocolo}. Uma pessoa da equipe vai olhar com prioridade. A resposta, ou o pedido de algum dado que faltar, vai para o seu e-mail. Para saber do caso, escreva para suporte@frilabr.com com este número, sem mandar a imagem.",
+  recibo: "Recebemos o seu aviso, protocolo {protocolo}. Anote este número agora, porque o recibo por e-mail pode não chegar. Uma pessoa da equipe vai olhar com prioridade, nos prazos das Regras da Comunidade. A resposta, ou o pedido de algum dado que faltar, vai para o seu e-mail. Para saber do caso, escreva para suporte@frilabr.com com este número, sem mandar a imagem.",
 };
