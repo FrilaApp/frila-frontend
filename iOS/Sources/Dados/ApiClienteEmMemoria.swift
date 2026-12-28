@@ -381,6 +381,9 @@ public actor ApiClienteEmMemoria: ApiCliente {
 
     /// Um convite como o servidor o guarda: de uso único, com validade.
     private struct ConviteGuardado {
+        var id = UUID()
+        var email = ""
+        var criadoEm = Date.distantPast
         let estabelecimentoID: UUID
         let papel: PapelMembro
         let expiraEm: Date
@@ -398,6 +401,9 @@ public actor ApiClienteEmMemoria: ApiCliente {
 
     private var membrosPorCasa: [UUID: [MembroGuardado]] = [:]
     private var convitesPorToken: [String: ConviteGuardado] = [:]
+    /// O próximo cancelamento apaga e perde a resposta, e a releitura logo depois também falha.
+    private var cancelamentoPerdeAResposta = false
+    private var falharProximaLeituraDeConvites = false
     /// As casas que só entram na conta pelo aceite de um convite.
     private var casasDeConvite: [UUID: Estabelecimento] = [:]
     public private(set) var chamadasAMembrosDaCasa = 0
@@ -493,6 +499,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
         chamadaDiretaDesligada: Bool = false,
         denunciaUrgente: Bool = false,
         aceiteDoBloqueio: Bool = false,
+        cancelarConvite: Bool = false,
+        cancelamentoSemResposta: Bool = false,
         atrasoDaResposta: Duration? = nil,
         saidaNaFilaRecusada: Bool? = nil,
         respostaDaSaidaPerdida: Bool = false
@@ -500,6 +508,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         self.saidaNaFilaRecusada = saidaNaFilaRecusada
         self.respostaDaSaidaPerdida = respostaDaSaidaPerdida
         self.atrasoDaResposta = atrasoDaResposta
+        cancelamentoPerdeAResposta = cancelamentoSemResposta
         self.cenario = cenario
         self.relogio = relogio
         if cenario == .buscaComTermosPendentes { termosAceitos = nil }
@@ -526,7 +535,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
                     buscaProfissionais: !chamadaDiretaDesligada && cenario.deBusca,
                     valorSugerido: paraCompararLigado,
                     denunciaUrgente: denunciaUrgente,
-                    aceiteDoBloqueio: aceiteDoBloqueio
+                    aceiteDoBloqueio: aceiteDoBloqueio,
+                    cancelarConvite: cancelarConvite
                 )
             )
             midias = Self.midiasIniciais(cenario, agora: relogio.agora)
@@ -626,6 +636,14 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 convitesPorToken[Self.tokenDeConviteDeExemplo] = ConviteGuardado(
                     estabelecimentoID: padaria.id, papel: .operador, expiraEm: agora.addingTimeInterval(7 * dia)
                 )
+                // Dois pendentes fictícios da própria casa (contrato 0.2.158).
+                for (indice, (email, papel)) in [("joana.alves@exemplo.com", PapelMembro.operador), ("bruno.teixeira@exemplo.com", .administrador)].enumerated() {
+                    let criadoEm = agora.addingTimeInterval(-Double(indice + 1) * dia)
+                    convitesPorToken[String(repeating: indice == 0 ? "ab" : "cd", count: 32)] = ConviteGuardado(
+                        email: email, criadoEm: criadoEm, estabelecimentoID: casa.id, papel: papel,
+                        expiraEm: criadoEm.addingTimeInterval(7 * dia)
+                    )
+                }
             }
             if let casa = estabelecimentos.first, conta?.perfil == .profissional || (cenario == .equipeDeConfiancaComMembro || cenario.deChamada) {
                 equipesDeConfianca[casa.id] = [perfilPublicoDeExemplo.id]
@@ -1044,6 +1062,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 simularFalhaTransitoriaRepublicar: falhaTransitoria,
                 denunciaUrgente: argumentos.contains("-FRILA_DENUNCIA_URGENTE"),
                 aceiteDoBloqueio: argumentos.contains("-FRILA_ACEITE_DO_BLOQUEIO"),
+                cancelarConvite: argumentos.contains("-FRILA_CANCELAR_CONVITE"),
+                cancelamentoSemResposta: argumentos.contains("-FRILA_CANCELAMENTO_SEM_RESPOSTA"),
                 saidaNaFilaRecusada: saidaNaFila,
                 respostaDaSaidaPerdida: pedidoDaSaida == "perdida"
             )
@@ -1067,6 +1087,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
             chamadaDiretaDesligada: argumentos.contains("-FRILA_CHAMADA_DIRETA_DESLIGADA"),
             denunciaUrgente: argumentos.contains("-FRILA_DENUNCIA_URGENTE"),
             aceiteDoBloqueio: argumentos.contains("-FRILA_ACEITE_DO_BLOQUEIO"),
+            cancelarConvite: argumentos.contains("-FRILA_CANCELAR_CONVITE"),
+            cancelamentoSemResposta: argumentos.contains("-FRILA_CANCELAMENTO_SEM_RESPOSTA"),
             atrasoDaResposta: argumentos.contains("-FRILA_RESPOSTA_DE_CHAMADA_MUITO_LENTA") ? .seconds(15)
                 : argumentos.contains("-FRILA_RESPOSTA_DE_CHAMADA_LENTA") ? .seconds(5) : nil,
             saidaNaFilaRecusada: saidaNaFila,
@@ -1541,8 +1563,9 @@ public actor ApiClienteEmMemoria: ApiCliente {
         // O token é de 64 hexadecimais: dois UUIDs sem hífen.
         let token = (UUID().uuidString + UUID().uuidString).replacingOccurrences(of: "-", with: "").lowercased()
         let expiraEm = relogio.agora.addingTimeInterval(7 * 24 * 60 * 60)
-        convitesPorToken[token] = ConviteGuardado(estabelecimentoID: estabelecimentoID, papel: papel, expiraEm: expiraEm)
-        return ConviteDeMembro(token: token, expiraEm: expiraEm)
+        let guardado = ConviteGuardado(email: limpo, criadoEm: relogio.agora, estabelecimentoID: estabelecimentoID, papel: papel, expiraEm: expiraEm)
+        convitesPorToken[token] = guardado
+        return ConviteDeMembro(id: guardado.id, token: token, expiraEm: expiraEm)
     }
 
     public func aceitarConviteDeMembro(token: String) async throws -> MembroAdicionado {
@@ -1559,6 +1582,37 @@ public actor ApiClienteEmMemoria: ApiCliente {
             ))
         }
         return MembroAdicionado(estabelecimentoID: convite.estabelecimentoID, papel: convite.papel)
+    }
+
+    public func convitesDaCasa(estabelecimentoID: UUID) async throws -> [ConvitePendente] {
+        try verificarFalhaGeral()
+        try exigirAdministradorDaEquipe(de: estabelecimentoID)
+        if falharProximaLeituraDeConvites {
+            falharProximaLeituraDeConvites = false
+            throw ErroDaApi(codigo: .semRede)
+        }
+        return convitesPorToken.values
+            // Os semeados sem e-mail são só o código de "Tenho um convite": não são pendentes desta casa.
+            .filter { $0.estabelecimentoID == estabelecimentoID && !$0.email.isEmpty && !$0.usado && $0.expiraEm > relogio.agora }
+            .sorted { $0.criadoEm > $1.criadoEm }
+            .map { ConvitePendente(id: $0.id, email: $0.email, papel: $0.papel, criadoEm: $0.criadoEm, expiraEm: $0.expiraEm) }
+    }
+
+    /// As recusas na ordem do contrato: perfil, convite que não existe, membro que não administra, aceito, vencido.
+    public func cancelarConviteDeMembro(conviteID: UUID) async throws {
+        try verificarFalhaGeral()
+        guard conta?.perfil == .contratante else { throw erro("perfil_incompativel") }
+        guard let (token, convite) = convitesPorToken.first(where: { $0.value.id == conviteID }),
+              estabelecimentos.contains(where: { $0.id == convite.estabelecimentoID }) else { throw erro("nao_encontrado") }
+        try exigirAdministradorDaEquipe(de: convite.estabelecimentoID)
+        if convite.usado { throw erro("convite_ja_aceito") }
+        if convite.expiraEm <= relogio.agora { throw erro("convite_expirado") }
+        convitesPorToken[token] = nil
+        if cancelamentoPerdeAResposta {
+            cancelamentoPerdeAResposta = false
+            falharProximaLeituraDeConvites = true
+            throw ErroDaApi(codigo: .semRede)
+        }
     }
 
     public func removerMembro(estabelecimentoID: UUID, membroID: UUID) async throws {

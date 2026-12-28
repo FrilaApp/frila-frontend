@@ -559,6 +559,9 @@ public protocol ApiCliente: TurnoRepositorio, Sendable {
     /// contratante (`perfilIncompativel`); token que não existe, já usado ou vencido é `422 convite_invalido`
     /// (`ErroDaApi.conviteInvalido`).
     func aceitarConviteDeMembro(token: String) async throws -> MembroAdicionado
+    /// Os convites pendentes da casa, do mais novo ao mais antigo; só o administrador (contrato 0.2.158).
+    func convitesDaCasa(estabelecimentoID: UUID) async throws -> [ConvitePendente]
+    func cancelarConviteDeMembro(conviteID: UUID) async throws
     /// `remover_membro` (0.2.73): só o administrador. `naoEncontrado` se o membro não é da casa e `422 ultimo_administrador`
     /// (`ErroDaApi.ultimoAdministrador`) ao tirar o único administrador.
     func removerMembro(estabelecimentoID: UUID, membroID: UUID) async throws
@@ -776,6 +779,8 @@ public extension ApiCliente {
         throw ErroDaApi(codigo: .respostaInvalida)
     }
     func aceitarConviteDeMembro(token: String) async throws -> MembroAdicionado { throw ErroDaApi(codigo: .respostaInvalida) }
+    func convitesDaCasa(estabelecimentoID: UUID) async throws -> [ConvitePendente] { throw ErroDaApi(codigo: .respostaInvalida) }
+    func cancelarConviteDeMembro(conviteID: UUID) async throws { throw ErroDaApi(codigo: .respostaInvalida) }
     func removerMembro(estabelecimentoID: UUID, membroID: UUID) async throws { throw ErroDaApi(codigo: .respostaInvalida) }
     func sairDaEquipe(estabelecimentoID: UUID) async throws { throw ErroDaApi(codigo: .respostaInvalida) }
     func transferirAdministracao(estabelecimentoID: UUID, novoAdministradorID: UUID) async throws { throw ErroDaApi(codigo: .respostaInvalida) }

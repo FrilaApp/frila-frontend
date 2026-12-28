@@ -27,11 +27,34 @@ public struct MembroDaCasa: Hashable, Identifiable, Sendable {
 /// O convite gerado por `convidar_membro`: o token de uso único (64 caracteres hexadecimais) e até quando vale.
 /// O token é segredo de quem recebe o link: nunca vai para log, telemetria nem mensagem de erro.
 public struct ConviteDeMembro: Hashable, Sendable {
+    /// O `convite_id` do contrato: diz se um cancelamento é o deste link. `nil` se a resposta não o trouxe.
+    public let id: UUID?
     public let token: String
     public let expiraEm: Date?
 
-    public init(token: String, expiraEm: Date?) {
+    public init(id: UUID? = nil, token: String, expiraEm: Date?) {
+        self.id = id
         self.token = token
+        self.expiraEm = expiraEm
+    }
+}
+
+/// Um convite ainda pendente da casa, como o administrador o vê em `convites_do_estabelecimento` (contrato 0.2.158).
+/// Sem o token: ele só sai na resposta de `convidar_membro`. `papelConhecido` segue a regra de `MembroDaCasa`.
+public struct ConvitePendente: Hashable, Identifiable, Sendable {
+    public let id: UUID
+    public let email: String
+    public let papel: PapelMembro
+    public let papelConhecido: Bool
+    public let criadoEm: Date?
+    public let expiraEm: Date?
+
+    public init(id: UUID, email: String, papel: PapelMembro, papelConhecido: Bool = true, criadoEm: Date? = nil, expiraEm: Date? = nil) {
+        self.id = id
+        self.email = email
+        self.papel = papel
+        self.papelConhecido = papelConhecido
+        self.criadoEm = criadoEm
         self.expiraEm = expiraEm
     }
 }
@@ -126,6 +149,9 @@ public extension ErroDaApi {
     /// `403 convite_de_outro_email` (contrato 0.2.115): o e-mail da conta que aceita não é o do convite. Sem `details`, e o
     /// convite não é consumido: a pessoa certa ainda aceita. O código chega solto, como `convite_invalido`.
     var conviteDeOutroEmail: Bool { codigoOriginal == "convite_de_outro_email" }
+
+    /// O servidor não tem a função pedida (PostgREST `PGRST202`): o recurso é dado como ausente, sem erro na tela.
+    var funcaoAusente: Bool { codigoOriginal == "PGRST202" }
 
     /// `422 ultimo_administrador`: tentou remover o único administrador da casa.
     var ultimoAdministrador: Bool { codigoOriginal == "ultimo_administrador" }

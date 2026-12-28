@@ -570,6 +570,20 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         return resposta.dominio()
     }
 
+    /// 0.2.158. Leitura (GET no contrato; vai por POST como as outras): só o administrador.
+    public func convitesDaCasa(estabelecimentoID: UUID) async throws -> [ConvitePendente] {
+        try await lista(
+            "convites_do_estabelecimento", params: ContratoAPI.EstabelecimentoParametros(estabelecimentoID: estabelecimentoID)
+        ) { (item: ContratoAPI.ConvitePendenteDTO) in item.dominio() }
+    }
+
+    /// 0.2.158. Não é retentada: repetir o cancelamento responde `404`, e quem decide é a lista relida.
+    public func cancelarConviteDeMembro(conviteID: UUID) async throws {
+        let _: ContratoAPI.ConviteCanceladoDTO = try await rpc(
+            "cancelar_convite_membro", params: ContratoAPI.CancelarConviteParametros(conviteID: conviteID)
+        )
+    }
+
     public func removerMembro(estabelecimentoID: UUID, membroID: UUID) async throws {
         let _: ContratoAPI.ConfirmacaoDeMembroDTO = try await rpc(
             "remover_membro", params: ContratoAPI.RemoverMembroParametros(estabelecimentoID: estabelecimentoID, membroID: membroID)
@@ -1247,6 +1261,7 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         "meus_estabelecimentos",
         "meu_estabelecimento",
         "membros_do_estabelecimento",
+        "convites_do_estabelecimento",
         "painel_estabelecimento",
         "equipe_de_confianca",
         "vagas_abertas",

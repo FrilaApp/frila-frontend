@@ -91,6 +91,8 @@ class ApiClienteEncaminhador: ApiCliente, @unchecked Sendable {
         try await base.convidarMembro(estabelecimentoID: estabelecimentoID, email: email, papel: papel)
     }
     func aceitarConviteDeMembro(token: String) async throws -> MembroAdicionado { try await base.aceitarConviteDeMembro(token: token) }
+    func convitesDaCasa(estabelecimentoID: UUID) async throws -> [ConvitePendente] { try await base.convitesDaCasa(estabelecimentoID: estabelecimentoID) }
+    func cancelarConviteDeMembro(conviteID: UUID) async throws { try await base.cancelarConviteDeMembro(conviteID: conviteID) }
     func removerMembro(estabelecimentoID: UUID, membroID: UUID) async throws {
         try await base.removerMembro(estabelecimentoID: estabelecimentoID, membroID: membroID)
     }
