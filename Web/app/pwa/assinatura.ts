@@ -3,6 +3,7 @@
  * é desta conta, não é, ou não sei. Só o "não é" tira uma assinatura que já existia; "não sei" nunca tira e nunca vira
  * "ligado" nem "desligado". O que a própria operação criou, ela desfaz; Desligar e Sair são pedido da pessoa e tiram sempre.
  * Tudo passa por uma trava única entre as abas, e só se cancela a assinatura lida dentro da vez.
+ * Ao abrir a web logada e ao entrar, o registro de quem já ligou é renovado (`manter`), sem pedir permissão.
  */
 import type { ConfigDoPush } from "../servidor/push";
 import { navegadorSuportaPush } from "./avisos";
@@ -16,6 +17,45 @@ const ESPERA_DO_SAIR_MS = 2000;
 type Leitura = { dono: "desta" | "nao" | "nao_sei"; marca?: string };
 
 const naVez = async <T>(fazer: () => Promise<T>, opcoes: LockOptions = {}): Promise<T> => await navigator.locks.request(CANAL_DOS_AVISOS, opcoes, fazer);
+/**
+ * Quem ligou os avisos neste navegador, sem dizer quem é: um sorteio feito aqui e o resumo dele com a marca da conta.
+ * Serve só para reconhecer a mesma conta quando ela voltar e refazer o registro dela. Sobrevive ao Sair; sai no Desligar
+ * e na exclusão da conta. Sem armazenamento, só se renova a assinatura que existir.
+ */
+const CHAVE_DE_QUEM_LIGOU = "frila-avisos-de";
+type QuemLigou = { sorteio: string; resumo: string };
+
+async function resumir(sorteio: string, marca: string): Promise<string> {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${sorteio}|${marca}`));
+  return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function lerQuemLigou(): QuemLigou | null {
+  try {
+    const lido = JSON.parse(localStorage.getItem(CHAVE_DE_QUEM_LIGOU) ?? "null") as Partial<QuemLigou> | null;
+    return typeof lido?.sorteio === "string" && typeof lido.resumo === "string" ? { sorteio: lido.sorteio, resumo: lido.resumo } : null;
+  } catch {
+    return null;
+  }
+}
+
+async function guardarQuemLigou(marca: string): Promise<void> {
+  try {
+    const sorteio = crypto.randomUUID();
+    localStorage.setItem(CHAVE_DE_QUEM_LIGOU, JSON.stringify({ sorteio, resumo: await resumir(sorteio, marca) }));
+  } catch {
+    // Navegador sem armazenamento: nada a guardar.
+  }
+}
+
+export function esquecerQuemLigou(): void {
+  try {
+    localStorage.removeItem(CHAVE_DE_QUEM_LIGOU);
+  } catch {
+    // Navegador sem armazenamento: nada a apagar.
+  }
+}
+
 const registroDoSw = () => navigator.serviceWorker.getRegistration("/app/");
 const lerAssinatura = async () => (await (await registroDoSw())?.pushManager.getSubscription()) ?? null;
 
@@ -53,7 +93,9 @@ async function registrar(config: ConfigDoPush, intencao: "registrar" | "conferir
     const leitura = await perguntar<Leitura>();
     if (!leitura || leitura.dono === "nao_sei") return "duvida";
     if (leitura.marca !== marca) return "outra_conta";
-    return (await perguntar<{ estado: Situacao }>({ intencao, marca, token_fcm: token }))?.estado ?? "duvida";
+    const estado = (await perguntar<{ estado: Situacao }>({ intencao, marca, token_fcm: token }))?.estado ?? "duvida";
+    if (estado === "ligado") await guardarQuemLigou(marca);
+    return estado;
   } catch {
     return "duvida";
   }
@@ -72,6 +114,29 @@ export const ligar = (config: ConfigDoPush, marca: string) =>
     const saiu = await cancelar(await lerAssinatura());
     return estado === "outra_conta" ? estado : saiu ? "desligado" : "duvida";
   });
+
+/**
+ * Ao abrir a web logada e ao entrar: o registro deste navegador é renovado, porque o servidor só avisa aparelho com sessão
+ * aberta. Nunca pede permissão, e nada nasce para quem não ligou aqui: renova a assinatura que já é da conta, ou refaz a da
+ * conta que ligou e saiu.
+ */
+export const manter = async (): Promise<void> => {
+  if (!navegadorSuportaPush() || Notification.permission !== "granted") return;
+  await naVez(async () => {
+    const havia = await lerAssinatura();
+    const guardado = lerQuemLigou();
+    if (!havia && !guardado) return;
+    const leitura = await perguntar<Leitura & { config?: ConfigDoPush }>();
+    if (!leitura?.marca || leitura.dono === "nao_sei" || !leitura.config) return;
+    const deOutra = havia !== null && leitura.dono === "nao";
+    if (deOutra && !(await cancelar(havia))) return;
+    const ligouAqui = guardado !== null && (await resumir(guardado.sorteio, leitura.marca)) === guardado.resumo;
+    if (!ligouAqui && !(havia && !deOutra)) return;
+    if ((await registrar(leitura.config, "registrar", leitura.marca)) === "ligado") return avisarAsAbas();
+    // A que nasceu agora e não ficou registrada não fica no navegador.
+    if (!havia || deOutra) await cancelar(await lerAssinatura());
+  });
+};
 
 /** A releitura que espera a vez: foco atrás de foco não empilha consultas. */
 let releitura: Promise<Situacao> | null = null;
@@ -97,6 +162,8 @@ export const conferir = (config: ConfigDoPush, intencao: "registrar" | "conferir
 /** `duvida`: o navegador não cancelou. O servidor é avisado depois, e a resposta dele não muda a tela. */
 export const desligar = () =>
   naVez(async (): Promise<Situacao> => {
+    // Primeiro a escolha: mesmo que o resto falhe, nada religa sozinho.
+    esquecerQuemLigou();
     if (!(await cancelar(await lerAssinatura()))) return "duvida";
     void perguntar({ intencao: "desligar" });
     return "desligado";

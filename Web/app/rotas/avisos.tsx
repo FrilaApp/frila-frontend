@@ -110,6 +110,7 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center gap-4 p-6">
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       <p className="text-tinta-suave">{t.corpo}</p>
+      {situacao === "ligado" ? <p className="text-tinta-suave">{t.aoSair}</p> : null}
 
       {estado === "sem_config" ? <p>{t.semConfig}</p> : null}
       {estado === "sem_suporte" ? <p>{t.semSuporte}</p> : null}
