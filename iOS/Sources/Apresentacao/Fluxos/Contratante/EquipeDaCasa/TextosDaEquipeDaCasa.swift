@@ -40,6 +40,25 @@ enum TextosDaEquipeDaCasa {
     /// A mesma mensagem quando a resposta não traz a validade. Posições: 1 casa, 2 papel, 3 e-mail.
     static let mensagemDoConviteSemPrazo = String(localized: "%1$@ convidou você para a equipe da casa no Frila, como %2$@. Para aceitar, abra o link abaixo e entre no Frila com o e-mail %3$@. O convite vale uma vez. O Frila guarda seu e-mail só para conferir este convite e o apaga em até 30 dias depois de ele vencer ou ser aceito. Política de Privacidade: https://frilabr.com/privacidade", bundle: bundleApresentacao)
 
+    // Convites pendentes (contrato 0.2.158)
+    static let convitesPendentes = String(localized: "Convites pendentes", bundle: bundleApresentacao)
+    static let semConvites = String(localized: "Nenhum convite pendente.", bundle: bundleApresentacao)
+    static let erroDosConvites = String(localized: "Não foi possível ler os convites pendentes.", bundle: bundleApresentacao)
+    static let conviteCriadoEm = String(localized: "Criado em %@", bundle: bundleApresentacao)
+    static let conviteValeAte = String(localized: "Vale até %@", bundle: bundleApresentacao)
+    static let cancelarConvite = String(localized: "Cancelar convite", bundle: bundleApresentacao)
+    static let cancelarConviteDe = String(localized: "Cancelar convite de %@", bundle: bundleApresentacao)
+    static let confirmarCancelamento = String(localized: "Cancelar este convite?", bundle: bundleApresentacao)
+    static let efeitoCancelamento = String(localized: "O link do convite de %@ deixará de valer.", bundle: bundleApresentacao)
+    static let voltar = String(localized: "Voltar", bundle: bundleApresentacao)
+    static let conviteCancelado = String(localized: "Convite cancelado. O link dele não vale mais.", bundle: bundleApresentacao)
+    static let conviteJaAceito = String(localized: "Esse convite já foi aceito e a pessoa entrou na casa. Para tirá-la, use a lista de quem faz parte da casa.", bundle: bundleApresentacao)
+    static let conviteExpirado = String(localized: "Esse convite venceu e já não vale. Não é preciso cancelar.", bundle: bundleApresentacao)
+    static let conviteNaoPendente = String(localized: "Esse convite não está mais pendente.", bundle: bundleApresentacao)
+    static let cancelamentoSemResposta = String(localized: "Não foi possível confirmar o cancelamento. Veja se o convite ainda está nos pendentes.", bundle: bundleApresentacao)
+    static let contaSuspensaNoConvite = String(localized: "Sua conta está suspensa. Não é possível cancelar convites agora.", bundle: bundleApresentacao)
+    static let perfilIncompativel = String(localized: "Esta conta é de profissional e não administra casa.", bundle: bundleApresentacao)
+
     // Ações sobre a pessoa
     static let remover = String(localized: "Remover", bundle: bundleApresentacao)
     static let removerDe = String(localized: "Remover %@", bundle: bundleApresentacao)

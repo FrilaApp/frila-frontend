@@ -483,6 +483,8 @@ def conferir_dtos(
         "ConviteMembroDTO",          # Resposta de /rpc/convidar_membro (objeto inline, 0.2.73)
         "MembroAdicionadoDTO",       # Resposta de /rpc/aceitar_convite_membro (objeto inline, 0.2.73)
         "ConfirmacaoDeMembroDTO",    # Respostas de /rpc/remover_membro e /rpc/transferir_administracao (objeto inline, 0.2.73)
+        "ConvitePendenteDTO",        # Item de /rpc/convites_do_estabelecimento (objeto inline, 0.2.158)
+        "ConviteCanceladoDTO",       # Resposta de /rpc/cancelar_convite_membro (objeto inline, 0.2.158)
         "AutenticarSenhaRespostaDTO",          # Resposta inline de /autenticar-senha (0.2.112)
         "ConfirmarDispositivoOTPRespostaDTO",  # Resposta inline de /confirmar-dispositivo-otp (0.2.112)
         "ReenviarDispositivoOTPRespostaDTO",   # Resposta inline de /reenviar-dispositivo-otp (0.2.112)

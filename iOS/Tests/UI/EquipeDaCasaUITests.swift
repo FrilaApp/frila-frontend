@@ -22,11 +22,12 @@ final class EquipeDaCasaUITests: XCTestCase {
 
     // MARK: Ajudantes
 
-    private func abrir(cenario: String = "equipe-da-casa", ax5: Bool = false) -> XCUIApplication {
+    private func abrir(cenario: String = "equipe-da-casa", ax5: Bool = false, argumentos: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-FRILA_SCENARIO", cenario, "-FRILA_CACHE_VAZIO_UI_TEST", "-FRILA_MODO_CLARO",
                                "-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR", "-FRILA_SEM_ANIMACOES"]
         if ax5 { app.launchArguments += ["-UIPreferredContentSizeCategoryName", Self.ax5] }
+        app.launchArguments += argumentos
         app.launch()
         return app
     }
@@ -180,6 +181,52 @@ final class EquipeDaCasaUITests: XCTestCase {
         capturar("convite-aceito", ax5: false)
         tocar(app.buttons["convite-abrir-casa"])
         XCTAssertTrue(elemento("minhas-vagas", em: app).waitForExistence(timeout: Espera.aparecer), "A casa nova abre em Minhas vagas")
+    }
+
+    // MARK: Convites pendentes (contrato 0.2.158)
+
+    func testConvitesPendentesECancelamentoNoTamanhoPadrao() { percorrerPendentes(ax5: false) }
+
+    func testConvitesPendentesECancelamentoEmAX5() { percorrerPendentes(ax5: true) }
+
+    private func percorrerPendentes(ax5: Bool) {
+        let app = abrir(ax5: ax5, argumentos: ["-FRILA_CANCELAR_CONVITE"])
+        abrirConta(app)
+        trazer(elemento("conta-equipe-da-casa", em: app), em: app)
+        abrirEquipe(app)
+
+        let cancelar = app.buttons["Cancelar convite de joana.alves@exemplo.com"]
+        trazer(cancelar, em: app)
+        XCTAssertTrue(cancelar.isHittable, "o convite pendente tem como cancelar")
+        capturar("pendentes", ax5: ax5)
+
+        // Voltar não cancela nada.
+        tocar(cancelar)
+        XCTAssertTrue(app.buttons["equipe-cancelamento-confirmar"].waitForExistence(timeout: Espera.aparecer), "a confirmação deve abrir")
+        capturar("cancelar-confirmacao", ax5: ax5)
+        tocar(app.buttons["equipe-cancelamento-voltar"])
+        XCTAssertTrue(app.buttons["equipe-cancelamento-confirmar"].waitForNonExistence(timeout: Espera.aparecer))
+        XCTAssertTrue(cancelar.exists)
+
+        trazer(cancelar, em: app)
+        tocar(cancelar)
+        tocar(app.buttons["equipe-cancelamento-confirmar"])
+        let aviso = elemento("equipe-mensagem-dos-convites", em: app)
+        XCTAssertTrue(aviso.waitForExistence(timeout: Espera.aparecer), "o aviso de cancelado deve aparecer")
+        XCTAssertTrue(cancelar.waitForNonExistence(timeout: Espera.aparecer), "o cancelado sai da lista")
+        XCTAssertTrue(app.buttons["Cancelar convite de bruno.teixeira@exemplo.com"].exists, "o outro continua")
+        trazer(aviso, em: app)
+        capturar("convite-cancelado", ax5: ax5)
+    }
+
+    func testSemAChaveDoServidorATelaEADeHoje() {
+        let app = abrir()
+        abrirConta(app)
+        abrirEquipe(app)
+        trazer(app.buttons["equipe-gerar-convite"], em: app)
+        XCTAssertFalse(app.staticTexts["Convites pendentes"].exists)
+        XCTAssertFalse(app.buttons["Cancelar convite de joana.alves@exemplo.com"].exists)
+        capturar("sem-a-chave", ax5: false)
     }
 
     // MARK: Quem é só operador

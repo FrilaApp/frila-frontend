@@ -1824,10 +1824,12 @@ public struct RecursosDoApp: Codable, Equatable, Sendable {
     public let denunciaUrgente: Bool
     /// A frase da regra na tela de bloquear, e o aceite junto do bloqueio. Ausente vale desligado.
     public let aceiteDoBloqueio: Bool
+    /// Os convites pendentes da casa e o "Cancelar convite". Ausente vale desligado.
+    public let cancelarConvite: Bool
 
     public init(fotoDePerfil: Bool = false, chamadaDireta: Bool = false, perfilRico: Bool = false, checkinPorCodigo: Bool = false,
                 buscaProfissionais: Bool = false, documentoProfissionalObrigatorio: Bool = false, valorSugerido: Bool = false,
-                denunciaUrgente: Bool = false, aceiteDoBloqueio: Bool = false) {
+                denunciaUrgente: Bool = false, aceiteDoBloqueio: Bool = false, cancelarConvite: Bool = false) {
         self.fotoDePerfil = fotoDePerfil
         self.chamadaDireta = chamadaDireta
         self.perfilRico = perfilRico
@@ -1837,6 +1839,7 @@ public struct RecursosDoApp: Codable, Equatable, Sendable {
         self.valorSugerido = valorSugerido
         self.denunciaUrgente = denunciaUrgente
         self.aceiteDoBloqueio = aceiteDoBloqueio
+        self.cancelarConvite = cancelarConvite
     }
 
     /// Chave ausente vale `false` (contrato 0.2.54): um valor guardado antes de uma chave nova ainda se lê.
@@ -1851,6 +1854,7 @@ public struct RecursosDoApp: Codable, Equatable, Sendable {
         valorSugerido = try c.decodeIfPresent(Bool.self, forKey: .valorSugerido) ?? false
         denunciaUrgente = try c.decodeIfPresent(Bool.self, forKey: .denunciaUrgente) ?? false
         aceiteDoBloqueio = try c.decodeIfPresent(Bool.self, forKey: .aceiteDoBloqueio) ?? false
+        cancelarConvite = try c.decodeIfPresent(Bool.self, forKey: .cancelarConvite) ?? false
     }
 
     public static let desligados = RecursosDoApp()
