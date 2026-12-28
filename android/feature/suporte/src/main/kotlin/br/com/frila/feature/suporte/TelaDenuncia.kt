@@ -110,6 +110,7 @@ fun ConteudoDenuncia(
     alvoTipo: TipoDeAlvo = TipoDeAlvo.PROFISSIONAL,
     aoResponder: ((RespostasUrgentes) -> RespostasUrgentes) -> Unit = {},
 ) {
+    ProtegerNosRecentes()
     val protocolo = estado.protocolo
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -236,27 +237,17 @@ private fun FormularioDenuncia(
     aoResponder: ((RespostasUrgentes) -> RespostasUrgentes) -> Unit,
 ) {
     val motivoUrgente = estado.motivo?.takeIf { it.urgente && estado.urgente != null }
+    // Chegando com a tela aberta, os dois motivos e as perguntas deles vão depois de tudo, sem deslocar o campo em uso.
+    val tardios = estado.urgente?.noFim == true
     Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.grupo)) {
         FrilaGrupoDeLinhas(titulo = TextosSuporte.SECAO_MOTIVO) {
-            val urgente = estado.urgente
-            val motivos = when {
-                urgente == null -> MotivoDenuncia.COMUNS
-                urgente.noFim -> MotivoDenuncia.COMUNS + MotivoDenuncia.URGENTES
-                else -> MotivoDenuncia.URGENTES + MotivoDenuncia.COMUNS
-            }
+            val motivos = if (tardios) MotivoDenuncia.COMUNS else estado.urgente?.let { MotivoDenuncia.URGENTES + MotivoDenuncia.COMUNS } ?: MotivoDenuncia.COMUNS
             motivos.forEach { motivo ->
-                linha {
-                    FrilaLinhaDeOpcao(
-                        titulo = TextosSuporte.nome(motivo),
-                        marcada = estado.motivo == motivo,
-                        aoClicar = { aoEscolherMotivo(motivo) },
-                        habilitada = !estado.enviando,
-                    )
-                }
+                linha { LinhaDoMotivo(estado, motivo, aoEscolherMotivo) }
             }
         }
 
-        if (motivoUrgente != null) {
+        if (motivoUrgente != null && !tardios) {
             PerguntasDaUrgente(estado = estado, motivo = motivoUrgente, aoResponder = aoResponder)
         }
 
@@ -270,7 +261,7 @@ private fun FormularioDenuncia(
             apoio = if (estado.relatoValido) TextosSuporte.RELATO_VALIDO else TextosSuporte.RELATO_DICA,
         )
 
-        if (motivoUrgente != null && estado.respostas.conteudo == ConteudoDenunciado.RECADO_CHAMADA) {
+        if (!tardios && motivoUrgente != null && estado.respostas.conteudo == ConteudoDenunciado.RECADO_CHAMADA) {
             Text(TextosDenunciaUrgente.POUCA_GENTE, style = FrilaTipo.nome, color = FrilaTema.cores.tinta)
         }
 
@@ -291,7 +282,28 @@ private fun FormularioDenuncia(
                 }
             }
         }
+        if (tardios) {
+            FrilaGrupoDeLinhas {
+                MotivoDenuncia.URGENTES.forEach { motivo -> linha { LinhaDoMotivo(estado, motivo, aoEscolherMotivo) } }
+            }
+            if (motivoUrgente != null) {
+                PerguntasDaUrgente(estado = estado, motivo = motivoUrgente, aoResponder = aoResponder)
+                if (estado.respostas.conteudo == ConteudoDenunciado.RECADO_CHAMADA) {
+                    Text(TextosDenunciaUrgente.POUCA_GENTE, style = FrilaTipo.nome, color = FrilaTema.cores.tinta)
+                }
+            }
+        }
     }
+}
+
+@Composable
+private fun LinhaDoMotivo(estado: EstadoDenuncia, motivo: MotivoDenuncia, aoEscolher: (MotivoDenuncia) -> Unit) {
+    FrilaLinhaDeOpcao(
+        titulo = TextosSuporte.nome(motivo),
+        marcada = estado.motivo == motivo,
+        aoClicar = { aoEscolher(motivo) },
+        habilitada = !estado.enviando,
+    )
 }
 
 @Composable

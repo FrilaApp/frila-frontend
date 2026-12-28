@@ -44,21 +44,29 @@ class AceiteDoBloqueioAVistaInstrumentedTest {
         ParcelFileDescriptor.AutoCloseInputStream(saida).use { it.readBytes() }
     }
 
-    /** Tela e letra de cada teste, trocadas antes de a Activity abrir. A 320 dpi, 720 px são 360 dp. */
+    /** Tela e letra de um teste. A altura é a `screenHeightDp` que a confirmação lê, sem as barras do sistema. */
+    annotation class Tela(val largura: Int = 360, val altura: Int = 0, val letra: Float)
+
+    private var tela = Tela(letra = 1.0f)
+
+    /** Trocadas antes de a Activity abrir. A 320 dpi, 1 dp são 2 px. */
     private val aparelho = TestRule { base, descricao ->
         object : Statement() {
             override fun evaluate() {
-                val letra = descricao.methodName.substringAfter("etra").take(2).let { "${it[0]}.${it[1]}" }
-                val altura = when {
-                    descricao.methodName.startsWith("telaBaixa") -> 720
-                    descricao.methodName.startsWith("noLimite") -> 1280
-                    else -> 1560
-                }
+                tela = descricao.getAnnotation(Tela::class.java)
+                val recursos = InstrumentationRegistry.getInstrumentation().targetContext.resources
                 try {
-                    executar("wm size 720x$altura")
+                    var alturaEmPx = 1560
+                    executar("wm size ${tela.largura * 2}x$alturaEmPx")
                     executar("wm density 320")
-                    executar("settings put system font_scale $letra")
+                    executar("settings put system font_scale ${tela.letra}")
                     Thread.sleep(2_000)
+                    if (tela.altura > 0) {
+                        // As barras ocupam parte da tela: acerta a altura em px até a útil ser a pedida.
+                        alturaEmPx += (tela.altura - recursos.configuration.screenHeightDp) * 2
+                        executar("wm size ${tela.largura * 2}x$alturaEmPx")
+                        Thread.sleep(2_000)
+                    }
                     base.evaluate()
                 } finally {
                     executar("wm size reset")
@@ -72,12 +80,14 @@ class AceiteDoBloqueioAVistaInstrumentedTest {
     @get:Rule
     val regras: RuleChain = RuleChain.outerRule(aparelho).around(compose)
 
-    private fun abrir(letra: Float) {
+    private fun abrir() {
         var letraEmUso = 0f
         var larguraEmUso = 0
+        var alturaEmUso = 0
         compose.setContent {
             letraEmUso = LocalDensity.current.fontScale
             larguraEmUso = LocalConfiguration.current.screenWidthDp
+            alturaEmUso = LocalConfiguration.current.screenHeightDp
             FrilaTheme {
                 AcoesDeSeguranca(
                     nome = "Pessoa de teste",
@@ -91,8 +101,9 @@ class AceiteDoBloqueioAVistaInstrumentedTest {
         }
         compose.waitForIdle()
         // Sem isto, um aparelho que ignorasse a troca deixaria o teste passar sem provar nada.
-        assertEquals(letra, letraEmUso, 0.01f)
-        assertEquals(360, larguraEmUso)
+        assertEquals(tela.letra, letraEmUso, 0.01f)
+        assertEquals(tela.largura, larguraEmUso)
+        if (tela.altura > 0) assertEquals(tela.altura, alturaEmUso)
         assertQueODesenhoPara()
     }
 
@@ -122,32 +133,42 @@ class AceiteDoBloqueioAVistaInstrumentedTest {
         assertEquals(getUnclippedBoundsInRoot().height.value, getBoundsInRoot().height.value, 1f)
     }
 
-    private fun fraseInteiraJuntoDoBotao(letra: Float) {
-        abrir(letra)
+    private fun fraseInteiraJuntoDoBotao() {
+        abrir()
         val frase = compose.onNodeWithTag("regra-do-bloqueio")
         val botao = compose.onNodeWithTag("dialogo-destaque")
-        frase.assert(!hasAnyAncestor(hasScrollAction()))
+        // Primeiro o que a pessoa vê; a estrutura depois, para a falha dizer se a frase sumiu da tela.
         frase.assertInteiroNaTela()
         botao.assertInteiroNaTela()
         assertTrue(frase.getBoundsInRoot().bottom <= botao.getBoundsInRoot().top)
+        frase.assert(!hasAnyAncestor(hasScrollAction()))
     }
 
     @Test
-    fun letra10() = fraseInteiraJuntoDoBotao(1.0f)
+    @Tela(letra = 1.0f)
+    fun letraNormal() = fraseInteiraJuntoDoBotao()
 
     @Test
-    fun letra16() = fraseInteiraJuntoDoBotao(1.6f)
+    @Tela(letra = 1.6f)
+    fun letraGrande() = fraseInteiraJuntoDoBotao()
 
     @Test
-    fun letra20() = fraseInteiraJuntoDoBotao(2.0f)
+    @Tela(letra = 2.0f)
+    fun letraMaxima() = fraseInteiraJuntoDoBotao()
 
-    /** Pouco acima da altura em que a confirmação troca de "frase fixa" para "rola tudo". */
+    /** A altura exata em que a confirmação troca de "rola tudo" para "frase fixa". */
     @Test
-    fun noLimiteComLetra20AFraseSegueFixaEODesenhoPara() = fraseInteiraJuntoDoBotao(2.0f)
+    @Tela(altura = 560, letra = 2.0f)
+    fun noLimiteDaAlturaAFraseSegueFixa() = fraseInteiraJuntoDoBotao()
 
     @Test
-    fun telaBaixaComLetra20RolaTudoEOBotaoVemDepoisDaFrase() {
-        abrir(2.0f)
+    @Tela(largura = 320, letra = 2.0f)
+    fun janelaEstreitaComLetraMaxima() = fraseInteiraJuntoDoBotao()
+
+    @Test
+    @Tela(altura = 280, letra = 2.0f)
+    fun telaBaixaRolaTudoEOBotaoVemDepoisDaFrase() {
+        abrir()
         val botao = compose.onNodeWithTag("dialogo-destaque")
         botao.performScrollTo()
 

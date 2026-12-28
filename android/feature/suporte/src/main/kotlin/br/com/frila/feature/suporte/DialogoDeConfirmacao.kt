@@ -68,7 +68,10 @@ internal fun DialogoDeConfirmacao(
     }
     // Com a regra, a frase do aceite fica fora da parte que rola, logo acima dos botões. Numa tela baixa demais para a letra em
     // uso, ela e os botões não cabem juntos: aí rola tudo, com os botões no fim, e ninguém bloqueia sem passar pela frase.
-    val cabeFixa = LocalConfiguration.current.screenHeightDp >= ALTURA_POR_ESCALA_DA_LETRA_DP * LocalDensity.current.fontScale
+    // Janela mais estreita que 360 dp quebra o texto em mais linhas e precisa de mais altura. Só a configuração decide: não há volta.
+    val janela = LocalConfiguration.current
+    val estreiteza = LARGURA_DE_REFERENCIA_DP / janela.screenWidthDp.coerceIn(1, LARGURA_DE_REFERENCIA_DP.toInt())
+    val cabeFixa = janela.screenHeightDp >= ALTURA_POR_ESCALA_DA_LETRA_DP * LocalDensity.current.fontScale * estreiteza
     AlertDialog(
         onDismissRequest = aoCancelar,
         containerColor = cores.superficie,
@@ -117,6 +120,7 @@ internal fun DialogoDeConfirmacao(
 
 /** Altura de tela, por unidade da escala da letra, a partir da qual o título, a frase do aceite e os botões cabem juntos. */
 private const val ALTURA_POR_ESCALA_DA_LETRA_DP = 280
+private const val LARGURA_DE_REFERENCIA_DP = 360f
 
 internal const val URL_DOS_TERMOS = "https://frilabr.com/termos"
 
