@@ -310,4 +310,45 @@ class ServicoConfiancaTest {
 
         assertEquals(CodigoErroAPI.SEM_PERMISSAO, (excecao as ErroDaApi).codigo)
     }
+
+    private suspend fun pedidosDoBloqueioComRegra(recusa: Pair<HttpStatusCode, String>?): Pair<List<JsonObject>, Boolean> {
+        val corpos = mutableListOf<JsonObject>()
+        val engine = MockEngine { request ->
+            corpos += ClienteSupabase.jsonFrila.parseToJsonElement((request.body as TextContent).text).jsonObject
+            val cabecalho = headersOf(HttpHeaders.ContentType, "application/json")
+            if (recusa != null && corpos.size == 1) {
+                respond("""{"code":"${recusa.second}","message":"x"}""", recusa.first, cabecalho)
+            } else {
+                respond("""{"alvo_tipo":"profissional","alvo_id":"a","criado_em":"2026-11-10T12:00:00Z"}""", HttpStatusCode.OK, cabecalho)
+            }
+        }
+        val servico = ServicoConfianca(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = engine))
+        val bloqueou = runCatching { servico.bloquearComRegra("profissional", "a", "2026-12-27") }.isSuccess
+        return corpos to bloqueou
+    }
+
+    @Test
+    fun `bloquear com a regra manda a versao da frase`() = runTest {
+        val (corpos, bloqueou) = pedidosDoBloqueioComRegra(recusa = null)
+
+        assertTrue(bloqueou)
+        assertEquals("2026-12-27", corpos.single()["regra_do_bloqueio"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `servidor sem o parametro bloqueia na repeticao sem a regra`() = runTest {
+        val (corpos, bloqueou) = pedidosDoBloqueioComRegra(HttpStatusCode.NotFound to "PGRST202")
+
+        assertTrue(bloqueou)
+        assertEquals(2, corpos.size)
+        assertFalse(corpos[1].containsKey("regra_do_bloqueio"))
+    }
+
+    @Test
+    fun `outra recusa nao e repetida`() = runTest {
+        val (corpos, bloqueou) = pedidosDoBloqueioComRegra(HttpStatusCode.NotFound to "nao_encontrado")
+
+        assertFalse(bloqueou)
+        assertEquals(1, corpos.size)
+    }
 }

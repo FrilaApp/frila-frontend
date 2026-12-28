@@ -1,12 +1,16 @@
 package br.com.frila.app
 
 import android.content.Context
+import android.content.SharedPreferences
 import br.com.frila.core.designsystem.componentes.TextosAtualizacaoObrigatoria
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -64,6 +68,14 @@ class CacheDeConfiguracaoDoAppPreferencias(contexto: Context) : CacheDeConfigura
             .apply()
     }
 
+    /** O que está guardado agora e a cada gravação: é como uma tela aberta sabe da resposta que chegou depois. */
+    fun aoMudar(plataforma: String, versaoApp: String?): Flow<ConfiguracaoDoAppDto?> = callbackFlow {
+        val ouvinte = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(ler(plataforma, versaoApp)) }
+        preferencias.registerOnSharedPreferenceChangeListener(ouvinte)
+        trySend(ler(plataforma, versaoApp))
+        awaitClose { preferencias.unregisterOnSharedPreferenceChangeListener(ouvinte) }
+    }
+
     private fun chave(plataforma: String, versaoApp: String?) = "$plataforma|${versaoApp.orEmpty()}"
 
     private companion object {
@@ -86,6 +98,8 @@ internal fun ConfiguracaoDoAppDto.paraJson(): JsonObject = buildJsonObject {
             put("checkin_por_codigo", JsonPrimitive(recursos.checkinPorCodigo))
             put("busca_profissionais", JsonPrimitive(recursos.buscaProfissionais))
             put("valor_sugerido", JsonPrimitive(recursos.valorSugerido))
+            put("denuncia_urgente", JsonPrimitive(recursos.denunciaUrgente))
+            put("aceite_do_bloqueio", JsonPrimitive(recursos.aceiteDoBloqueio))
         },
     )
     reenviarOtpEmSegundos?.takeIf { it > 0 }?.let { put("reenviar_otp_em_segundos", JsonPrimitive(it)) }

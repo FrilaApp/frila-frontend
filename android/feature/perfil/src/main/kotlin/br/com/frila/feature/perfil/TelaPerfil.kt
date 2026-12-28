@@ -814,7 +814,7 @@ private fun BlocoDeReputacao(reputacao: ReputacaoDto?) {
                         color = cores.tintaSuave,
                     )
                     Text(
-                        text = "${reputacao.turnosRealizados} turnos realizados",
+                        text = textoTurnosRealizados(reputacao.turnosRealizados),
                         style = FrilaTipo.apoio,
                         color = cores.tintaSuave,
                     )
@@ -823,6 +823,9 @@ private fun BlocoDeReputacao(reputacao: ReputacaoDto?) {
         }
     }
 }
+
+internal fun textoTurnosRealizados(total: Int): String =
+    if (total == 1) "1 turno realizado" else "$total turnos realizados"
 
 private fun formatarTaxa(taxa: Double?): String =
     if (taxa == null) "Sem histórico" else "${(taxa * 100).roundToInt()}%"
