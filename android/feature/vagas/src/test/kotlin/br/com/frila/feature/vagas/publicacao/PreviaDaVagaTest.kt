@@ -77,7 +77,6 @@ class PreviaDaVagaTest {
         rule.onNodeWithText("Garçom").assertIsDisplayed()
         rule.onNodeWithText("CLS 408, Bloco B, Asa Sul").assertIsDisplayed()
         rule.onNodeWithText("Casa de teste").assertIsDisplayed()
-        rule.onNodeWithText(TextosPublicarVaga.PREVIA_ENDERECO_COM_CPF).assertIsDisplayed()
         rule.onNodeWithText("Posições abertas: 1 de 1").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Observações: Trazer avental.").performScrollTo().assertIsDisplayed()
         assertEquals(0, enviadas.size)
@@ -178,5 +177,18 @@ class PreviaDaVagaTest {
 
         assertEquals(0, conta(TextosPublicarVaga.PREVIA_EXPLICACAO))
         rule.onNodeWithText(TextosPublicarVaga.TITULO).assertExists()
+    }
+
+    @Test
+    fun `a previa mostra o endereco e nao promete esconde-lo`() {
+        preencher()
+        montar()
+
+        abrirPrevia()
+
+        rule.onNodeWithText("CLS 408, Bloco B", substring = true).performScrollTo().assertIsDisplayed()
+        listOf("CPF", "só a região", "escondid", "ocult").forEach { promessa ->
+            assertEquals(promessa, 0, rule.onAllNodesWithText(promessa, substring = true, ignoreCase = true).fetchSemanticsNodes().size)
+        }
     }
 }
