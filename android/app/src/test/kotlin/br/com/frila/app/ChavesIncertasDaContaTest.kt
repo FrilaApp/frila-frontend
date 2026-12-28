@@ -9,9 +9,11 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = android.app.Application::class)
 class ChavesIncertasDaContaTest {
     private val contexto = ApplicationProvider.getApplicationContext<Context>()
     private val disco = contexto.getSharedPreferences("denuncias_sem_resposta", Context.MODE_PRIVATE)
