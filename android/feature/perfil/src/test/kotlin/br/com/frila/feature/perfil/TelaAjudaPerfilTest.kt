@@ -1,5 +1,8 @@
 package br.com.frila.feature.perfil
 
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -7,9 +10,12 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTheme
@@ -19,6 +25,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -149,5 +156,50 @@ class TelaAjudaPerfilTest {
 
         rule.onNodeWithText("Termos de uso").performClick()
         assertEquals("https://exemplo.org/termos", urlTermos)
+    }
+
+    @Test
+    fun copiarEnderecoDoSuporteGravaClipboardEMostraFeedbackAcessivel() {
+        val clipboard = RuntimeEnvironment.getApplication()
+            .getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+
+        rule.setContent {
+            FrilaTheme {
+                TelaAjudaPerfil(aoVoltar = {})
+            }
+        }
+        rule.waitForIdle()
+
+        assertEquals(0, rule.onAllNodesWithTag(TextosAjudaPerfil.TAG_SUPORTE_COPIADO).fetchSemanticsNodes().size)
+        rule.onNodeWithTag(TextosAjudaPerfil.TAG_COPIAR_SUPORTE).performScrollTo().performClick()
+        rule.waitForIdle()
+
+        assertEquals("suporte@frilabr.com", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+        rule.onNodeWithTag(TextosAjudaPerfil.TAG_SUPORTE_COPIADO)
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        rule.onNodeWithText(TextosAjudaPerfil.SUPORTE_COPIADO).assertIsDisplayed()
+    }
+
+    @Test
+    fun copiarEnderecoDoSuporteUsaEnderecoPersonalizado() {
+        val clipboard = RuntimeEnvironment.getApplication()
+            .getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val enderecosCustomizados = EnderecosOficiais(emailSuporte = "ajuda-teste@exemplo.org")
+
+        rule.setContent {
+            FrilaTheme {
+                TelaAjudaPerfil(
+                    aoVoltar = {},
+                    enderecos = enderecosCustomizados,
+                )
+            }
+        }
+        rule.waitForIdle()
+
+        rule.onNodeWithTag(TextosAjudaPerfil.TAG_COPIAR_SUPORTE).performScrollTo().performClick()
+        rule.waitForIdle()
+
+        assertEquals("ajuda-teste@exemplo.org", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
     }
 }
