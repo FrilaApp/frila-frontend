@@ -233,7 +233,10 @@ final class PublicarVagaEmMinhasVagasUITests: XCTestCase {
 
         let campoValor = app.textFields["valor-vaga-campo"]
         trazerParaAFaixaDoConteudo(campoValor, em: app)
-        XCTAssertTrue(campoValor.isHittable, "o valor é alcançável em AX5")
+        salvarCaptura("03-publicar-vaga-xxxl-valor")
+        campoValor.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(campoValor), "o toque no valor abre o teclado")
+        XCTAssertTrue(fecharTecladoPeloOk(app), "o teclado do valor fecha pelo OK")
 
         let mais = app.buttons["posicoes-vaga-mais"]
         trazerParaAFaixaDoConteudo(mais, em: app)
@@ -521,13 +524,14 @@ final class PublicarVagaEmMinhasVagasUITests: XCTestCase {
 
     /// Rolagem até o elemento: fecha o teclado (ele cobre o que está embaixo) e usa a rolagem
     /// comum dos testes, que respeita o alinhamento por seção do Estúdio.
-    /// Arrasta a medida que falta, sem embalo, até o meio do elemento ficar na faixa entre o cabeçalho e o rodapé presos.
+    /// Arrasta sem embalo até o meio do elemento ficar na faixa entre o cabeçalho e o rodapé presos. É uma faixa, e não um
+    /// ponto: o Estúdio encaixa a rolagem no começo de cada trecho, e o primeiro campo dele não desce além disso.
     private func trazerParaAFaixaDoConteudo(_ elemento: XCUIElement, em app: XCUIApplication) {
         let altura = app.windows.firstMatch.frame.height
         for _ in 0..<20 {
-            let falta = elemento.frame.midY - altura * 0.65
-            if abs(falta) < altura * 0.08 { return }
-            let passo = max(-160, min(160, falta))
+            let meio = elemento.frame.midY
+            if meio > altura * 0.45, meio < altura * 0.8, elemento.isHittable { return }
+            let passo = max(-160, min(160, meio - altura * 0.62))
             let inicio = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
             inicio.press(forDuration: 0.05, thenDragTo: inicio.withOffset(CGVector(dx: 0, dy: -passo)),
                          withVelocity: .slow, thenHoldForDuration: 0.3)
