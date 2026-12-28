@@ -68,14 +68,26 @@ object CompressorDeFotoPerfil {
 
     /**
      * Apaga todos os avatares locais persistidos em `filesDir` (UdW2cdnZ / oAUGSAg3).
-     * Devolve `true` quando nenhum arquivo de avatar pôde continuar legível em disco.
+     * Devolve `true` quando nenhum arquivo de avatar pôde continuar legível em disco;
+     * devolve `false` se algum arquivo falhou ao ser descartado ou se uma pasta existente não pôde ser enumerada (`listFiles() == null`).
      */
-    fun descartarTodosOsAvatares(contexto: Context): Boolean {
+    fun descartarTodosOsAvatares(contexto: Context): Boolean = descartarTodosOsAvatares(contexto.filesDir)
+
+    fun descartarTodosOsAvatares(filesDir: File): Boolean {
         var todosRemovidos = true
-        for (pasta in pastasDaFoto(contexto.filesDir)) {
+        for (pasta in pastasDaFoto(filesDir)) {
+            if (!pasta.exists()) continue
+            if (!pasta.isDirectory) {
+                todosRemovidos = false
+                continue
+            }
             val arquivos = pasta.listFiles { arquivo ->
                 arquivo.isFile && arquivo.name.startsWith(PREFIXO_ARQUIVO_AVATAR)
-            }.orEmpty()
+            }
+            if (arquivos == null) {
+                todosRemovidos = false
+                continue
+            }
             for (arquivo in arquivos) {
                 if (!descartar(arquivo)) todosRemovidos = false
             }

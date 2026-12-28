@@ -636,17 +636,24 @@ class FotoDePerfilViewModelTest {
     fun `UdW2cdnZ - remover aciona limpeza da foto local apos sucesso no servidor e nao limpa em falha`() = runBlocking {
         var limpezasLocais = 0
         var falharNoServidor = true
+        var existeNoServidor = true
         val vm = FotoDePerfilViewModel(
             prepararJpeg = { jpeg },
             enviar = { _, _ -> SaidaDoEnvioDaFoto.Enviada(midia) },
-            listarMidias = { listOf(foto(id = "m-local", estado = "aprovada", motivo = null, podePedir = false)) },
+            listarMidias = {
+                if (existeNoServidor) listOf(foto(id = "m-local", estado = "aprovada", motivo = null, podePedir = false)) else emptyList()
+            },
             removerMidia = { id ->
                 if (falharNoServidor) {
                     throw ErroDaApi(CodigoErroAPI.SEM_REDE, "sem_rede", null, "offline")
                 }
+                existeNoServidor = false
                 foto(id = id, estado = "removida", motivo = null, podePedir = false)
             },
-            aoRemoverFotoLocal = { limpezasLocais++ },
+            aoRemoverFotoLocal = {
+                limpezasLocais++
+                true
+            },
             escopo = CoroutineScope(Dispatchers.Unconfined),
         )
         vm.carregar().join()
@@ -657,5 +664,77 @@ class FotoDePerfilViewModelTest {
         falharNoServidor = false
         vm.remover().join()
         assertEquals(1, limpezasLocais)
+        assertEquals(null, vm.situacao.value.midia)
+        assertEquals(null, vm.situacao.value.aviso)
+    }
+
+    @Test
+    fun `UdW2cdnZ - limpeza local retornando false propaga aviso e nao declara remocao integral sem erro`() = runBlocking {
+        var existeNoServidor = true
+        val vm = FotoDePerfilViewModel(
+            prepararJpeg = { jpeg },
+            enviar = { _, _ -> SaidaDoEnvioDaFoto.Enviada(midia) },
+            listarMidias = {
+                if (existeNoServidor) listOf(foto(id = "m-local-falso", estado = "aprovada", motivo = null, podePedir = false)) else emptyList()
+            },
+            removerMidia = { id ->
+                existeNoServidor = false
+                foto(id = id, estado = "removida", motivo = null, podePedir = false)
+            },
+            aoRemoverFotoLocal = { false },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.carregar().join()
+
+        vm.remover().join()
+
+        assertEquals(null, vm.situacao.value.midia)
+        assertEquals(TextosDaFotoDePerfil.ERRO_REMOCAO_LOCAL_PENDENTE, vm.situacao.value.aviso)
+        assertEquals(false, vm.situacao.value.removendo)
+    }
+
+    @Test
+    fun `UdW2cdnZ - excecao na limpeza local propaga aviso sem mascarar sucesso integral`() = runBlocking {
+        var existeNoServidor = true
+        val vm = FotoDePerfilViewModel(
+            prepararJpeg = { jpeg },
+            enviar = { _, _ -> SaidaDoEnvioDaFoto.Enviada(midia) },
+            listarMidias = {
+                if (existeNoServidor) listOf(foto(id = "m-local-erro", estado = "aprovada", motivo = null, podePedir = false)) else emptyList()
+            },
+            removerMidia = { id ->
+                existeNoServidor = false
+                foto(id = id, estado = "removida", motivo = null, podePedir = false)
+            },
+            aoRemoverFotoLocal = { throw java.io.IOException("disco bloqueado") },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.carregar().join()
+
+        vm.remover().join()
+
+        assertEquals(null, vm.situacao.value.midia)
+        assertEquals(TextosDaFotoDePerfil.ERRO_REMOCAO_LOCAL_PENDENTE, vm.situacao.value.aviso)
+        assertEquals(false, vm.situacao.value.removendo)
+    }
+
+    @Test
+    fun `UdW2cdnZ - CancellationException na limpeza local e propagada sem virar aviso`() = runBlocking {
+        val vm = FotoDePerfilViewModel(
+            prepararJpeg = { jpeg },
+            enviar = { _, _ -> SaidaDoEnvioDaFoto.Enviada(midia) },
+            listarMidias = { listOf(foto(id = "m-local-cancel", estado = "aprovada", motivo = null, podePedir = false)) },
+            removerMidia = { id -> foto(id = id, estado = "removida", motivo = null, podePedir = false) },
+            aoRemoverFotoLocal = { throw kotlinx.coroutines.CancellationException("cancelado no teste") },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.carregar().join()
+
+        val job = vm.remover()
+        job.join()
+
+        assertTrue(job.isCancelled)
+        assertEquals(null, vm.situacao.value.aviso)
+        assertEquals(false, vm.situacao.value.removendo)
     }
 }

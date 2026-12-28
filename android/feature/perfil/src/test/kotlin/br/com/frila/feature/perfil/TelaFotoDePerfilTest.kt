@@ -362,4 +362,18 @@ class TelaFotoDePerfilTest {
         assertEquals(null, capturada)
         assertEquals(false, temp.exists())
     }
+
+    @Test
+    fun avisoDeRemocaoLocalPendenteApareceNaTelaMesmoSemMidiaEComChaveDesligada() {
+        mostrar(
+            etapa = EtapaDaFoto.Parada,
+            situacao = SituacaoDaFoto(
+                midia = null,
+                recursoLigado = false,
+                aviso = TextosDaFotoDePerfil.ERRO_REMOCAO_LOCAL_PENDENTE,
+            ),
+        )
+
+        rule.onNodeWithText(TextosDaFotoDePerfil.ERRO_REMOCAO_LOCAL_PENDENTE).assertIsDisplayed()
+    }
 }

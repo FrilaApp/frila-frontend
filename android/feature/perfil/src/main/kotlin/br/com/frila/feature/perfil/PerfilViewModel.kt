@@ -229,7 +229,13 @@ class PerfilViewModel(
      * e limpa [EstadoPerfil.fotoLocalPath] para restaurar o placeholder.
      */
     fun removerFotoLocal(contexto: Context): Job = escopoDeTrabalho.launch {
-        val removido = withContext(Dispatchers.IO) { removerAvatarSalvo(contexto) }
+        val removido = try {
+            withContext(Dispatchers.IO) { removerAvatarSalvo(contexto) }
+        } catch (cancelado: CancellationException) {
+            throw cancelado
+        } catch (_: Exception) {
+            false
+        }
         if (removido) {
             _estado.update { it.copy(fotoLocalPath = null, statusFoto = StatusFotoPerfil.OCIOSO, mensagemErroFoto = null) }
         } else {

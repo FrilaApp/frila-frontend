@@ -80,8 +80,8 @@ class FotoDePerfilViewModel(
     private val pedirNovaAnaliseMidia: suspend (midiaId: String) -> MidiaDto = { throw IllegalStateException("não ligado") },
     /** `ServicoMidia.removerMidia` (UdW2cdnZ): apaga a própria foto mesmo com `foto_de_perfil` desligada. */
     private val removerMidia: suspend (midiaId: String) -> MidiaDto = { throw IllegalStateException("não ligado") },
-    /** UdW2cdnZ / oAUGSAg3: apaga também eventual avatar local salvo em `filesDir` ao remover a foto. */
-    private val aoRemoverFotoLocal: suspend () -> Unit = {},
+    /** UdW2cdnZ / oAUGSAg3: apaga também eventual avatar local salvo em `filesDir` ao remover a foto; devolve `false` se a limpeza falhar. */
+    private val aoRemoverFotoLocal: suspend () -> Boolean = { true },
     /** Preparo com recorte 1:1; quando omitido, delega para [prepararJpeg]. */
     private val prepararJpegComRecorte: (suspend (String, RecorteQuadradoDaFoto) -> ByteArray)? = null,
     recursoLigado: Boolean = true,
@@ -145,12 +145,12 @@ class FotoDePerfilViewModel(
         return escopoDeTrabalho.launch {
             try {
                 removerMidia(midia.id)
-                try {
+                val limpezaLocalOk = try {
                     aoRemoverFotoLocal()
                 } catch (cancelado: CancellationException) {
                     throw cancelado
                 } catch (_: Exception) {
-                    // Limpeza do avatar local é melhor-esforço após a remoção no servidor.
+                    false
                 }
                 val midias = try { listarMidias() } catch (cancelado: CancellationException) { throw cancelado } catch (_: Exception) { null }
                 val restante = if (midias != null) fotoDaConta(midias) else null
@@ -159,7 +159,7 @@ class FotoDePerfilViewModel(
                         midia = restante,
                         novaAnaliseJaPedida = false,
                         arquivoExpurgado = false,
-                        aviso = null,
+                        aviso = if (limpezaLocalOk) null else TextosDaFotoDePerfil.ERRO_REMOCAO_LOCAL_PENDENTE,
                     )
                 }
                 jpegAtual = null
