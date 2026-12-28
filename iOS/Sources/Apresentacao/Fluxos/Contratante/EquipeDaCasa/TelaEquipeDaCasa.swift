@@ -11,6 +11,12 @@ extension PapelMembro {
     }
 }
 
+extension String {
+    /// Para um e-mail em letra grande: a quebra cai entre quaisquer duas letras e o sistema não põe um hífen que não faz
+    /// parte do endereço. Só para mostrar; rótulo de acessibilidade, envio e cópia usam o texto original.
+    var quebravelSemHifen: String { map(String.init).joined(separator: "\u{200B}") }
+}
+
 /// Equipe da casa (RF21, US24): quem faz parte, convidar por link, remover e tornar administrador. Só o administrador chega
 /// aqui pela Conta e só ele vê a lista e as ações; o servidor continua sendo a regra (um 403 tira as ações da tela). No sistema
 /// do Fabrício: grupo de linhas para as pessoas, campo e botão primário para o convite, e a folha de confirmação das ações.
@@ -183,6 +189,16 @@ public struct TelaEquipeDaCasa: View {
                     MensagemJuntoAoBotao(verbatim: mensagem)
                         .accessibilityIdentifier("equipe-mensagem-dos-convites")
                 }
+                if modelo.convitesDesatualizados {
+                    MensagemJuntoAoBotao(verbatim: TextosDaEquipeDaCasa.listaDesatualizada)
+                        .accessibilityIdentifier("equipe-convites-desatualizados")
+                    Button { Task { await modelo.carregarConvites() } } label: {
+                        Text(verbatim: TextosDaEquipeDaCasa.consultarDeNovo)
+                    }
+                    .buttonStyle(.frilaLink)
+                    .disabled(modelo.ocupado)
+                    .accessibilityIdentifier("equipe-consultar-convites")
+                }
                 switch modelo.convitesPendentes {
                 case .oculto:
                     EmptyView()
@@ -220,7 +236,8 @@ public struct TelaEquipeDaCasa: View {
         let id = convite.id.uuidString.lowercased()
         return VStack(alignment: .leading, spacing: FrilaEspaco.item) {
             VStack(alignment: .leading, spacing: FrilaEspaco.fio) {
-                Text(verbatim: convite.email)
+                Text(verbatim: convite.email.quebravelSemHifen)
+                    .accessibilityLabel(Text(verbatim: convite.email))
                     .font(FrilaTipo.rotuloSecundario)
                     .foregroundStyle(FrilaCor.texto)
                     .fixedSize(horizontal: false, vertical: true)
@@ -233,13 +250,15 @@ public struct TelaEquipeDaCasa: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("equipe-pendente-\(id)")
-            Button { modelo.pedirCancelamento(convite) } label: {
-                Text(verbatim: TextosDaEquipeDaCasa.cancelarConvite)
+            if !modelo.convitesDesatualizados {
+                Button { modelo.pedirCancelamento(convite) } label: {
+                    Text(verbatim: TextosDaEquipeDaCasa.cancelarConvite)
+                }
+                .buttonStyle(.frilaLink)
+                .disabled(modelo.ocupado)
+                .accessibilityLabel(Text(verbatim: String(format: TextosDaEquipeDaCasa.cancelarConviteDe, convite.email)))
+                .accessibilityIdentifier("equipe-cancelar-convite-\(id)")
             }
-            .buttonStyle(.frilaLink)
-            .disabled(modelo.ocupado)
-            .accessibilityLabel(Text(verbatim: String(format: TextosDaEquipeDaCasa.cancelarConviteDe, convite.email)))
-            .accessibilityIdentifier("equipe-cancelar-convite-\(id)")
         }
         .padding(.horizontal, FrilaMedidaDeLinha.margem)
         .padding(.vertical, FrilaEspaco.item)
@@ -262,7 +281,8 @@ public struct TelaEquipeDaCasa: View {
                     .foregroundStyle(FrilaCor.texto)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                Text(verbatim: String(format: TextosDaEquipeDaCasa.efeitoCancelamento, modelo.conviteACancelar?.email ?? ""))
+                Text(verbatim: String(format: TextosDaEquipeDaCasa.efeitoCancelamento, (modelo.conviteACancelar?.email ?? "").quebravelSemHifen))
+                    .accessibilityLabel(Text(verbatim: String(format: TextosDaEquipeDaCasa.efeitoCancelamento, modelo.conviteACancelar?.email ?? "")))
                     .font(FrilaTipo.corpo)
                     .foregroundStyle(FrilaCor.texto)
                     .fixedSize(horizontal: false, vertical: true)

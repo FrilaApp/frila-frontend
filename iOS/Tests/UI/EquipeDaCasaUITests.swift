@@ -196,8 +196,10 @@ final class EquipeDaCasaUITests: XCTestCase {
         abrirEquipe(app)
 
         let cancelar = app.buttons["Cancelar convite de joana.alves@exemplo.com"]
-        trazer(cancelar, em: app)
+        aproximar(cancelar, em: app)
         XCTAssertTrue(cancelar.isHittable, "o convite pendente tem como cancelar")
+        XCTAssertGreaterThanOrEqual(cancelar.frame.minY, app.navigationBars.firstMatch.frame.maxY, "o botão fica inteiro abaixo da barra")
+        XCTAssertLessThanOrEqual(cancelar.frame.maxY, app.windows.firstMatch.frame.maxY, "o botão fica inteiro na tela")
         capturar("pendentes", ax5: ax5)
 
         // Voltar não cancela nada.
@@ -208,7 +210,7 @@ final class EquipeDaCasaUITests: XCTestCase {
         XCTAssertTrue(app.buttons["equipe-cancelamento-confirmar"].waitForNonExistence(timeout: Espera.aparecer))
         XCTAssertTrue(cancelar.exists)
 
-        trazer(cancelar, em: app)
+        aproximar(cancelar, em: app)
         tocar(cancelar)
         tocar(app.buttons["equipe-cancelamento-confirmar"])
         let aviso = elemento("equipe-mensagem-dos-convites", em: app)
@@ -219,6 +221,33 @@ final class EquipeDaCasaUITests: XCTestCase {
         capturar("convite-cancelado", ax5: ax5)
     }
 
+    func testCancelamentoSemRespostaNoTamanhoPadrao() { percorrerSemResposta(ax5: false) }
+
+    func testCancelamentoSemRespostaEmAX5() { percorrerSemResposta(ax5: true) }
+
+    private func percorrerSemResposta(ax5: Bool) {
+        let app = abrir(ax5: ax5, argumentos: ["-FRILA_CANCELAR_CONVITE", "-FRILA_CANCELAMENTO_SEM_RESPOSTA"])
+        abrirConta(app)
+        trazer(elemento("conta-equipe-da-casa", em: app), em: app)
+        abrirEquipe(app)
+
+        let cancelar = app.buttons["Cancelar convite de joana.alves@exemplo.com"]
+        aproximar(cancelar, em: app)
+        tocar(cancelar)
+        tocar(app.buttons["equipe-cancelamento-confirmar"])
+        let consultar = app.buttons["equipe-consultar-convites"]
+        XCTAssertTrue(consultar.waitForExistence(timeout: Espera.aparecer), "a lista desatualizada oferece consultar de novo")
+        XCTAssertFalse(cancelar.exists, "na lista desatualizada não se cancela")
+        trazer(consultar, em: app)
+        capturar("lista-desatualizada", ax5: ax5)
+
+        tocar(consultar)
+        XCTAssertTrue(consultar.waitForNonExistence(timeout: Espera.aparecer))
+        XCTAssertTrue(app.buttons["Cancelar convite de bruno.teixeira@exemplo.com"].waitForExistence(timeout: Espera.aparecer))
+        XCTAssertFalse(cancelar.exists, "a leitura atual mostra que o convite saiu")
+        capturar("lista-consultada", ax5: ax5)
+    }
+
     func testSemAChaveDoServidorATelaEADeHoje() {
         let app = abrir()
         abrirConta(app)
@@ -227,6 +256,21 @@ final class EquipeDaCasaUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Convites pendentes"].exists)
         XCTAssertFalse(app.buttons["Cancelar convite de joana.alves@exemplo.com"].exists)
         capturar("sem-a-chave", ax5: false)
+    }
+
+    /// Arrasta só o que falta, sem o impulso do `swipe`: em tela pequena e letra máxima o botão da linha passava do ponto
+    /// para um lado e para o outro.
+    private func aproximar(_ elemento: XCUIElement, em app: XCUIApplication) {
+        _ = elemento.waitForExistence(timeout: Espera.aparecer)
+        let altura = app.windows.firstMatch.frame.height
+        for _ in 0..<20 {
+            let quadro = elemento.frame
+            if elemento.isHittable, quadro.minY > 110, quadro.maxY < altura - 60 { return }
+            let passo = max(-altura * 0.3, min(altura * 0.3, altura * 0.55 - quadro.midY))
+            let inicio = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            inicio.press(forDuration: 0.05, thenDragTo: inicio.withOffset(CGVector(dx: 0, dy: passo)),
+                         withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
     }
 
     // MARK: Quem é só operador

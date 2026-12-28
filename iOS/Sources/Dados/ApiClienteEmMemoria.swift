@@ -396,6 +396,9 @@ public actor ApiClienteEmMemoria: ApiCliente {
 
     private var membrosPorCasa: [UUID: [MembroGuardado]] = [:]
     private var convitesPorToken: [String: ConviteGuardado] = [:]
+    /// O próximo cancelamento apaga e perde a resposta, e a releitura logo depois também falha.
+    private var cancelamentoPerdeAResposta = false
+    private var falharProximaLeituraDeConvites = false
     /// As casas que só entram na conta pelo aceite de um convite.
     private var casasDeConvite: [UUID: Estabelecimento] = [:]
     public private(set) var chamadasAMembrosDaCasa = 0
@@ -492,9 +495,11 @@ public actor ApiClienteEmMemoria: ApiCliente {
         denunciaUrgente: Bool = false,
         aceiteDoBloqueio: Bool = false,
         cancelarConvite: Bool = false,
+        cancelamentoSemResposta: Bool = false,
         atrasoDaResposta: Duration? = nil
     ) {
         self.atrasoDaResposta = atrasoDaResposta
+        cancelamentoPerdeAResposta = cancelamentoSemResposta
         self.cenario = cenario
         self.relogio = relogio
         if cenario == .buscaComTermosPendentes { termosAceitos = nil }
@@ -1044,7 +1049,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 simularFalhaTransitoriaRepublicar: falhaTransitoria,
                 denunciaUrgente: argumentos.contains("-FRILA_DENUNCIA_URGENTE"),
                 aceiteDoBloqueio: argumentos.contains("-FRILA_ACEITE_DO_BLOQUEIO"),
-                cancelarConvite: argumentos.contains("-FRILA_CANCELAR_CONVITE")
+                cancelarConvite: argumentos.contains("-FRILA_CANCELAR_CONVITE"),
+            cancelamentoSemResposta: argumentos.contains("-FRILA_CANCELAMENTO_SEM_RESPOSTA")
             )
         }
         let cenariosSemSessao: Set<Cenario> = [.primeiroAcesso, .entrada, .menorDeIdade, .codigoErrado, .codigoExpirado]
@@ -1067,6 +1073,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
             denunciaUrgente: argumentos.contains("-FRILA_DENUNCIA_URGENTE"),
             aceiteDoBloqueio: argumentos.contains("-FRILA_ACEITE_DO_BLOQUEIO"),
                 cancelarConvite: argumentos.contains("-FRILA_CANCELAR_CONVITE"),
+            cancelamentoSemResposta: argumentos.contains("-FRILA_CANCELAMENTO_SEM_RESPOSTA"),
             atrasoDaResposta: argumentos.contains("-FRILA_RESPOSTA_DE_CHAMADA_MUITO_LENTA") ? .seconds(15)
                 : argumentos.contains("-FRILA_RESPOSTA_DE_CHAMADA_LENTA") ? .seconds(5) : nil
         )
@@ -1563,6 +1570,10 @@ public actor ApiClienteEmMemoria: ApiCliente {
     public func convitesDaCasa(estabelecimentoID: UUID) async throws -> [ConvitePendente] {
         try verificarFalhaGeral()
         try exigirAdministradorDaEquipe(de: estabelecimentoID)
+        if falharProximaLeituraDeConvites {
+            falharProximaLeituraDeConvites = false
+            throw ErroDaApi(codigo: .semRede)
+        }
         return convitesPorToken.values
             // Os semeados sem e-mail são só o código de "Tenho um convite": não são pendentes desta casa.
             .filter { $0.estabelecimentoID == estabelecimentoID && !$0.email.isEmpty && !$0.usado && $0.expiraEm > relogio.agora }
@@ -1580,6 +1591,11 @@ public actor ApiClienteEmMemoria: ApiCliente {
         if convite.usado { throw erro("convite_ja_aceito") }
         if convite.expiraEm <= relogio.agora { throw erro("convite_expirado") }
         convitesPorToken[token] = nil
+        if cancelamentoPerdeAResposta {
+            cancelamentoPerdeAResposta = false
+            falharProximaLeituraDeConvites = true
+            throw ErroDaApi(codigo: .semRede)
+        }
     }
 
     public func removerMembro(estabelecimentoID: UUID, membroID: UUID) async throws {

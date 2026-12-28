@@ -1,6 +1,28 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "A lista de convites pode estar desatualizada." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A lista de convites pode estar desatualizada."
+          }
+        }
+      }
+    },
+    "Consultar de novo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consultar de novo"
+          }
+        }
+      }
+    },
     "Convites pendentes" : {
       "extractionState" : "manual",
       "localizations" : {

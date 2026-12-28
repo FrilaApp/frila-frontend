@@ -48,6 +48,21 @@ private actor ServidorDeConvites {
     }
 }
 
+private final class ApiSemConfiguracaoLida: ApiClienteEncaminhador, @unchecked Sendable {
+    private(set) var pedidosDeConfiguracao = 0
+    private(set) var leiturasDeConvites = 0
+
+    override func recursosDaSessao() async -> RecursosDoApp? { nil }
+    override func configuracaoDoApp() async throws -> ConfiguracaoApp {
+        pedidosDeConfiguracao += 1
+        return try await super.configuracaoDoApp()
+    }
+    override func convitesDaCasa(estabelecimentoID: UUID) async throws -> [ConvitePendente] {
+        leiturasDeConvites += 1
+        return []
+    }
+}
+
 /// Convites pendentes e "Cancelar convite" (RF21, US24; contrato 0.2.158), atrás de `recursos.cancelar_convite`.
 @MainActor
 @Suite("Equipe da casa: convites pendentes e cancelar (0.2.158)")
@@ -84,6 +99,13 @@ struct ConvitesPendentesViewModelTests {
     private func gerar(em vm: EquipeDaCasaViewModel) async {
         vm.email = "nova@exemplo.com"
         await vm.gerarConvite()
+    }
+
+    @Test("O e-mail mostrado quebra entre quaisquer letras, sem mudar o endereço")
+    func emailQuebraSemHifen() {
+        let mostrado = "bruno@exemplo.com".quebravelSemHifen
+        #expect(mostrado.replacingOccurrences(of: "\u{200B}", with: "") == "bruno@exemplo.com")
+        #expect(mostrado.unicodeScalars.filter { $0 == "\u{200B}" }.count == "bruno@exemplo.com".count - 1)
     }
 
     @Test("Ligado, o administrador vê os pendentes")
@@ -244,6 +266,62 @@ struct ConvitesPendentesViewModelTests {
         await cancelar(a, em: vm)
         #expect(vm.convitesPendentes == .conteudo([b]))
         #expect(vm.mensagemDosConvites == TextosDaEquipeDaCasa.conviteNaoPendente)
+    }
+
+    @Test("Sem resposta e com a releitura falhando, a lista é dada como desatualizada até uma leitura que dê certo")
+    func respostaPerdidaSemReleitura() async {
+        let servidor = ServidorDeConvites([a, b])
+        let vm = await abrir(servidor)
+        await servidor.falharCancelamento(ErroDaApi(codigo: .semRede), apaga: true)
+        await servidor.falharLista(ErroDaApi(codigo: .semRede))
+        await cancelar(a, em: vm)
+
+        #expect(vm.convitesDesatualizados)
+        #expect(vm.mensagemDosConvites == TextosDaEquipeDaCasa.cancelamentoSemResposta)
+        vm.pedirCancelamento(a)
+        #expect(vm.conviteACancelar == nil, "na lista desatualizada não se cancela")
+
+        // Consultar de novo, ainda sem rede: segue desatualizada.
+        await vm.carregarConvites()
+        #expect(vm.convitesDesatualizados)
+
+        await servidor.falharLista(nil)
+        await vm.carregarConvites()
+        #expect(!vm.convitesDesatualizados)
+        #expect(vm.convitesPendentes == .conteudo([b]))
+        #expect(vm.mensagemDosConvites == TextosDaEquipeDaCasa.conviteNaoPendente)
+    }
+
+    @Test("Sem resposta e sem ter apagado: a releitura que dá certo mantém o convite e não conclui que saiu")
+    func respostaPerdidaComOConviteDePe() async {
+        let servidor = ServidorDeConvites([a])
+        let vm = await abrir(servidor)
+        await servidor.falharCancelamento(ErroDaApi(codigo: .semRede))
+        await cancelar(a, em: vm)
+        #expect(!vm.convitesDesatualizados)
+        #expect(vm.convitesPendentes == .conteudo([a]))
+        #expect(vm.mensagemDosConvites == TextosDaEquipeDaCasa.cancelamentoSemResposta)
+    }
+
+    @Test("Gerar com o e-mail vazio tira o aviso de cancelado antes de reclamar do e-mail")
+    func emailVazioDepoisDeCancelar() async {
+        let servidor = ServidorDeConvites([a])
+        let vm = await abrir(servidor)
+        await cancelar(a, em: vm)
+        vm.email = ""
+        await vm.gerarConvite()
+        #expect(vm.erroDoEmail == TextosDaEquipeDaCasa.emailInvalido)
+        #expect(vm.mensagemDosConvites == nil)
+    }
+
+    @Test("Sem a configuração lida na sessão, o recurso vale desligado e nenhum pedido sai")
+    func configuracaoNaoLida() async {
+        let api = ApiSemConfiguracaoLida()
+        let vm = EquipeDaCasaViewModel(api: api, estabelecimentoID: casa, nomeDaCasa: "Casa de Exemplo", papel: .administrador)
+        await vm.carregarConvites()
+        #expect(vm.convitesPendentes == .oculto)
+        #expect(api.pedidosDeConfiguracao == 0)
+        #expect(api.leiturasDeConvites == 0)
     }
 
     @Test("403 sem detalhes tira a administração, a lista e o link")

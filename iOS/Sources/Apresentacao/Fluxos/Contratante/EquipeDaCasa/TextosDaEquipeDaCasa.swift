@@ -56,6 +56,8 @@ enum TextosDaEquipeDaCasa {
     static let conviteExpirado = String(localized: "Esse convite venceu e já não vale. Não é preciso cancelar.", bundle: bundleApresentacao)
     static let conviteNaoPendente = String(localized: "Esse convite não está mais pendente.", bundle: bundleApresentacao)
     static let cancelamentoSemResposta = String(localized: "Não foi possível confirmar o cancelamento. Veja se o convite ainda está nos pendentes.", bundle: bundleApresentacao)
+    static let listaDesatualizada = String(localized: "A lista de convites pode estar desatualizada.", bundle: bundleApresentacao)
+    static let consultarDeNovo = String(localized: "Consultar de novo", bundle: bundleApresentacao)
     static let contaSuspensaNoConvite = String(localized: "Sua conta está suspensa. Não é possível cancelar convites agora.", bundle: bundleApresentacao)
     static let perfilIncompativel = String(localized: "Esta conta é de profissional e não administra casa.", bundle: bundleApresentacao)
 

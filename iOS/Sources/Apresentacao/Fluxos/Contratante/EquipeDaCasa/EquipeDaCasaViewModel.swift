@@ -119,6 +119,8 @@ public final class EquipeDaCasaViewModel {
     public private(set) var cancelandoConvite: UUID?
     /// O resultado do último cancelamento, junto da lista de pendentes.
     public private(set) var mensagemDosConvites: String?
+    /// Saiu um cancelamento sem sucesso confirmado e a lista ainda não foi relida: ela pode não valer mais.
+    public private(set) var convitesDesatualizados = false
 
     public var podeGerenciar: Bool { papel == .administrador }
     public var ocupado: Bool { gerandoConvite || agindoEm != nil || cancelandoConvite != nil }
@@ -135,6 +137,8 @@ public final class EquipeDaCasaViewModel {
     /// Cada leitura da lista leva um número; só a mais nova escreve na tela.
     private var geracaoDaLeitura = 0
     private var geracaoDosConvites = 0
+    /// O convite de um cancelamento que ficou sem resposta: só uma leitura completa diz se ele saiu.
+    private var cancelamentoEmDuvida: UUID?
     /// Ligado enquanto o modelo mesmo mexe num campo (limpar ou devolver o valor antigo): o `didSet` não age de novo. Sem isto,
     /// devolver o valor dentro do `didSet` o dispara outra vez (o `@Observable` reenvia a atribuição) e a recusa não acaba.
     private var reiniciando = false
@@ -157,7 +161,7 @@ public final class EquipeDaCasaViewModel {
             remover: { try await api.removerMembro(estabelecimentoID: $0, membroID: $1) },
             transferir: { try await api.transferirAdministracao(estabelecimentoID: $0, novoAdministradorID: $1) },
             // O único ponto que liga a lista e o cancelamento: a chave do servidor. Ausente ou não lida, desligado.
-            convitesLigados: { await api.recursosParaAbrir()?.cancelarConvite == true },
+            convitesLigados: { await api.recursosDaSessao()?.cancelarConvite == true },
             listarConvites: { try await api.convitesDaCasa(estabelecimentoID: $0) },
             cancelar: { try await api.cancelarConviteDeMembro(conviteID: $0) },
             montarLink: { ConviteDaCasa.link(origem: origemDaWeb, token: $0) }
@@ -246,6 +250,11 @@ public final class EquipeDaCasaViewModel {
             let pendentes = try await PrazoDaAbertura.esperar(prazo) { try await leitura(casa) }
             guard minha == geracaoDosConvites, podeGerenciar else { return }
             convitesPendentes = .conteudo(pendentes)
+            convitesDesatualizados = false
+            if let emDuvida = cancelamentoEmDuvida, !pendentes.contains(where: { $0.id == emDuvida }) {
+                cancelamentoEmDuvida = nil
+                mensagemDosConvites = TextosDaEquipeDaCasa.conviteNaoPendente
+            }
         } catch {
             guard !Task.isCancelled, minha == geracaoDosConvites, podeGerenciar else { return }
             let erro = error as? ErroDaApi
@@ -263,7 +272,8 @@ public final class EquipeDaCasaViewModel {
 
     /// Abre a confirmação. Só vale para um convite que está na lista.
     public func pedirCancelamento(_ convite: ConvitePendente) {
-        guard podeGerenciar, !ocupado, case let .conteudo(pendentes) = convitesPendentes, pendentes.contains(convite) else { return }
+        guard podeGerenciar, !ocupado, !convitesDesatualizados,
+              case let .conteudo(pendentes) = convitesPendentes, pendentes.contains(convite) else { return }
         conviteACancelar = convite
     }
 
@@ -276,6 +286,8 @@ public final class EquipeDaCasaViewModel {
         conviteACancelar = nil
         cancelandoConvite = alvo.id
         limparResultados()
+        // Leitura que saiu antes deste envio não vale mais.
+        geracaoDosConvites += 1
         // O link deste convite deixa de ser oferecido assim que o pedido sai, com ou sem resposta: ele pode já não valer.
         if convite != nil, convite?.id == nil || convite?.id == alvo.id { convite = nil }
         let enviar = cancelar
@@ -296,15 +308,15 @@ public final class EquipeDaCasaViewModel {
             cancelandoConvite = nil
             if erro?.funcaoAusente == true {
                 convitesPendentes = .oculto
+                convitesDesatualizados = false
                 return
             }
             let recusa = erro.flatMap(Self.recusaDoCancelamento)
             mensagemDosConvites = recusa ?? TextosDaEquipeDaCasa.cancelamentoSemResposta
+            if recusa == nil { cancelamentoEmDuvida = alvo.id }
+            // Até a releitura dar certo, a lista na tela é a de antes do envio.
+            convitesDesatualizados = true
             await carregarConvites()
-            // Sem resposta, mas a lista relida já não o traz: ele não está mais pendente.
-            if recusa == nil, case let .conteudo(pendentes) = convitesPendentes, !pendentes.contains(where: { $0.id == alvo.id }) {
-                mensagemDosConvites = TextosDaEquipeDaCasa.conviteNaoPendente
-            }
             if erro?.codigoOriginal == "convite_ja_aceito" { await carregar(silencioso: true) }
         }
     }
@@ -321,6 +333,7 @@ public final class EquipeDaCasaViewModel {
         erroDoConvite = nil
         erroDoEmail = nil
         mensagemDosConvites = nil
+        cancelamentoEmDuvida = nil
     }
 
     /// `nil`: o servidor não recusou com um motivo conhecido, então não se sabe se cancelou.
@@ -342,15 +355,14 @@ public final class EquipeDaCasaViewModel {
     /// Valida o e-mail e gera o convite. Sem efeito para quem não é administrador e durante outra chamada.
     public func gerarConvite() async {
         guard podeGerenciar, !ocupado else { return }
+        limparResultados()
         let limpo = email.trimmingCharacters(in: .whitespacesAndNewlines)
         guard Self.emailValido(limpo) else {
             erroDoEmail = TextosDaEquipeDaCasa.emailInvalido
-            erroDoConvite = nil
             return
         }
         let convidado = papelConvidado
         gerandoConvite = true
-        limparResultados()
         convite = nil
         let chamada = convidar
         let casa = estabelecimentoID
@@ -463,6 +475,8 @@ public final class EquipeDaCasaViewModel {
         conviteACancelar = nil
         cancelandoConvite = nil
         mensagemDosConvites = nil
+        convitesDesatualizados = false
+        cancelamentoEmDuvida = nil
         self.erroDoConvite = erroDoConvite
         self.erroDaAcao = erroDaAcao
         geracaoDaLeitura += 1
