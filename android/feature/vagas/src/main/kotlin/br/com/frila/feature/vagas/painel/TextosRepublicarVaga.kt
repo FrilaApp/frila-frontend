@@ -7,6 +7,8 @@ object TextosRepublicarVaga {
     const val TITULO = "Republicar vaga"
     const val REPUBLICAR_VAGA_DE = "Republicar a vaga de %s"
     const val SUBTITULO = "Os dados da vaga anterior foram copiados. Escolha a nova data e horário."
+    const val MODO_SELECAO = "Modo seleção"
+    const val MODO_URGENCIA = "Modo urgência"
     const val INICIO = "Início"
     const val TERMINO = "Término"
     const val DATA_DE = "Data de %s"

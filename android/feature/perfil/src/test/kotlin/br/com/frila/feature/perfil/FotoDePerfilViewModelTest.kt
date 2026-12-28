@@ -631,4 +631,174 @@ class FotoDePerfilViewModelTest {
         vm.escolherOutra()
         assertEquals(EtapaDaFoto.Parada, vm.etapa.value)
     }
+
+    @Test
+    fun `UdW2cdnZ - remover aciona limpeza da foto local apos sucesso no servidor e nao limpa em falha`() = runBlocking {
+        var limpezasLocais = 0
+        var falharNoServidor = true
+        var existeNoServidor = true
+        val vm = FotoDePerfilViewModel(
+            prepararJpeg = { jpeg },
+            enviar = { _, _ -> SaidaDoEnvioDaFoto.Enviada(midia) },
+            listarMidias = {
+                if (existeNoServidor) listOf(foto(id = "m-local", estado = "aprovada", motivo = null, podePedir = false)) else emptyList()
+            },
+            removerMidia = { id ->
+                if (falharNoServidor) {
+                    throw ErroDaApi(CodigoErroAPI.SEM_REDE, "sem_rede", null, "offline")
+                }
+                existeNoServidor = false
+                foto(id = id, estado = "removida", motivo = null, podePedir = false)
+            },
+            aoRemoverFotoLocal = {
+                limpezasLocais++
+                true
+            },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.carregar().join()
+
+        vm.remover().join()
+        assertEquals(0, limpezasLocais)
+
+        falharNoServidor = false
+        vm.remover().join()
+        assertEquals(1, limpezasLocais)
+        assertEquals(null, vm.situacao.value.midia)
+        assertEquals(null, vm.situacao.value.aviso)
+    }
+
+    @Test
+    fun `UdW2cdnZ - limpeza local retornando false propaga aviso e nao declara remocao integral sem erro`() = runBlocking {
+        var existeNoServidor = true
+        val vm = FotoDePerfilViewModel(
+            prepararJpeg = { jpeg },
+            enviar = { _, _ -> SaidaDoEnvioDaFoto.Enviada(midia) },
+            listarMidias = {
+                if (existeNoServidor) listOf(foto(id = "m-local-falso", estado = "aprovada", motivo = null, podePedir = false)) else emptyList()
+            },
+            removerMidia = { id ->
+                existeNoServidor = false
+                foto(id = id, estado = "removida", motivo = null, podePedir = false)
+            },
+            aoRemoverFotoLocal = { false },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.carregar().join()
+
+        vm.remover().join()
+
+        assertEquals(null, vm.situacao.value.midia)
+        assertEquals(TextosDaFotoDePerfil.ERRO_REMOCAO_LOCAL_PENDENTE, vm.situacao.value.aviso)
+        assertEquals(false, vm.situacao.value.removendo)
+    }
+
+    @Test
+    fun `UdW2cdnZ - excecao na limpeza local propaga aviso sem mascarar sucesso integral`() = runBlocking {
+        var existeNoServidor = true
+        val vm = FotoDePerfilViewModel(
+            prepararJpeg = { jpeg },
+            enviar = { _, _ -> SaidaDoEnvioDaFoto.Enviada(midia) },
+            listarMidias = {
+                if (existeNoServidor) listOf(foto(id = "m-local-erro", estado = "aprovada", motivo = null, podePedir = false)) else emptyList()
+            },
+            removerMidia = { id ->
+                existeNoServidor = false
+                foto(id = id, estado = "removida", motivo = null, podePedir = false)
+            },
+            aoRemoverFotoLocal = { throw java.io.IOException("disco bloqueado") },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.carregar().join()
+
+        vm.remover().join()
+
+        assertEquals(null, vm.situacao.value.midia)
+        assertEquals(TextosDaFotoDePerfil.ERRO_REMOCAO_LOCAL_PENDENTE, vm.situacao.value.aviso)
+        assertEquals(false, vm.situacao.value.removendo)
+    }
+
+    @Test
+    fun `UdW2cdnZ - CancellationException na limpeza local e propagada sem virar aviso`() = runBlocking {
+        val vm = FotoDePerfilViewModel(
+            prepararJpeg = { jpeg },
+            enviar = { _, _ -> SaidaDoEnvioDaFoto.Enviada(midia) },
+            listarMidias = { listOf(foto(id = "m-local-cancel", estado = "aprovada", motivo = null, podePedir = false)) },
+            removerMidia = { id -> foto(id = id, estado = "removida", motivo = null, podePedir = false) },
+            aoRemoverFotoLocal = { throw kotlinx.coroutines.CancellationException("cancelado no teste") },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.carregar().join()
+
+        val job = vm.remover()
+        job.join()
+
+        assertTrue(job.isCancelled)
+        assertEquals(null, vm.situacao.value.aviso)
+        assertEquals(false, vm.situacao.value.removendo)
+    }
+
+    @Test
+    fun `UdW2cdnZ - tentarLimparFotoLocalNovamente com chave desligada e midia nula repete somente limpeza local`() = runBlocking {
+        var existeNoServidor = true
+        var chamadasRemotas = 0
+        var chamadasLocais = 0
+        var modoLocal = "false"
+        val vm = FotoDePerfilViewModel(
+            prepararJpeg = { jpeg },
+            enviar = { _, _ -> throw AssertionError("não devia enviar") },
+            listarMidias = {
+                if (existeNoServidor) listOf(foto(id = "m-retry-local", estado = "aprovada", motivo = null, podePedir = false)) else emptyList()
+            },
+            removerMidia = { id ->
+                chamadasRemotas++
+                existeNoServidor = false
+                foto(id = id, estado = "removida", motivo = null, podePedir = false)
+            },
+            aoRemoverFotoLocal = {
+                chamadasLocais++
+                when (modoLocal) {
+                    "false" -> false
+                    "erro" -> throw java.io.IOException("falha de E/S")
+                    else -> true
+                }
+            },
+            recursoLigado = false,
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.carregar().join()
+
+        vm.remover().join()
+        assertEquals(1, chamadasRemotas)
+        assertEquals(1, chamadasLocais)
+        assertEquals(null, vm.situacao.value.midia)
+        assertEquals(false, vm.situacao.value.podeEscolherFoto)
+        assertEquals(false, vm.situacao.value.podeRemover)
+        assertTrue(vm.situacao.value.remocaoLocalPendente)
+        assertTrue(vm.situacao.value.podeTentarLimpezaLocalNovamente)
+        assertEquals(TextosDaFotoDePerfil.ERRO_REMOCAO_LOCAL_PENDENTE, vm.situacao.value.aviso)
+
+        modoLocal = "erro"
+        vm.tentarLimparFotoLocalNovamente().join()
+        assertEquals(1, chamadasRemotas)
+        assertEquals(2, chamadasLocais)
+        assertEquals(false, vm.situacao.value.podeEscolherFoto)
+        assertTrue(vm.situacao.value.remocaoLocalPendente)
+        assertTrue(vm.situacao.value.podeTentarLimpezaLocalNovamente)
+        assertEquals(TextosDaFotoDePerfil.ERRO_REMOCAO_LOCAL_PENDENTE, vm.situacao.value.aviso)
+
+        modoLocal = "ok"
+        vm.tentarLimparFotoLocalNovamente().join()
+        assertEquals(1, chamadasRemotas)
+        assertEquals(3, chamadasLocais)
+        assertEquals(false, vm.situacao.value.podeEscolherFoto)
+        assertEquals(false, vm.situacao.value.remocaoLocalPendente)
+        assertEquals(false, vm.situacao.value.podeTentarLimpezaLocalNovamente)
+        assertEquals(null, vm.situacao.value.aviso)
+
+        // Sem pendência, nova chamada é no-op.
+        vm.tentarLimparFotoLocalNovamente().join()
+        assertEquals(1, chamadasRemotas)
+        assertEquals(3, chamadasLocais)
+    }
 }

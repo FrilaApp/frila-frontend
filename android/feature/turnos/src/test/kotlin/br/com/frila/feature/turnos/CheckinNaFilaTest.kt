@@ -154,6 +154,10 @@ class CheckinNaFilaTest {
         assertEquals(TipoAcaoPendente.CHECKOUT, acao.tipo)
         assertEquals(111, acao.distanciaMetros)
         assertEquals(StatusCheckout.NA_FILA, viewModel().estado.value.checkout)
+        // Na fila a saída ainda não está registrada: o turno não é "Concluído".
+        val turno = ItemTurno(turnoId, "posicao", agora, agora.plusSeconds(3600), "Função", "Casa", "02/11 00:10", "R$ 100,00", "confirmada")
+        assertNull(horaDaSaida(turno, vm.estado.value))
+        assertEquals("Confirmado", seloDoTurno(turno, null, horaDaSaida(turno, vm.estado.value)).texto)
     }
 
     @Test fun `volta da rede envia uma unica vez e a tela sai do estado na fila`() = runBlocking {
@@ -170,6 +174,7 @@ class CheckinNaFilaTest {
         assertTrue(fila.pendentes().isEmpty())
         aguardar { vm.estado.value.checkout == StatusCheckout.FEITO }
         assertEquals(StatusCheckout.FEITO, vm.estado.value.checkout)
+        assertEquals(agora, vm.estado.value.checkoutEm, "enviado o que estava na fila, a hora continua a do toque")
         // Sem ler o que o servidor gravou (aqui indisponível), o check-in aparece como à espera da casa: o mais prudente.
         aguardar { vm.estado.value.status == StatusCheckin.MANUAL_PENDENTE }
         assertNull(vm.estado.value.checkinNaFila)
@@ -193,6 +198,62 @@ class CheckinNaFilaTest {
         vm.fazerCheckin().join()
         assertNull(vm.estado.value.avisoCheckin)
         assertTrue(fila.recusadas().isEmpty(), "o aviso fechado não volta")
+    }
+
+    /** O servidor aceitou o toque, a resposta se perdeu e o reenvio chega depois do prazo: recusa, mas o turno lido traz o registro. */
+    private fun servicoDoReenvioTardio(campoGravado: String) = ServicoTurnos(ClienteSupabase(
+        "https://frila.supabase.co", "chave-teste",
+        engine = MockEngine { request ->
+            pedidos += request.url.encodedPath
+            val json = headersOf(HttpHeaders.ContentType, "application/json")
+            if (request.url.encodedPath.endsWith("meus_turnos")) respond(turnoCom(campoGravado), HttpStatusCode.OK, json)
+            else respond("""{"message":"fora_da_janela","code":"fora_da_janela"}""", HttpStatusCode.UnprocessableEntity, json)
+        },
+    ))
+
+    private fun turnoCom(campoGravado: String) =
+        """[{"id":"$turnoId","posicao_id":"p","vaga":{"id":"v","funcao":"função","local":"local","regiao_administrativa":"região",
+        "inicio_em":"2026-11-02T00:00:00Z","fim_em":"2026-11-02T03:30:00Z","valor_centavos":10000},
+        "contraparte":{"id":"e","tipo":"estabelecimento","nome":"Casa sintética","reputacao":{"positivas":0,"total":0,"turnos_considerados":0,"turnos_realizados":0}},
+        "valor_acordado_centavos":10000,"estado":"confirmada","verificacao":"pendente","pode_avaliar":false,"$campoGravado":"2026-11-02T03:10:00Z"}]"""
+
+    private suspend fun reenviarTarde(servidor: ServicoTurnos) = SincronizadorDeAcoes(
+        fila, { conta },
+        mapOf(
+            TipoAcaoPendente.CHECKIN to { a -> servidor.fazerCheckin(a.turnoId!!, a.distanciaMetros, a.instanteDoToque) },
+            TipoAcaoPendente.CHECKOUT to { a -> servidor.fazerCheckout(a.turnoId!!, a.distanciaMetros, a.instanteDoToque) },
+        ),
+        checkoutJaGravado = servidor::checkoutGravado,
+        checkinJaGravado = servidor::checkinGravado,
+    ).sincronizar()
+
+    @Test fun `saida aceita com a resposta perdida e reenviada depois do prazo nao vira aviso de recusa`() = runBlocking {
+        val vm = viewModel()
+        vm.fazerCheckout().join()
+        assertEquals(StatusCheckout.NA_FILA, vm.estado.value.checkout)
+
+        offline = false // o reenvio só sai com a rede de volta
+        reenviarTarde(servicoDoReenvioTardio("checkout_em"))
+
+        aguardar { vm.estado.value.checkout == StatusCheckout.FEITO }
+        assertEquals(StatusCheckout.FEITO, vm.estado.value.checkout)
+        assertNull(vm.estado.value.avisoCheckout)
+        assertNull(viewModel().estado.value.avisoCheckout)
+        assertTrue(fila.pendentes().isEmpty() && fila.recusadas(true).isEmpty())
+    }
+
+    @Test fun `chegada aceita com a resposta perdida e reenviada depois do prazo nao vira aviso de recusa`() = runBlocking {
+        val vm = viewModel()
+        vm.fazerCheckin().join()
+        assertEquals(StatusCheckin.NA_FILA, vm.estado.value.status)
+
+        offline = false // o reenvio só sai com a rede de volta
+        reenviarTarde(servicoDoReenvioTardio("checkin_em"))
+
+        aguardar { vm.estado.value.status != StatusCheckin.NA_FILA && vm.estado.value.status != StatusCheckin.REGISTRANDO }
+        assertNull(vm.estado.value.avisoCheckin)
+        assertNull(viewModel().estado.value.avisoCheckin)
+        assertTrue(fila.pendentes().isEmpty() && fila.recusadas(true).isEmpty())
     }
 
     @Test fun `check-in na fila libera o checkout, que tambem enfileira, e a volta da rede envia um de cada em ordem`() = runBlocking {

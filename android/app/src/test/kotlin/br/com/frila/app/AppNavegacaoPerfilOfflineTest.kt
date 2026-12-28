@@ -286,4 +286,40 @@ class AppNavegacaoPerfilOfflineTest {
         assertEquals(CasasDaConta.Indisponivel, buscarCasasDaConta(falhando(IllegalStateException("corpo não é JSON"))))
         assertEquals(CasasDaConta.Indisponivel, buscarCasasDaConta(falhando(ErroDaApi(CodigoErroAPI.DESCONHECIDO, "desconhecido", null, "x"))))
     }
+
+    @Test
+    fun online_buscarCasasDaContaPreservaTipoEReputacaoEAceitaNulos() = runBlocking {
+        val reputacao = br.com.frila.core.rede.ReputacaoDto(positivas = 4, total = 5, turnosConsiderados = 5, turnosRealizados = 6)
+        val servicoCompleto = mockk<ServicoMembros> {
+            coEvery { listarMeusEstabelecimentos() } returns listOf(
+                br.com.frila.core.rede.EstabelecimentoDaContaDto(
+                    id = "c1",
+                    nome = "Bar da Lia",
+                    papel = "administrador",
+                    tipo = "food_service",
+                    reputacao = reputacao,
+                ),
+            )
+        }
+        val completa = buscarCasasDaConta(servicoCompleto) as CasasDaConta.Primeira
+        assertEquals("food_service", completa.tipo)
+        assertEquals(br.com.frila.core.dominio.modelo.PapelMembro.ADMINISTRADOR, completa.papel)
+        assertEquals(reputacao, completa.reputacao)
+
+        val servicoMinimo = mockk<ServicoMembros> {
+            coEvery { listarMeusEstabelecimentos() } returns listOf(
+                br.com.frila.core.rede.EstabelecimentoDaContaDto(
+                    id = "c2",
+                    nome = "Casa Nova",
+                    papel = "desconhecido",
+                    tipo = null,
+                    reputacao = null,
+                ),
+            )
+        }
+        val minima = buscarCasasDaConta(servicoMinimo) as CasasDaConta.Primeira
+        assertEquals(null, minima.tipo)
+        assertEquals(null, minima.papel)
+        assertEquals(null, minima.reputacao)
+    }
 }

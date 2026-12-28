@@ -52,6 +52,7 @@ import br.com.frila.core.designsystem.tema.FrilaTipo
 import br.com.frila.core.dominio.modelo.ComprovanteCheckin
 import br.com.frila.core.dominio.modelo.TipoVerificacaoCheckin
 import br.com.frila.core.dominio.regra.enderecoNaTela
+import java.time.Instant
 
 // Componentes do redesign que só o turno usa e que ainda não existem no design system (R3).
 // Para subir ao sistema depois: CartaoDeStatusDoTurno, EscolhaBinaria e MensagemDeAcao.
@@ -65,14 +66,16 @@ internal data class SeloDoTurno(val texto: String, val estilo: EstiloDoSelo, val
 /**
  * O selo e a etapa de um turno. O toque do check-in nunca confirma a presença sozinho: só o check-in
  * verificado (pelo GPS ou confirmado pela casa) leva o turno à etapa "Presença"; o manual pendente
- * continua na etapa de antes até a casa confirmar.
+ * continua na etapa de antes até a casa confirmar. Com a saída registrada ([saida], de [horaDaSaida]), o turno já é "Concluído",
+ * sem esperar o servidor encerrá-lo (paridade com o iOS).
  */
-internal fun seloDoTurno(turno: ItemTurno, comprovanteAtual: ComprovanteCheckin?): SeloDoTurno = when (turno.estado) {
+internal fun seloDoTurno(turno: ItemTurno, comprovanteAtual: ComprovanteCheckin?, saida: Instant? = turno.checkoutEm): SeloDoTurno = when (turno.estado) {
     "cumprida" -> SeloDoTurno("Cumprido", EstiloDoSelo.CONTORNO, etapa = null)
     "cancelada" -> SeloDoTurno("Cancelado", EstiloDoSelo.ENCERRADO, etapa = null)
     "confirmada" -> {
         val tipo = (comprovanteAtual ?: turno.comprovante)?.tipoVerificacao
         when {
+            saida != null -> SeloDoTurno("Concluído", EstiloDoSelo.CONTORNO, etapa = null)
             tipo == TipoVerificacaoCheckin.GEOLOCALIZADO || tipo == TipoVerificacaoCheckin.MANUAL_CONFIRMADO ->
                 SeloDoTurno("Presença marcada", EstiloDoSelo.ANDAMENTO, etapa = 2)
             turno.aCaminhoEm != null -> SeloDoTurno("A caminho", EstiloDoSelo.ANDAMENTO, etapa = 1)

@@ -29,7 +29,10 @@ class DescartarAvatarTest {
 
     @After
     fun restaurar() {
-        bloqueados.forEach { it.setWritable(true) }
+        bloqueados.forEach {
+            it.setReadable(true)
+            it.setWritable(true)
+        }
         ApplicationProvider.getApplicationContext<android.content.Context>().filesDir.listFiles()?.forEach { it.deleteRecursively() }
     }
 
@@ -81,5 +84,45 @@ class DescartarAvatarTest {
         File(contexto.filesDir, "${CompressorDeFotoPerfil.PREFIXO_ARQUIVO_AVATAR}5.jpg").writeBytes(ByteArray(0))
 
         assertNull(CompressorDeFotoPerfil.avatarExistente(contexto))
+    }
+
+    @Test
+    fun `descartarTodosOsAvatares apaga avatares na subpasta e na raiz e devolve true`() {
+        val subpasta = File(pasta.root, CompressorDeFotoPerfil.PASTA).apply { mkdirs() }
+        val avatarNovo = File(subpasta, "${CompressorDeFotoPerfil.PREFIXO_ARQUIVO_AVATAR}novo.jpg").also { it.writeText("foto1") }
+        val avatarAntigo = File(pasta.root, "${CompressorDeFotoPerfil.PREFIXO_ARQUIVO_AVATAR}antigo.jpg").also { it.writeText("foto2") }
+        val outroArquivo = File(pasta.root, "outro.txt").also { it.writeText("manter") }
+
+        assertTrue(CompressorDeFotoPerfil.descartarTodosOsAvatares(pasta.root))
+
+        assertFalse(avatarNovo.exists())
+        assertFalse(avatarAntigo.exists())
+        assertTrue(outroArquivo.exists())
+    }
+
+    @Test
+    fun `descartarTodosOsAvatares devolve false quando a pasta existente nao pode ser enumerada`() {
+        val subpasta = File(pasta.root, CompressorDeFotoPerfil.PASTA).apply { mkdirs() }
+        val avatar = File(subpasta, "${CompressorDeFotoPerfil.PREFIXO_ARQUIVO_AVATAR}restrito.jpg").also { it.writeText("foto") }
+        subpasta.setReadable(false)
+        bloqueados += subpasta
+        assertNull("listFiles devia falhar com pasta sem leitura", subpasta.listFiles())
+
+        assertFalse(CompressorDeFotoPerfil.descartarTodosOsAvatares(pasta.root))
+
+        subpasta.setReadable(true)
+        assertTrue(avatar.exists())
+    }
+
+    @Test
+    fun `descartarTodosOsAvatares devolve false quando algum avatar nao pode ser apagado nem esvaziado`() {
+        val subpasta = File(pasta.root, CompressorDeFotoPerfil.PASTA).apply { mkdirs() }
+        val avatar = File(subpasta, "${CompressorDeFotoPerfil.PREFIXO_ARQUIVO_AVATAR}travado.jpg").also { it.writeText("foto") }
+        bloquear(avatar)
+        bloquear(subpasta)
+
+        assertFalse(CompressorDeFotoPerfil.descartarTodosOsAvatares(pasta.root))
+
+        assertEquals("foto", avatar.readText())
     }
 }

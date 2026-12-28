@@ -1,13 +1,38 @@
 package br.com.frila.core.rede
 
+import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.modelo.ResultadoCancelamento
+import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/** Corpo de `POST /functions/v1/exportar-turnos` (contrato `exportarTurnos`). */
+@Serializable
+data class ExportarTurnosRequestDto(
+    @SerialName("de") val de: String? = null,
+    @SerialName("ate") val ate: String? = null,
+    @SerialName("formato") val formato: String,
+    @SerialName("estabelecimento_id") val estabelecimentoId: String? = null,
+)
+
+/** Resultado de `POST /functions/v1/exportar-turnos`: arquivo gerado ou `204` (nenhum turno no período). */
+sealed interface ResultadoExportacaoTurnos {
+    data object SemTurnos : ResultadoExportacaoTurnos
+    data class Arquivo(val bytes: ByteArray) : ResultadoExportacaoTurnos {
+        override fun equals(other: Any?): Boolean = other is Arquivo && bytes.contentEquals(other.bytes)
+        override fun hashCode(): Int = bytes.contentHashCode()
+    }
+}
 
 /** Turnos do chamador como profissional (RF13/RF14/RF15/RN06/RN07/RN08/RN11/RN12/RN22/RNF06, UC05/UC06/UC13). */
 class ServicoTurnos(private val provedorDeCliente: () -> ClienteSupabase) {
@@ -37,6 +62,10 @@ class ServicoTurnos(private val provedorDeCliente: () -> ClienteSupabase) {
      */
     suspend fun checkoutGravado(turnoId: String): Boolean =
         listarMeusTurnos().any { it.id == turnoId && it.checkoutEm != null }
+
+    /** O mesmo para o check-in (`checkin_em`). */
+    suspend fun checkinGravado(turnoId: String): Boolean =
+        listarMeusTurnos().any { it.id == turnoId && it.checkinEm != null }
 
     /**
      * O id do turno de pé da conta na vaga [vagaId], ou `null` quando não há turno confirmado.
@@ -227,5 +256,55 @@ class ServicoTurnos(private val provedorDeCliente: () -> ClienteSupabase) {
             setBody(ReabrirPorAtrasoDto(posicaoId = posicaoId))
         }
         return cliente.corpoOuErro(resposta)
+    }
+
+    /**
+     * `POST /functions/v1/exportar-turnos` (RF22, RN09, RN17, UC13): exporta os turnos do período em CSV ou PDF.
+     * Devolve [ResultadoExportacaoTurnos.SemTurnos] para `204` (sem gerar arquivo vazio). Em `200`, valida que o
+     * `Content-Type` corresponde ao formato pedido e que o corpo não está vazio; caso contrário lança [ErroDaApi]
+     * com [CodigoErroAPI.RESPOSTA_INVALIDA]. Erros HTTP não 2xx viram [ErroDaApi] via [ClienteSupabase.erroDaResposta].
+     */
+    suspend fun exportarTurnos(
+        de: String? = null,
+        ate: String? = null,
+        formato: String,
+        estabelecimentoId: String? = null,
+    ): ResultadoExportacaoTurnos {
+        val resposta = cliente.http.post(cliente.urlFunction("exportar-turnos")) {
+            contentType(ContentType.Application.Json)
+            setBody(
+                ExportarTurnosRequestDto(
+                    de = de,
+                    ate = ate,
+                    formato = formato,
+                    estabelecimentoId = estabelecimentoId,
+                ),
+            )
+        }
+        if (resposta.status == HttpStatusCode.NoContent) {
+            return ResultadoExportacaoTurnos.SemTurnos
+        }
+        if (!resposta.status.isSuccess()) {
+            throw cliente.erroDaResposta(resposta)
+        }
+        val esperado = when (formato) {
+            "pdf" -> "application/pdf"
+            "csv" -> "text/csv"
+            else -> throw ErroDaApi(CodigoErroAPI.CAMPO_INVALIDO, "campo_invalido", "formato", "Formato de exportação inválido.")
+        }
+        val tipoRecebido = resposta.headers[HttpHeaders.ContentType]
+            ?.substringBefore(";")
+            ?.trim()
+            ?.lowercase()
+        val bytes = resposta.body<ByteArray>()
+        if (tipoRecebido != esperado || bytes.isEmpty()) {
+            throw ErroDaApi(
+                codigo = CodigoErroAPI.RESPOSTA_INVALIDA,
+                codigoOriginal = "arquivo_inesperado",
+                detalhes = tipoRecebido,
+                mensagemCrua = "Resposta inesperada ao exportar turnos.",
+            )
+        }
+        return ResultadoExportacaoTurnos.Arquivo(bytes)
     }
 }

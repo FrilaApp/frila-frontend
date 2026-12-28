@@ -250,7 +250,7 @@ class CheckinViewModel(
             if (checkinDestaContaNaFila() && guardarCheckoutNaFila(distanciaMetros, toque, pedirEnvio = true)) return
             servicoTurnos.fazerCheckout(turnoId = turnoId, distanciaMetros = distanciaMetros, registradoEm = toque.toString())
             registrarEvento(EventoDeTelemetria.CHECKOUT_CONCLUIDO, null, turnoId)
-            _estado.update { it.copy(checkout = StatusCheckout.FEITO, mensagemErroCheckout = null) }
+            _estado.update { it.copy(checkout = StatusCheckout.FEITO, checkoutEm = toque, mensagemErroCheckout = null) }
         } catch (erro: CancellationException) {
             throw erro
         } catch (erro: Exception) {
@@ -564,7 +564,7 @@ class CheckinViewModel(
                     novo = novo.copy(checkout = StatusCheckout.OCIOSO, checkoutNaFila = null, avisoCheckout = avisoDaSaida)
                 saida == null && e.checkout == StatusCheckout.NA_FILA -> {
                     saidaEnviada = true
-                    novo = novo.copy(checkout = StatusCheckout.FEITO, checkoutNaFila = null)
+                    novo = novo.copy(checkout = StatusCheckout.FEITO, checkoutEm = e.checkoutNaFila?.instante, checkoutNaFila = null)
                 }
                 saida == null && recusouSaida && e.checkout == StatusCheckout.OCIOSO && e.avisoCheckout == null ->
                     novo = novo.copy(avisoCheckout = avisoDaSaida)

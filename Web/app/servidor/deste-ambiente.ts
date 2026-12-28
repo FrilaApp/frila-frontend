@@ -58,8 +58,8 @@ export function profissionaisDaCasaLigado(): boolean {
 }
 
 /**
- * A denúncia aberta de uma vaga manda `vaga_id` (contrato 0.2.139)? Só com `VAGA_ID_NA_DENUNCIA = "ligado"` (teste): o
- * servidor que ainda não aceita o parâmetro recusa a denúncia inteira.
+ * A denúncia aberta de uma vaga manda `vaga_id` (contrato 0.2.139)? Só com `VAGA_ID_NA_DENUNCIA = "ligado"` (dev e Prod).
+ * Recusada só a vaga, a denúncia vai de novo sem ela (`profissional/moderacao.ts`).
  */
 export function vagaNaDenunciaLigada(): boolean {
   return (env as { VAGA_ID_NA_DENUNCIA?: string }).VAGA_ID_NA_DENUNCIA === "ligado";
@@ -76,6 +76,11 @@ export function pararDeProcurarLigado(): boolean {
  */
 export function valorParaCompararLigado(): boolean {
   return (env as { VALOR_PARA_COMPARAR?: string }).VALOR_PARA_COMPARAR === "ligado";
+}
+
+/** Os convites pendentes da casa e o cancelar (contrato 0.2.158)? Só com `CANCELAR_CONVITE = "ligado"` (dev). */
+export function cancelarConviteLigado(): boolean {
+  return (env as { CANCELAR_CONVITE?: string }).CANCELAR_CONVITE === "ligado";
 }
 
 /** O que a tela da própria foto de perfil usa para falar com o servidor (`profissional/foto.ts`). */

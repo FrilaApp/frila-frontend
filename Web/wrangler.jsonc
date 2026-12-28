@@ -51,7 +51,7 @@
 		// "ligado" mostra "Parar de procurar" na vaga da casa e esconde "Cancelar a vaga" com alguém de presença confirmada.
 		// Ligada também no env "producao" (testes/contratante-parar-de-procurar.test.ts confere).
 		"PARAR_DE_PROCURAR": "ligado",
-		// "ligado" manda o id da vaga na denúncia aberta de uma vaga. SÓ no dev. Ausente no env "producao"
+		// "ligado" manda o id da vaga na denúncia aberta de uma vaga. Ligada também no env "producao"
 		// (testes/denuncia-da-vaga.test.ts confere).
 		"VAGA_ID_NA_DENUNCIA": "ligado",
 		// "ligado" abre a área da equipe (/app/equipe) para quem o servidor confirmar. SÓ no dev. Ausente no env "producao"
@@ -59,7 +59,10 @@
 		"EQUIPE_AREA": "ligado",
 		// "ligado" deixa aparecer o texto "Para comparar" ao publicar vaga e escala, se o recurso `valor_sugerido` também
 		// estiver ligado no servidor. Ligada também no env "producao" (testes/valor-para-comparar.test.ts confere).
-		"VALOR_PARA_COMPARAR": "ligado"
+		"VALOR_PARA_COMPARAR": "ligado",
+		// "ligado" lista os convites pendentes em "Pessoas da casa" e deixa cancelar um. SÓ no dev. Ausente no env "producao"
+		// (testes/contratante-convites.test.ts confere).
+		"CANCELAR_CONVITE": "ligado"
 	},
 	// Obrigatórias, fora do repositório: `.dev.vars` no local, variáveis do Worker no painel.
 	"secrets": {
@@ -109,8 +112,13 @@
 				"VAGA_PUBLICA_NO_INDICE": "0",
 				// Tela "Profissionais" da casa, ligada no Prod em 24/12/2026. Para desligar: tire a linha.
 				"PROFISSIONAIS_DA_CASA": "ligado",
+				// Página de denúncia de imagem íntima ou violência contra a mulher sem ter conta, e o link no rodapé.
+				// Para desligar: tire a linha.
+				"DENUNCIA_SEM_CONTA": "ligado",
 				// "Parar de procurar" na vaga da casa, ligada no Prod em 24/12/2026. Para desligar: tire a linha.
 				"PARAR_DE_PROCURAR": "ligado",
+				// A denúncia aberta de uma vaga diz qual é a vaga. Para desligar: tire a linha.
+				"VAGA_ID_NA_DENUNCIA": "ligado",
 				// "Para comparar" ao publicar vaga e escala. Só aparece com o recurso `valor_sugerido` ligado no servidor.
 				// Para desligar: tire a linha.
 				"VALOR_PARA_COMPARAR": "ligado",

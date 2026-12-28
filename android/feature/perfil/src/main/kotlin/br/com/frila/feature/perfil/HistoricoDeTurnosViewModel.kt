@@ -110,11 +110,10 @@ class HistoricoDeTurnosViewModel(
 ) : ViewModel() {
 
     /**
-     * O PDF local é o extrato de remunerações do profissional ("Profissional: ...", coluna "Estabelecimento"), então a casa exporta
-     * só CSV. O iOS gera os dois lados pelo `/exportar-turnos`; trocar a geração local por ele é outro item (#32).
+     * A casa exporta CSV (local) e PDF (via `/functions/v1/exportar-turnos`, N9 critério 7); o profissional segue com os
+     * geradores locais já existentes.
      */
-    val formatosDisponiveis: List<FormatoExportacao> =
-        if (estabelecimentoId != null) listOf(FormatoExportacao.CSV) else FormatoExportacao.entries
+    val formatosDisponiveis: List<FormatoExportacao> = FormatoExportacao.entries
 
     companion object {
         const val PREFIXO_ARQUIVO = "frila-turnos-"
@@ -199,6 +198,30 @@ class HistoricoDeTurnosViewModel(
         viewModelScope.launch {
             _estado.update { it.copy(estado = EstadoHistorico.Carregando) }
             try {
+                val formato = _estado.value.formato
+                if (estabelecimentoId != null && formato == FormatoExportacao.PDF) {
+                    val deIso = periodo.de.atStartOfDay(FUSO_SAO_PAULO).toInstant().toString()
+                    val ateIso = periodo.ate.atTime(23, 59, 59, 999_999_000).atZone(FUSO_SAO_PAULO).toInstant().toString()
+                    val resultado = servicoTurnos.exportarTurnos(
+                        de = deIso,
+                        ate = ateIso,
+                        formato = formato.extensao,
+                        estabelecimentoId = estabelecimentoId,
+                    )
+                    when (resultado) {
+                        br.com.frila.core.rede.ResultadoExportacaoTurnos.SemTurnos -> {
+                            _estado.update { it.copy(estado = EstadoHistorico.SemTurnos, arquivoParaCompartilhar = null) }
+                        }
+                        is br.com.frila.core.rede.ResultadoExportacaoTurnos.Arquivo -> {
+                            val pasta = File(diretorioTemporario, "extratos").apply { mkdirs() }
+                            limparArquivosAntigos(pasta)
+                            val arquivo = File(pasta, nomeDoArquivo(periodo, formato)).apply { writeBytes(resultado.bytes) }
+                            _estado.update { it.copy(estado = EstadoHistorico.Ocioso, arquivoParaCompartilhar = arquivo) }
+                        }
+                    }
+                    return@launch
+                }
+
                 // Conta de contratante sem `estabelecimento_id` recebe lista vazia de `meus_turnos`: a casa lê os turnos dela pelo id.
                 val todosTurnos = estabelecimentoId?.let { servicoTurnos.listarMeusTurnosDaCasa(it) } ?: servicoTurnos.listarMeusTurnos()
                 val turnosDoPeriodo = todosTurnos.filter { turno ->
@@ -217,7 +240,6 @@ class HistoricoDeTurnosViewModel(
                 val pasta = File(diretorioTemporario, "extratos").apply { mkdirs() }
                 limparArquivosAntigos(pasta)
 
-                val formato = _estado.value.formato
                 val nomeArquivo = nomeDoArquivo(periodo, formato)
 
                 val arquivo = when (formato) {

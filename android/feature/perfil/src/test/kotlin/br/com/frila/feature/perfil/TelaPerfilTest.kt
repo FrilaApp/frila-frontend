@@ -103,6 +103,7 @@ class TelaPerfilTest {
             throw IllegalStateException("comprimirFoto não configurado neste teste")
         },
         obterAvatarSalvo: (android.content.Context) -> java.io.File? = { null },
+        removerAvatarSalvo: (android.content.Context) -> Boolean = { true },
         preferenciasNotificacao: br.com.frila.core.notificacoes.GerenciadorPreferenciasNotificacao =
             br.com.frila.core.notificacoes.GerenciadorPreferenciasNotificacaoEmMemoria(),
         /** Corpo de `minha_conta`; nulo deixa o perfil sem o serviço da conta (o profissional de sempre). */
@@ -138,6 +139,7 @@ class TelaPerfilTest {
             escopo = CoroutineScope(Dispatchers.Default),
             comprimirFoto = comprimirFoto,
             obterAvatarSalvo = obterAvatarSalvo,
+            removerAvatarSalvo = removerAvatarSalvo,
             preferenciasNotificacao = preferenciasNotificacao,
             revogarDispositivos = revogarDispositivos,
             servicoConta = respostaContaJson?.let { corpo ->
@@ -849,6 +851,91 @@ class TelaPerfilTest {
 
             rule.onNodeWithContentDescription("Foto de perfil do profissional").assertIsDisplayed()
             assertTrue(rule.onAllNodesWithContentDescription("Sem foto de perfil cadastrada").fetchSemanticsNodes().isEmpty())
+        }
+    }
+
+    @Test
+    fun removerFotoApagaFotoLocalRecemEscolhidaERestauraPlaceholderQuandoChaveLigada() {
+        runBlocking {
+            val arquivoAvatar = kotlin.io.path.createTempFile(prefix = "avatar_perfil_local_", suffix = ".jpg").toFile()
+            android.graphics.Bitmap.createBitmap(10, 10, android.graphics.Bitmap.Config.ARGB_8888)
+                .compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, arquivoAvatar.outputStream())
+            var avatarAtual: java.io.File? = null
+            var apagou = 0
+
+            val viewModel = criarViewModel(
+                comprimirFoto = { _, _ ->
+                    avatarAtual = arquivoAvatar
+                    arquivoAvatar
+                },
+                obterAvatarSalvo = { avatarAtual },
+                removerAvatarSalvo = {
+                    apagou++
+                    arquivoAvatar.delete()
+                    avatarAtual = null
+                    true
+                },
+            )
+            viewModel.carregar().join()
+
+            rule.setContent {
+                FrilaTheme {
+                    TelaPerfil(
+                        viewModel = viewModel,
+                        aoDeslogar = {},
+                        aoAbrirExclusaoDeConta = {},
+                        fotoDePerfilHabilitada = true,
+                    )
+                }
+            }
+            rule.waitForIdle()
+
+            viewModel.selecionarFoto(mockk(relaxed = true), mockk(relaxed = true)).join()
+            rule.waitUntil(5_000) {
+                rule.onAllNodesWithTag("remover-foto-local-perfil").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            rule.onNodeWithContentDescription("Foto de perfil do profissional").assertIsDisplayed()
+            rule.onNodeWithTag("remover-foto-local-perfil").assertIsDisplayed().performClick()
+
+            rule.waitUntil(5_000) {
+                rule.onAllNodesWithContentDescription("Sem foto de perfil cadastrada").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(1, apagou)
+            assertFalse(arquivoAvatar.exists())
+            assertTrue(rule.onAllNodesWithTag("remover-foto-local-perfil").fetchSemanticsNodes().isEmpty())
+        }
+    }
+
+    @Test
+    fun comChaveDeFotoDesligadaLinkRemoverFotoNaoApareceMesmoComFotoLocal() {
+        runBlocking {
+            val arquivoAvatar = kotlin.io.path.createTempFile(prefix = "avatar_perfil_off_", suffix = ".jpg").toFile()
+            android.graphics.Bitmap.createBitmap(10, 10, android.graphics.Bitmap.Config.ARGB_8888)
+                .compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, arquivoAvatar.outputStream())
+            try {
+                val viewModel = criarViewModel(obterAvatarSalvo = { arquivoAvatar })
+                viewModel.carregar().join()
+
+                rule.setContent {
+                    FrilaTheme {
+                        TelaPerfil(
+                            viewModel = viewModel,
+                            aoDeslogar = {},
+                            aoAbrirExclusaoDeConta = {},
+                            fotoDePerfilHabilitada = false,
+                        )
+                    }
+                }
+                rule.waitUntil(5_000) {
+                    rule.onAllNodesWithContentDescription("Foto de perfil do profissional").fetchSemanticsNodes().isNotEmpty()
+                }
+
+                assertTrue(rule.onAllNodesWithTag("remover-foto-local-perfil").fetchSemanticsNodes().isEmpty())
+                assertTrue(rule.onAllNodesWithText(TextosDaFotoDePerfil.REMOVER_FOTO).fetchSemanticsNodes().isEmpty())
+            } finally {
+                arquivoAvatar.delete()
+            }
         }
     }
 
@@ -1699,6 +1786,65 @@ class TelaPerfilTest {
             assertEquals(1, saidas)
             assertEquals(0, revogacoes.get())
             assertFalse(viewModel.estado.value.revogandoDispositivos)
+        }
+    }
+
+    @Test
+    fun `conta da casa exibe tipo, acesso e reputacao quando informados`() {
+        runBlocking {
+            val viewModel = criarViewModel(respostaContaJson = contaJson("contratante"))
+            viewModel.carregar().join()
+            val resumo = ResumoDaCasa(
+                nome = "Bar da Lia",
+                tipoRotulo = "Alimentação",
+                acessoRotulo = "Administrador",
+                reputacao = br.com.frila.core.rede.ReputacaoDto(positivas = 9, total = 10, turnosConsiderados = 10, turnosRealizados = 12, taxaComparecimento = 0.9),
+            )
+
+            rule.setContent {
+                FrilaTheme {
+                    TelaPerfil(
+                        viewModel = viewModel,
+                        aoAbrirExclusaoDeConta = {},
+                        resumoDaCasa = resumo,
+                    )
+                }
+            }
+            rule.waitForIdle()
+
+            rule.onNodeWithText("Bar da Lia").assertIsDisplayed()
+            rule.onNodeWithTag("conta-casa-tipo").assertIsDisplayed()
+            rule.onNodeWithText("Tipo: Alimentação").assertIsDisplayed()
+            rule.onNodeWithTag("conta-casa-acesso").assertIsDisplayed()
+            rule.onNodeWithText("Seu acesso: Administrador").assertIsDisplayed()
+            rule.onNodeWithText("9 de 10 recomendariam de novo").assertIsDisplayed()
+            rule.onNodeWithText("Taxa de comparecimento: 90%").assertIsDisplayed()
+            rule.onNodeWithText("12 turnos realizados").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `conta da casa omite tipo e acesso nulos e mostra sem historico sem reputacao`() {
+        runBlocking {
+            val viewModel = criarViewModel(respostaContaJson = contaJson("contratante"))
+            viewModel.carregar().join()
+            val resumo = ResumoDaCasa(nome = "Casa Nova", tipoRotulo = null, acessoRotulo = null, reputacao = null)
+
+            rule.setContent {
+                FrilaTheme {
+                    TelaPerfil(
+                        viewModel = viewModel,
+                        aoAbrirExclusaoDeConta = {},
+                        resumoDaCasa = resumo,
+                    )
+                }
+            }
+            rule.waitForIdle()
+
+            rule.onNodeWithText("Casa Nova").assertIsDisplayed()
+            rule.onAllNodesWithTag("conta-casa-tipo").fetchSemanticsNodes().let { assertEquals(0, it.size) }
+            rule.onAllNodesWithTag("conta-casa-acesso").fetchSemanticsNodes().let { assertEquals(0, it.size) }
+            rule.onNodeWithText("Sem histórico de avaliações").assertIsDisplayed()
         }
     }
 }

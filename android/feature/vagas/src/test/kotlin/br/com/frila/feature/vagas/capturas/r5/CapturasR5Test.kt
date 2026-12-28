@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import br.com.frila.core.designsystem.tema.FrilaTheme
+import br.com.frila.feature.vagas.painel.DadosCopiadosDaVaga
 import br.com.frila.feature.vagas.candidatos.AcoesCandidatosDaVaga
 import br.com.frila.feature.vagas.candidatos.ConteudoCandidatosDaVaga
 import br.com.frila.feature.vagas.candidatos.EstadoCandidatosDaVaga
@@ -31,6 +32,7 @@ import br.com.frila.feature.vagas.painel.ItemMinhaVaga
 import br.com.frila.feature.vagas.painel.ListaMinhasVagas
 import br.com.frila.feature.vagas.painel.SecaoMinhasVagas
 import br.com.frila.feature.vagas.painel.TurnoDoItem
+import br.com.frila.feature.vagas.publicacao.PreviaDaVaga
 import br.com.frila.feature.vagas.publicacao.AcoesPublicarVaga
 import br.com.frila.feature.vagas.publicacao.CampoPublicacao
 import br.com.frila.feature.vagas.publicacao.ConteudoPublicarVaga
@@ -163,6 +165,28 @@ class CapturasR5Test {
         compose.setContent {
             FrilaTheme(temaEscuro = false) { ConteudoPublicarVaga(estado = estado, acoes = AcoesPublicarVaga()) }
         }
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w411dp-h1400dp-xhdpi", fontScale = 1f)
+    fun `previa da vaga em letra normal`() {
+        val estado = estadoDePublicar {
+            copy(funcaoId = "f1", valor = "140", posicoes = "2", incluiRefeicao = true, responsavelLocal = "Pessoa de teste",
+                regiaoAdministrativa = "Asa Sul", nomeDaCasa = "Casa de teste", observacoes = "Trazer avental.")
+        }
+        compose.setContent { FrilaTheme(temaEscuro = false) { PreviaDaVaga(estado = estado, aoPublicar = {}, aoVoltar = {}) } }
+        compose.capturar("publicar-previa-letra-10")
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w411dp-h2400dp-xhdpi", fontScale = 2f)
+    fun `previa da vaga em letra maxima`() {
+        val estado = estadoDePublicar {
+            copy(funcaoId = "f1", valor = "140", posicoes = "2", incluiRefeicao = true, responsavelLocal = "Pessoa de teste",
+                regiaoAdministrativa = "Asa Sul", nomeDaCasa = "Casa de teste", observacoes = "Trazer avental.")
+        }
+        compose.setContent { FrilaTheme(temaEscuro = false) { PreviaDaVaga(estado = estado, aoPublicar = {}, aoVoltar = {}) } }
+        compose.capturar("publicar-previa-letra-20")
     }
 
     @Test
@@ -376,8 +400,16 @@ class CapturasR5Test {
 
     private fun montarRepublicar(estado: EstadoRepublicarVaga) {
         compose.setContent {
-            FrilaTheme(temaEscuro = false) { ConteudoRepublicarVaga(estado, {}, {}, {}, {}) }
+            val copiados = DadosCopiadosDaVaga(selecao = true, funcao = "Garçom", valorCentavos = 16_000, local = "SQN 108, Bloco A", regiao = "Asa Norte")
+            FrilaTheme(temaEscuro = false) { ConteudoRepublicarVaga(estado, copiados, {}, {}, {}, {}) }
         }
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h1600dp-xhdpi", fontScale = 2f)
+    fun `republicar vaga em tela estreita com fonte em 200 por cento`() {
+        montarRepublicar(EstadoRepublicarVaga(inicioRepublicar, fimRepublicar))
+        compose.capturar("republicar-dados-copiados-fonte-200-claro")
     }
 
     @Test

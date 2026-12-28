@@ -8,6 +8,7 @@ export const duvidaNaCasa = {
   turno: "Veja em Turnos como ficou este turno, antes de tocar de novo.",
   equipe: "Atualize a tela e veja quem está na equipe.",
   membros: "Atualize a tela e confira as pessoas da casa, antes de convidar ou remover de novo.",
+  cancelarConvite: "Atualize a tela e veja se o convite ainda está nos pendentes.",
   chamadaSemResposta: "A chamada para {nome} ficou sem resposta.",
   chamadaMudou: "A chamada de antes para {nome} pode estar valendo, e esta é diferente: confira em Chamadas antes de enviar.",
   abrirChamadas: "Abrir Chamadas em outra aba",

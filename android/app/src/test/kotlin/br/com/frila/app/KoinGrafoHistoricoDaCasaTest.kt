@@ -96,11 +96,11 @@ class KoinGrafoHistoricoDaCasaTest : KoinTest {
     }
 
     @Test
-    fun `com o id da casa o grafo le meus_turnos pelo estabelecimento_id e so oferece CSV`() = runBlocking {
+    fun `com o id da casa o grafo oferece CSV e PDF e le meus_turnos pelo estabelecimento_id no CSV`() = runBlocking {
         val vm = get<HistoricoDeTurnosViewModel> { parametersOf("casa-1") }.also { viewModels += it }
         val pasta = Files.createTempDirectory("hist-casa").toFile()
         try {
-            vm.escolher(FormatoExportacao.PDF)
+            vm.escolher(FormatoExportacao.CSV)
             vm.exportar(pasta)
             // `exportar` lança em viewModelScope e a rede simulada responde em outra thread: aguarda o término via StateFlow.
             withTimeout(5_000) {
@@ -109,7 +109,7 @@ class KoinGrafoHistoricoDaCasaTest : KoinTest {
                 }
             }
 
-            assertEquals(listOf(FormatoExportacao.CSV), vm.formatosDisponiveis)
+            assertEquals(listOf(FormatoExportacao.CSV, FormatoExportacao.PDF), vm.formatosDisponiveis)
             assertTrue(consultas.any { it.contains("meus_turnos") && it.contains("estabelecimento_id=casa-1") }, "esperava estabelecimento_id=casa-1 em $consultas")
             assertTrue(vm.estado.value.arquivoParaCompartilhar?.name?.endsWith(".csv") == true)
         } finally {

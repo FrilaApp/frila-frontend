@@ -3,7 +3,16 @@ package br.com.frila.app
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -16,14 +25,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -48,10 +58,12 @@ import br.com.frila.core.dominio.regra.AtualizacaoAutomatica
 import br.com.frila.core.dominio.regra.ListaAtualizavel
 import br.com.frila.core.designsystem.componentes.AvisoFrila
 import br.com.frila.core.designsystem.componentes.TomAviso
+import br.com.frila.core.dominio.modelo.PapelMembro
 import br.com.frila.core.dominio.modelo.TipoDeAlvo
 import br.com.frila.core.dominio.regra.instanteDoServidor
 import br.com.frila.core.rede.ClienteSupabase
 import br.com.frila.core.rede.MonitorDeConectividade
+import br.com.frila.core.rede.ServicoConta
 import br.com.frila.core.rede.ServicoMembros
 import br.com.frila.core.rede.ServicoVagas
 import br.com.frila.core.rede.StatusConectividade
@@ -114,6 +126,7 @@ import br.com.frila.feature.vagas.escala.TextosEscala
 import br.com.frila.feature.vagas.painel.CancelarVagaViewModel
 import br.com.frila.feature.vagas.painel.ItemMinhaVaga
 import br.com.frila.feature.vagas.painel.ListaMinhasVagas
+import br.com.frila.feature.vagas.painel.DadosCopiadosDaVaga
 import br.com.frila.feature.vagas.painel.MinhasVagasViewModel
 import br.com.frila.feature.vagas.painel.RepublicarPosicoesRestantesViewModel
 import br.com.frila.feature.vagas.painel.RepublicarVagaViewModel
@@ -130,13 +143,17 @@ import br.com.frila.feature.equipe.casa.TrocarDeCasaViewModel
 import br.com.frila.feature.equipe.TelaEquipeDeConfianca
 import br.com.frila.feature.estabelecimento.CadastroEstabelecimentoViewModel
 import br.com.frila.feature.estabelecimento.TelaCadastroEstabelecimento
+import br.com.frila.feature.estabelecimento.TipoEstabelecimento
 import br.com.frila.feature.perfil.AtalhoDaConta
+import br.com.frila.feature.perfil.ResumoDaCasa
 import br.com.frila.feature.perfil.EnderecosOficiais
+import br.com.frila.feature.perfil.ExportarDadosViewModel
 import br.com.frila.feature.perfil.ApresentacaoERegioesViewModel
 import br.com.frila.feature.perfil.PontoBaseViewModel
 import br.com.frila.feature.perfil.StatusPerfil
 import br.com.frila.feature.perfil.FuncoesEHorariosViewModel
 import br.com.frila.feature.perfil.HistoricoDeTurnosViewModel
+import br.com.frila.feature.perfil.ItemExportarDados
 import br.com.frila.feature.perfil.PorQueReceboVagasViewModel
 import br.com.frila.feature.perfil.FotoDePerfilViewModel
 import br.com.frila.feature.perfil.PerfilViewModel
@@ -238,7 +255,8 @@ object Rotas {
 
     // Lote 2 do Android (L2-8).
     const val CANCELAR_VAGA = "cancelar_vaga/{vagaId}?inicioDaVaga={inicioDaVaga}&podeParar={podeParar}"
-    const val REPUBLICAR_VAGA = "republicar_vaga/{vagaId}?selecao={selecao}&duracaoMin={duracaoMin}"
+    const val REPUBLICAR_VAGA =
+        "republicar_vaga/{vagaId}?selecao={selecao}&duracaoMin={duracaoMin}&funcao={funcao}&valor={valor}&local={local}&regiao={regiao}"
     const val MINHAS_CANDIDATURAS = "minhas_candidaturas"
     const val BLOQUEIOS = "bloqueios"
     const val CONTESTAR_DESPACHO = "contestar_despacho"
@@ -354,8 +372,10 @@ object Rotas {
     const val PARAR_DE_PROCURAR = "parar_de_procurar"
 
     /** `duracaoMin` é a duração da vaga de origem, em minutos: o novo horário sugerido a mantém. */
-    fun republicarVaga(vagaId: String, selecao: Boolean, duracaoMin: Long) =
-        "republicar_vaga/${Uri.encode(vagaId)}?selecao=$selecao&duracaoMin=$duracaoMin"
+    fun republicarVaga(vagaId: String, duracaoMin: Long, copiados: DadosCopiadosDaVaga) =
+        "republicar_vaga/${Uri.encode(vagaId)}?selecao=${copiados.selecao}&duracaoMin=$duracaoMin" +
+            "&funcao=${Uri.encode(copiados.funcao)}&valor=${copiados.valorCentavos}" +
+            "&local=${Uri.encode(copiados.local)}&regiao=${Uri.encode(copiados.regiao)}"
 
     fun publicarVaga(estabelecimentoId: String) = "publicar_vaga/${Uri.encode(estabelecimentoId)}"
 
@@ -684,13 +704,11 @@ fun AppNavegacao(
     val documentoLiberado = conferirDocumentoDaRota(loginDocumentoAtivo, guardaDocumento, navController,
         armazenamentoDeSessao, statusConectividade)
     androidx.compose.runtime.CompositionLocalProvider(LocalDocumentoLiberado provides documentoLiberado) {
-    Column(modifier = Modifier.fillMaxSize()) {
-    Box(
-        modifier = Modifier
-            .weight(1f)
-            .fillMaxWidth()
-            // Com a barra de abas embaixo, é ela que recua para a barra de navegação do sistema: a tela não recua de novo.
-            .then(if (comBarraDaRaiz) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier),
+    Column(modifier = Modifier.fillMaxSize().background(br.com.frila.core.designsystem.tema.FrilaTema.cores.fundo)) {
+    FaixaEConteudo(
+        status = statusConectividade,
+        // Com a barra de abas embaixo, é ela que recua para a barra de navegação do sistema: a tela não recua de novo.
+        modifier = if (comBarraDaRaiz) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier,
     ) {
         if (!documentoLiberado) androidx.compose.material3.Text("Conferindo sua conta…", modifier = Modifier.align(Alignment.Center))
         NavHost(navController = navController, startDestination = destinoInicial) {
@@ -1654,6 +1672,18 @@ fun AppNavegacao(
                     TelaPerfil(
                         viewModel = viewModel,
                         atalhosExtras = atalhosDaConta,
+                        resumoDaCasa = primeiraCasa?.let { casa ->
+                            ResumoDaCasa(
+                                nome = casa.nome,
+                                tipoRotulo = TipoEstabelecimento.entries.firstOrNull { it.chave == casa.tipo }?.rotulo,
+                                acessoRotulo = when (casa.papel) {
+                                    PapelMembro.ADMINISTRADOR -> "Administrador"
+                                    PapelMembro.OPERADOR -> "Operador"
+                                    null -> null
+                                },
+                                reputacao = casa.reputacao,
+                            )
+                        },
                         manterAtalhosDeContratanteNoErro = primeiraCasa != null,
                         atalhosIndisponiveis = casas == CasasDaConta.Indisponivel,
                         aoTentarNovamente = recarregarPerfilECasas,
@@ -1715,6 +1745,7 @@ fun AppNavegacao(
                         } else {
                             null
                         },
+                        fotoDePerfilHabilitada = fotoDePerfilHabilitada,
                         // O ponto base é do profissional (mesma regra de `casas`). Sem chave: sem ele a lista de vagas não abre.
                         aoAbrirPontoBase = if (casas == CasasDaConta.Desconhecidas) {
                             { navController.navigate(Rotas.PONTO_BASE) }
@@ -1886,7 +1917,12 @@ fun AppNavegacao(
                     }
                 }
                 val viewModel: ContaSuspensaViewModel = koinViewModel(parameters = { parametersOf(aoReativar) })
+                val koin = getKoin()
+                val exportacao = androidx.lifecycle.viewmodel.compose.viewModel {
+                    ExportarDadosViewModel(exportarMeusDados = { koin.get<ServicoConta>().exportarMeusDados() })
+                }
                 TelaContaSuspensaComContestacao(
+                    itemExportarDados = { ItemExportarDados(exportacao) },
                     viewModel = viewModel,
                     emailSuporte = EnderecosOficiais.padrao.emailSuporte,
                     aoContatarSuporte = { email ->
@@ -2127,7 +2163,8 @@ fun AppNavegacao(
                         aoVoltar = if (papelDaRaiz is PapelDaRaiz.Contratante) null else ({ navController.popBackStack() }),
                         aoCancelarVaga = { item -> navController.navigate(Rotas.cancelarVaga(item.id, item.inicio, item.podePararDeProcurar)) },
                         aoRepublicarVaga = { item ->
-                            navController.navigate(Rotas.republicarVaga(item.id, item.selecao, duracaoDaVagaEmMinutos(item.inicio, item.fim)))
+                            val copiados = DadosCopiadosDaVaga(item.selecao, item.funcao, item.valorCentavos, item.local, item.regiaoAdministrativa)
+                            navController.navigate(Rotas.republicarVaga(item.id, duracaoDaVagaEmMinutos(item.inicio, item.fim), copiados))
                         },
                         aoRepublicarPosicoesRestantes = { item -> restantesDe = item },
                         aoVerCandidatos = { vagaId, posicoesAbertas, inicioDaVaga ->
@@ -2147,6 +2184,13 @@ fun AppNavegacao(
                         },
                         aoAcompanharTurno = { vagaId, posicaoId ->
                             navController.navigate(Rotas.turnoDoContratante(estabelecimentoId, vagaId, posicaoId))
+                        },
+                        aoAbrirAjustesDeNotificacao = {
+                            abrirForaDoApp(
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, contextoDaNavegacao.packageName),
+                                AvisoDeAberturaExterna.semAjustesDeNotificacao,
+                            )
                         },
                     )
                     restantesDe?.let { item ->
@@ -2190,6 +2234,10 @@ fun AppNavegacao(
                     navArgument("vagaId") { type = NavType.StringType },
                     navArgument("selecao") { type = NavType.StringType; defaultValue = "false" },
                     navArgument("duracaoMin") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("funcao") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("valor") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("local") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("regiao") { type = NavType.StringType; defaultValue = "" },
                 ),
             ) { entrada ->
                 RotaProtegida(guardaBiometrico) {
@@ -2199,7 +2247,14 @@ fun AppNavegacao(
                         entrada.arguments?.getString("duracaoMin")?.toLongOrNull() ?: RepublicarVagaViewModel.DURACAO_MINIMA.toMinutes(),
                     )
                     val viewModel: RepublicarVagaViewModel = koinViewModel(parameters = { parametersOf(vagaId, selecao, duracao) })
-                    TelaRepublicarVaga(viewModel = viewModel, aoFechar = { navController.popBackStack() })
+                    val copiados = DadosCopiadosDaVaga(
+                        selecao = selecao,
+                        funcao = entrada.arguments?.getString("funcao").orEmpty(),
+                        valorCentavos = entrada.arguments?.getString("valor")?.toLongOrNull() ?: 0,
+                        local = entrada.arguments?.getString("local").orEmpty(),
+                        regiao = entrada.arguments?.getString("regiao").orEmpty(),
+                    )
+                    TelaRepublicarVaga(viewModel = viewModel, copiados = copiados, aoFechar = { navController.popBackStack() })
                 }
             }
 
@@ -2437,12 +2492,6 @@ fun AppNavegacao(
             }
         }
 
-        // RNF01 (cartão 9Q0sJIzW): banner flutuante centralizado sobre o NavHost — nunca dentro
-        // de uma tela de feature individual (escopo explícito do cartão).
-        BannerDeConectividade(
-            status = statusConectividade,
-            modifier = Modifier.align(Alignment.TopCenter).padding(16.dp),
-        )
         if (abrindoPeloAviso) SinalDeAbrindoPeloAviso(Modifier.align(Alignment.BottomCenter))
         if (avisoNaoAbriu) {
             DialogoDeAberturaExterna(aviso = AvisoDeAberturaExterna.semRespostaAoAviso, aoFechar = { avisoNaoAbriu = false })
@@ -2556,14 +2605,46 @@ private fun vagaDaPilha(
         ?.let { feedNaPilha.encontrarVagaPorId(vagaId) }
 }
 
+/**
+ * A faixa "Sem conexão" em cima e as telas embaixo dela, sem cobrir nada. RNF01 (cartão 9Q0sJIzW): uma faixa só, do app, nunca
+ * dentro de uma tela de feature. Enquanto a faixa está à vista, inclusive abrindo ou fechando, o lugar dela nunca fica menor
+ * que a barra do sistema e a tela não recua de novo para a barra: o título anda junto com a faixa, sem salto.
+ */
+@Composable
+internal fun ColumnScope.FaixaEConteudo(status: StatusConectividade, modifier: Modifier = Modifier, conteudo: @Composable BoxScope.() -> Unit) {
+    val faixa = remember { MutableTransitionState(status == StatusConectividade.SEM_CONEXAO) }
+    faixa.targetState = status == StatusConectividade.SEM_CONEXAO
+    val aVista = faixa.currentState || faixa.targetState
+    val alto = WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
+    val alturaDaBarra = with(LocalDensity.current) { alto.getTop(this).toDp() }
+    Box(Modifier.heightIn(min = if (aVista) alturaDaBarra else 0.dp)) {
+        BannerDeConectividade(status = status, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), faixa = faixa)
+    }
+    Box(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .then(if (aVista) Modifier.consumeWindowInsets(alto) else Modifier)
+            .then(modifier),
+        content = conteudo,
+    )
+}
+
 /** Extraído para ser testável sozinho, sem montar o grafo Koin/NavHost completo. */
 @Composable
-fun BannerDeConectividade(status: StatusConectividade, modifier: Modifier = Modifier) {
-    AnimatedVisibility(
-        visible = status == StatusConectividade.SEM_CONEXAO,
-        modifier = modifier,
-    ) {
+fun BannerDeConectividade(
+    status: StatusConectividade,
+    modifier: Modifier = Modifier,
+    faixa: MutableTransitionState<Boolean> = remember { MutableTransitionState(status == StatusConectividade.SEM_CONEXAO) },
+) {
+    faixa.targetState = status == StatusConectividade.SEM_CONEXAO
+    AnimatedVisibility(visibleState = faixa) {
         AvisoFrila(
+            // O app desenha de borda a borda: a faixa fica abaixo da barra do sistema e fora do recorte da tela. As margens vão
+            // dentro da animação, para encolherem junto com a faixa.
+            modifier = Modifier
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .then(modifier),
             tom = TomAviso.ALERTA,
             mensagem = "Sem conexão com a internet. Verifique sua rede.",
         )

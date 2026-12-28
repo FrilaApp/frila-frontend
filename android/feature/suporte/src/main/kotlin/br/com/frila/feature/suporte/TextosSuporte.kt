@@ -51,11 +51,13 @@ object TextosSuporte {
             "Ele vale para a equipe de hoje do estabelecimento e, se houver, para outros estabelecimentos em que essas pessoas estejam. " +
             "Você pode desfazer quando quiser no seu perfil."
 
-    /** T13 (casa, antes de bloquear um profissional), com a regra ligada: texto exato do mesmo documento. */
+    /**
+     * T13 (casa, antes de bloquear um profissional), com a regra ligada, do mesmo documento. Quem pode desfazer não se repete
+     * aqui: [REGRA_DO_BLOQUEIO], sempre logo abaixo deste efeito, já o diz.
+     */
     const val BLOQUEIO_EFEITO_CASA =
         "Enquanto o bloqueio durar, vocês não se cruzam em novas vagas, buscas, candidaturas e chamadas. " +
-            "O bloqueio vale para todos os estabelecimentos em que você está na equipe, enquanto você estiver nela. " +
-            "Outra pessoa da equipe também pode desfazer."
+            "O bloqueio vale para todos os estabelecimentos em que você está na equipe, enquanto você estiver nela."
 
     fun efeitoBloqueio(alvoTipo: TipoDeAlvo, comRegra: Boolean): String = when {
         alvoTipo == TipoDeAlvo.ESTABELECIMENTO -> BLOQUEIO_EFEITO_ESTABELECIMENTO

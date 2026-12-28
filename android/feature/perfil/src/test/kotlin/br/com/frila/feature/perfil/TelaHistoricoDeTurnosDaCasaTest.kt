@@ -53,4 +53,12 @@ class TelaHistoricoDeTurnosDaCasaTest {
         rule.onNodeWithTag("historico-formato-csv").assertIsDisplayed()
         rule.onNodeWithTag("historico-formato-pdf").assertIsDisplayed()
     }
+
+    @Test
+    fun `com CSV e PDF disponiveis para a casa, a tela mostra as duas opcoes`() {
+        montar(listOf(FormatoExportacao.CSV, FormatoExportacao.PDF))
+
+        rule.onNodeWithTag("historico-formato-csv").assertIsDisplayed()
+        rule.onNodeWithTag("historico-formato-pdf").assertIsDisplayed()
+    }
 }

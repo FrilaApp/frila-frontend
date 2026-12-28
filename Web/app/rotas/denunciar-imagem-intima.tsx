@@ -93,6 +93,18 @@ function fraseDoErro(erros: ErrosDoAviso, campo: CampoDoAviso) {
   return t.erros[erro].replace("{n}", String(erro === "curto" ? minimo : maximo));
 }
 
+/** O protocolo fica num trecho que um toque seleciona inteiro, para copiar. */
+function Recibo({ frase, protocolo }: { frase: string; protocolo: string }) {
+  const [antes, depois] = frase.split("{protocolo}");
+  return (
+    <>
+      {antes}
+      <span className="select-all font-bold">{protocolo}</span>
+      {depois}
+    </>
+  );
+}
+
 export default function DenunciarImagemIntima({ loaderData, actionData }: Route.ComponentProps) {
   const enviando = useNavigation().state !== "idle";
   const certa = semDuvida(actionData);
@@ -111,7 +123,7 @@ export default function DenunciarImagemIntima({ loaderData, actionData }: Route.
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
-      <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
+      <h1 className="titulo-inteiro font-titulo text-3xl font-bold">{t.titulo}</h1>
       <section className="flex flex-col gap-2 rounded-cartao border border-borda bg-superficie p-4">
         <p className="font-semibold">{u.emPerigo}</p>
         <p className="flex flex-wrap gap-4">
@@ -125,8 +137,10 @@ export default function DenunciarImagemIntima({ loaderData, actionData }: Route.
         </p>
       </section>
       {recebido ? (
-        <div ref={recibo} role="status" tabIndex={-1} className="font-semibold">
-          <p>{(recebido.menor ? u.comSim.replace("{situacao} ", "") : t.recibo).replace("{protocolo}", recebido.protocolo)}</p>
+        <div ref={recibo} role="status" tabIndex={-1} autoFocus className="font-semibold">
+          <p className="break-words">
+            <Recibo frase={recebido.menor ? t.reciboComSim : t.recibo} protocolo={recebido.protocolo} />
+          </p>
         </div>
       ) : (
         <>

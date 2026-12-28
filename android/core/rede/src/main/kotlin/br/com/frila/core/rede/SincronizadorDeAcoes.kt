@@ -23,9 +23,10 @@ typealias EnvioDeAcao = suspend (AcaoPendente) -> Unit
  * ([FilaDeAcoes.geracao]: logout, troca de conta, expiração) e que a ação ainda está pendente; limpa, a passada para sem
  * enviar mais nada, porque a lista e a conta que ela leu são de uma sessão que já saiu.
  *
- * Check-out recusado com `fora_da_janela`: pelo contrato (0.2.83), o servidor recusa assim também o reenvio de um turno que
- * já tem o check-out gravado, depois de `fim + 60 min`. Só nesse caso o sincronizador pergunta a [checkoutJaGravado]; com a
- * saída gravada, a ação sai da fila como enviada (a tela mostra a saída registrada), e não como recusada. Se o servidor
+ * Check-in ou check-out recusado com `fora_da_janela`: o servidor pode recusar assim também o reenvio de um registro que já
+ * está gravado (check-out depois de `fim + 60 min`, contrato 0.2.83; check-in à espera de confirmação depois do fim). Só
+ * nesse caso o sincronizador pergunta a [checkinJaGravado] ou a [checkoutJaGravado]; com o registro gravado, a ação sai da
+ * fila como enviada (a tela mostra o registro), e não como recusada. Se o servidor
  * responder `false`, sem conferidor configurado ou sem `turnoId`, mantém a recusa. A leitura sem rede para a passada, como
  * o envio sem rede; qualquer outra falha na conferência (`ErroDaApi` de outro código ou exceção inesperada, exceto
  * `CancellationException` que propaga) mantém a ação pendente na fila (sem recusa) e a passada segue para a próxima ação,
@@ -37,6 +38,8 @@ class SincronizadorDeAcoes(
     private val envios: Map<TipoAcaoPendente, EnvioDeAcao>,
     /** O turno já tem o check-out gravado no servidor (`meus_turnos`)? Sem ela, a recusa vale como antes. */
     private val checkoutJaGravado: (suspend (turnoId: String) -> Boolean)? = null,
+    /** O mesmo para o check-in. */
+    private val checkinJaGravado: (suspend (turnoId: String) -> Boolean)? = null,
 ) {
     private val passada = Mutex()
 
@@ -67,13 +70,14 @@ class SincronizadorDeAcoes(
                     erro.codigo == SEM_REDE -> return@withLock
                     acao.tipo == TipoAcaoPendente.AVALIACAO && erro.codigo == AVALIACAO_JA_REGISTRADA ->
                         guardando { fila.remover(acao.id) }
-                    acao.tipo == TipoAcaoPendente.CHECKOUT && erro.codigo == FORA_DA_JANELA -> when (saidaGravada(acao)) {
-                        ConferenciaSaida.SEM_REDE -> return@withLock
-                        ConferenciaSaida.GRAVADA -> { guardando { fila.resolverRecusas(acao) }; guardando { fila.remover(acao.id) } }
-                        ConferenciaSaida.NAO_GRAVADA ->
-                            guardando { fila.recusar(acao, erro.codigo, antesDoInicio = erro.detalhes == "antes_do_inicio") }
-                        ConferenciaSaida.FALHA_TRANSITORIA -> Unit
-                    }
+                    (acao.tipo == TipoAcaoPendente.CHECKIN || acao.tipo == TipoAcaoPendente.CHECKOUT) && erro.codigo == FORA_DA_JANELA ->
+                        when (conferirRegistro(acao)) {
+                            Conferencia.SEM_REDE -> return@withLock
+                            Conferencia.GRAVADO -> { guardando { fila.resolverRecusas(acao) }; guardando { fila.remover(acao.id) } }
+                            Conferencia.NAO_GRAVADO ->
+                                guardando { fila.recusar(acao, erro.codigo, antesDoInicio = erro.detalhes == "antes_do_inicio") }
+                            Conferencia.FALHA_TRANSITORIA -> Unit
+                        }
                     recusaDefinitiva(erro.codigo, acao) ->
                         guardando { fila.recusar(acao, erro.codigo, presencaConfirmada = erro.detalhes == "presenca_confirmada") }
                 }
@@ -86,31 +90,32 @@ class SincronizadorDeAcoes(
 
     private inline fun guardando(bloco: () -> Unit) = try { bloco() } catch (_: IOException) { }
 
-    private enum class ConferenciaSaida {
-        GRAVADA,
-        NAO_GRAVADA,
+    private enum class Conferencia {
+        GRAVADO,
+        NAO_GRAVADO,
         SEM_REDE,
         FALHA_TRANSITORIA,
     }
 
     /**
-     * Consulta [checkoutJaGravado] quando o check-out falha com `fora_da_janela`:
-     * - [ConferenciaSaida.GRAVADA]: servidor confirmou a saída gravada (resolve e remove da fila).
-     * - [ConferenciaSaida.NAO_GRAVADA]: servidor respondeu `false`, sem conferidor configurado ou ação sem `turnoId` (recusa).
-     * - [ConferenciaSaida.SEM_REDE]: leitura falhou por falta de rede (para a passada).
-     * - [ConferenciaSaida.FALHA_TRANSITORIA]: outro `ErroDaApi` ou exceção inesperada (mantém na fila sem recusar e segue a passada).
+     * Consulta o conferidor do tipo da ação quando o registro de presença falha com `fora_da_janela`:
+     * - [Conferencia.GRAVADO]: servidor confirmou o registro gravado (resolve e remove da fila).
+     * - [Conferencia.NAO_GRAVADO]: servidor respondeu `false`, sem conferidor configurado ou ação sem `turnoId` (recusa).
+     * - [Conferencia.SEM_REDE]: leitura falhou por falta de rede (para a passada).
+     * - [Conferencia.FALHA_TRANSITORIA]: outro `ErroDaApi` ou exceção inesperada (mantém na fila sem recusar e segue a passada).
      */
-    private suspend fun saidaGravada(acao: AcaoPendente): ConferenciaSaida {
-        val conferir = checkoutJaGravado ?: return ConferenciaSaida.NAO_GRAVADA
-        val turno = acao.turnoId ?: return ConferenciaSaida.NAO_GRAVADA
+    private suspend fun conferirRegistro(acao: AcaoPendente): Conferencia {
+        val conferir = (if (acao.tipo == TipoAcaoPendente.CHECKIN) checkinJaGravado else checkoutJaGravado)
+            ?: return Conferencia.NAO_GRAVADO
+        val turno = acao.turnoId ?: return Conferencia.NAO_GRAVADO
         return try {
-            if (conferir(turno)) ConferenciaSaida.GRAVADA else ConferenciaSaida.NAO_GRAVADA
+            if (conferir(turno)) Conferencia.GRAVADO else Conferencia.NAO_GRAVADO
         } catch (erro: CancellationException) {
             throw erro
         } catch (erro: ErroDaApi) {
-            if (erro.codigo == SEM_REDE) ConferenciaSaida.SEM_REDE else ConferenciaSaida.FALHA_TRANSITORIA
+            if (erro.codigo == SEM_REDE) Conferencia.SEM_REDE else Conferencia.FALHA_TRANSITORIA
         } catch (_: Exception) {
-            ConferenciaSaida.FALHA_TRANSITORIA
+            Conferencia.FALHA_TRANSITORIA
         }
     }
 

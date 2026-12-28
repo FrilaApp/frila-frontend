@@ -361,8 +361,9 @@ val moduloRede = module {
                 TipoAcaoPendente.CANCELAMENTO_POSICAO to { a -> turnos.cancelarPosicao(checkNotNull(a.alvoId), checkNotNull(a.motivo)); Unit },
                 TipoAcaoPendente.CANCELAMENTO_VAGA to { a -> vagas.cancelarVaga(checkNotNull(a.alvoId), checkNotNull(a.motivo)); Unit },
             ),
-            // Check-out recusado com fora_da_janela pode já estar gravado (reenvio depois de fim + 60 min, contrato 0.2.83).
+            // Chegada ou saída recusada com fora_da_janela pode já estar gravada (reenvio depois do prazo, resposta perdida).
             checkoutJaGravado = turnos::checkoutGravado,
+            checkinJaGravado = turnos::checkinGravado,
         )
     }
     single { ServicoPerfil { get<GestorClienteKtor>().clienteAtual } }
@@ -697,6 +698,10 @@ internal fun moduloFeaturesCom(
             convidar = membros::convidarMembro,
             remover = membros::removerMembro,
             transferir = membros::transferirAdministracao,
+            // Só com a chave do servidor lida e ligada; sem ela, nenhum pedido novo.
+            convitesLigados = recursosGuardados()?.cancelarConvite == true,
+            listarConvites = membros::listarConvites,
+            cancelarConvite = membros::cancelarConvite,
             // A web do MESMO ambiente do app: o debug (Supabase DEV) abre a web DEV, o release abre a web Prod.
             montarLink = { token -> EnderecosOficiais.padrao.copy(origemDaWeb = OrigemDaWeb.doAmbiente()).linkDoConvite(token) },
         )
@@ -968,6 +973,16 @@ internal fun moduloFeaturesCom(
             listarMidias = midia::minhasMidias,
             pedirNovaAnaliseMidia = midia::pedirNovaAnaliseMidia,
             removerMidia = midia::removerMidia,
+            aoRemoverFotoLocal = {
+                val ctx = getOrNull<Context>()
+                if (ctx == null) {
+                    true
+                } else {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        br.com.frila.feature.perfil.CompressorDeFotoPerfil.descartarTodosOsAvatares(ctx)
+                    }
+                }
+            },
         )
     }
     /**

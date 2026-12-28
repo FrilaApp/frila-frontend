@@ -67,6 +67,8 @@ type Alca = {
   marcaDaQueda?: (envio: FormData | undefined) => object;
   /** O que entra no lugar dos dados da página quando a releitura cai. Para a tela que não pode mostrar nada antigo. */
   semDadosAntigos?: (anterior: unknown) => unknown;
+  /** Na queda da releitura, os dados de antes continuam, com o que a rota acrescentar para dizer que são de antes. */
+  marcaDaReleitura?: (anterior: unknown) => unknown;
   /** A tela lê o envio que caiu (`useUltimoEnvio`): quais campos. Sem isto, nada dele é guardado. */
   camposDaQueda?: CamposDaQueda;
 };
@@ -102,8 +104,9 @@ export async function segurarQuedaDaRede({ request }: { request: Request }, next
     if (!releitura || !mesmaPagina || rotas.some((id) => loaderData[id] === undefined)) return resultados;
     avisar(deFora ? "releitura_sem_resposta" : "releitura");
     const noLugar = (id: string) => {
-      const semDadosAntigos = alcaDe(roteador, id)?.semDadosAntigos;
-      return semDadosAntigos ? semDadosAntigos(loaderData[id]) : loaderData[id];
+      const alca = alcaDe(roteador, id);
+      const troca = alca?.semDadosAntigos ?? alca?.marcaDaReleitura;
+      return troca ? troca(loaderData[id]) : loaderData[id];
     };
     return { ...resultados, ...Object.fromEntries(rotas.map((id) => [id, { type: "data" as const, result: noLugar(id) }])) };
   }

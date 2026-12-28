@@ -101,6 +101,14 @@ import kotlin.math.roundToInt
 /** Um atalho da conta que vem de outro módulo (o app dá o rótulo, a marca de teste e para onde vai). */
 data class AtalhoDaConta(val rotulo: String, val tag: String, val aoAbrir: () -> Unit)
 
+/** Dados da casa em uso exibidos na aba Conta do contratante (paridade com `PerfisDaConta.swift` no iOS). */
+data class ResumoDaCasa(
+    val nome: String,
+    val tipoRotulo: String? = null,
+    val acessoRotulo: String? = null,
+    val reputacao: ReputacaoDto? = null,
+)
+
 @Composable
 fun TelaPerfil(
     viewModel: PerfilViewModel,
@@ -138,6 +146,8 @@ fun TelaPerfil(
     /** L1-7c: atalhos do profissional para "Apresentação e regiões" e "Foto de perfil". Nulo esconde o atalho (chaves `perfil_rico` e `foto_de_perfil`). */
     aoAbrirApresentacao: (() -> Unit)? = null,
     aoAbrirFotoDePerfil: (() -> Unit)? = null,
+    /** UdW2cdnZ: chave `foto_de_perfil` ligada. Quando desligada, o link de remoção local no bloco de avatar não aparece. */
+    fotoDePerfilHabilitada: Boolean = false,
     /** Atalho do profissional para o ponto base (tela provisória). Nulo esconde o atalho. */
     aoAbrirPontoBase: (() -> Unit)? = null,
     /** Atalho do profissional para funções e horários (Item #17 da Paridade, Lote B). Nulo esconde o atalho. */
@@ -182,6 +192,7 @@ fun TelaPerfil(
     },
     relatoriosDeFalhasAtivados: Boolean = false,
     aoAlternarRelatoriosDeFalhas: ((Boolean) -> Unit)? = null,
+    resumoDaCasa: ResumoDaCasa? = null,
 ) {
     val exportacao: ExportarDadosViewModel = androidx.lifecycle.viewmodel.compose.viewModel {
         ExportarDadosViewModel(viewModel.exportarMeusDados)
@@ -208,6 +219,7 @@ fun TelaPerfil(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 notificacoesDoSistemaAtivadas = verificarNotificacoesDoSistema(contexto)
+                viewModel.carregarAvatarSalvo(contexto)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -272,6 +284,7 @@ fun TelaPerfil(
                     modifier = Modifier.weight(1f),
                     atalhosExtras = atalhosExtras,
                     itemExportarDados = itemExportarDados,
+                    resumoDaCasa = resumoDaCasa,
                 )
             } else when (estado.status) {
                 StatusPerfil.CARREGANDO -> Carregando(Modifier.weight(1f))
@@ -304,6 +317,11 @@ fun TelaPerfil(
                     mensagemErroFoto = estado.mensagemErroFoto,
                     aoSelecionarFoto = { uri, aoConcluir ->
                         viewModel.selecionarFoto(contexto, uri).invokeOnCompletion { aoConcluir?.invoke() }
+                    },
+                    aoRemoverFoto = if (fotoDePerfilHabilitada && estado.fotoLocalPath != null && estado.statusFoto != StatusFotoPerfil.COMPRIMINDO) {
+                        { viewModel.removerFotoLocal(contexto) }
+                    } else {
+                        null
                     },
                     funcoes = estado.perfil?.funcoes.orEmpty(),
                     reputacao = estado.perfil?.reputacao,
@@ -413,6 +431,7 @@ private fun ConteudoDoPerfil(
     statusFoto: StatusFotoPerfil,
     mensagemErroFoto: String?,
     aoSelecionarFoto: (Uri, (() -> Unit)?) -> Unit,
+    aoRemoverFoto: (() -> Unit)? = null,
     funcoes: List<FuncaoDto>,
     reputacao: ReputacaoDto?,
     resumoFinanceiro: ResumoFinanceiroPerfil?,
@@ -441,6 +460,8 @@ private fun ConteudoDoPerfil(
     /** L1-7c: atalhos do profissional para "Apresentação e regiões" e "Foto de perfil". Nulo esconde o atalho (chaves `perfil_rico` e `foto_de_perfil`). */
     aoAbrirApresentacao: (() -> Unit)? = null,
     aoAbrirFotoDePerfil: (() -> Unit)? = null,
+    /** UdW2cdnZ: chave `foto_de_perfil` ligada. Quando desligada, o link de remoção local no bloco de avatar não aparece. */
+    fotoDePerfilHabilitada: Boolean = false,
     /** Atalho do profissional para o ponto base. Nulo esconde o atalho. */
     aoAbrirPontoBase: (() -> Unit)? = null,
     aoAbrirFuncoesEHorarios: (() -> Unit)? = null,
@@ -466,6 +487,7 @@ private fun ConteudoDoPerfil(
             statusFoto = statusFoto,
             mensagemErroFoto = mensagemErroFoto,
             aoSelecionarFoto = aoSelecionarFoto,
+            aoRemoverFoto = aoRemoverFoto,
         )
         // E-mail da conta com copiar; editar o contato fica de fora.
         BlocoDeContato(email = email, aoCopiar = aoCopiarContato)
@@ -538,7 +560,10 @@ private fun ConteudoDaCasa(
     relatoriosDeFalhasAtivados: Boolean = false,
     aoAlternarRelatoriosDeFalhas: ((Boolean) -> Unit)? = null,
     sairDeTodos: SairDeTodos? = null,
+    resumoDaCasa: ResumoDaCasa? = null,
 ) {
+    val cores = FrilaTema.cores
+    val titulo = resumoDaCasa?.nome?.takeIf { it.isNotBlank() } ?: nome
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -547,12 +572,33 @@ private fun ConteudoDaCasa(
         verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.grupo),
     ) {
         CartaoFrila(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = nome,
-                style = FrilaTipo.nome,
-                color = FrilaTema.cores.tinta,
-                modifier = Modifier.semantics { heading() },
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.junto)) {
+                Text(
+                    text = titulo,
+                    style = FrilaTipo.nome,
+                    color = cores.tinta,
+                    modifier = Modifier.semantics { heading() },
+                )
+                resumoDaCasa?.tipoRotulo?.takeIf { it.isNotBlank() }?.let { tipo ->
+                    Text(
+                        text = "Tipo: $tipo",
+                        style = FrilaTipo.apoio,
+                        color = cores.tintaSuave,
+                        modifier = Modifier.testTag("conta-casa-tipo"),
+                    )
+                }
+                resumoDaCasa?.acessoRotulo?.takeIf { it.isNotBlank() }?.let { acesso ->
+                    Text(
+                        text = "Seu acesso: $acesso",
+                        style = FrilaTipo.apoio,
+                        color = cores.tintaSuave,
+                        modifier = Modifier.testTag("conta-casa-acesso"),
+                    )
+                }
+            }
+        }
+        if (resumoDaCasa != null) {
+            BlocoDeReputacao(resumoDaCasa.reputacao)
         }
         BlocoDeConta(
             aoDeslogar = aoDeslogar,
@@ -666,6 +712,7 @@ private fun BlocoDeAvatar(
     statusFoto: StatusFotoPerfil,
     mensagemErroFoto: String?,
     aoSelecionarFoto: (Uri, (() -> Unit)?) -> Unit,
+    aoRemoverFoto: (() -> Unit)? = null,
 ) {
     val cores = FrilaTema.cores
     val contexto = LocalContext.current
@@ -771,6 +818,13 @@ private fun BlocoDeAvatar(
                         }
                     },
                 )
+                if (aoRemoverFoto != null) {
+                    LinkFrila(
+                        texto = TextosDaFotoDePerfil.REMOVER_FOTO,
+                        aoClicar = aoRemoverFoto,
+                        modifier = Modifier.testTag("remover-foto-local-perfil"),
+                    )
+                }
                 if (statusFoto == StatusFotoPerfil.ERRO) {
                     val textoErro = mensagemErroFoto ?: "Não foi possível processar a foto."
                     // Problema não tem cor: o erro vai escrito em tinta, e o leitor de tela o anuncia na hora.
@@ -1019,6 +1073,8 @@ private fun BlocoDeConta(
     /** L1-7c: atalhos do profissional para "Apresentação e regiões" e "Foto de perfil". Nulo esconde o atalho (chaves `perfil_rico` e `foto_de_perfil`). */
     aoAbrirApresentacao: (() -> Unit)? = null,
     aoAbrirFotoDePerfil: (() -> Unit)? = null,
+    /** UdW2cdnZ: chave `foto_de_perfil` ligada. Quando desligada, o link de remoção local no bloco de avatar não aparece. */
+    fotoDePerfilHabilitada: Boolean = false,
     /** Atalho do profissional para o ponto base. Nulo esconde o atalho. */
     aoAbrirPontoBase: (() -> Unit)? = null,
     aoAbrirFuncoesEHorarios: (() -> Unit)? = null,

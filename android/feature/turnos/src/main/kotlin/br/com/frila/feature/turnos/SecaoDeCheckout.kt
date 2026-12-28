@@ -88,7 +88,7 @@ internal fun SecaoDeCheckout(
     Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
         when {
             feito -> Text(
-                text = turno.checkoutEm?.let { TextosCheckoutECodigo.checkoutRegistrado(it, turno.checkoutDistanciaM) }
+                text = (turno.checkoutEm ?: estado.checkoutEm)?.let { TextosCheckoutECodigo.checkoutRegistrado(it, turno.checkoutDistanciaM) }
                     ?: TextosCheckoutECodigo.CHECKOUT_FEITO,
                 style = FrilaTipo.corpo,
                 color = FrilaTema.cores.tinta,
@@ -126,6 +126,13 @@ internal fun SecaoDeCheckout(
                         aoVoltar = { confirmando = false },
                     )
                 }
+            }
+            // Fora do prazo do botão não dá para repetir, mas a pessoa precisa saber que a saída foi recusada.
+            else -> {
+                if (estado.checkout == StatusCheckout.ERRO) {
+                    MensagemDeAcao(texto = estado.mensagemErroCheckout ?: TextosCheckoutECodigo.CHECKOUT_ERRO_PADRAO)
+                }
+                estado.avisoCheckout?.let { MensagemDeAcao(texto = it) }
             }
         }
     }

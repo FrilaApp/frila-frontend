@@ -122,7 +122,7 @@ class AppNavegacaoHistoricoDaCasaTest {
     }
 
     @Test
-    fun `abrir a linha leva ao historico com o id da casa e so o CSV`() {
+    fun `abrir a linha leva ao historico com o id da casa com CSV e PDF`() {
         montar(membrosDe(casa("casa-7", "administrador")), Rotas.PERFIL)
         esperarTag(ENTRADA_HISTORICO_DA_CASA)
 
@@ -130,7 +130,7 @@ class AppNavegacaoHistoricoDaCasaTest {
         esperarTag("historico-formato-csv")
 
         rule.onNodeWithTag("historico-formato-csv").assertIsDisplayed()
-        rule.onAllNodesWithTag("historico-formato-pdf").assertCountEquals(0)
+        rule.onNodeWithTag("historico-formato-pdf").assertIsDisplayed()
         assertEquals(listOf<String?>("casa-7"), idsDoHistorico)
     }
 }

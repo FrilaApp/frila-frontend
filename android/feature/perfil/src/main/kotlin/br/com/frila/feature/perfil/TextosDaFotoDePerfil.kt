@@ -55,6 +55,9 @@ object TextosDaFotoDePerfil {
     const val ERRO_RECURSO_DESLIGADO = "Fotos de perfil estão indisponíveis por enquanto. Quando voltarem, você poderá enviar a sua."
     const val ERRO_CONTA_SUSPENSA = "Sua conta está suspensa. Enquanto a suspensão durar, não é possível mudar a foto."
     const val ERRO_INDISPONIVEL_AGORA = "Não foi possível concluir agora. Tente novamente em instantes."
+    const val ERRO_REMOCAO_LOCAL_PENDENTE =
+        "A foto foi removida da sua conta, mas não conseguimos apagar a cópia salva neste aparelho. Tente novamente em instantes."
+    const val TENTAR_APAGAR_COPIA_LOCAL = "Tentar apagar cópia local"
 
     /** O motivo genérico da recusa (`motivo_recusa`, contrato 0.2.54) em texto de quem ajuda; sem motivo conhecido, o conselho geral do iOS. */
     fun motivoDaRecusa(motivo: String?): String = when (motivo) {

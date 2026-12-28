@@ -238,11 +238,11 @@ class PresencaSemLocalizacaoTest {
 
         compose.onNodeWithText(TextosCheckoutECodigo.BOTAO_CHECKOUT_SEM_LOCALIZACAO).performClick()
         compose.waitUntil(5_000) {
-            compose.onAllNodesWithText(TextosCheckoutECodigo.CHECKOUT_FEITO).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText("Check-out registrado às", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
 
         assertEquals(1, corpos.size)
         assertTrue(corpos.single()["distancia_m"] is JsonNull)
-        compose.onNodeWithText(TextosCheckoutECodigo.CHECKOUT_FEITO).assertIsDisplayed()
+        compose.onNodeWithText("Check-out registrado às", substring = true).assertIsDisplayed()
     }
 }

@@ -182,7 +182,7 @@ class AppNavegacaoEstabelecimentoVagasTest {
 
         rule.runOnIdle {
             assertEquals(
-                listOf(EstabelecimentoDaVaga("casa-1", "CLS 408, Bloco B, Loja 12", "Plano Piloto", ponto)),
+                listOf(EstabelecimentoDaVaga("casa-1", "CLS 408, Bloco B, Loja 12", "Plano Piloto", ponto, nome = "Bar da Lia")),
                 casasRecebidas,
             )
         }

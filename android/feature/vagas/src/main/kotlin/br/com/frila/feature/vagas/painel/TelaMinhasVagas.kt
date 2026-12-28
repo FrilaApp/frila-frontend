@@ -1,5 +1,6 @@
 package br.com.frila.feature.vagas.painel
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -59,6 +60,10 @@ import br.com.frila.core.designsystem.tema.FrilaTipo
 import br.com.frila.core.dominio.regra.enderecoNaTela
 import br.com.frila.feature.vagas.publicacao.formatarData
 import br.com.frila.feature.vagas.escala.TextosEscala
+import br.com.frila.feature.vagas.feed.AvisoDeNotificacoesDesligadas
+import br.com.frila.feature.vagas.feed.PermissaoDeNotificacao
+import br.com.frila.feature.vagas.feed.TextosAvisoDeNotificacoes
+import br.com.frila.feature.vagas.feed.lerPermissaoDeNotificacao
 import br.com.frila.feature.vagas.publicacao.formatarHora
 import br.com.frila.feature.vagas.publicacao.formatarReais
 import java.time.Duration
@@ -92,6 +97,9 @@ data class AcoesMinhasVagas(
     val aoPararDeProcurar: (vagaId: String) -> Unit = {},
     val aoConfirmarParada: () -> Unit = {},
     val aoDesistirDaParada: () -> Unit = {},
+    /** Abre os ajustes de notificação do app quando o aviso fixo está em estado negado (N9 critério 4). `null` esconde o aviso. */
+    val aoAbrirAjustesDeNotificacao: (() -> Unit)? = null,
+    val lerPermissaoDeNotificacao: (Context) -> PermissaoDeNotificacao = ::lerPermissaoDeNotificacao,
 )
 
 /**
@@ -114,6 +122,8 @@ fun TelaMinhasVagas(
     aoRepublicarVaga: ((ItemMinhaVaga) -> Unit)? = null,
     aoRepublicarPosicoesRestantes: ((ItemMinhaVaga) -> Unit)? = null,
     aoAcompanharChamadas: ((vagaId: String) -> Unit)? = null,
+    aoAbrirAjustesDeNotificacao: (() -> Unit)? = null,
+    lerPermissaoDeNotificacao: (Context) -> PermissaoDeNotificacao = ::lerPermissaoDeNotificacao,
 ) {
     val estado by viewModel.estado.collectAsState()
     LaunchedEffect(viewModel) { viewModel.carregar() }
@@ -137,6 +147,8 @@ fun TelaMinhasVagas(
             aoPararDeProcurar = viewModel::perguntarSeParaDeProcurar,
             aoConfirmarParada = { viewModel.confirmarPararDeProcurar() },
             aoDesistirDaParada = viewModel::desistirDePararDeProcurar,
+            aoAbrirAjustesDeNotificacao = aoAbrirAjustesDeNotificacao,
+            lerPermissaoDeNotificacao = lerPermissaoDeNotificacao,
         ),
         modifier = modifier,
     )
@@ -196,6 +208,16 @@ fun ConteudoMinhasVagas(
                 } else if (!nomeEstabelecimento.isNullOrBlank()) {
                     // Raiz: a aba já diz "Minhas vagas"; o que abre a tela é de qual casa são.
                     item { TituloDaTela(nomeEstabelecimento) }
+                }
+                acoes.aoAbrirAjustesDeNotificacao?.let { abrirAjustes ->
+                    item(key = "aviso-de-notificacoes") {
+                        AvisoDeNotificacoesDesligadas(
+                            aoAbrirAjustes = abrirAjustes,
+                            lerPermissao = acoes.lerPermissaoDeNotificacao,
+                            mensagemNegada = TextosAvisoDeNotificacoes.NEGADA_CASA,
+                            mensagemNaoPedida = TextosAvisoDeNotificacoes.NAO_PEDIDA_CASA,
+                        )
+                    }
                 }
                 if (estado.desatualizada) {
                     item { AvisoFrila(tom = TomAviso.ALERTA, mensagem = TextosMinhasVagas.DESATUALIZADA) }

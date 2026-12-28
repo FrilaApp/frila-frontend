@@ -75,6 +75,12 @@ object TextosPublicarVaga {
     /** Texto exato aprovado pelo Jurídico (pedido 22). */
     const val OBSERVACOES_AJUDA = "Ex.: o que levar e como é o serviço."
     const val PUBLICAR = "Publicar vaga"
+    const val PREVIA = "Prévia"
+    const val PREVIA_TITULO = "Prévia da vaga"
+    const val PREVIA_EXPLICACAO = "É assim que o profissional vai ver a vaga antes de ser confirmado. Nada foi publicado ainda."
+    /** A mesma frase que o servidor manda no lugar do nome a quem ainda não foi confirmado. */
+    const val PREVIA_QUEM_RECEBE = "Informado após a confirmação"
+    const val PREVIA_VOLTAR = "Voltar e corrigir"
     const val PUBLICANDO = "Publicando…"
     const val TENTAR_NOVAMENTE = "Tentar novamente"
     const val PENDENTE =

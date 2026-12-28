@@ -51,6 +51,7 @@ data class ItemMinhaVaga(
     val id: String,
     val funcao: String,
     val local: String,
+    val regiaoAdministrativa: String = "",
     /** `null` se o servidor mandou um instante ilegível. */
     val inicio: Instant?,
     val fim: Instant?,
@@ -494,6 +495,7 @@ class MinhasVagasViewModel(
             id = vaga.id,
             funcao = vaga.funcao,
             local = vaga.local,
+            regiaoAdministrativa = vaga.regiaoAdministrativa,
             inicio = inicio,
             fim = fim,
             valorCentavos = vaga.valorCentavos,

@@ -61,6 +61,10 @@ data class AcoesEquipeDaCasa(
     val aoConfirmar: () -> Unit = {},
     val aoCancelar: () -> Unit = {},
     val aoVoltar: () -> Unit = {},
+    val aoRelerConvites: () -> Unit = {},
+    val aoPedirCancelamento: (ConvitePendente) -> Unit = {},
+    val aoConfirmarCancelamento: () -> Unit = {},
+    val aoDesistirDoCancelamento: () -> Unit = {},
 )
 
 /** Liga o [EquipeDaCasaViewModel] ao [ConteudoEquipeDaCasa]. */
@@ -73,7 +77,10 @@ fun TelaEquipeDaCasa(
     modifier: Modifier = Modifier,
 ) {
     val estado by viewModel.estado.collectAsState()
-    LaunchedEffect(viewModel) { viewModel.carregar() }
+    LaunchedEffect(viewModel) {
+        viewModel.carregar()
+        viewModel.carregarConvites()
+    }
     ConteudoEquipeDaCasa(
         estado = estado,
         nomeDaCasa = nomeDaCasa,
@@ -87,6 +94,10 @@ fun TelaEquipeDaCasa(
             aoConfirmar = { viewModel.confirmar() },
             aoCancelar = viewModel::cancelarConfirmacao,
             aoVoltar = aoVoltar,
+            aoRelerConvites = { viewModel.carregarConvites() },
+            aoPedirCancelamento = viewModel::pedirCancelamento,
+            aoConfirmarCancelamento = { viewModel.confirmarCancelamento() },
+            aoDesistirDoCancelamento = viewModel::desistirDoCancelamento,
         ),
         modifier = modifier,
     )
@@ -129,12 +140,14 @@ fun ConteudoEquipeDaCasa(
                 Text(text = TextosEquipeDaCasa.SO_ADMINISTRADOR, style = FrilaTipo.corpo, color = cores.tinta)
             } else {
                 BlocoDeConvite(estado = estado, nomeDaCasa = nomeDaCasa, acoes = acoes)
+                BlocoDosPendentes(estado = estado, acoes = acoes)
                 BlocoDaLista(estado = estado, acoes = acoes)
             }
         }
     }
 
     estado.pendente?.let { pendente -> DialogoDeConfirmacao(pendente = pendente, aoConfirmar = acoes.aoConfirmar, aoCancelar = acoes.aoCancelar) }
+    estado.conviteACancelar?.let { DialogoDeCancelamento(convite = it, acoes = acoes) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -212,6 +225,90 @@ private fun BlocoDeConvite(estado: EstadoEquipeDaCasa, nomeDaCasa: String?, acoe
             }
         }
     }
+}
+
+/** Os convites que ainda podem ser aceitos, com o cancelar de cada um. Oculto, não ocupa lugar. */
+@Composable
+private fun BlocoDosPendentes(estado: EstadoEquipeDaCasa, acoes: AcoesEquipeDaCasa) {
+    val convites = estado.convites
+    if (convites == ConvitesDaEquipe.Oculto) return
+    val cores = FrilaTema.cores
+    Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.bloco)) {
+        RotuloDeGrupo(TextosEquipeDaCasa.CONVITES_PENDENTES)
+        estado.resultadoDoCancelamento?.let {
+            AvisoFrila(
+                tom = if (it.sucesso) TomAviso.SUCESSO else TomAviso.ERRO,
+                mensagem = it.texto,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        when (convites) {
+            ConvitesDaEquipe.Oculto -> Unit
+            is ConvitesDaEquipe.Erro -> EstadoErro(titulo = convites.mensagem, mensagem = null, aoTentarNovamente = acoes.aoRelerConvites)
+            is ConvitesDaEquipe.Conteudo -> {
+                if (convites.desatualizada && estado.cancelandoConvite == null) {
+                    AvisoFrila(tom = TomAviso.ALERTA, mensagem = TextosEquipeDaCasa.CONVITES_DESATUALIZADOS)
+                    BotaoSecundario(TextosEquipeDaCasa.TENTAR_NOVAMENTE, acoes.aoRelerConvites, Modifier.fillMaxWidth())
+                }
+                if (convites.convites.isEmpty() && !convites.desatualizada) {
+                Text(text = TextosEquipeDaCasa.SEM_CONVITES, style = FrilaTipo.corpo, color = cores.tintaSuave)
+            } else {
+                convites.convites.forEach { convite ->
+                    CartaoFrila(modifier = Modifier.fillMaxWidth()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.junto)) {
+                            Text(text = convite.email, style = FrilaTipo.nome, color = cores.tinta)
+                            Text(text = rotuloDoPapelOuDesconhecido(convite.papel), style = FrilaTipo.apoio, color = cores.tintaSuave)
+                            convite.criadoEm?.let {
+                                Text(text = TextosEquipeDaCasa.CONVITE_CRIADO_EM.format(formatarPrazoDoConvite(it)), style = FrilaTipo.apoio, color = cores.tintaSuave)
+                            }
+                            convite.expiraEm?.let {
+                                Text(text = TextosEquipeDaCasa.CONVITE_VALE_ATE.format(formatarPrazoDoConvite(it)), style = FrilaTipo.apoio, color = cores.tintaSuave)
+                            }
+                            BotaoSecundario(
+                                texto = TextosEquipeDaCasa.CANCELAR_CONVITE,
+                                aoClicar = { acoes.aoPedirCancelamento(convite) },
+                                habilitado = !estado.ocupado && !convites.desatualizada,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = FrilaEspacamento.item)
+                                    .semantics { contentDescription = TextosEquipeDaCasa.CANCELAR_CONVITE_DE.format(convite.email) },
+                            )
+                        }
+                    }
+                }
+                }
+            }
+        }
+    }
+}
+
+/** "Voltar" no lugar de "Cancelar": aqui a ação é cancelar um convite. */
+@Composable
+private fun DialogoDeCancelamento(convite: ConvitePendente, acoes: AcoesEquipeDaCasa) {
+    val cores = FrilaTema.cores
+    AlertDialog(
+        onDismissRequest = acoes.aoDesistirDoCancelamento,
+        containerColor = cores.superficie,
+        title = {
+            Text(
+                text = TextosEquipeDaCasa.CONFIRMAR_CANCELAMENTO,
+                style = FrilaTipo.nome,
+                color = cores.tinta,
+                modifier = Modifier.semantics { heading() },
+            )
+        },
+        text = { Text(text = TextosEquipeDaCasa.EFEITO_CANCELAMENTO.format(convite.email), style = FrilaTipo.corpo, color = cores.tinta) },
+        confirmButton = {
+            TextButton(onClick = acoes.aoConfirmarCancelamento, modifier = Modifier.heightIn(min = FrilaMetricas.alvoMinimo)) {
+                Text(TextosEquipeDaCasa.CANCELAR_CONVITE, style = FrilaTipo.rotuloSecundario, color = cores.tinta)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = acoes.aoDesistirDoCancelamento, modifier = Modifier.heightIn(min = FrilaMetricas.alvoMinimo)) {
+                Text(TextosEquipeDaCasa.VOLTAR_DO_CANCELAMENTO, style = FrilaTipo.rotuloSecundario, color = cores.tintaSuave)
+            }
+        },
+    )
 }
 
 @Composable
