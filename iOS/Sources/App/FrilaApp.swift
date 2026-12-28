@@ -207,10 +207,17 @@ struct FrilaApp: App {
             }
             let pedido = valor("-FRILA_PERMISSAO_PUSH")
             if pedido == "sistema" { return PermissaoDePushDoSistema() }
-            return PermissaoDePushSimulada(
+            let simulada = PermissaoDePushSimulada(
                 estado: pedido.flatMap(EstadoDaPermissaoDePush.init(rawValue:)) ?? .concedida,
                 resposta: valor("-FRILA_PERMISSAO_PUSH_RESPOSTA").flatMap(EstadoDaPermissaoDePush.init(rawValue:)) ?? .concedida
             )
+            // `-FRILA_PERMISSAO_PUSH_AO_SAIR negada`: a pessoa sai do app e muda a permissão nos Ajustes.
+            if let aoSair = valor("-FRILA_PERMISSAO_PUSH_AO_SAIR").flatMap(EstadoDaPermissaoDePush.init(rawValue:)) {
+                NotificationCenter.default.addObserver(
+                    forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+                ) { _ in simulada.mudarNosAjustes(para: aoSair) }
+            }
+            return simulada
         }
         #endif
         return PermissaoDePushDoSistema()

@@ -135,6 +135,84 @@ final class ContaSuspensaUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["campo-relato-contestacao"].exists)
     }
 
+    // MARK: O que a pessoa escreve não some
+
+    private let relatoDeTeste = "Texto escrito antes de sair do aplicativo"
+
+    private func abrirContestacaoEEscrever(_ extras: [String] = []) -> (app: XCUIApplication, relato: XCUIElement) {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FRILA_SCENARIO", "conta-suspensa"] + extras
+        AjudanteDeLancamentoUITests.preparar(app)
+        app.launch()
+        let contestar = app.buttons["botao-contestar-suspensao"]
+        XCTAssertTrue(contestar.waitForExistence(timeout: Espera.aparecer))
+        contestar.tap()
+        let relato = app.descendants(matching: .any)["campo-relato-contestacao"].firstMatch
+        XCTAssertTrue(relato.waitForExistence(timeout: Espera.aparecer), "o formulário abre")
+        relato.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(relato, timeout: 5))
+        relato.typeText(relatoDeTeste)
+        return (app, relato)
+    }
+
+    /// Sai para a tela de início e volta, como quem vai olhar um e-mail no meio do texto.
+    private func sairEVoltar(_ app: XCUIApplication) {
+        XCUIDevice.shared.press(.home)
+        // O tempo de o app ir para o segundo plano e de a volta redesenhar a tela.
+        Thread.sleep(forTimeInterval: 1.5)
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15))
+        Thread.sleep(forTimeInterval: 1.5)
+    }
+
+    private func conferirRelatoGuardado(_ relato: XCUIElement) {
+        XCTAssertTrue(relato.exists, "o formulário continua aberto")
+        XCTAssertEqual(relato.value as? String, relatoDeTeste, "o texto continua lá")
+    }
+
+    func testContestacaoDigitadaSobreviveASairDoAppEVoltarEEhEnviada() {
+        let (app, relato) = abrirContestacaoEEscrever()
+        sairEVoltar(app)
+        sairEVoltar(app)
+        conferirRelatoGuardado(relato)
+
+        tocarFechandoTeclado(app.buttons["botao-enviar-contestacao"], em: app)
+        XCTAssertTrue(app.descendants(matching: .any)["status-em-analise"].firstMatch.waitForExistence(timeout: Espera.aparecer),
+                      "a resposta do envio aparece")
+        XCTAssertTrue(app.descendants(matching: .any)["protocolo-contestacao"].firstMatch.exists)
+        // Um envio só: o segundo voltaria como contestação já aberta.
+        XCTAssertFalse(app.descendants(matching: .any)["aviso-contestacao-ja-aberta"].exists)
+        XCTAssertFalse(app.buttons["botao-enviar-contestacao"].exists)
+    }
+
+    func testContestacaoDigitadaSobreviveAMudancaDaPermissaoDeAviso() {
+        let (app, relato) = abrirContestacaoEEscrever(["-FRILA_PERMISSAO_PUSH_AO_SAIR", "negada"])
+        sairEVoltar(app)
+        conferirRelatoGuardado(relato)
+    }
+
+    /// Quem sai da conta não deixa o texto para quem entrar depois no mesmo aparelho.
+    func testSairDaContaNaoDeixaOTextoDaContestacaoParaAProximaEntrada() {
+        let (app, _) = abrirContestacaoEEscrever()
+        fecharTecladoPeloOk(app)
+        let sair = app.buttons["conta-suspensa-sair"]
+        for _ in 0..<8 where !sair.isHittable { app.swipeUp() }
+        sair.tap()
+        let confirmar = app.buttons["botao-confirmar-saida-dialogo"]
+        XCTAssertTrue(confirmar.waitForExistence(timeout: Espera.aparecer))
+        confirmar.tap()
+
+        entrarComSenha(app, email: "pessoa@exemplo.com")
+        let contestar = app.buttons["botao-contestar-suspensao"]
+        XCTAssertTrue(contestar.waitForExistence(timeout: Espera.aparecer), "a entrada volta à conta suspensa")
+        let relato = app.descendants(matching: .any)["campo-relato-contestacao"].firstMatch
+        XCTAssertFalse(relato.exists, "o formulário começa fechado")
+        for _ in 0..<8 where !contestar.isHittable { app.swipeDown() }
+        contestar.tap()
+        XCTAssertTrue(relato.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertNotEqual(relato.value as? String, relatoDeTeste, "o texto da entrada anterior não volta")
+    }
+
     func testContestacaoDigitadaNaoFicaSobOsBotoes() {
         let app = XCUIApplication()
         app.launchArguments = ["-FRILA_SCENARIO", "conta-suspensa"]
