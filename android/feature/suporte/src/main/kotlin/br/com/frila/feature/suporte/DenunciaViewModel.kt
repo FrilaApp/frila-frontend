@@ -402,7 +402,7 @@ class DenunciaViewModel(
                     if (!soOVinculo) throw erro
                     denunciar(corpo.copy(vagaId = null))
                 }
-                noAparelho { chavesIncertas.esquecer(resumo) }
+                noAparelho { chavesIncertas.confirmar(resumo, chave) }
                 chavesPorResumo.clear()
                 resumosIncertos.clear()
                 persistirEstadoSalvo()
