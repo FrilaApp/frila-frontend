@@ -6,13 +6,15 @@ import SwiftUI
 /// rótulo acima, as ações de risco como ação discreta no fim e sem cor de alerta).
 public struct TelaContaSuspensa: View {
     @State private var mostrarConfirmacaoDeSaida = false
-    @Bindable private var viewModel: ContaSuspensaViewModel
+    /// A tela guarda o modelo: quem a monta o cria dentro do próprio `body`, e cada redesenho (sair do app e voltar,
+    /// mudar a permissão de aviso) trazia um modelo novo, com o formulário fechado e o relato vazio.
+    @State private var viewModel: ContaSuspensaViewModel
     @State private var exportarModel: ExportarDadosViewModel
     @FocusState private var focoNoRelato: Bool
     private let api: any ApiCliente
 
     public init(viewModel: ContaSuspensaViewModel, api: any ApiCliente) {
-        self.viewModel = viewModel
+        _viewModel = State(initialValue: viewModel)
         self.api = api
         _exportarModel = State(initialValue: ExportarDadosViewModel(api: api))
     }
