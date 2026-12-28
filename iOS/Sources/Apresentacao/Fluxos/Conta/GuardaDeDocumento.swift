@@ -33,7 +33,10 @@ public struct GuardaDeDocumento: ViewModifier {
             content.accessibilityHidden(habilitada && (cobrarDocumento || modelo.suspensao != nil))
             if habilitada {
                 if let situacao = modelo.suspensao {
-                    TelaContaSuspensa(viewModel: ContaSuspensaViewModel(situacao: situacao, api: api, aoReativar: { modelo.reiniciar() }, sair: sair), api: api)
+                    let versao = modelo.versaoDaConta
+                    TelaContaSuspensa(viewModel: ContaSuspensaViewModel(
+                        situacao: situacao, api: api, contaAindaVale: { modelo.versaoDaConta == versao },
+                        aoReativar: { modelo.reiniciar() }, sair: sair), api: api)
                         // Outra conta é outra tela: o que uma pessoa escreveu não passa para a seguinte. A situação fica
                         // de fora de propósito: ela volta sem o motivo a cada retomada do app.
                         .id(contaID)

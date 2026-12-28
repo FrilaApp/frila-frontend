@@ -46,7 +46,11 @@ public final class DocumentoPendenteViewModel {
         }
     }
 
+    /// Sobe a cada reinício (saída ou troca de conta): a tela de suspensão de antes não mexe mais na guarda.
+    public private(set) var versaoDaConta = 0
+
     public func reiniciar() {
+        versaoDaConta += 1
         geracao = UUID()
         conta = nil
         ativo = false

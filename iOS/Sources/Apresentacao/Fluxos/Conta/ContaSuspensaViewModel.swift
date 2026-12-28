@@ -21,6 +21,10 @@ public final class ContaSuspensaViewModel: Identifiable {
     private let enviarContestacaoAcao: @Sendable (String) async throws -> Protocolo
     private let aoReativar: () -> Void
     private let sair: () -> Void
+    /// Se a conta desta tela ainda é a que está no aparelho: a resposta de quem saiu não reativa a de quem entrou.
+    private let contaAindaVale: @MainActor () -> Bool
+    /// Sobe a cada consulta da situação e ao começar um envio. Só a resposta do pedido mais novo vale.
+    private var geracao = 0
 
     public var motivo: String {
         situacao?.suspensao?.motivo ?? ""
@@ -53,6 +57,7 @@ public final class ContaSuspensaViewModel: Identifiable {
         enderecos: EnderecosOficiais = .padrao,
         obterSituacao: @escaping @Sendable () async throws -> SituacaoDaConta,
         enviarContestacaoAcao: @escaping @Sendable (String) async throws -> Protocolo,
+        contaAindaVale: @escaping @MainActor () -> Bool = { true },
         aoReativar: @escaping () -> Void = {},
         sair: @escaping () -> Void = {}
     ) {
@@ -62,6 +67,7 @@ public final class ContaSuspensaViewModel: Identifiable {
         self.protocolo = situacao?.suspensao?.contestacao
         self.obterSituacao = obterSituacao
         self.enviarContestacaoAcao = enviarContestacaoAcao
+        self.contaAindaVale = contaAindaVale
         self.aoReativar = aoReativar
         self.sair = sair
     }
@@ -71,6 +77,7 @@ public final class ContaSuspensaViewModel: Identifiable {
         api: any ApiCliente,
         relogio: any Relogio = RelogioDoSistema(),
         enderecos: EnderecosOficiais = .padrao,
+        contaAindaVale: @escaping @MainActor () -> Bool = { true },
         aoReativar: @escaping () -> Void = {},
         sair: @escaping () -> Void = {}
     ) {
@@ -80,20 +87,32 @@ public final class ContaSuspensaViewModel: Identifiable {
             enderecos: enderecos,
             obterSituacao: { try await api.situacaoDaConta() },
             enviarContestacaoAcao: { relato in try await api.contestarSuspensao(relato: relato) },
+            contaAindaVale: contaAindaVale,
             aoReativar: aoReativar,
             sair: sair
         )
     }
 
+    /// Verdadeiro se nenhum pedido mais novo começou e a tela que pediu continua de pé.
+    private func aindaVale(_ pedido: Int) -> Bool { pedido == geracao && !Task.isCancelled }
+
+    private func reativar() {
+        guard !contaReativada, contaAindaVale() else { return }
+        contaReativada = true
+        aoReativar()
+    }
+
     public func carregar() async {
+        geracao += 1
+        let pedido = geracao
         carregando = true
         defer { carregando = false }
         do {
             let novaSituacao = try await obterSituacao()
+            guard aindaVale(pedido) else { return }
             self.situacao = novaSituacao
             if novaSituacao.estado == .ativa {
-                contaReativada = true
-                aoReativar()
+                reativar()
                 return
             }
             if let contestacao = novaSituacao.suspensao?.contestacao {
@@ -101,12 +120,14 @@ public final class ContaSuspensaViewModel: Identifiable {
                 mostrarFormularioContestacao = false
             }
         } catch let erroApi as ErroDaApi {
+            guard aindaVale(pedido) else { return }
             if erroApi.codigo == .semRede {
                 mensagemErro = TextosContaSuspensa.erroSemRede
             } else {
                 mensagemErro = TextosContaSuspensa.erroGenerico
             }
         } catch {
+            guard aindaVale(pedido) else { return }
             mensagemErro = TextosContaSuspensa.erroGenerico
         }
     }
@@ -114,12 +135,12 @@ public final class ContaSuspensaViewModel: Identifiable {
     /// Na volta ao app: a conta pode ter sido reativada, ou a suspensão ser outra. A mesma suspensão mantém o
     /// formulário e o que a pessoa escreveu; outra descarta. Sem resposta, nada muda na tela.
     public func conferirNaVolta() async {
-        guard !enviandoContestacao, !contaReativada,
-              let nova = try? await obterSituacao(),
-              !enviandoContestacao, !contaReativada else { return }
+        guard !enviandoContestacao, !contaReativada else { return }
+        geracao += 1
+        let pedido = geracao
+        guard let nova = try? await obterSituacao(), aindaVale(pedido), !contaReativada else { return }
         if nova.estado == .ativa {
-            contaReativada = true
-            aoReativar()
+            reativar()
             return
         }
         guard let suspensao = nova.suspensao else { return }
@@ -161,6 +182,8 @@ public final class ContaSuspensaViewModel: Identifiable {
         }
         guard podeContestar else { return }
 
+        // Uma consulta pedida antes do envio não pode passar por cima do que ele trouxer.
+        geracao += 1
         enviandoContestacao = true
         mensagemErro = nil
         do {
@@ -177,8 +200,7 @@ public final class ContaSuspensaViewModel: Identifiable {
                 avisoExplicacao409 = TextosContaSuspensa.contestacaoJaExiste
                 await carregar()
             case .semSuspensaoAtiva:
-                contaReativada = true
-                aoReativar()
+                reativar()
             case .campoInvalido:
                 mensagemErro = TextosContaSuspensa.relatoMinimo
             case .campoObrigatorio:

@@ -25,7 +25,7 @@ private final class Consultas {
 @MainActor
 @Suite("Conta suspensa: resposta velha não vale")
 struct ContaSuspensaRespostaVelhaTests {
-    private static let protocolo = Protocolo(
+    nonisolated private static let protocolo = Protocolo(
         ocorrenciaID: UUID(uuidString: "11111111-2222-3333-4444-555555555555")!, tipo: .contestacao,
         criadaEm: Date(timeIntervalSince1970: 1_800_000_000),
         prazoRespostaAte: DataCivil.deSaoPaulo(Date(timeIntervalSince1970: 1_800_400_000))!)
@@ -101,6 +101,23 @@ struct ContaSuspensaRespostaVelhaTests {
         await abertura.value
 
         #expect(vm.motivo == "B")
+    }
+
+    @Test("Com a conta já trocada, a resposta da anterior não reativa nada, mesmo antes de a tarefa ser cancelada")
+    func contaTrocadaNaoReativa() async {
+        let consultas = Consultas()
+        let vm = ContaSuspensaViewModel(
+            situacao: Self.suspensa("A"),
+            obterSituacao: { try await consultas.consultar() },
+            enviarContestacaoAcao: { _ in Self.protocolo },
+            contaAindaVale: { false },
+            aoReativar: { consultas.contarReativacao() })
+        let consulta = Task { await vm.conferirNaVolta() }
+        await consultas.esperar(1)
+        consultas.responder(0, Self.ativa)
+        await consulta.value
+
+        #expect(consultas.reativacoes == 0)
     }
 
     @Test("A consulta de uma tela que já saiu não reativa nada", arguments: [false, true])

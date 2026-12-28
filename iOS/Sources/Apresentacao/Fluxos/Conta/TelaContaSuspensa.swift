@@ -12,6 +12,9 @@ public struct TelaContaSuspensa: View {
     @State private var exportarModel: ExportarDadosViewModel
     @FocusState private var focoNoRelato: Bool
     @Environment(\.scenePhase) private var fase
+    /// Quantas vezes o app voltou à frente com a tela aberta. A consulta da volta fica presa a este número: a volta
+    /// seguinte cancela a anterior, e todas caem quando a tela sai.
+    @State private var voltas = 0
     private let api: any ApiCliente
 
     public init(viewModel: ContaSuspensaViewModel, api: any ApiCliente) {
@@ -23,8 +26,11 @@ public struct TelaContaSuspensa: View {
     public var body: some View {
         conteudoDaTela
             .frilaKeyboardDismissScope()
+            .task(id: voltas) {
+                if voltas > 0 { await viewModel.conferirNaVolta() }
+            }
             .onChange(of: fase) { anterior, nova in
-                if nova == .active, anterior != .active { Task { await viewModel.conferirNaVolta() } }
+                if nova == .active, anterior != .active { voltas += 1 }
             }
             .sheet(isPresented: $mostrarConfirmacaoDeSaida) { confirmacaoDeSaida }
     }
