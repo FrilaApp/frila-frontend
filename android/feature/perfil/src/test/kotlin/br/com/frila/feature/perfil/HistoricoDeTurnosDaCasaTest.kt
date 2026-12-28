@@ -149,11 +149,11 @@ class HistoricoDeTurnosDaCasaTest {
     }
 
     @Test
-    fun `a casa so tem o CSV e escolher PDF nao muda o formato, o profissional tem os dois`() = runTest {
+    fun `casa e profissional tem CSV e PDF disponiveis`() = runTest {
         val casaVm = viewModelDaCasa()
-        assertEquals(listOf(FormatoExportacao.CSV), casaVm.formatosDisponiveis)
+        assertEquals(listOf(FormatoExportacao.CSV, FormatoExportacao.PDF), casaVm.formatosDisponiveis)
         casaVm.escolher(FormatoExportacao.PDF)
-        assertEquals(FormatoExportacao.CSV, casaVm.estado.value.formato)
+        assertEquals(FormatoExportacao.PDF, casaVm.estado.value.formato)
 
         val profissional = HistoricoDeTurnosViewModel(servicoTurnos, relogio)
         assertEquals(listOf(FormatoExportacao.CSV, FormatoExportacao.PDF), profissional.formatosDisponiveis)
@@ -162,14 +162,71 @@ class HistoricoDeTurnosDaCasaTest {
     }
 
     @Test
-    fun `o PDF do profissional nunca e gerado para a casa`() = runTest {
-        coEvery { servicoTurnos.listarMeusTurnosDaCasa(casa) } returns listOf(turno("Garcom"))
-        var geradoPdf = false
-        val vm = viewModelDaCasa(geradorPdf = { d, _, _, _, _, _ -> geradoPdf = true; File(d, "x.pdf") })
+    fun `o PDF do profissional nunca e gerado para a casa e o PDF da casa vem do servidor`() = runTest {
+        val pdfBytes = "%PDF-1.4\ncasa\n".toByteArray()
+        coEvery {
+            servicoTurnos.exportarTurnos(
+                de = "2026-10-01T03:00:00Z",
+                ate = "2026-10-04T02:59:59Z",
+                formato = "pdf",
+                estabelecimentoId = casa,
+            )
+        } returns br.com.frila.core.rede.ResultadoExportacaoTurnos.Arquivo(pdfBytes)
+        var geradoPdfLocal = false
+        val vm = viewModelDaCasa(geradorPdf = { d, _, _, _, _, _ -> geradoPdfLocal = true; File(d, "x.pdf") })
 
-        vm.escolher(FormatoExportacao.PDF)
-        exportarCsv(vm, forcarCsv = false)
+        val pasta = Files.createTempDirectory("extrato-casa-pdf").toFile()
+        try {
+            vm.escolher(FormatoExportacao.PDF)
+            vm.exportar(pasta)
+            advanceUntilIdle()
 
-        assertFalse("o PDF do profissional nao pode sair para a casa", geradoPdf)
+            assertFalse("o PDF do profissional nao pode sair para a casa", geradoPdfLocal)
+            val arquivo = vm.estado.value.arquivoParaCompartilhar!!
+            assertTrue(arquivo.name.endsWith(".pdf"))
+            assertTrue(arquivo.readBytes().contentEquals(pdfBytes))
+        } finally {
+            pasta.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `PDF da casa com 204 do servidor cai em sem turnos e nao grava arquivo`() = runTest {
+        coEvery { servicoTurnos.exportarTurnos(any(), any(), "pdf", casa) } returns br.com.frila.core.rede.ResultadoExportacaoTurnos.SemTurnos
+        val vm = viewModelDaCasa()
+
+        val pasta = Files.createTempDirectory("extrato-casa-204").toFile()
+        try {
+            vm.escolher(FormatoExportacao.PDF)
+            vm.exportar(pasta)
+            advanceUntilIdle()
+
+            assertEquals(EstadoHistorico.SemTurnos, vm.estado.value.estado)
+            assertEquals(null, vm.estado.value.arquivoParaCompartilhar)
+            assertTrue(File(pasta, "extratos").listFiles().orEmpty().isEmpty())
+        } finally {
+            pasta.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `PDF da casa com 422 intervalo_maximo_excedido mostra mensagem sem repetir`() = runTest {
+        coEvery { servicoTurnos.exportarTurnos(any(), any(), "pdf", casa) } throws
+            ErroDaApi(CodigoErroAPI.DESCONHECIDO, "intervalo_maximo_excedido", null, "x")
+        val vm = viewModelDaCasa()
+
+        val pasta = Files.createTempDirectory("extrato-casa-422").toFile()
+        try {
+            vm.escolher(FormatoExportacao.PDF)
+            vm.exportar(pasta)
+            advanceUntilIdle()
+
+            val erro = vm.estado.value.estado as EstadoHistorico.Erro
+            assertEquals(TextosHistoricoDeTurnos.INTERVALO_MAXIMO_EXCEDIDO, erro.mensagem)
+            assertFalse(erro.repetivel)
+            assertEquals(null, vm.estado.value.arquivoParaCompartilhar)
+        } finally {
+            pasta.deleteRecursively()
+        }
     }
 }

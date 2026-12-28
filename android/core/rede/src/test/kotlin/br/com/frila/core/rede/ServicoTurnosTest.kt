@@ -871,4 +871,114 @@ class ServicoTurnosTest {
 
         assertTrue(runCatching { servico.turnoConfirmadoNaVaga("22222222-2222-2222-2222-222222222222") }.isFailure)
     }
+
+    @Test
+    fun `exportarTurnos envia corpo JSON e devolve bytes do PDF quando 200 application pdf`() = runTest {
+        val pdfBytes = "%PDF-1.4\nconteudo-teste\n".toByteArray()
+        var corpoEnviado = ""
+        var urlChamada = ""
+        val servico = ServicoTurnos(
+            ClienteSupabase(
+                baseUrl = "https://frila.supabase.co",
+                apiKey = "chave-teste",
+                engine = MockEngine { pedido ->
+                    urlChamada = pedido.url.toString()
+                    corpoEnviado = when (val body = pedido.body) {
+                        is TextContent -> body.text
+                        is io.ktor.http.content.OutgoingContent.ByteArrayContent -> body.bytes().decodeToString()
+                        else -> error("Body inesperado: ${body::class}")
+                    }
+                    respond(
+                        content = pdfBytes,
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, "application/pdf; charset=binary"),
+                    )
+                },
+            ),
+        )
+
+        val resultado = servico.exportarTurnos(
+            de = "2026-10-01T03:00:00Z",
+            ate = "2026-10-04T02:59:59Z",
+            formato = "pdf",
+            estabelecimentoId = "casa-1",
+        )
+
+        assertTrue(urlChamada.endsWith("/functions/v1/exportar-turnos"))
+        assertTrue(corpoEnviado.contains("\"formato\":\"pdf\""))
+        assertTrue(corpoEnviado.contains("\"estabelecimento_id\":\"casa-1\""))
+        assertTrue(corpoEnviado.contains("\"de\":\"2026-10-01T03:00:00Z\""))
+        assertTrue(corpoEnviado.contains("\"ate\":\"2026-10-04T02:59:59Z\""))
+        assertEquals(ResultadoExportacaoTurnos.Arquivo(pdfBytes), resultado)
+    }
+
+    @Test
+    fun `exportarTurnos mapeia 204 para SemTurnos`() = runTest {
+        val servico = ServicoTurnos(
+            ClienteSupabase(
+                baseUrl = "https://frila.supabase.co",
+                apiKey = "chave-teste",
+                engine = MockEngine { respond(content = ByteArray(0), status = HttpStatusCode.NoContent) },
+            ),
+        )
+
+        val resultado = servico.exportarTurnos(formato = "pdf", estabelecimentoId = "casa-1")
+
+        assertEquals(ResultadoExportacaoTurnos.SemTurnos, resultado)
+    }
+
+    @Test
+    fun `exportarTurnos recusa 200 com Content-Type invalido ou corpo vazio`() = runTest {
+        val servicoJson = ServicoTurnos(
+            ClienteSupabase(
+                baseUrl = "https://frila.supabase.co",
+                apiKey = "chave-teste",
+                engine = MockEngine {
+                    respond(
+                        content = """{"erro":"inesperado"}""",
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                    )
+                },
+            ),
+        )
+        val erroTipo = runCatching { servicoJson.exportarTurnos(formato = "pdf", estabelecimentoId = "casa-1") }.exceptionOrNull() as ErroDaApi
+        assertEquals(br.com.frila.core.dominio.modelo.CodigoErroAPI.RESPOSTA_INVALIDA, erroTipo.codigo)
+
+        val servicoVazio = ServicoTurnos(
+            ClienteSupabase(
+                baseUrl = "https://frila.supabase.co",
+                apiKey = "chave-teste",
+                engine = MockEngine {
+                    respond(
+                        content = ByteArray(0),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, "application/pdf"),
+                    )
+                },
+            ),
+        )
+        val erroVazio = runCatching { servicoVazio.exportarTurnos(formato = "pdf", estabelecimentoId = "casa-1") }.exceptionOrNull() as ErroDaApi
+        assertEquals(br.com.frila.core.dominio.modelo.CodigoErroAPI.RESPOSTA_INVALIDA, erroVazio.codigo)
+    }
+
+    @Test
+    fun `exportarTurnos propaga 422 intervalo_maximo_excedido como ErroDaApi`() = runTest {
+        val servico = ServicoTurnos(
+            ClienteSupabase(
+                baseUrl = "https://frila.supabase.co",
+                apiKey = "chave-teste",
+                engine = MockEngine {
+                    respond(
+                        content = """{"code":"intervalo_maximo_excedido","message":"Intervalo acima de 30 dias"}""",
+                        status = HttpStatusCode.UnprocessableEntity,
+                        headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                    )
+                },
+            ),
+        )
+
+        val erro = runCatching { servico.exportarTurnos(formato = "pdf", estabelecimentoId = "casa-1") }.exceptionOrNull() as ErroDaApi
+        assertEquals("intervalo_maximo_excedido", erro.codigoOriginal)
+    }
 }
