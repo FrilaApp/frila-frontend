@@ -109,10 +109,7 @@ public struct TelaMeuTurno: View {
     private var houvePresenca: Bool { viewModel.temCheckin }
     /// "Concluído" é a saída aceita pelo servidor. A que está na fila deste aparelho ainda pode ser recusada: até lá o
     /// turno fica com o selo de antes, e a presença diz que falta enviar.
-    private var houveSaida: Bool {
-        if case .registrado = viewModel.presenca?.checkout { return true }
-        return viewModel.turno.checkout != nil
-    }
+    private var houveSaida: Bool { viewModel.saidaRegistrada }
 
     private var etapaAtual: EtapaDoTurno {
         EtapaDoTurno.atual(aCaminho: houveACaminho, presenca: houvePresenca, concluido: houveSaida)

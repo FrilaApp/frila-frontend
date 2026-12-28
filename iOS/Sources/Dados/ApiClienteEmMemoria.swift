@@ -291,9 +291,10 @@ public actor ApiClienteEmMemoria: ApiCliente {
 
     private let cenario: Cenario
     private var redeCaida = false
-    /// `-FRILA_SAIDA_NA_FILA recusa|aceita`: o primeiro check-out fica sem rede; no reenvio o servidor recusa (`true`) ou
-    /// aceita (`false`).
+    /// `-FRILA_SAIDA_NA_FILA recusa|aceita|perdida`: o primeiro check-out fica sem rede; no reenvio o servidor recusa
+    /// (`true`) ou aceita (`false`). Em `perdida`, o primeiro já foi aceito e a resposta se perdeu; o reenvio é recusado.
     private let saidaNaFilaRecusada: Bool?
+    private let respostaDaSaidaPerdida: Bool
     private var saidaJaFicouSemRede = false
     private let relogio: any Relogio
     private let envelopes: [String: EnvelopeErroAPI]
@@ -493,9 +494,11 @@ public actor ApiClienteEmMemoria: ApiCliente {
         denunciaUrgente: Bool = false,
         aceiteDoBloqueio: Bool = false,
         atrasoDaResposta: Duration? = nil,
-        saidaNaFilaRecusada: Bool? = nil
+        saidaNaFilaRecusada: Bool? = nil,
+        respostaDaSaidaPerdida: Bool = false
     ) {
         self.saidaNaFilaRecusada = saidaNaFilaRecusada
+        self.respostaDaSaidaPerdida = respostaDaSaidaPerdida
         self.atrasoDaResposta = atrasoDaResposta
         self.cenario = cenario
         self.relogio = relogio
@@ -989,9 +992,10 @@ public actor ApiClienteEmMemoria: ApiCliente {
     #if DEBUG
     /// Só em Debug (#96): o Release não lê argumentos de lançamento.
     public static func pelosArgumentos(_ argumentos: [String] = ProcessInfo.processInfo.arguments, agora: Date = Date()) -> ApiClienteEmMemoria {
-        let saidaNaFila = argumentos.firstIndex(of: "-FRILA_SAIDA_NA_FILA").flatMap { indice in
-            argumentos.indices.contains(indice + 1) ? argumentos[indice + 1] == "recusa" : nil
+        let pedidoDaSaida = argumentos.firstIndex(of: "-FRILA_SAIDA_NA_FILA").flatMap { indice in
+            argumentos.indices.contains(indice + 1) ? argumentos[indice + 1] : nil
         }
+        let saidaNaFila = pedidoDaSaida.map { $0 != "aceita" }
         var erroRepublicar: ErroDaApi?
         if let indiceErro = argumentos.firstIndex(of: "-FRILA_REPUBLICAR_RECUSA"), argumentos.indices.contains(indiceErro + 1) {
             erroRepublicar = ErroDaApi(
@@ -1040,7 +1044,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 simularFalhaTransitoriaRepublicar: falhaTransitoria,
                 denunciaUrgente: argumentos.contains("-FRILA_DENUNCIA_URGENTE"),
                 aceiteDoBloqueio: argumentos.contains("-FRILA_ACEITE_DO_BLOQUEIO"),
-                saidaNaFilaRecusada: saidaNaFila
+                saidaNaFilaRecusada: saidaNaFila,
+                respostaDaSaidaPerdida: pedidoDaSaida == "perdida"
             )
         }
         let cenariosSemSessao: Set<Cenario> = [.primeiroAcesso, .entrada, .menorDeIdade, .codigoErrado, .codigoExpirado]
@@ -1064,7 +1069,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
             aceiteDoBloqueio: argumentos.contains("-FRILA_ACEITE_DO_BLOQUEIO"),
             atrasoDaResposta: argumentos.contains("-FRILA_RESPOSTA_DE_CHAMADA_MUITO_LENTA") ? .seconds(15)
                 : argumentos.contains("-FRILA_RESPOSTA_DE_CHAMADA_LENTA") ? .seconds(5) : nil,
-            saidaNaFilaRecusada: saidaNaFila
+            saidaNaFilaRecusada: saidaNaFila,
+            respostaDaSaidaPerdida: pedidoDaSaida == "perdida"
         )
     }
     #endif
@@ -2781,6 +2787,10 @@ public actor ApiClienteEmMemoria: ApiCliente {
         if let recusada = saidaNaFilaRecusada {
             guard saidaJaFicouSemRede else {
                 saidaJaFicouSemRede = true
+                // Aceita com a resposta perdida: a saída fica gravada, mas o app não fica sabendo.
+                if respostaDaSaidaPerdida, let checkin = checkins[turnoID] {
+                    _ = gravarCheckout(checkin, turnoID: turnoID, distanciaMetros: distanciaMetros, registradoEm: registradoEm)
+                }
                 throw ErroDaApi(codigo: .semRede)
             }
             if recusada { throw ErroDaApi(codigo: .foraDaJanela) }
@@ -2793,6 +2803,11 @@ public actor ApiClienteEmMemoria: ApiCliente {
         if let gravado = checkouts[turnoID] { return gravado }
         guard let checkin = checkins[turnoID] else { throw erro("checkin_pendente") }
         try validarRegistro(distanciaMetros: distanciaMetros, registradoEm: registradoEm)
+        return gravarCheckout(checkin, turnoID: turnoID, distanciaMetros: distanciaMetros, registradoEm: registradoEm)
+    }
+
+    private func gravarCheckout(_ checkin: ResultadoRegistro, turnoID: UUID, distanciaMetros: Int?,
+                                registradoEm: Date) -> ResultadoRegistro {
         let registro = ResultadoRegistro(
             turnoID: turnoID, tipo: checkin.tipo, verificacao: checkin.verificacao,
             registradoEm: registradoEm, distanciaMetros: distanciaMetros

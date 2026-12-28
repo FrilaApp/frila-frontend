@@ -338,7 +338,30 @@ public final class MeuTurnoViewModel {
             }?.resposta
         }
         await presenca?.restaurarPendentes()
+        await descartarRecusasSuperadas()
         revisaoDaReserva += 1
+    }
+
+    /// A chegada e a saída que o servidor já tem: a do turno lido, ou a que ele acabou de aceitar aqui.
+    public var entradaRegistrada: Bool {
+        if case .registrado = presenca?.checkin { return true }
+        return turno.checkin != nil
+    }
+
+    public var saidaRegistrada: Bool {
+        if case .registrado = presenca?.checkout { return true }
+        return turno.checkout != nil
+    }
+
+    /// Aceito com a resposta perdida, o reenvio fora do prazo é recusado. Se o turno já traz o registro, a recusa não
+    /// vale: sai da tela e não volta.
+    private func descartarRecusasSuperadas() async {
+        let superadas = recusasDaFila.filter {
+            ($0.tipo == .checkin && entradaRegistrada) || ($0.tipo == .checkout && saidaRegistrada)
+        }
+        guard !superadas.isEmpty else { return }
+        recusasDaFila.removeAll { recusa in superadas.contains { $0.id == recusa.id } }
+        for recusa in superadas { try? await filaDeAcoes?.reconhecerRecusa(id: recusa.id) }
     }
 
     public func carregar() async {
