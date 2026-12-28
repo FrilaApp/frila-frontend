@@ -239,7 +239,8 @@ final class ContaSuspensaUITests: XCTestCase {
     }
 
     private func conferirDeVoltaAoApp(_ app: XCUIApplication) {
-        XCTAssertTrue(app.buttons["botao-contestar-suspensao"].waitForNonExistence(timeout: Espera.aparecer),
+        // Pela tela, e não pelo botão: com o formulário aberto o botão "Contestar" já não existe.
+        XCTAssertTrue(app.descendants(matching: .any)["tela-conta-suspensa"].waitForNonExistence(timeout: Espera.aparecer),
                       "a suspensão sai da tela")
         XCTAssertFalse(app.descendants(matching: .any)["campo-relato-contestacao"].exists)
         XCTAssertTrue(app.tabBars.buttons["Conta"].waitForExistence(timeout: Espera.aparecer), "a pessoa volta ao app")
