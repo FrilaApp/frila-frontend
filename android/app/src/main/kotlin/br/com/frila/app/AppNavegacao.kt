@@ -141,7 +141,9 @@ import br.com.frila.feature.equipe.casa.TrocarDeCasaViewModel
 import br.com.frila.feature.equipe.TelaEquipeDeConfianca
 import br.com.frila.feature.estabelecimento.CadastroEstabelecimentoViewModel
 import br.com.frila.feature.estabelecimento.TelaCadastroEstabelecimento
+import br.com.frila.feature.estabelecimento.TipoEstabelecimento
 import br.com.frila.feature.perfil.AtalhoDaConta
+import br.com.frila.feature.perfil.ResumoDaCasa
 import br.com.frila.feature.perfil.EnderecosOficiais
 import br.com.frila.feature.perfil.ApresentacaoERegioesViewModel
 import br.com.frila.feature.perfil.PontoBaseViewModel
@@ -1666,6 +1668,18 @@ fun AppNavegacao(
                     TelaPerfil(
                         viewModel = viewModel,
                         atalhosExtras = atalhosDaConta,
+                        resumoDaCasa = primeiraCasa?.let { casa ->
+                            ResumoDaCasa(
+                                nome = casa.nome,
+                                tipoRotulo = TipoEstabelecimento.entries.firstOrNull { it.chave == casa.tipo }?.rotulo,
+                                acessoRotulo = when (casa.papel) {
+                                    PapelMembro.ADMINISTRADOR -> "Administrador"
+                                    PapelMembro.OPERADOR -> "Operador"
+                                    null -> null
+                                },
+                                reputacao = casa.reputacao,
+                            )
+                        },
                         manterAtalhosDeContratanteNoErro = primeiraCasa != null,
                         atalhosIndisponiveis = casas == CasasDaConta.Indisponivel,
                         aoTentarNovamente = recarregarPerfilECasas,

@@ -27,6 +27,7 @@ import br.com.frila.core.dominio.regra.ListaAtualizavel
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.PainelDto
 import br.com.frila.core.rede.PerfilPublicoDto
+import br.com.frila.core.rede.ReputacaoDto
 import br.com.frila.core.rede.ServicoConfianca
 import br.com.frila.core.rede.ServicoMembros
 import br.com.frila.feature.chamadas.casa.TextosChamadaCasa
@@ -78,7 +79,14 @@ internal sealed interface CasasDaConta {
      * escolha, a primeira por nome. [papel] é o de quem chama nela (`null` se o servidor mandou um papel que o app não
      * conhece); [total] é quantas casas a conta tem, e só com mais de uma "Trocar de casa" faz sentido.
      */
-    data class Primeira(val id: String, val nome: String, val papel: PapelMembro? = null, val total: Int = 1) : CasasDaConta
+    data class Primeira(
+        val id: String,
+        val nome: String,
+        val papel: PapelMembro? = null,
+        val total: Int = 1,
+        val tipo: String? = null,
+        val reputacao: ReputacaoDto? = null,
+    ) : CasasDaConta
 }
 
 /**
@@ -91,7 +99,7 @@ internal suspend fun buscarCasasDaConta(servicoMembros: ServicoMembros?, preferi
     val casas = servicoMembros?.listarMeusEstabelecimentos().orEmpty()
     // A casa escolhida em "Trocar de casa" vale enquanto a conta ainda é membro dela; senão, a primeira por nome.
     (casas.firstOrNull { it.id == preferidaId } ?: casas.firstOrNull())
-        ?.let { CasasDaConta.Primeira(it.id, it.nome, PapelMembro.deChave(it.papel), casas.size) }
+        ?.let { CasasDaConta.Primeira(it.id, it.nome, PapelMembro.deChave(it.papel), casas.size, it.tipo, it.reputacao) }
         ?: if (servicoMembros == null) CasasDaConta.Desconhecidas else CasasDaConta.Nenhuma
 } catch (erro: CancellationException) {
     throw erro

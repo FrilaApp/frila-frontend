@@ -101,6 +101,14 @@ import kotlin.math.roundToInt
 /** Um atalho da conta que vem de outro módulo (o app dá o rótulo, a marca de teste e para onde vai). */
 data class AtalhoDaConta(val rotulo: String, val tag: String, val aoAbrir: () -> Unit)
 
+/** Dados da casa em uso exibidos na aba Conta do contratante (paridade com `PerfisDaConta.swift` no iOS). */
+data class ResumoDaCasa(
+    val nome: String,
+    val tipoRotulo: String? = null,
+    val acessoRotulo: String? = null,
+    val reputacao: ReputacaoDto? = null,
+)
+
 @Composable
 fun TelaPerfil(
     viewModel: PerfilViewModel,
@@ -182,6 +190,7 @@ fun TelaPerfil(
     },
     relatoriosDeFalhasAtivados: Boolean = false,
     aoAlternarRelatoriosDeFalhas: ((Boolean) -> Unit)? = null,
+    resumoDaCasa: ResumoDaCasa? = null,
 ) {
     val exportacao: ExportarDadosViewModel = androidx.lifecycle.viewmodel.compose.viewModel {
         ExportarDadosViewModel(viewModel.exportarMeusDados)
@@ -272,6 +281,7 @@ fun TelaPerfil(
                     modifier = Modifier.weight(1f),
                     atalhosExtras = atalhosExtras,
                     itemExportarDados = itemExportarDados,
+                    resumoDaCasa = resumoDaCasa,
                 )
             } else when (estado.status) {
                 StatusPerfil.CARREGANDO -> Carregando(Modifier.weight(1f))
@@ -538,7 +548,10 @@ private fun ConteudoDaCasa(
     relatoriosDeFalhasAtivados: Boolean = false,
     aoAlternarRelatoriosDeFalhas: ((Boolean) -> Unit)? = null,
     sairDeTodos: SairDeTodos? = null,
+    resumoDaCasa: ResumoDaCasa? = null,
 ) {
+    val cores = FrilaTema.cores
+    val titulo = resumoDaCasa?.nome?.takeIf { it.isNotBlank() } ?: nome
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -547,12 +560,33 @@ private fun ConteudoDaCasa(
         verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.grupo),
     ) {
         CartaoFrila(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = nome,
-                style = FrilaTipo.nome,
-                color = FrilaTema.cores.tinta,
-                modifier = Modifier.semantics { heading() },
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.junto)) {
+                Text(
+                    text = titulo,
+                    style = FrilaTipo.nome,
+                    color = cores.tinta,
+                    modifier = Modifier.semantics { heading() },
+                )
+                resumoDaCasa?.tipoRotulo?.takeIf { it.isNotBlank() }?.let { tipo ->
+                    Text(
+                        text = "Tipo: $tipo",
+                        style = FrilaTipo.apoio,
+                        color = cores.tintaSuave,
+                        modifier = Modifier.testTag("conta-casa-tipo"),
+                    )
+                }
+                resumoDaCasa?.acessoRotulo?.takeIf { it.isNotBlank() }?.let { acesso ->
+                    Text(
+                        text = "Seu acesso: $acesso",
+                        style = FrilaTipo.apoio,
+                        color = cores.tintaSuave,
+                        modifier = Modifier.testTag("conta-casa-acesso"),
+                    )
+                }
+            }
+        }
+        if (resumoDaCasa != null) {
+            BlocoDeReputacao(resumoDaCasa.reputacao)
         }
         BlocoDeConta(
             aoDeslogar = aoDeslogar,
