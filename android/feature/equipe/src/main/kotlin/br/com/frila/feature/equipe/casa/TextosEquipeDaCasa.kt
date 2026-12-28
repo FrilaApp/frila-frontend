@@ -68,6 +68,7 @@ object TextosEquipeDaCasa {
     const val CONVITES_PENDENTES = "Convites pendentes"
     const val SEM_CONVITES = "Nenhum convite pendente."
     const val ERRO_DOS_CONVITES = "Não foi possível ler os convites pendentes."
+    const val CONVITES_DESATUALIZADOS = "Não foi possível atualizar. A lista de convites pode estar desatualizada."
     const val CONVITE_CRIADO_EM = "Criado em %s"
     const val CONVITE_VALE_ATE = "Vale até %s"
     const val CANCELAR_CONVITE = "Cancelar convite"

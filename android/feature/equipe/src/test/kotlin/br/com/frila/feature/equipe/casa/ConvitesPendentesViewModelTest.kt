@@ -187,6 +187,43 @@ class ConvitesPendentesViewModelTest {
         assertEquals(TextosEquipeDaCasa.CANCELAMENTO_SEM_RESPOSTA, vmSemLista.estado.value.resultadoDoCancelamento?.texto)
     }
 
+    private fun EquipeDaCasaViewModel.lista() = estado.value.convites as ConvitesDaEquipe.Conteudo
+
+    @Test
+    fun `sem resposta e com a releitura falhando, a lista e dada como desatualizada ate uma leitura que de certo`() = runBlocking {
+        val servidor = Servidor()
+        val vm = pronto(servidor)
+        servidor.falhaDoCancelar = semResposta
+        servidor.falhaDaLista = semResposta
+
+        vm.cancelar("conv-a")
+
+        assertEquals(true, vm.lista().desatualizada)
+        assertEquals(TextosEquipeDaCasa.CANCELAMENTO_SEM_RESPOSTA, vm.estado.value.resultadoDoCancelamento?.texto)
+        vm.pedirCancelamento(vm.lista().convites.first())
+        assertNull(vm.estado.value.conviteACancelar, "na lista desatualizada não se cancela")
+        vm.carregarConvites().join()
+        assertEquals(true, vm.lista().desatualizada)
+
+        servidor.falhaDaLista = null
+        servidor.pendentes = listOf(b)
+        vm.carregarConvites().join()
+
+        assertEquals(ConvitesDaEquipe.Conteudo(vm.lista().convites, desatualizada = false), vm.lista())
+        assertEquals(listOf("conv-b"), vm.pendentes())
+    }
+
+    @Test
+    fun `convite cancelado nao fica junto do erro de e-mail vazio`() = runBlocking {
+        val vm = pronto(Servidor())
+        vm.cancelar("conv-a")
+
+        vm.gerarConvite().join()
+
+        assertEquals(TextosEquipeDaCasa.EMAIL_INVALIDO, vm.estado.value.erroDoEmail)
+        assertNull(vm.estado.value.resultadoDoCancelamento)
+    }
+
     @Test
     fun `cada recusa tem a sua mensagem, e o ja aceito rele quem faz parte`() {
         val casos = listOf(

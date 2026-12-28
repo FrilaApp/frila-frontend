@@ -67,7 +67,8 @@ data class ConvitePendente(val conviteId: String, val email: String, val papel: 
 /** Os convites pendentes na tela. [Oculto]: a tela não muda (recurso desligado, servidor sem a função, quem não administra). */
 sealed interface ConvitesDaEquipe {
     data object Oculto : ConvitesDaEquipe
-    data class Conteudo(val convites: List<ConvitePendente>) : ConvitesDaEquipe
+    /** [desatualizada]: saiu um cancelamento sem sucesso confirmado e a lista não foi relida depois; ela pode não valer mais. */
+    data class Conteudo(val convites: List<ConvitePendente>, val desatualizada: Boolean = false) : ConvitesDaEquipe
     data class Erro(val mensagem: String) : ConvitesDaEquipe
 }
 
@@ -182,7 +183,7 @@ class EquipeDaCasaViewModel(
 
     /** Abre a confirmação. Só vale para um convite que está na lista. */
     fun pedirCancelamento(convite: ConvitePendente) = _estado.update {
-        val naLista = (it.convites as? ConvitesDaEquipe.Conteudo)?.convites?.contains(convite) == true
+        val naLista = (it.convites as? ConvitesDaEquipe.Conteudo)?.let { lista -> !lista.desatualizada && convite in lista.convites } == true
         if (it.podeGerenciar && !it.ocupado && naLista) it.copy(conviteACancelar = convite) else it
     }
 
@@ -236,16 +237,18 @@ class EquipeDaCasaViewModel(
             return
         }
         val recusa = erro?.let(::recusaDoCancelamento)
+        // A lista na tela fica em dúvida até uma leitura que dê certo; enquanto a de agora corre, o cancelamento segue em voo.
         _estado.update {
             it.copy(
-                cancelandoConvite = null,
+                convites = (it.convites as? ConvitesDaEquipe.Conteudo)?.copy(desatualizada = true) ?: it.convites,
                 resultadoDoCancelamento = ResultadoDoCancelamento(recusa ?: TextosEquipeDaCasa.CANCELAMENTO_SEM_RESPOSTA, sucesso = false),
             )
         }
         carregarConvites().join()
-        // Sem resposta, mas a lista relida já não o traz: ele não está mais pendente.
-        val naLista = (_estado.value.convites as? ConvitesDaEquipe.Conteudo)?.convites
-        if (recusa == null && naLista != null && naLista.none { it.conviteId == alvo.conviteId }) {
+        _estado.update { it.copy(cancelandoConvite = null) }
+        // Sem resposta, mas a lista relida agora já não o traz: ele não está mais pendente.
+        val relida = (_estado.value.convites as? ConvitesDaEquipe.Conteudo)?.takeUnless { it.desatualizada }?.convites
+        if (recusa == null && relida != null && relida.none { it.conviteId == alvo.conviteId }) {
             _estado.update { it.copy(resultadoDoCancelamento = ResultadoDoCancelamento(TextosEquipeDaCasa.CONVITE_NAO_PENDENTE, sucesso = false)) }
         }
         if (erro?.codigoOriginal == "convite_ja_aceito") carregar(silencioso = true).join()
@@ -263,7 +266,7 @@ class EquipeDaCasaViewModel(
     }
 
     private fun ConvitesDaEquipe.sem(conviteId: String): ConvitesDaEquipe =
-        if (this is ConvitesDaEquipe.Conteudo) ConvitesDaEquipe.Conteudo(convites.filterNot { it.conviteId == conviteId }) else this
+        if (this is ConvitesDaEquipe.Conteudo) copy(convites = convites.filterNot { it.conviteId == conviteId }) else this
 
     /** Lê a lista. Sem efeito para quem não é administrador. [silencioso] relê com a lista antiga na tela (depois de uma ação). */
     fun carregar(silencioso: Boolean = false): Job {
@@ -311,7 +314,10 @@ class EquipeDaCasaViewModel(
         if (!atual.podeGerenciar || atual.ocupado) return escopoDeTrabalho.launch { }
         val email = atual.email.trim()
         if (!EMAIL.matches(email)) {
-            _estado.update { it.copy(erroDoEmail = TextosEquipeDaCasa.EMAIL_INVALIDO, erroDoConvite = null) }
+            // O resultado do envio anterior não fica na tela junto do erro deste.
+            _estado.update {
+                it.copy(erroDoEmail = TextosEquipeDaCasa.EMAIL_INVALIDO, erroDoConvite = null, aviso = null, erroDaAcao = null, resultadoDoCancelamento = null)
+            }
             return escopoDeTrabalho.launch { }
         }
         val papel = atual.papelConvidado

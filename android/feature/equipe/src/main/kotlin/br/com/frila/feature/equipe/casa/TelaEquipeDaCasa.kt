@@ -245,7 +245,12 @@ private fun BlocoDosPendentes(estado: EstadoEquipeDaCasa, acoes: AcoesEquipeDaCa
         when (convites) {
             ConvitesDaEquipe.Oculto -> Unit
             is ConvitesDaEquipe.Erro -> EstadoErro(titulo = convites.mensagem, mensagem = null, aoTentarNovamente = acoes.aoRelerConvites)
-            is ConvitesDaEquipe.Conteudo -> if (convites.convites.isEmpty()) {
+            is ConvitesDaEquipe.Conteudo -> {
+                if (convites.desatualizada && estado.cancelandoConvite == null) {
+                    AvisoFrila(tom = TomAviso.ALERTA, mensagem = TextosEquipeDaCasa.CONVITES_DESATUALIZADOS)
+                    BotaoSecundario(TextosEquipeDaCasa.TENTAR_NOVAMENTE, acoes.aoRelerConvites, Modifier.fillMaxWidth())
+                }
+                if (convites.convites.isEmpty()) {
                 Text(text = TextosEquipeDaCasa.SEM_CONVITES, style = FrilaTipo.corpo, color = cores.tintaSuave)
             } else {
                 convites.convites.forEach { convite ->
@@ -262,7 +267,7 @@ private fun BlocoDosPendentes(estado: EstadoEquipeDaCasa, acoes: AcoesEquipeDaCa
                             BotaoSecundario(
                                 texto = TextosEquipeDaCasa.CANCELAR_CONVITE,
                                 aoClicar = { acoes.aoPedirCancelamento(convite) },
-                                habilitado = !estado.ocupado,
+                                habilitado = !estado.ocupado && !convites.desatualizada,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(top = FrilaEspacamento.item)
@@ -270,6 +275,7 @@ private fun BlocoDosPendentes(estado: EstadoEquipeDaCasa, acoes: AcoesEquipeDaCa
                             )
                         }
                     }
+                }
                 }
             }
         }

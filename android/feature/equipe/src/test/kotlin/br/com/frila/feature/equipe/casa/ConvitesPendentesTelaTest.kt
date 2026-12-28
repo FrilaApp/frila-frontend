@@ -1,6 +1,7 @@
 package br.com.frila.feature.equipe.casa
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -73,6 +74,18 @@ class ConvitesPendentesTelaTest {
         rule.onNodeWithText(TextosEquipeDaCasa.VOLTAR_DO_CANCELAMENTO).performClick()
         assertEquals(0, confirmou)
         assertEquals(1, voltou)
+    }
+
+    @Test
+    fun `lista desatualizada diz isso, oferece consultar de novo e nao deixa cancelar`() {
+        var releu = 0
+        montar(estado(ConvitesDaEquipe.Conteudo(listOf(convite), desatualizada = true)), AcoesEquipeDaCasa(aoRelerConvites = { releu++ }))
+
+        rule.onNodeWithText(TextosEquipeDaCasa.CONVITES_DESATUALIZADOS).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription("Cancelar convite de a@exemplo.com").assertIsNotEnabled()
+        rule.onNodeWithText(TextosEquipeDaCasa.TENTAR_NOVAMENTE).performScrollTo().performClick()
+
+        assertEquals(1, releu)
     }
 
     @Test
