@@ -3,18 +3,30 @@ package br.com.frila.feature.perfil
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import br.com.frila.core.designsystem.componentes.BotaoSecundario
 import br.com.frila.core.designsystem.componentes.FrilaGrupoDeLinhas
 import br.com.frila.core.designsystem.componentes.FrilaLinhaDeNavegacao
 import br.com.frila.core.designsystem.componentes.LinkFrila
+import br.com.frila.core.designsystem.componentes.MensagemJuntoAoBotao
 import br.com.frila.core.designsystem.componentes.TituloDaTela
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaTema
@@ -49,6 +61,10 @@ object TextosAjudaPerfil {
     const val SUPORTE_DICA = "Abre o e-mail para enviar mensagem ao suporte"
     const val SUPORTE_ROTULO_EMAIL = "E-mail de suporte"
     const val SUPORTE_PRAZO = "Respondemos o mais breve possível, com triagem em até 5 dias úteis."
+    const val SUPORTE_COPIAR = "Copiar endereço do suporte"
+    const val SUPORTE_COPIADO = "Endereço copiado."
+    const val TAG_COPIAR_SUPORTE = "ajuda-copiar-suporte"
+    const val TAG_SUPORTE_COPIADO = "ajuda-suporte-copiado"
     const val TERMOS_DE_USO = "Termos de uso"
     const val DICA_TERMOS = "Abre os termos de uso do Frila"
     const val POLITICA_PRIVACIDADE = "Política de privacidade"
@@ -73,6 +89,8 @@ fun TelaAjudaPerfil(
     aoNavegarParaLicencas: (() -> Unit)? = null,
 ) {
     val cores = FrilaTema.cores
+    val areaDeTransferencia = LocalClipboardManager.current
+    var emailCopiado by rememberSaveable { mutableStateOf(false) }
     val abrirEmail = { aoAbrirEmailSuporte?.invoke(enderecos.emailSuporte) ?: Unit }
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -101,6 +119,24 @@ fun TelaAjudaPerfil(
                     },
                 )
                 Text(text = TextosAjudaPerfil.SUPORTE_PRAZO, style = FrilaTipo.apoio, color = cores.tintaSuave)
+                if (emailCopiado) {
+                    MensagemJuntoAoBotao(
+                        texto = TextosAjudaPerfil.SUPORTE_COPIADO,
+                        modifier = Modifier
+                            .testTag(TextosAjudaPerfil.TAG_SUPORTE_COPIADO)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+                BotaoSecundario(
+                    texto = TextosAjudaPerfil.SUPORTE_COPIAR,
+                    aoClicar = {
+                        areaDeTransferencia.setText(AnnotatedString(enderecos.emailSuporte))
+                        emailCopiado = true
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(TextosAjudaPerfil.TAG_COPIAR_SUPORTE),
+                )
             }
 
             FrilaGrupoDeLinhas {
