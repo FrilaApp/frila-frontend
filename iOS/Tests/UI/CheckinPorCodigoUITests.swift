@@ -239,8 +239,8 @@ final class CheckinPorCodigoUITests: XCTestCase {
         let quadro = erro.frame
         XCTAssertTrue(erro.isHittable, "o erro fica à vista: \(quadro)")
         XCTAssertGreaterThanOrEqual(quadro.minY, barra.frame.maxY - 1, "o erro não fica sob a barra: \(quadro)")
+        XCTAssertLessThanOrEqual(quadro.maxY, janela.frame.maxY - alturaDoTeclado, "o erro fica acima de onde o teclado estava: \(quadro)")
         XCTAssertLessThanOrEqual(quadro.minY, barra.frame.maxY + 16, "o erro fica no alto, logo abaixo da barra: \(quadro)")
-        XCTAssertLessThanOrEqual(quadro.maxY, janela.frame.maxY - alturaDoTeclado, "e acima de onde o teclado estava: \(quadro)")
     }
 
     func testSemAChaveOProfissionalNaoVeALeituraDoCodigo() {
