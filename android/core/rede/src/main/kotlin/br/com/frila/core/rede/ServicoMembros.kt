@@ -103,6 +103,29 @@ class ServicoMembros(private val provedorDeCliente: () -> ClienteSupabase) {
         return cliente.corpoOuErro(resposta)
     }
 
+    /**
+     * `GET /rest/v1/rpc/convites_do_estabelecimento?estabelecimento_id=` (0.2.158): os convites pendentes, do mais novo ao mais
+     * antigo. Só o administrador: `403 sem_permissao`; conta de profissional, `422 perfil_incompativel`.
+     */
+    suspend fun listarConvites(estabelecimentoId: String): List<ConvitePendenteDto> {
+        val resposta = cliente.http.get(cliente.urlRpc("convites_do_estabelecimento")) {
+            parameter("estabelecimento_id", estabelecimentoId)
+        }
+        return cliente.corpoOuErro(resposta)
+    }
+
+    /**
+     * `POST /rest/v1/rpc/cancelar_convite_membro` (0.2.158). Recusas: `404 nao_encontrado` (inclusive o já cancelado),
+     * `403 sem_permissao`, `409 convite_ja_aceito` e `409 convite_expirado`.
+     */
+    suspend fun cancelarConvite(conviteId: String): ConviteCanceladoDto {
+        val resposta = cliente.http.post(cliente.urlRpc("cancelar_convite_membro")) {
+            contentType(ContentType.Application.Json)
+            setBody(CancelarConviteDto(conviteId = conviteId))
+        }
+        return cliente.corpoOuErro(resposta)
+    }
+
     /** `POST /rest/v1/rpc/transferir_administracao`. Só o administrador atual promove. Erros: `403 sem_permissao`, `404 nao_encontrado`. */
     suspend fun transferirAdministracao(estabelecimentoId: String, novoAdminId: String): AdministracaoTransferidaDto {
         val resposta = cliente.http.post(cliente.urlRpc("transferir_administracao")) {
