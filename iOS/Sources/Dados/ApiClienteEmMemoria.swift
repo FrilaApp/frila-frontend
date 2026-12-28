@@ -880,7 +880,12 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 let cancelamento: CancelamentoDoTurno? = cenario == .turnoCanceladoSemDetalhes ? nil :
                     CancelamentoDoTurno(causa: causa, falta: cenario == .turnoCanceladoComFalta, canceladaEm: relogio.agora)
                 turnosCancelados = turnos.map { t in
-                    Turno(id: t.id, posicaoID: t.posicaoID, vaga: t.vaga, contraparte: t.contraparte,
+                    // Contrato 0.2.131: o cancelado volta à regra de quem não confirmou.
+                    let vista = enderecoEscondido ? VagaResumo(
+                        id: t.vaga.id, funcao: t.vaga.funcao, local: "Endereço após a confirmação",
+                        regiaoAdministrativa: t.vaga.regiaoAdministrativa, periodo: t.vaga.periodo, valor: t.vaga.valor,
+                        origem: t.vaga.origem, vagaOrigemId: t.vaga.vagaOrigemId) : t.vaga
+                    return Turno(id: t.id, posicaoID: t.posicaoID, vaga: vista, contraparte: t.contraparte,
                           contatoVisivelAte: t.contatoVisivelAte, checkin: t.checkin, checkout: t.checkout,
                           verificacao: t.verificacao, valorAcordado: t.valorAcordado, podeAvaliar: false,
                           estado: .cancelada, avaliacaoInformada: true, cancelamento: cancelamento)

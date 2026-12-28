@@ -306,8 +306,9 @@ public final class MeuTurnoViewModel {
 
     var enderecoRemovido: Bool { DadoRemovido.foiRemovido(turno.vaga.local) }
 
+    /// Sem rota no turno cancelado: a pessoa não vai ao local, e `meus_turnos` não diz se o endereço vem escondido.
     public var urlMapas: URL? {
-        guard !enderecoRemovido else { return nil }
+        guard !cancelado, !enderecoRemovido else { return nil }
         var componentes = URLComponents(string: "https://maps.apple.com/")
         componentes?.queryItems = [URLQueryItem(name: "q", value: turno.vaga.local)]
         return componentes?.url

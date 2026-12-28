@@ -29,4 +29,24 @@ struct EnderecoEscondidoTests {
         #expect(escondido.contains("até 10 km do centro da região"))
         #expect(!CartaoVaga(try vaga(enderecoLiberado: true)).rotuloDeAcessibilidade.contains("centro da região"))
     }
+
+    private func turno(estado: EstadoPosicao?, local: String) throws -> Turno {
+        let inicio = Date(timeIntervalSince1970: 1_800_000_000)
+        let vaga = VagaResumo(id: UUID(), funcao: "Garçom", local: local, regiaoAdministrativa: "Plano Piloto",
+                              periodo: try Periodo(inicio: inicio, fim: inicio.addingTimeInterval(3600)),
+                              valor: Dinheiro(centavos: 15_000))
+        let reputacao = Reputacao(positivas: 1, total: 1, taxaComparecimento: nil, turnosConsiderados: 0, turnosRealizados: 0)
+        return Turno(id: UUID(), posicaoID: UUID(), vaga: vaga,
+                     contraparte: PerfilPublico(id: UUID(), tipo: .estabelecimento, nome: "Bar", reputacao: reputacao),
+                     contatoVisivelAte: inicio, verificacao: .pendente, valorAcordado: vaga.valor, podeAvaliar: false,
+                     estado: estado)
+    }
+
+    @Test("Turno cancelado não tem rota, com o endereço ou com o texto no lugar dele; confirmado e cumprido têm",
+          arguments: [(EstadoPosicao.cancelada, false), (.confirmada, true), (.cumprida, true)],
+          ["CLS 405, Asa Sul", "Endereço após a confirmação"])
+    func rotaSoForaDoCancelado(caso: (EstadoPosicao, Bool), local: String) throws {
+        let vm = MeuTurnoViewModel(turno: try turno(estado: caso.0, local: local), api: ApiClienteEmMemoria())
+        #expect((vm.urlMapas != nil) == caso.1)
+    }
 }

@@ -187,7 +187,7 @@ public struct TelaMeuTurno: View {
 
     /// O card de status do turno (DESIGN.md, "Card de status do turno"): o selo da etapa, a casa, a função, quando e
     /// quem recebe, a linha de etapas e o valor. O endereço fica em "Como chegar"; cancelado, não há esse bloco e o
-    /// endereço, com o atalho do mapa, fica aqui.
+    /// endereço fica aqui, sem atalho para o mapa.
     private var cartaoTurno: some View {
         VStack(alignment: .leading, spacing: FrilaEspaco.bloco) {
             seloDoTurno
@@ -205,7 +205,7 @@ public struct TelaMeuTurno: View {
             VStack(alignment: .leading, spacing: FrilaEspaco.item) {
                 LinhaDeQuandoDaVaga(periodo: viewModel.turno.vaga.periodo)
                 if !viewModel.permiteAcoesDoTurno {
-                    FrilaLinhaDeDado(icone: "mappin") { enderecoEMapa }
+                    FrilaLinhaDeDado(icone: "mappin") { enderecoDoTurno }
                 }
                 FrilaLinhaDeDado(icone: "person") { quemRecebe }
             }
@@ -246,24 +246,6 @@ public struct TelaMeuTurno: View {
         Text(verbatim: DadoRemovido.endereco(viewModel.turno.vaga.local))
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("endereco-do-turno")
-    }
-
-    private var enderecoEMapa: some View {
-        HStack(alignment: .firstTextBaseline, spacing: FrilaEspaco.minimo) {
-            enderecoDoTurno
-            if let urlMapas = viewModel.urlMapas {
-                Link(destination: urlMapas) {
-                    Image(systemName: "map")
-                        .foregroundStyle(FrilaCor.texto)
-                        .frame(minWidth: FrilaMetrica.alvo, minHeight: FrilaMetrica.alvo)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityIdentifier("atalho-mapas")
-                .accessibilityAddTraits(.isButton)
-                .accessibilityLabel(Text(verbatim: TextosDoProfissional.Turnos.verNoMapas))
-                .accessibilityHint(String(localized: "Abre o endereço no Apple Maps", bundle: bundleApresentacao))
-            }
-        }
     }
 
     private var quemRecebe: some View {

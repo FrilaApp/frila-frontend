@@ -9,6 +9,29 @@ final class EnderecoEscondidoUITests: XCTestCase {
 
     func testSemOEnderecoEmAX5() { conferir(Self.ax5, nome: "ax5") }
 
+    /// Quem teve o turno cancelado não vai ao local: nem atalho nem botão de mapa, com o endereço ou sem ele.
+    func testCanceladoSemEnderecoNaoOfereceMapa() { conferirCancelado([], nome: "cancelado") }
+
+    func testCanceladoSemEnderecoEmAX5NaoOfereceMapa() { conferirCancelado(Self.ax5, nome: "cancelado-ax5") }
+
+    private func conferirCancelado(_ extras: [String], nome: String) {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FRILA_SCENARIO", "turno-cancelado", "-FRILA_CACHE_VAZIO_UI_TEST", "-FRILA_ENDERECO_ESCONDIDO"] + extras
+        AjudanteDeLancamentoUITests.preparar(app)
+        app.launch()
+        tocar(app.tabBars.buttons["Meus turnos"])
+        tocar(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'meu-turno-'")).firstMatch)
+
+        let endereco = app.descendants(matching: .any)["endereco-do-turno"].firstMatch
+        XCTAssertTrue(endereco.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertEqual(endereco.label, "Endereço após a confirmação", "o texto do servidor, como veio")
+        for id in ["atalho-mapas", "botao-abrir-no-mapa", "abrir-no-mapa"] {
+            XCTAssertFalse(app.descendants(matching: .any)[id].exists, "sem rota no turno cancelado: \(id)")
+        }
+        trazer(endereco, em: app)
+        fotografar(app, "\(nome)-texto-de-regiao")
+    }
+
     private func conferir(_ extras: [String], nome: String) {
         let app = XCUIApplication()
         app.launchArguments = ["-FRILA_SCENARIO", "success", "-FRILA_ENDERECO_ESCONDIDO"] + extras
