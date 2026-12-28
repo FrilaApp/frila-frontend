@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Form, Link, redirect, useNavigation } from "react-router";
+import { Form, Link, redirect, useNavigation, useRevalidator } from "react-router";
 
 import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
@@ -182,9 +182,17 @@ export default function MembrosDaCasa({ loaderData, actionData }: Route.Componen
   const alvo = ultimo?.get("convite_id");
   const emTela = guardado.convite?.conviteId;
   if (cancelando && emTela && (!alvo || alvo === emTela) && !cancelados.includes(emTela)) marcarCancelados([...cancelados, emTela]);
-  const oferecido = pronto ?? (duvida && guardado.casa === casa.id ? guardado.convite : null);
+  // "Consultar de novo" relê sem sair da tela, e a releitura limpa a resposta do envio: o link que estava à vista fica
+  // guardado até o próximo envio.
+  const releitura = useRevalidator();
+  const [mantido, manter] = useState<{ anterior: boolean }>();
+  if (mantido && navegacao === "submitting") manter(undefined);
+  const relido = Boolean(mantido) && !actionData;
+  const oferecido = pronto ?? ((duvida || relido) && guardado.casa === casa.id ? guardado.convite : null);
+  const anterior = duvida || (relido && Boolean(mantido?.anterior));
   const convite = oferecido && !cancelados.includes(oferecido.conviteId) ? oferecido : null;
-  const listaVelha = [actionData, loaderData].some((dados) => (dados as { listaVelha?: boolean } | undefined)?.listaVelha);
+  const temMarca = (dados: unknown) => Boolean((dados as { listaVelha?: boolean } | undefined)?.listaVelha);
+  const listaVelha = temMarca(loaderData) || temMarca(actionData);
   const cancelado = Boolean(actionData && "cancelado" in actionData);
   // Só depois de a lista ser relida: antes disso o cancelado ainda está nela.
   const avisoDaVez = cancelado ? (gerando ? null : t.convites.cancelado) : aviso;
@@ -256,7 +264,7 @@ export default function MembrosDaCasa({ loaderData, actionData }: Route.Componen
       {convite ? (
         <section role="status" className="flex flex-col gap-2 rounded-cartao border border-borda bg-superficie p-4">
           <p className="font-semibold">
-            {duvida
+            {anterior
               ? preencher(convite.ate ? duvidaNaCasa.conviteAnterior : duvidaNaCasa.conviteAnteriorSemPrazo, { quando: convite.ate })
               : convite.ate
                 ? preencher(t.pronto, { quando: convite.ate })
@@ -285,9 +293,12 @@ export default function MembrosDaCasa({ loaderData, actionData }: Route.Componen
           {listaVelha ? (
             <>
               <p role="status">{t.convites.desatualizada}</p>
-              <Link to={`/casa/membros?casa=${casa.id}`} reloadDocument className={classeDoLink}>
+              <button type="button" onClick={() => {
+                  manter(convite ? { anterior } : undefined);
+                  return releitura.revalidate();
+                }} disabled={releitura.state !== "idle"} className={`${classeDoLink} self-start`}>
                 {t.convites.consultar}
-              </Link>
+              </button>
             </>
           ) : null}
           {convites.estado !== "ok" ? <p role="status">{t.convites.indisponivel}</p> : convites.lista.length === 0 ? (listaVelha ? null : <p>{t.convites.vazia}</p>) : (

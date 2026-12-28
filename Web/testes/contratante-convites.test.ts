@@ -245,7 +245,7 @@ describe("convites pendentes: o link guardado na tela montada", () => {
       expect(aberta.texto()).toContain("convidada@example.com");
       expect(aberta.texto()).toContain(t.convites.desatualizada);
       expect(aberta.texto()).not.toContain(t.convites.cancelar);
-      expect(aberta.links().map(([texto]) => texto)).toContain(t.convites.consultar);
+      expect(aberta.botoes()).toContain(t.convites.consultar);
     };
     confere();
     // Outro envio que também cai não relê a lista: ela continua desatualizada.
@@ -255,22 +255,22 @@ describe("convites pendentes: o link guardado na tela montada", () => {
   });
 
   it("cancelou e só a releitura caiu: diz que cancelou, e o convite da lista velha não tem cancelar", async () => {
-    const aberta = await abrir(membros, dados, [{ cancelado: true }], { releituraCai: true });
+    const aberta = await abrir(membros, dados, [{ cancelado: true }], { releituras: [] });
     await aberta.mandar(cancelar());
     expect(aberta.texto()).toContain(t.convites.cancelado);
     expect(aberta.texto()).toContain(t.convites.desatualizada);
     expect(aberta.texto()).not.toContain(t.convites.cancelar);
-    expect(aberta.links().map(([texto]) => texto)).toContain(t.convites.consultar);
+    expect(aberta.botoes()).toContain(t.convites.consultar);
   });
 
   it("gerou e só a releitura caiu: não diz que não há convite pendente", async () => {
     const semPendentes = { ...dados, convites: { estado: "ok", lista: [] } };
-    const aberta = await abrir(membros, semPendentes, [conviteA], { releituraCai: true });
+    const aberta = await abrir(membros, semPendentes, [conviteA], { releituras: [] });
     await aberta.mandar(gerarA);
     expect(aberta.todos("TEXTAREA")).toHaveLength(1);
     expect(aberta.texto()).not.toContain(t.convites.vazia);
     expect(aberta.texto()).toContain(t.convites.desatualizada);
-    expect(aberta.links().map(([texto]) => texto)).toContain(t.convites.consultar);
+    expect(aberta.botoes()).toContain(t.convites.consultar);
   });
 
   it("gerar que cai no caminho também não diz que não há convite pendente", async () => {
@@ -278,6 +278,37 @@ describe("convites pendentes: o link guardado na tela montada", () => {
     await aberta.mandar(gerarA);
     expect(aberta.texto()).not.toContain(t.convites.vazia);
     expect(aberta.texto()).toContain(t.convites.desatualizada);
+  });
+
+  const relidos = { ...dados, convites: { estado: "ok", lista: [convite] } };
+  const emDia = (aberta: Awaited<ReturnType<typeof abrir>>) => {
+    expect(aberta.texto()).not.toContain(t.convites.desatualizada);
+    expect(aberta.botoes()).not.toContain(t.convites.consultar);
+    expect(aberta.texto()).toContain(t.convites.cancelar);
+  };
+
+  it("consultar de novo que dá certo tira a marca, e o link recém-gerado continua na tela", async () => {
+    // A releitura do envio cai, a primeira pedida no botão também, e a segunda dá certo.
+    const aberta = await abrir(membros, dados, [conviteA], { releituras: [null, null, relidos] });
+    await aberta.mandar(gerarA);
+    expect(aberta.texto()).toContain(t.convites.desatualizada);
+    await aberta.tocar(t.convites.consultar);
+    expect(aberta.texto()).toContain(t.convites.desatualizada);
+    expect(aberta.todos("TEXTAREA")).toHaveLength(1);
+    await aberta.tocar(t.convites.consultar);
+    emDia(aberta);
+    expect(aberta.todos("TEXTAREA")).toHaveLength(1);
+    expect(aberta.texto()).not.toContain(duvidaNaCasa.conviteAnterior.slice(0, 30));
+  });
+
+  it("depois de um cancelamento que caiu, consultar de novo que dá certo tira a marca; que cai, não", async () => {
+    const aberta = await abrir(membros, dados, [], { releituras: [null, relidos] });
+    await aberta.mandar(cancelar());
+    await aberta.tocar(t.convites.consultar);
+    expect(aberta.texto()).toContain(t.convites.desatualizada);
+    expect(aberta.texto()).not.toContain(t.convites.cancelar);
+    await aberta.tocar(t.convites.consultar);
+    emDia(aberta);
   });
 
   it("o servidor respondeu sem concluir: a lista foi relida, e o cancelar continua", async () => {
