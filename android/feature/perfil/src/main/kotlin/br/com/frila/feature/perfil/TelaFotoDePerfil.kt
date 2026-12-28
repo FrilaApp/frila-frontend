@@ -86,6 +86,7 @@ fun TelaFotoDePerfil(
     situacao: SituacaoDaFoto = SituacaoDaFoto(),
     aoPedirNovaAnalise: () -> Unit = {},
     aoRemoverFoto: () -> Unit = {},
+    aoTentarLimparFotoLocalNovamente: () -> Unit = {},
     aoConfirmarRecorte: (RecorteQuadradoDaFoto) -> Unit = {},
     aoCancelarRecorte: () -> Unit = {},
     carregarPreviaRecorte: (suspend (String) -> Bitmap?)? = null,
@@ -150,7 +151,8 @@ fun TelaFotoDePerfil(
         bottomBar = {
             when (etapa) {
                 EtapaDaFoto.Parada -> {
-                    val temAcao = situacao.podeEscolherFoto || situacao.podePedirNovaAnalise || situacao.podeRemover || situacao.aviso != null
+                    val temAcao = situacao.podeEscolherFoto || situacao.podePedirNovaAnalise || situacao.podeRemover ||
+                        situacao.podeTentarLimpezaLocalNovamente || situacao.aviso != null
                     if (temAcao) {
                         RodapeAncorado {
                             situacao.aviso?.let { MensagemJuntoAoBotao(it) }
@@ -173,6 +175,13 @@ fun TelaFotoDePerfil(
                                     texto = TextosDaFotoDePerfil.REMOVER_FOTO,
                                     aoClicar = { pedirConfirmacaoDeRemocao = true },
                                     modifier = Modifier.fillMaxWidth().testTag("botao-remover-foto"),
+                                )
+                            }
+                            if (situacao.podeTentarLimpezaLocalNovamente) {
+                                BotaoSecundario(
+                                    texto = TextosDaFotoDePerfil.TENTAR_APAGAR_COPIA_LOCAL,
+                                    aoClicar = aoTentarLimparFotoLocalNovamente,
+                                    modifier = Modifier.fillMaxWidth().testTag("botao-tentar-limpeza-local"),
                                 )
                             }
                         }
@@ -527,6 +536,7 @@ fun TelaFotoDePerfilConectada(
         situacao = situacao,
         aoPedirNovaAnalise = viewModel::pedirNovaAnalise,
         aoRemoverFoto = viewModel::remover,
+        aoTentarLimparFotoLocalNovamente = viewModel::tentarLimparFotoLocalNovamente,
         aoConfirmarRecorte = viewModel::confirmarRecorte,
         aoCancelarRecorte = viewModel::cancelarRecorte,
     )

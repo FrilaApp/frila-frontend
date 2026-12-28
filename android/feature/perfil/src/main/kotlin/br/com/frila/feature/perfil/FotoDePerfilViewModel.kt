@@ -44,6 +44,8 @@ data class SituacaoDaFoto(
     val novaAnaliseJaPedida: Boolean = false,
     val pedindoNovaAnalise: Boolean = false,
     val removendo: Boolean = false,
+    /** A remoção remota teve sucesso, mas a cópia local no aparelho não pôde ser apagada (UdW2cdnZ). */
+    val remocaoLocalPendente: Boolean = false,
     /** A falha do último pedido, em texto da tela. */
     val aviso: String? = null,
     /** `409 midia_indisponivel` com `details: expurgada`: o arquivo já foi apagado, a nova análise não existe mais e só resta enviar outra foto. */
@@ -56,6 +58,10 @@ data class SituacaoDaFoto(
     /** Remover a própria foto vale mesmo com a chave `foto_de_perfil` desligada (paridade iOS). */
     val podeRemover: Boolean
         get() = midia != null && !removendo
+
+    /** Repetir somente a limpeza da cópia local pendente, inclusive com a chave `foto_de_perfil` desligada (UdW2cdnZ). */
+    val podeTentarLimpezaLocalNovamente: Boolean
+        get() = remocaoLocalPendente && !removendo
 
     /** Uma vez por foto `recusada` ou `nao_publicada`, e só se o servidor ainda deixa (`pode_pedir_nova_analise`: o arquivo existe). */
     val podePedirNovaAnalise: Boolean
@@ -159,6 +165,7 @@ class FotoDePerfilViewModel(
                         midia = restante,
                         novaAnaliseJaPedida = false,
                         arquivoExpurgado = false,
+                        remocaoLocalPendente = !limpezaLocalOk,
                         aviso = if (limpezaLocalOk) null else TextosDaFotoDePerfil.ERRO_REMOCAO_LOCAL_PENDENTE,
                     )
                 }
@@ -169,6 +176,38 @@ class FotoDePerfilViewModel(
                 throw erro
             } catch (erro: Exception) {
                 _situacao.update { it.copy(aviso = mensagemDaFalha(erro)) }
+            } finally {
+                _situacao.update { it.copy(removendo = false) }
+            }
+        }
+    }
+
+    /**
+     * Repete somente a limpeza da cópia local no aparelho enquanto [SituacaoDaFoto.remocaoLocalPendente] estiver ativa,
+     * inclusive com a chave `foto_de_perfil` desligada (UdW2cdnZ / oAUGSAg3).
+     * Não reativa upload/troca e não repete [removerMidia].
+     */
+    fun tentarLimparFotoLocalNovamente(): Job {
+        val ocupadoNoEnvio = ocupadaNoEnvio()
+        val anterior = _situacao.getAndUpdate {
+            if (it.podeTentarLimpezaLocalNovamente && !ocupadoNoEnvio) it.copy(removendo = true) else it
+        }
+        if (!anterior.podeTentarLimpezaLocalNovamente || ocupadoNoEnvio) return escopoDeTrabalho.launch { }
+        return escopoDeTrabalho.launch {
+            try {
+                val limpezaLocalOk = try {
+                    aoRemoverFotoLocal()
+                } catch (cancelado: CancellationException) {
+                    throw cancelado
+                } catch (_: Exception) {
+                    false
+                }
+                _situacao.update {
+                    it.copy(
+                        remocaoLocalPendente = !limpezaLocalOk,
+                        aviso = if (limpezaLocalOk) null else TextosDaFotoDePerfil.ERRO_REMOCAO_LOCAL_PENDENTE,
+                    )
+                }
             } finally {
                 _situacao.update { it.copy(removendo = false) }
             }

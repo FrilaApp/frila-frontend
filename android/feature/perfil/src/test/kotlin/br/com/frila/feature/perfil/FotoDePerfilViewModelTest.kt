@@ -737,4 +737,68 @@ class FotoDePerfilViewModelTest {
         assertEquals(null, vm.situacao.value.aviso)
         assertEquals(false, vm.situacao.value.removendo)
     }
+
+    @Test
+    fun `UdW2cdnZ - tentarLimparFotoLocalNovamente com chave desligada e midia nula repete somente limpeza local`() = runBlocking {
+        var existeNoServidor = true
+        var chamadasRemotas = 0
+        var chamadasLocais = 0
+        var modoLocal = "false"
+        val vm = FotoDePerfilViewModel(
+            prepararJpeg = { jpeg },
+            enviar = { _, _ -> throw AssertionError("não devia enviar") },
+            listarMidias = {
+                if (existeNoServidor) listOf(foto(id = "m-retry-local", estado = "aprovada", motivo = null, podePedir = false)) else emptyList()
+            },
+            removerMidia = { id ->
+                chamadasRemotas++
+                existeNoServidor = false
+                foto(id = id, estado = "removida", motivo = null, podePedir = false)
+            },
+            aoRemoverFotoLocal = {
+                chamadasLocais++
+                when (modoLocal) {
+                    "false" -> false
+                    "erro" -> throw java.io.IOException("falha de E/S")
+                    else -> true
+                }
+            },
+            recursoLigado = false,
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.carregar().join()
+
+        vm.remover().join()
+        assertEquals(1, chamadasRemotas)
+        assertEquals(1, chamadasLocais)
+        assertEquals(null, vm.situacao.value.midia)
+        assertEquals(false, vm.situacao.value.podeEscolherFoto)
+        assertEquals(false, vm.situacao.value.podeRemover)
+        assertTrue(vm.situacao.value.remocaoLocalPendente)
+        assertTrue(vm.situacao.value.podeTentarLimpezaLocalNovamente)
+        assertEquals(TextosDaFotoDePerfil.ERRO_REMOCAO_LOCAL_PENDENTE, vm.situacao.value.aviso)
+
+        modoLocal = "erro"
+        vm.tentarLimparFotoLocalNovamente().join()
+        assertEquals(1, chamadasRemotas)
+        assertEquals(2, chamadasLocais)
+        assertEquals(false, vm.situacao.value.podeEscolherFoto)
+        assertTrue(vm.situacao.value.remocaoLocalPendente)
+        assertTrue(vm.situacao.value.podeTentarLimpezaLocalNovamente)
+        assertEquals(TextosDaFotoDePerfil.ERRO_REMOCAO_LOCAL_PENDENTE, vm.situacao.value.aviso)
+
+        modoLocal = "ok"
+        vm.tentarLimparFotoLocalNovamente().join()
+        assertEquals(1, chamadasRemotas)
+        assertEquals(3, chamadasLocais)
+        assertEquals(false, vm.situacao.value.podeEscolherFoto)
+        assertEquals(false, vm.situacao.value.remocaoLocalPendente)
+        assertEquals(false, vm.situacao.value.podeTentarLimpezaLocalNovamente)
+        assertEquals(null, vm.situacao.value.aviso)
+
+        // Sem pendência, nova chamada é no-op.
+        vm.tentarLimparFotoLocalNovamente().join()
+        assertEquals(1, chamadasRemotas)
+        assertEquals(3, chamadasLocais)
+    }
 }
