@@ -14,6 +14,7 @@ public struct SecaoDePresenca: View {
     @AccessibilityFocusState private var focoNoAviso: Bool
     @Environment(\.scenePhase) private var fase
     @State private var mostrarEntradaDoCodigo = false
+    @State private var confirmandoCheckout = false
     private let formatador = FormatadorFrila()
 
     public init(viewModel: PresencaDoTurnoViewModel, turno: MeuTurnoViewModel? = nil) {
@@ -55,6 +56,13 @@ public struct SecaoDePresenca: View {
         // Aberta antes do início, a tela mostra o check-out sozinha quando o turno começa.
         .task { await viewModel.esperarOInicio() }
         .sheet(isPresented: $mostrarEntradaDoCodigo) { EntradaDoCodigo(presenca: viewModel) }
+        // Encerrar o turno não tem volta: a mesma pergunta e os mesmos botões do Android.
+        .alert(Textos.confirmarCheckoutTitulo, isPresented: $confirmandoCheckout) {
+            Button(Textos.confirmarCheckout) { Task { await viewModel.iniciar(.checkout) } }
+            Button(Textos.voltarDoCheckout, role: .cancel) {}
+        } message: {
+            Text(verbatim: Textos.confirmarCheckoutMensagem)
+        }
         // Voltando dos Ajustes, a permissão pode ter mudado; voltando do segundo plano, a casa pode ter confirmado.
         .onChange(of: fase) { _, nova in
             guard nova == .active else { return }
@@ -151,7 +159,7 @@ public struct SecaoDePresenca: View {
             }
             if viewModel.podeFazerCheckout {
                 BotaoPrimario(verbatim: Textos.fazerCheckout) {
-                    Task { await viewModel.iniciar(.checkout) }
+                    confirmandoCheckout = true
                 }
                 .accessibilityIdentifier("fazer-checkout")
             }

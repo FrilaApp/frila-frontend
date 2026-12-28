@@ -18,6 +18,10 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     let filaDeSessao = FilaDeSessao()
     public let travaDeExclusao = TravaDeExclusaoDeConta()
     private let armazenamentoDeDispositivo: any ArmazenamentoDeDeviceToken
+    private let tentativasDeDenuncia: TentativasDeDenuncia
+    /// A configuração lida por último, para quem só precisa dos recursos sem fazer outro pedido.
+    private let travaDosRecursos = NSLock()
+    private nonisolated(unsafe) var recursosLidos: RecursosDoApp?
     /// A chave documental só vive em memória enquanto o desafio OTP correspondente está aberto.
     private var documentoPorDesafio: [String: String] = [:]
 
@@ -34,6 +38,7 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         sessaoHTTP: URLSession,
         armazenamentoDaSessao: ArmazenamentoDeSessaoEmMemoria? = nil,
         armazenamentoDeDispositivo: (any ArmazenamentoDeDeviceToken)? = nil,
+        tentativasDeDenuncia: (any ArmazenamentoDasTentativas)? = nil,
         fimDaExclusaoNoServidor: Duration = .seconds(12)
     ) {
         // A sessão de autenticação fica no Keychain só deste aparelho (`SessaoNoKeychainDoAparelho`):
@@ -43,6 +48,9 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         } else {
             .init(storage: SessaoNoKeychainDoAparelho(), autoRefreshToken: true, emitLocalSessionAsInitialSession: true)
         }
+        let guardaDasTentativas: any ArmazenamentoDasTentativas = tentativasDeDenuncia
+            ?? (armazenamentoDaSessao != nil ? TentativasEmMemoria() : TentativasNoKeychain())
+        self.tentativasDeDenuncia = TentativasDeDenuncia(armazenamento: guardaDasTentativas)
         self.armazenamentoDeDispositivo = armazenamentoDeDispositivo
             ?? (armazenamentoDaSessao != nil ? ArmazenamentoDeDeviceTokenEmMemoria() : DispositivoNoKeychainDoAparelho())
         let options = SupabaseClientOptions(
@@ -940,13 +948,33 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     }
 
     public func denunciar(_ denuncia: Denuncia) async throws -> Protocolo {
-        let resposta: ContratoAPI.ProtocoloDTO = try await rpc("denunciar", params: ContratoAPI.Denunciar(denuncia))
-        return try converter { try resposta.dominio() }
+        let conta = cliente.auth.currentSession?.user.id
+        let chave = conta.map { tentativasDeDenuncia.reservar(denuncia, conta: $0) } ?? denuncia.chave
+        do {
+            let resposta: ContratoAPI.ProtocoloDTO = try await rpc("denunciar", params: ContratoAPI.Denunciar(denuncia.comChave(chave)))
+            let protocolo = try converter { try resposta.dominio() }
+            if let conta { tentativasDeDenuncia.esquecer(chave, conta: conta) }
+            return protocolo
+        } catch let erro as ErroDaApi where erro.codigo == .campoInvalido || erro.codigo == .campoObrigatorio {
+            // Recusa do servidor: nada foi gravado com esta chave.
+            if let conta { tentativasDeDenuncia.esquecer(chave, conta: conta) }
+            throw erro
+        }
     }
 
     public func bloquear(_ alvo: Alvo) async throws -> Bloqueio {
-        let resposta: ContratoAPI.BloqueioDTO = try await rpc("bloquear", params: ContratoAPI.Bloquear(alvo))
-        return resposta.dominio()
+        try await bloquear(alvo, regraDoBloqueio: nil)
+    }
+
+    public func bloquear(_ alvo: Alvo, regraDoBloqueio: String?) async throws -> Bloqueio {
+        do {
+            let resposta: ContratoAPI.BloqueioDTO = try await rpc(
+                "bloquear", params: ContratoAPI.Bloquear(alvo, regraDoBloqueio: regraDoBloqueio))
+            return resposta.dominio()
+        } catch let erro as ErroDaApi where regraDoBloqueio != nil && erro.codigoOriginal == "PGRST202" {
+            // Servidor sem o parâmetro: o bloqueio vai sem ele, uma vez.
+            return try await bloquear(alvo, regraDoBloqueio: nil)
+        }
     }
 
     public func bloqueios() async throws -> [ItemBloqueio] {
@@ -1036,7 +1064,13 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
             }
         }
         let resposta: ContratoAPI.ConfiguracaoDoAppDTO = try await rpc("configuracao_do_app", params: Params())
-        return resposta.dominio()
+        let configuracao = resposta.dominio()
+        travaDosRecursos.withLock { recursosLidos = configuracao.recursos }
+        return configuracao
+    }
+
+    public func recursosDaSessao() async -> RecursosDoApp? {
+        travaDosRecursos.withLock { recursosLidos }
     }
 
     public func registrarDispositivo(tokenFCM: String) async throws -> Dispositivo {
@@ -1096,6 +1130,7 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         // Logout normal encerra apenas a sessão local e preserva o `device_token` de confiança (0.2.112).
         try? await filaDeSessao.executar { [self] in
             documentoPorDesafio.removeAll()
+            if let conta = cliente.auth.currentSession?.user.id { tentativasDeDenuncia.limpar(conta: conta) }
             try? await cliente.auth.signOut(scope: .local)
         }
     }
@@ -1154,6 +1189,8 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         guard let sessaoUsada else { return .semSessaoNaChamada }
         guard let atual = cliente.auth.currentSession?.accessToken else { return .jaEncerrada }
         guard atual == sessaoUsada else { return .sessaoTrocada }
+        // Quem entrar de novo nesta conta não herda a chave de um envio antigo sem resposta.
+        if let conta = cliente.auth.currentSession?.user.id { tentativasDeDenuncia.limpar(conta: conta) }
         do {
             // No supabase-swift 2.55.2 o escopo local também chama `POST /logout`, depois de remover a
             // sessão e emitir `.signedOut`. Falha nessa chamada não desfaz a remoção; o estado real é
@@ -1473,6 +1510,7 @@ extension SupabaseApiCliente: ExclusaoDeContaPorta {
     public func encerrarSessao(de conta: UUID) async {
         // Na mesma fila das entradas: a conferência e a saída não são separadas por um login.
         try? await filaDeSessao.executar { [self] in
+            tentativasDeDenuncia.limpar(conta: conta)
             guard cliente.auth.currentSession?.user.id == conta else { return }
             documentoPorDesafio.removeAll()
             try? await cliente.auth.signOut(scope: .local)
@@ -1495,6 +1533,7 @@ extension SupabaseApiCliente: ExclusaoDeContaPorta {
                 options: FunctionInvokeOptions(body: RequisicaoExclusaoConta(codigoDaApple: codigoDaApple)),
                 decoder: decodificador
             )
+            tentativasDeDenuncia.limpar(conta: conta)
             return try converter { try resposta.dominio() }
         } catch let mudou as SessaoDaExclusaoMudou {
             throw mudou

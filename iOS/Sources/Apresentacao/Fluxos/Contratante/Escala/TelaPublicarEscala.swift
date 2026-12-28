@@ -12,6 +12,16 @@ public struct TelaPublicarEscala: View {
         case responsavel(UUID)
         case traje(UUID)
         case observacoes(UUID)
+
+        /// O ponto da rolagem logo abaixo do campo.
+        var alvo: String {
+            switch self {
+            case .nome: "escrita-nome"
+            case let .responsavel(id): "escrita-responsavel-\(id.uuidString)"
+            case let .traje(id): "escrita-traje-\(id.uuidString)"
+            case let .observacoes(id): "escrita-observacoes-\(id.uuidString)"
+            }
+        }
     }
 
     private static let idDoAviso = "escala-aviso"
@@ -99,10 +109,9 @@ public struct TelaPublicarEscala: View {
             .scrollDismissesKeyboard(.interactively)
             .disabled(modelo.enviando)
             .rodapeAncorado { rodape }
-            // O botão preso não conta para o sistema no iOS 27: digitando o valor, a folha segue o campo.
-            .frilaSegueAEscrita(leitor, escrevendo: !valoresEmEdicao.isEmpty,
-                                texto: modelo.vagas.first { valoresEmEdicao.contains($0.id) }?.valorTexto ?? "",
-                                alvo: "valor-\(valoresEmEdicao.first?.uuidString ?? "")", cursorSempreNoFim: true)
+            // O sistema não conta o rodapé preso ao levar o campo à vista: digitando, a folha segue o campo.
+            .frilaSegueAEscrita(leitor, escrevendo: escrita != nil, texto: escrita?.texto ?? "", alvo: escrita?.alvo ?? "",
+                                cursorSempreNoFim: !valoresEmEdicao.isEmpty)
             // Cada tentativa que termina com mensagem (mesmo repetida): rola até ela e leva o foco de acessibilidade para ela.
             .onChange(of: modelo.avisosDaAcao) {
                 foco = nil
@@ -124,6 +133,21 @@ public struct TelaPublicarEscala: View {
         }
         .sheet(item: $editandoHorario) { alvo in
             folhaDeHorario(alvo)
+        }
+    }
+
+    /// O campo em que se escreve agora: o texto dele e onde a rolagem para.
+    private var escrita: (texto: String, alvo: String)? {
+        func texto(_ id: UUID, _ caminho: KeyPath<VagaDoFormularioDaEscala, String>) -> String {
+            modelo.vagas.first { $0.id == id }?[keyPath: caminho] ?? ""
+        }
+        if let id = valoresEmEdicao.first { return (texto(id, \.valorTexto), "valor-\(id.uuidString)") }
+        guard let foco else { return nil }
+        return switch foco {
+        case .nome: (modelo.nome, foco.alvo)
+        case let .responsavel(id): (texto(id, \.responsavelLocal), foco.alvo)
+        case let .traje(id): (texto(id, \.traje), foco.alvo)
+        case let .observacoes(id): (texto(id, \.observacoes), foco.alvo)
         }
     }
 
@@ -157,6 +181,7 @@ public struct TelaPublicarEscala: View {
                     .disabled(modelo.camposBloqueados)
                     .accessibilityIdentifier("escala-nome")
             }
+            .frilaAlvoDaUltimaLinha(Foco.nome.alvo)
 
             campo(rotulo: nil, erro: modelo.erros.evento[.data], id: "escala-erro-data") {
                 linhaDeSeletor(TextosDaEscala.data) { seletorDoDia.disabled(modelo.camposBloqueados) }
@@ -255,7 +280,8 @@ public struct TelaPublicarEscala: View {
                   idDoAviso: "escala-aviso-valor-\(indice)", id: "escala-erro-valor-\(indice)") {
                 // O campo do valor é um UITextField, que não encolhe abaixo do texto: em AX3 ou mais ele passaria da largura do
                 // cartão e empurraria a tela para o lado. Ele cresce até AX2; o resto da tela segue até AX5.
-                CampoValorVaga(texto: ligacao(vaga.id, \.valorTexto), emEdicao: $valoresEmEdicao[contem: vaga.id])
+                CampoValorVaga(texto: ligacao(vaga.id, \.valorTexto), emEdicao: $valoresEmEdicao[contem: vaga.id],
+                               aoSair: { modelo.saiuDoValor(vaga.id) })
                     .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                     .caixaDoCampoFrila()
                     .disabled(modelo.camposBloqueados)
@@ -285,6 +311,7 @@ public struct TelaPublicarEscala: View {
                     .disabled(modelo.camposBloqueados)
                     .accessibilityIdentifier("escala-responsavel-\(indice)")
             }
+            .frilaAlvoDaUltimaLinha(Foco.responsavel(vaga.id).alvo)
 
             FrilaGrupoDeLinhas(verbatim: TextosPublicarVaga.inclusos, linhasComIcone: false) {
                 interruptor(TextosPublicarVaga.refeicao, ligado: ligacao(vaga.id, \.refeicao), id: "escala-refeicao-\(indice)")
@@ -302,8 +329,10 @@ public struct TelaPublicarEscala: View {
                     .disabled(modelo.camposBloqueados)
                     .accessibilityIdentifier("escala-traje-\(indice)")
             }
+            .frilaAlvoDaUltimaLinha(Foco.traje(vaga.id).alvo)
 
-            campo(rotulo: TextosPublicarVaga.observacoes, erro: erros[.observacoes], id: "escala-erro-observacoes-\(indice)") {
+            campo(rotulo: TextosPublicarVaga.observacoes, antes: TextosPublicarVaga.observacoesAjuda,
+                  idDoAntes: "escala-aviso-observacoes-\(indice)", erro: erros[.observacoes], id: "escala-erro-observacoes-\(indice)") {
                 CampoFrila(verbatim: TextosDaEscala.opcional, texto: ligacao(vaga.id, \.observacoes), emFoco: foco == .observacoes(vaga.id))
                     .accessibilityLabel(Text(verbatim: TextosPublicarVaga.observacoes))
                     .focused($foco, equals: .observacoes(vaga.id))
@@ -313,6 +342,7 @@ public struct TelaPublicarEscala: View {
                     .disabled(modelo.camposBloqueados)
                     .accessibilityIdentifier("escala-observacoes-\(indice)")
             }
+            .frilaAlvoDaUltimaLinha(Foco.observacoes(vaga.id).alvo)
 
             if modelo.podeRemoverVaga {
                 Button(TextosDaEscala.remover) { modelo.removerVaga(id: vaga.id) }
@@ -517,7 +547,7 @@ public struct TelaPublicarEscala: View {
 
     /// O rótulo visível acima do campo e, abaixo, o erro dele em tinta (D-DS-13: problema não tem cor).
     /// `aviso` é o texto de apoio que não trava nada (B-124); a marca e a mensagem de erro continuam sendo só do `erro`.
-    private func campo<Conteudo: View>(rotulo: String?, erro: String?, aviso: String? = nil, idDoAviso: String = "", id: String,
+    private func campo<Conteudo: View>(rotulo: String?, antes: String? = nil, idDoAntes: String = "", erro: String?, aviso: String? = nil, idDoAviso: String = "", id: String,
                                        @ViewBuilder _ conteudo: () -> Conteudo) -> some View {
         VStack(alignment: .leading, spacing: FrilaEspaco.item) {
             if let rotulo {
@@ -526,6 +556,13 @@ public struct TelaPublicarEscala: View {
                     .foregroundStyle(FrilaCor.texto)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityHidden(true)
+            }
+            if let antes {
+                Text(verbatim: antes)
+                    .font(FrilaTipo.apoio)
+                    .foregroundStyle(FrilaCor.texto)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier(idDoAntes)
             }
             conteudo()
                 .erroDeCampoFrila(erro)

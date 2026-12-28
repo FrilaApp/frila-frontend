@@ -16,8 +16,10 @@ extension View {
                 .padding(.top, FrilaEspaco.bloco)
                 .padding(.bottom, FrilaEspaco.item)
                 .frame(maxWidth: .infinity)
-                // Desce até o teclado: sem isto, o conteúdo aparecia na faixa entre o botão e as teclas, atrás do "OK".
-                .background { FrilaCor.fundo.ignoresSafeArea(.keyboard, edges: .bottom) }
+                .modifier(RodapeAcimaDoTeclado())
+                // Desce até o pé da tela e até o teclado: sem isto, o conteúdo aparecia abaixo do botão, na faixa do indicador
+                // de início ou atrás do "OK".
+                .background { FrilaCor.fundo.ignoresSafeArea(edges: .bottom) }
                 .overlay(alignment: .top) {
                     Rectangle()
                         .fill(FrilaCor.divisoria)

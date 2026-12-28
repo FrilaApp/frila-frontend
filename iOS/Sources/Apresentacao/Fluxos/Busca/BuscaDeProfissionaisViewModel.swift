@@ -239,6 +239,10 @@ public final class BuscaDeProfissionaisViewModel {
         incertos.contains { tentativas[$0]?.trabalho != nil }
     }
 
+    /// Há chamada sem resposta conhecida, pelo trabalho ou pelo `vaga_id`: a chave dela não pode se perder ao fechar.
+    /// Só a que leva o trabalho trava a busca (`travadoPeloIncerto`).
+    public var temChamadaIncerta: Bool { !incertos.isEmpty }
+
     public var temMais: Bool { proximoCursor != nil && resultados.count < FiltroBuscaProfissionais.maximoDeResultados }
 
     /// "Publicar para todos" só existe com a busca vazia.

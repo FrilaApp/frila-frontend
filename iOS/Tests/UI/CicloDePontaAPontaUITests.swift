@@ -165,6 +165,7 @@ final class CicloDePontaAPontaUITests: XCTestCase {
         let fazerCheckout = app.buttons["fazer-checkout"]
         XCTAssertTrue(fazerCheckout.waitForExistence(timeout: 10), "Botão Fazer check-out deve existir após check-in")
         tocar(fazerCheckout)
+        tocar(app.alerts.buttons["Confirmar check-out"])
 
         let registroSaida = app.buttons["registro-manual"]
         if registroSaida.waitForExistence(timeout: 5) {

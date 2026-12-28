@@ -538,6 +538,10 @@ struct BloqueiosViewModelTests {
     func textoAntesDeBloquear() {
         #expect(TextosDaSeguranca.efeitoDoBloqueio(de: .estabelecimento) == "Enquanto o bloqueio durar, vocês não se cruzam em novas vagas, buscas, candidaturas e chamadas. Ele vale para a equipe de hoje do estabelecimento e, se houver, para outros estabelecimentos em que essas pessoas estejam. Você pode desfazer quando quiser no seu perfil.")
         #expect(TextosDaSeguranca.efeitoDoBloqueio(de: .profissional) == TextosDaSeguranca.efeitoBloqueio)
+        // Na folha, que só existe com a regra ligada, a casa lê o texto dela; o do estabelecimento não muda.
+        #expect(TextosDaSeguranca.efeitoNaFolha(de: .profissional) == "Enquanto o bloqueio durar, vocês não se cruzam em novas vagas, buscas, candidaturas e chamadas. O bloqueio vale para todos os estabelecimentos em que você está na equipe, enquanto você estiver nela. Outra pessoa da equipe também pode desfazer.")
+        #expect(TextosDaSeguranca.efeitoBloqueio.hasPrefix("Vocês não voltam a se cruzar"))
+        #expect(TextosDaSeguranca.efeitoNaFolha(de: .estabelecimento) == TextosDaSeguranca.efeitoDoBloqueio(de: .estabelecimento))
     }
 
     // MARK: - Integração com ApiClienteEmMemoria

@@ -1,18 +1,6 @@
 import Foundation
 import FrilaDominio
 
-/// O aviso do turno confirmado antes de bloquear. Desligado na versão da loja. Só se liga com um servidor que siga a
-/// regra do contrato 0.2.133: para ligar, `AVISO_BLOQUEIO_COM_TURNO` nas condições de compilação do Prod.xcconfig.
-public enum AvisoDeTurnosNoBloqueio {
-    public static var ligado: Bool {
-        #if AVISO_BLOQUEIO_COM_TURNO
-        true
-        #else
-        false
-        #endif
-    }
-}
-
 /// Os turnos confirmados com o alvo, lidos na hora de bloquear.
 struct LeituraDosTurnosDePe: Identifiable, Sendable {
     let id = UUID()
@@ -25,13 +13,6 @@ struct LeituraDosTurnosDePe: Identifiable, Sendable {
 
     /// Quem bloqueia não pode ficar esperando: passado o prazo, sai o aviso geral.
     static let prazo: Duration = .seconds(2)
-
-    /// O que mostrar antes de confirmar o bloqueio: `nil` quando a confirmação é a de sempre.
-    static func antesDeBloquear(alvo: Alvo, api: any ApiCliente) async -> LeituraDosTurnosDePe? {
-        guard AvisoDeTurnosNoBloqueio.ligado else { return nil }
-        let leitura = await ler(alvo: alvo, api: api)
-        return leitura.pedeAviso ? leitura : nil
-    }
 
     /// Do lado do profissional, os turnos da conta; do lado da casa, os de todas as casas de quem bloqueia, porque o
     /// bloqueio vale em todas.

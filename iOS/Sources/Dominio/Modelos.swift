@@ -1222,6 +1222,19 @@ public enum CausaDoCancelamento: String, Codable, CaseIterable, Hashable, Sendab
     }
 }
 
+/// O que o servidor grava no lugar do dado que saiu. Não é texto para a tela.
+public enum MarcaDeDadoRemovido: String, CaseIterable, Sendable {
+    case porExclusao = "[removido por exclusão de conta]"
+    case pelaModeracao = "[removido pela moderação]"
+    /// Fim do prazo de guarda.
+    case peloPrazo = "Expurgado (LGPD)"
+
+    /// Só a marca inteira conta; texto que apenas a cita não é marca.
+    public init?(_ texto: String?) {
+        self.init(rawValue: texto?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+    }
+}
+
 public struct CancelamentoDaPosicao: Codable, Hashable, Sendable {
     public let causa: CausaDoCancelamento
     public let falta: Bool
@@ -1231,7 +1244,7 @@ public struct CancelamentoDaPosicao: Codable, Hashable, Sendable {
     public init(causa: CausaDoCancelamento, falta: Bool, motivo: String?, canceladaEm: Date) {
         self.causa = causa
         self.falta = falta
-        self.motivo = Self.semDadoDeSaude(motivo)
+        self.motivo = Self.paraACasa(motivo)
         self.canceladaEm = canceladaEm
     }
 
@@ -1244,10 +1257,16 @@ public struct CancelamentoDaPosicao: Codable, Hashable, Sendable {
     }
 
     /// A casa não vê dado de saúde: o motivo antigo "Problema de saúde" vira "Imprevisto pessoal", sem o detalhe que
-    /// vinha depois dos dois-pontos. Vale para o que chega do servidor e para o painel guardado no aparelho.
-    private static func semDadoDeSaude(_ motivo: String?) -> String? {
-        let antigo = motivo?.trimmingCharacters(in: .whitespacesAndNewlines)
-            .range(of: "Problema de saúde", options: [.anchored, .caseInsensitive, .diacriticInsensitive])
+    /// vinha depois dos dois-pontos. O motivo que o servidor removeu some, sem mostrar a marca. Vale para o que chega do
+    /// servidor e para o painel guardado no aparelho.
+    private static func paraACasa(_ motivo: String?) -> String? {
+        guard MarcaDeDadoRemovido(motivo) == nil else { return nil }
+        // Só para comparar, como na web e no Android: decompõe, tira acento e marca (Mn) e caractere invisível (Cf), e só
+        // então junta os espaços em sequência num só.
+        let letras = (motivo ?? "").decomposedStringWithCanonicalMapping.unicodeScalars
+            .filter { ![.nonspacingMark, .format].contains($0.properties.generalCategory) }
+        let antigo = String(String.UnicodeScalarView(letras)).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            .range(of: "Problema de saude", options: [.anchored, .caseInsensitive])
         return antigo == nil ? motivo : "Imprevisto pessoal"
     }
 }
@@ -1372,6 +1391,51 @@ public enum MotivoDenuncia: String, Codable, CaseIterable, Sendable {
     case riscoSeguranca = "risco_seguranca"
     /// Fraude e documento falso chegam por aqui, com o relato (decisão de produto de 30/09).
     case outro
+    /// 0.2.139: os dois motivos com prazo em lei. Só aparecem com `recursos.denunciaUrgente`.
+    case conteudoIntimo = "conteudo_intimo"
+    case violenciaMulher = "violencia_mulher"
+
+    public static let comuns: [MotivoDenuncia] = [.assedio, .discriminacao, .riscoSeguranca, .outro]
+    public static let urgentes: [MotivoDenuncia] = [.conteudoIntimo, .violenciaMulher]
+    public var urgente: Bool { Self.urgentes.contains(self) }
+}
+
+/// A versão da frase da regra do bloqueio que a tela mostra. Muda só quando a frase mudar.
+public enum RegraDoBloqueio {
+    public static let versao = "2026-12-27"
+}
+
+/// 0.2.139: o que se denuncia num dos motivos com prazo em lei.
+public enum ConteudoDenunciado: String, Codable, CaseIterable, Sendable {
+    case fotoPerfil = "foto_perfil"
+    case textoPerfil = "texto_perfil"
+    case textoVaga = "texto_vaga"
+    case recadoChamada = "recado_chamada"
+    case motivoCancelamento = "motivo_cancelamento"
+    case nome
+    case nenhum
+}
+
+/// 0.2.139: quem avisa.
+public enum PapelDeQuemAvisa: String, Codable, CaseIterable, Sendable {
+    case vitima
+    case representante
+    case outraPessoa = "outra_pessoa"
+}
+
+/// 0.2.139: como o representante representa a pessoa.
+public enum RepresentacaoDeQuemAvisa: String, Codable, CaseIterable, Sendable {
+    case advogado
+    case autoridade
+    case responsavelLegal = "responsavel_legal"
+    case pessoaAutorizada = "pessoa_autorizada"
+}
+
+/// 0.2.141: se a pessoa do conteúdo parece ter menos de 18 anos.
+public enum PareceMenor: String, Codable, CaseIterable, Sendable {
+    case sim
+    case nao
+    case naoSei = "nao_sei"
 }
 
 /// Quem a denúncia ou o bloqueio aponta: o par `alvo_tipo` + `alvo_id` do contrato. São o `tipo` e
@@ -1424,6 +1488,16 @@ public struct Protocolo: Codable, Hashable, Sendable {
     public let tipo: TipoDeProtocolo
     public let criadaEm: Date
     public let prazoRespostaAte: DataCivil
+    /// 0.2.139: só nos dois motivos com prazo em lei. Se o conteúdo indicado já saiu do ar, e até quando a equipe decide.
+    public let conteudoOculto: Bool?
+    public let decidirAte: Date?
+
+    /// Em quantas horas a equipe decide; `nil` quando a resposta não permite afirmar um prazo.
+    public var horasParaDecidir: Int? {
+        guard let decidirAte else { return nil }
+        let horas = Int((decidirAte.timeIntervalSince(criadaEm) / 3600).rounded())
+        return (1...48).contains(horas) ? horas : nil
+    }
 
     /// Os 8 primeiros caracteres hexadecimais de `ocorrenciaID` sem hifens, em maiúsculas (contrato 0.2.40).
     public var protocoloCurto: String {
@@ -1434,7 +1508,10 @@ public struct Protocolo: Codable, Hashable, Sendable {
         String(id.uuidString.replacingOccurrences(of: "-", with: "").prefix(8)).uppercased()
     }
 
-    public init(ocorrenciaID: UUID, tipo: TipoDeProtocolo, criadaEm: Date, prazoRespostaAte: DataCivil) {
+    public init(ocorrenciaID: UUID, tipo: TipoDeProtocolo, criadaEm: Date, prazoRespostaAte: DataCivil,
+                conteudoOculto: Bool? = nil, decidirAte: Date? = nil) {
+        self.conteudoOculto = conteudoOculto
+        self.decidirAte = decidirAte
         self.ocorrenciaID = ocorrenciaID
         self.tipo = tipo
         self.criadaEm = criadaEm
@@ -1743,9 +1820,14 @@ public struct RecursosDoApp: Codable, Equatable, Sendable {
     public let documentoProfissionalObrigatorio: Bool
     /// O texto "Para comparar" ao publicar a vaga (contrato 0.2.142). Desligado, o app nem pede a tabela.
     public let valorSugerido: Bool
+    /// Imagem íntima e violência contra a mulher na denúncia (contrato 0.2.139). Ausente vale desligado.
+    public let denunciaUrgente: Bool
+    /// A frase da regra na tela de bloquear, e o aceite junto do bloqueio. Ausente vale desligado.
+    public let aceiteDoBloqueio: Bool
 
     public init(fotoDePerfil: Bool = false, chamadaDireta: Bool = false, perfilRico: Bool = false, checkinPorCodigo: Bool = false,
-                buscaProfissionais: Bool = false, documentoProfissionalObrigatorio: Bool = false, valorSugerido: Bool = false) {
+                buscaProfissionais: Bool = false, documentoProfissionalObrigatorio: Bool = false, valorSugerido: Bool = false,
+                denunciaUrgente: Bool = false, aceiteDoBloqueio: Bool = false) {
         self.fotoDePerfil = fotoDePerfil
         self.chamadaDireta = chamadaDireta
         self.perfilRico = perfilRico
@@ -1753,6 +1835,8 @@ public struct RecursosDoApp: Codable, Equatable, Sendable {
         self.buscaProfissionais = buscaProfissionais && chamadaDireta
         self.documentoProfissionalObrigatorio = documentoProfissionalObrigatorio
         self.valorSugerido = valorSugerido
+        self.denunciaUrgente = denunciaUrgente
+        self.aceiteDoBloqueio = aceiteDoBloqueio
     }
 
     /// Chave ausente vale `false` (contrato 0.2.54): um valor guardado antes de uma chave nova ainda se lê.
@@ -1765,6 +1849,8 @@ public struct RecursosDoApp: Codable, Equatable, Sendable {
         buscaProfissionais = (try c.decodeIfPresent(Bool.self, forKey: .buscaProfissionais) ?? false) && chamadaDireta
         documentoProfissionalObrigatorio = try c.decodeIfPresent(Bool.self, forKey: .documentoProfissionalObrigatorio) ?? false
         valorSugerido = try c.decodeIfPresent(Bool.self, forKey: .valorSugerido) ?? false
+        denunciaUrgente = try c.decodeIfPresent(Bool.self, forKey: .denunciaUrgente) ?? false
+        aceiteDoBloqueio = try c.decodeIfPresent(Bool.self, forKey: .aceiteDoBloqueio) ?? false
     }
 
     public static let desligados = RecursosDoApp()

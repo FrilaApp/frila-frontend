@@ -22,6 +22,12 @@ public final class BloqueiosViewModel {
     /// "Bloquear de novo". Fica até a pessoa bloquear de novo, desbloquear outro ou ele voltar à lista.
     public private(set) var desbloqueado: ItemBloqueio?
     public private(set) var bloqueandoDeNovo = false
+    /// A regra do bloqueio está ligada no servidor; falso enquanto a leitura não volta.
+    public private(set) var mostraRegraDoBloqueio = false
+
+    func lerRecursos() async {
+        mostraRegraDoBloqueio = await api.recursosParaAbrir()?.aceiteDoBloqueio == true
+    }
 
     let api: any ApiCliente
     private let bloqueiosDaSessao: BloqueiosDaSessao?
@@ -137,13 +143,20 @@ public final class BloqueiosViewModel {
         }
     }
 
-    public func bloquearDeNovo(_ item: ItemBloqueio) async {
+    /// O mesmo do primeiro bloqueio: `nil` é a confirmação de sempre; com a regra ligada, a folha.
+    func folhaDeBloqueio(de item: ItemBloqueio) async -> LeituraDosTurnosDePe? {
+        await lerRecursos()
+        guard mostraRegraDoBloqueio else { return nil }
+        return await LeituraDosTurnosDePe.ler(alvo: item.alvo, api: api)
+    }
+
+    public func bloquearDeNovo(_ item: ItemBloqueio, comAFrase: Bool = false) async {
         guard desbloqueandoID == nil, !bloqueandoDeNovo else { return }
         bloqueandoDeNovo = true
         mensagemErro = nil
         defer { bloqueandoDeNovo = false }
         do {
-            _ = try await api.bloquear(item.alvo)
+            _ = try await api.bloquear(item.alvo, regraDoBloqueio: comAFrase ? RegraDoBloqueio.versao : nil)
         } catch let erro as ErroDaApi where erro.codigo == .semRede {
             mensagemErro = TextosDaSeguranca.semRede
             return

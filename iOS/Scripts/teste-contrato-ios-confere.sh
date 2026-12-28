@@ -274,21 +274,24 @@ esperar_reprovacao "RPC pendente já usada" \
   --contrato "$CONTRATO_OFICIAL" \
   --sources "$TMPDIR_TESTE/Sources-pendente-usada"
 
-# 19. Caso de enum pendente já declarado no app derruba
-cp -R "$TMPDIR_TESTE/Sources" "$TMPDIR_TESTE/Sources-caso-usado"
-python3 -c "
-import re
-caminho = '$TMPDIR_TESTE/Sources-caso-usado/Dominio/Modelos.swift'
-texto = open(caminho).read()
-novo, n = re.subn(r'(public enum MotivoDenuncia: String[^{]*\{)', r'\1\n    case violenciaMulher = \"violencia_mulher\"', texto, count=1)
-assert n == 1
-open(caminho, 'w').write(novo)
-"
-
-esperar_reprovacao "caso de enum pendente já usado" \
-  "o caso 'violencia_mulher' está na lista de pendentes e o app já o tem" \
-  --contrato "$CONTRATO_OFICIAL" \
-  --sources "$TMPDIR_TESTE/Sources-caso-usado"
+# 19. Caso de enum pendente já declarado no app derruba. A lista de casos pendentes está vazia: roda uma cópia
+# do conferidor com uma entrada de mentira.
+python3 - "$SCRIPT_DIR/conferir-contrato-ios.py" "$TMPDIR_TESTE/conferir-caso.py" <<'PY'
+import sys
+origem, destino = sys.argv[1:3]
+texto = open(origem).read()
+marca = 'CASOS_DE_ENUM_NAO_CONSUMIDOS_PELO_APP: dict[str, dict[str, str]] = {}'
+assert texto.count(marca) == 1
+open(destino, 'w').write(texto.replace(marca, marca[:-2] + '{"MotivoDenuncia": {"outro": "Pendente de mentira."}}'))
+PY
+if saida="$(python3 "$TMPDIR_TESTE/conferir-caso.py" --contrato "$CONTRATO_OFICIAL" --sources "$SOURCES_OFICIAL" 2>&1)"; then
+  echo "FALHA: caso de enum pendente já adotado deveria reprovar: $saida" >&2
+  exit 1
+fi
+[[ "$saida" == *"o caso 'outro' está na lista de pendentes e o app já o tem"* ]] || {
+  echo "FALHA: caso de enum pendente já adotado reprovou pelo motivo errado: $saida" >&2
+  exit 1
+}
 
 # 20. Campo novo num schema com pendentes continua derrubando: a exceção vale só para o nome declarado
 cp "$TMPDIR_TESTE/Contrato/openapi.yaml" "$TMPDIR_TESTE/Contrato/openapi-campo-novo.yaml"

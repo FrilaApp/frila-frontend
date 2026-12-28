@@ -421,7 +421,7 @@ final class CadastroEstabelecimentoUITests: XCTestCase {
     }
 
     private func conferirMascaraDocumento(categoria: String?, sufixo: String) {
-        for (digitos, esperado, nome) in [("12345678901", "123.456.789-01", "cpf"), ("12345678000199", "12.345.678/0001-99", "cnpj")] {
+        for (digitos, esperado, nome) in [("12345678901", "123.456.789-01", "cpf"), ("12345678000199", "12.345.678/0001-99", "cnpj"), ("12abc34501de35", "12.ABC.345/01DE-35", "cnpj-letras")] {
             var argumentos = ["-FRILA_ABRIR_CADASTRO_ESTABELECIMENTO"]
             if let categoria { argumentos += ["-UIPreferredContentSizeCategoryName", categoria] }
             let app = abrir(argumentos: argumentos)

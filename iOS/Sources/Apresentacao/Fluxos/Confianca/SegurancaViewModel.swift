@@ -16,6 +16,19 @@ public enum VagaNaDenuncia {
     }
 }
 
+/// As perguntas obrigatórias dos dois motivos com prazo em lei.
+public enum PerguntaDaDenuncia: Hashable, Sendable {
+    case conteudo, papel, representacao
+}
+
+private extension Denuncia {
+    var semVaga: Denuncia {
+        Denuncia(alvo: alvo, turnoID: turnoID, motivo: motivo, relato: relato, chave: chave, midiaID: midiaID,
+                 chamadaID: chamadaID, vagaID: nil, conteudo: conteudo, papel: papel, representacao: representacao,
+                 pareceMenor: pareceMenor)
+    }
+}
+
 @MainActor @Observable
 public final class BloqueiosDaSessao {
     public private(set) var alvos: Set<Alvo> = []
@@ -38,6 +51,27 @@ public final class SegurancaViewModel {
     public var relato = ""
     /// CD-RF12: a denúncia é sobre a foto de perfil que a tela mostrou (`midia_id`), e não sobre o perfil.
     public var sobreAFoto = false
+    /// Os interruptores do servidor. `nil` até a leitura voltar: sem ela, as telas são as de sempre.
+    private var recursos: RecursosDoApp?
+    public var urgenteLigada: Bool { recursos?.denunciaUrgente == true }
+    /// A chave chegou com a folha já aberta: os motivos com prazo entram no fim, sem mover o que estava na tela.
+    public private(set) var chegouComAFolhaAberta = false
+    /// "Outros canais do Ligue 180": no bloco de emergência, no topo. Chegando com a folha aberta, entra depois dos motivos
+    /// (e das perguntas), para não empurrar o que a pessoa lê. Na confirmação, tela nova, volta ao lugar.
+    var atalhoDosCanaisNoTopo: Bool { urgenteLigada && (!chegouComAFolhaAberta || protocolo != nil) }
+    var atalhoDosCanaisNoFim: Bool { urgenteLigada && chegouComAFolhaAberta }
+    public var mostraRegraDoBloqueio: Bool { recursos?.aceiteDoBloqueio == true }
+    /// As perguntas dos dois motivos com prazo em lei. Cada motivo tem o seu "quem é", e só o dele vai.
+    public var conteudo: ConteudoDenunciado?
+    public var papelIntimo: PapelDeQuemAvisa?
+    public var papelNaViolencia: PapelDeQuemAvisa?
+    public var representacaoIntimo: RepresentacaoDeQuemAvisa?
+    public var representacaoNaViolencia: RepresentacaoDeQuemAvisa?
+    public var pareceMenor: PareceMenor?
+    /// Perguntas obrigatórias que ficaram sem resposta no último toque em enviar.
+    public private(set) var faltam: Set<PerguntaDaDenuncia> = []
+    /// Se quem avisou respondeu "Sim" à idade no envio que gerou o protocolo.
+    public private(set) var avisouDeMenor = false
     public private(set) var enviando = false
     public private(set) var bloqueando = false
     public private(set) var desbloqueando = false
@@ -55,6 +89,8 @@ public final class SegurancaViewModel {
     private let chamadaID: UUID?
     /// A vaga da tela em que a denúncia nasceu, quando a chave está ligada; nas outras telas, `nil` e o campo não vai.
     private let vagaID: UUID?
+    /// A vaga cujo texto pode ser o conteúdo denunciado (`texto_vaga`): não depende da chave da vaga na denúncia.
+    private let vagaDoConteudo: UUID?
     /// O `foto_id` do perfil, quando o servidor mandou a foto (recurso ligado e vínculo de leitura).
     private let fotoID: UUID?
     private let bloqueios: BloqueiosDaSessao
@@ -67,6 +103,7 @@ public final class SegurancaViewModel {
         turnoID: UUID? = nil,
         chamadaID: UUID? = nil,
         vagaID: UUID? = nil,
+        vagaDoConteudo: UUID? = nil,
         vagaNaDenuncia: Bool = VagaNaDenuncia.ligada,
         api: any ApiCliente,
         bloqueios: BloqueiosDaSessao,
@@ -77,6 +114,7 @@ public final class SegurancaViewModel {
         self.turnoID = turnoID
         self.chamadaID = chamadaID
         self.vagaID = vagaNaDenuncia ? vagaID : nil
+        self.vagaDoConteudo = vagaDoConteudo ?? vagaID
         fotoID = perfil.fotoID
         self.api = api
         self.bloqueios = bloqueios
@@ -86,6 +124,58 @@ public final class SegurancaViewModel {
 
     /// Só há foto para denunciar quando o perfil a trouxe.
     public var podeDenunciarFoto: Bool { fotoID != nil }
+
+    /// Os motivos da folha, os dois com prazo em lei primeiro, como na web.
+    public var motivos: [MotivoDenuncia] {
+        guard urgenteLigada else { return MotivoDenuncia.comuns }
+        return chegouComAFolhaAberta ? MotivoDenuncia.comuns + MotivoDenuncia.urgentes
+            : MotivoDenuncia.urgentes + MotivoDenuncia.comuns
+    }
+
+    /// Só o que existe no caminho por onde a pessoa chegou.
+    public var conteudos: [ConteudoDenunciado] {
+        // Sem a foto identificada o app não sabe dizer qual ela é, e não a oferece.
+        let foto: [ConteudoDenunciado] = fotoID == nil ? [] : [.fotoPerfil]
+        guard alvo.tipo == .estabelecimento else { return foto + [.textoPerfil, .nome, .nenhum] }
+        return foto + (vagaDoConteudo == nil ? [] : [.textoVaga]) + (chamadaID == nil ? [] : [.recadoChamada])
+            + [.nome, .nenhum]
+    }
+
+    /// Antes de enviar um recado que pouca gente leu.
+    public var avisaPoucaGente: Bool { motivo?.urgente == true && conteudo == .recadoChamada }
+
+    /// Chamada ao tocar em Denunciar, antes de a folha aparecer: ela abre na hora com o que a sessão já leu.
+    public func lerRecursos() async {
+        chegouComAFolhaAberta = false
+        recursos = await api.recursosDaSessao()
+    }
+
+    /// Com a folha aberta e sem leitura nenhuma na sessão, tenta até ler (a rede pode voltar no meio do relato). Só a
+    /// chave ligada muda a tela. Acaba quando a folha fecha.
+    public func acompanharRecursos(intervalo: Duration = .seconds(3)) async {
+        while recursos == nil, !Task.isCancelled {
+            var lidos = await api.recursosDaSessao()
+            if lidos == nil { lidos = try? await api.configuracaoDoApp().recursos }
+            if let lidos {
+                guard lidos.denunciaUrgente, !Task.isCancelled else { return }
+                chegouComAFolhaAberta = true
+                recursos = lidos
+                return
+            }
+            try? await Task.sleep(for: intervalo)
+        }
+    }
+
+    /// Chamada ao tocar em Bloquear: sem leitura na sessão, espera até 2 segundos, para a regra aparecer antes do aceite.
+    public func lerRecursosAntesDeBloquear() async {
+        recursos = await api.recursosParaAbrir()
+    }
+
+    /// A pergunta da idade vale nos dois motivos com prazo em lei e, por qualquer motivo, na denúncia da foto (0.2.143).
+    public var perguntaIdade: Bool {
+        guard urgenteLigada, let motivo else { return false }
+        return motivo.urgente || (sobreAFoto && fotoID != nil)
+    }
 
     public var relatoValido: Bool { relato.trimmingCharacters(in: .whitespacesAndNewlines).count >= 10 }
 
@@ -98,37 +188,71 @@ public final class SegurancaViewModel {
         let texto = relato.trimmingCharacters(in: .whitespacesAndNewlines)
         // Repetir o mesmo envio depois de perder a resposta conserva a chave. Editar o conteúdo
         // inicia outra denúncia: nunca reutiliza uma chave para um corpo diferente.
-        let midiaID = sobreAFoto ? fotoID : nil
-        if tentativa?.motivo != motivo || tentativa?.relato != texto || tentativa?.midiaID != midiaID {
-            tentativa = Denuncia(alvo: alvo, turnoID: turnoID, motivo: motivo, relato: texto, chave: UUID(), midiaID: midiaID,
-                                 chamadaID: chamadaID, vagaID: midiaID == nil ? vagaID : nil)
+        let urgente = motivo.urgente
+        let papel = motivo == .conteudoIntimo ? papelIntimo : motivo == .violenciaMulher ? papelNaViolencia : nil
+        let representacao = papel != .representante ? nil
+            : motivo == .conteudoIntimo ? representacaoIntimo : representacaoNaViolencia
+        if urgente {
+            var semResposta: Set<PerguntaDaDenuncia> = []
+            if conteudo == nil { semResposta.insert(.conteudo) }
+            if motivo == .conteudoIntimo, papel == nil { semResposta.insert(.papel) }
+            if papel == .representante, representacao == nil { semResposta.insert(.representacao) }
+            faltam = semResposta
+            guard semResposta.isEmpty else { erroDenuncia = TextosDaDenunciaUrgente.faltamTitulo; return }
+        } else {
+            faltam = []
+        }
+        // Vai o `foto_id` que a tela mostrou: sem ele, o servidor valeria a foto que estiver no ar na hora.
+        let midiaID = (urgente ? conteudo == .fotoPerfil : sobreAFoto) ? fotoID : nil
+        let idade = perguntaIdade ? pareceMenor : nil
+        func montar(chave: UUID) -> Denuncia {
+            // No texto da vaga, a vaga é o que se denuncia; fora dele, é só o vínculo de sempre.
+            let vaga = urgente && conteudo == .textoVaga ? vagaDoConteudo : midiaID == nil ? vagaID : nil
+            return Denuncia(alvo: alvo, turnoID: turnoID, motivo: motivo, relato: texto, chave: chave, midiaID: midiaID,
+                            chamadaID: urgente && conteudo != .recadoChamada ? nil : chamadaID, vagaID: vaga,
+                            conteudo: urgente ? conteudo : nil, papel: papel, representacao: representacao,
+                            pareceMenor: idade)
+        }
+        // A tentativa pode ter perdido a vaga recusada: com a mesma chave ou sem ela, é a mesma denúncia.
+        if tentativa.map({ montar(chave: $0.chave).semVaga != $0.semVaga }) ?? true {
+            tentativa = montar(chave: UUID())
         }
         guard let tentativa else { return }
         enviando = true
         erroDenuncia = nil
         defer { enviando = false }
-        do { protocolo = try await api.denunciar(tentativa) }
-        catch let erro as ErroDaApi where tentativa.vagaID != nil && erro.detalhes == "vaga_id" {
+        do { concluir(try await api.denunciar(tentativa), de: tentativa) }
+        // Quando a vaga é o próprio conteúdo, não há denúncia sem ela.
+        catch let erro as ErroDaApi where tentativa.vagaID != nil && tentativa.conteudo != .textoVaga && erro.detalhes == "vaga_id" {
             // A denúncia vale mais que o vínculo: recusada só a vaga, a mesma denúncia vai sem ela.
-            let semVaga = Denuncia(alvo: alvo, turnoID: turnoID, motivo: motivo, relato: texto, chave: tentativa.chave,
-                                   chamadaID: chamadaID)
+            let semVaga = tentativa.semVaga
             self.tentativa = semVaga
-            do { protocolo = try await api.denunciar(semVaga) }
+            do { concluir(try await api.denunciar(semVaga), de: semVaga) }
             catch { erroDenuncia = mensagem(error) }
         } catch { erroDenuncia = mensagem(error) }
     }
 
-    func avisoAntesDeBloquear() async -> LeituraDosTurnosDePe? {
-        await LeituraDosTurnosDePe.antesDeBloquear(alvo: alvo, api: api)
+    private func concluir(_ recebido: Protocolo, de denuncia: Denuncia) {
+        avisouDeMenor = denuncia.pareceMenor == .sim
+        protocolo = recebido
     }
 
-    func bloquear() async {
+    /// Ao tocar em Bloquear. `nil`: a confirmação de sempre. Com a regra ligada no servidor, a folha, com a frase e os
+    /// turnos confirmados com o alvo.
+    func folhaDeBloqueio() async -> LeituraDosTurnosDePe? {
+        await lerRecursosAntesDeBloquear()
+        guard mostraRegraDoBloqueio else { return nil }
+        return await LeituraDosTurnosDePe.ler(alvo: alvo, api: api)
+    }
+
+    /// `comAFrase`: a tela mostrou a regra, e o toque em Bloquear é o aceite dela.
+    func bloquear(comAFrase: Bool = false) async {
         guard !bloqueando, !desbloqueando, !bloqueios.alvos.contains(alvo) else { return }
         bloqueando = true
         erroBloqueio = nil
         defer { bloqueando = false }
         do {
-            _ = try await api.bloquear(alvo)
+            _ = try await api.bloquear(alvo, regraDoBloqueio: comAFrase ? RegraDoBloqueio.versao : nil)
             bloqueios.registrar(alvo)
             // B-022: o servidor tira o par bloqueado da equipe de confiança; desbloquear não devolve.
             cacheEquipe.limpar()
@@ -177,5 +301,14 @@ final class PerfilPublicoViewModel {
         catch let erro as ErroDaApi where erro.codigo == .naoEncontrado { estado = .indisponivel }
         catch let erro as ErroDaApi where erro.codigo == .semRede { estado = .falha(TextosDaSeguranca.semRede) }
         catch { estado = .falha(TextosDaSeguranca.erro) }
+    }
+}
+
+extension ApiCliente {
+    /// A configuração já lida na sessão, sem pedido novo. Só quando nenhuma leitura deu certo (abertura sem internet) é
+    /// que se tenta de novo, na hora de usar, sem esperar além de 2 segundos. `nil`: segue como desligado.
+    func recursosParaAbrir() async -> RecursosDoApp? {
+        if let lidos = await recursosDaSessao() { return lidos }
+        return try? await PrazoDaAbertura.esperar(.seconds(2)) { try await self.configuracaoDoApp().recursos }
     }
 }

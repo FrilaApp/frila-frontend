@@ -486,6 +486,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
         simularFalhaTransitoriaRepublicar: Bool = false,
         paraCompararLigado: Bool = false,
         chamadaDiretaDesligada: Bool = false,
+        denunciaUrgente: Bool = false,
+        aceiteDoBloqueio: Bool = false,
         atrasoDaResposta: Duration? = nil
     ) {
         self.atrasoDaResposta = atrasoDaResposta
@@ -513,7 +515,9 @@ public actor ApiClienteEmMemoria: ApiCliente {
                     perfilRico: perfilRicoHabilitado,
                     checkinPorCodigo: cenario.checkinPorCodigoLigado,
                     buscaProfissionais: !chamadaDiretaDesligada && cenario.deBusca,
-                    valorSugerido: paraCompararLigado
+                    valorSugerido: paraCompararLigado,
+                    denunciaUrgente: denunciaUrgente,
+                    aceiteDoBloqueio: aceiteDoBloqueio
                 )
             )
             midias = Self.midiasIniciais(cenario, agora: relogio.agora)
@@ -1024,7 +1028,9 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 vagas: vagasPersonalizadas,
                 sessaoAtivaInicial: !semSessaoArgumento,
                 erroSimuladoRepublicarPosicoesRestantes: erroRepublicar,
-                simularFalhaTransitoriaRepublicar: falhaTransitoria
+                simularFalhaTransitoriaRepublicar: falhaTransitoria,
+                denunciaUrgente: argumentos.contains("-FRILA_DENUNCIA_URGENTE"),
+                aceiteDoBloqueio: argumentos.contains("-FRILA_ACEITE_DO_BLOQUEIO")
             )
         }
         let cenariosSemSessao: Set<Cenario> = [.primeiroAcesso, .entrada, .menorDeIdade, .codigoErrado, .codigoExpirado]
@@ -1044,6 +1050,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
             // A chave do servidor desligada num cenário que já tem vaga direta (RN46).
             paraCompararLigado: argumentos.contains("-FRILA_PARA_COMPARAR"),
             chamadaDiretaDesligada: argumentos.contains("-FRILA_CHAMADA_DIRETA_DESLIGADA"),
+            denunciaUrgente: argumentos.contains("-FRILA_DENUNCIA_URGENTE"),
+            aceiteDoBloqueio: argumentos.contains("-FRILA_ACEITE_DO_BLOQUEIO"),
             atrasoDaResposta: argumentos.contains("-FRILA_RESPOSTA_DE_CHAMADA_MUITO_LENTA") ? .seconds(15)
                 : argumentos.contains("-FRILA_RESPOSTA_DE_CHAMADA_LENTA") ? .seconds(5) : nil
         )
@@ -3115,7 +3123,19 @@ public actor ApiClienteEmMemoria: ApiCliente {
             let casa = vagas.first { $0.id == turno.vaga.id }?.estabelecimento.id
             guard [turno.contraparte.id, perfilPublicoDeExemplo.id, casa].contains(denuncia.alvo.id) else { throw erro("nao_encontrado") }
         }
-        let protocolo = try novoProtocolo(.denuncia)
+        var protocolo = try novoProtocolo(.denuncia)
+        if denuncia.motivo.urgente {
+            // 0.2.139: o conteúdo é obrigatório, o papel no íntimo e a representação de quem representa.
+            guard let conteudo = denuncia.conteudo else { throw erro("campo_obrigatorio", detalhes: "conteudo") }
+            if denuncia.motivo == .conteudoIntimo, denuncia.papel == nil { throw erro("campo_obrigatorio", detalhes: "papel") }
+            if denuncia.papel == .representante, denuncia.representacao == nil {
+                throw erro("campo_obrigatorio", detalhes: "representacao")
+            }
+            let decidirAte = protocolo.criadaEm.addingTimeInterval(denuncia.motivo == .conteudoIntimo ? 2 * 3600 : 24 * 3600)
+            protocolo = Protocolo(ocorrenciaID: protocolo.ocorrenciaID, tipo: protocolo.tipo, criadaEm: protocolo.criadaEm,
+                                  prazoRespostaAte: protocolo.prazoRespostaAte,
+                                  conteudoOculto: conteudo != .nenhum, decidirAte: decidirAte)
+        }
         denunciasPorChave[denuncia.chave] = protocolo
         denunciasRecebidas.append(denuncia)
         return protocolo
@@ -3127,6 +3147,15 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// também responde `404`, conforme o contrato 0.2.28. O alvo é do outro perfil: conta de profissional
     /// bloqueia estabelecimento, e conta de contratante, profissional; o contrário é `422
     /// campo_invalido`, com `alvo_tipo`, conferido antes de procurar o alvo.
+    /// As versões da regra que chegaram junto de um bloqueio.
+    public private(set) var regrasDoBloqueioRecebidas: [String] = []
+
+    public func bloquear(_ alvo: Alvo, regraDoBloqueio: String?) async throws -> Bloqueio {
+        let bloqueio = try await bloquear(alvo)
+        if let regraDoBloqueio { regrasDoBloqueioRecebidas.append(regraDoBloqueio) }
+        return bloqueio
+    }
+
     public func bloquear(_ alvo: Alvo) async throws -> Bloqueio {
         try verificarFalhaGeral()
         guard let perfil = conta?.perfil, (perfil == .profissional) == (alvo.tipo == .estabelecimento) else {
@@ -3247,6 +3276,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
           "notificacoes": [],
           "despachos": [],
           "equipe_confianca": [],
+          "aceites_do_bloqueio": [\(regrasDoBloqueioRecebidas.map { #"{"versao":"\#($0)","aceito_em":"\#(agoraISO)"}"# }.joined(separator: ","))],
           "pedido_de_exclusao": null
         }
         """
@@ -3411,6 +3441,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
     // MARK: Aplicativo e dispositivo
 
     private var recursosConfigurados: RecursosDoApp?
+
+    public func recursosDaSessao() async -> RecursosDoApp? { recursosEfetivos }
 
     public func definirRecursos(_ recursos: RecursosDoApp) {
         self.recursosConfigurados = recursos

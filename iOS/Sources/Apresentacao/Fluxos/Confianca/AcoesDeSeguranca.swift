@@ -23,6 +23,7 @@ struct AcoesDeSeguranca: View {
         turnoID: UUID? = nil,
         chamadaID: UUID? = nil,
         vagaID: UUID? = nil,
+        vagaDoConteudo: UUID? = nil,
         api: any ApiCliente,
         bloqueios: BloqueiosDaSessao,
         cacheEquipe: CacheEquipeDeConfianca = .compartilhado,
@@ -38,6 +39,7 @@ struct AcoesDeSeguranca: View {
             turnoID: turnoID,
             chamadaID: chamadaID,
             vagaID: vagaID,
+            vagaDoConteudo: vagaDoConteudo,
             api: api,
             bloqueios: bloqueios,
             cacheEquipe: cacheEquipe,
@@ -57,7 +59,12 @@ struct AcoesDeSeguranca: View {
                     .accessibilityIdentifier("erro-bloqueio")
             }
 
-            Button { denunciando = true } label: { Text(verbatim: TextosDaSeguranca.denunciar) }
+            Button {
+                Task {
+                    await model.lerRecursos()
+                    denunciando = true
+                }
+            } label: { Text(verbatim: TextosDaSeguranca.denunciar) }
                 .buttonStyle(.frilaAcaoDiscreta)
                 .accessibilityLabel(Text(verbatim: "\(TextosDaSeguranca.denunciar) \(nomeAlvo)"))
                 .accessibilityIdentifier(identificadorDenunciar)
@@ -82,7 +89,7 @@ struct AcoesDeSeguranca: View {
                 voltar: { avisoDeTurnos = nil }
             ) {
                 avisoDeTurnos = nil
-                Task { await model.bloquear() }
+                Task { await model.bloquear(comAFrase: true) }
             }
         }
         .sheet(isPresented: $denunciando) {
@@ -92,17 +99,14 @@ struct AcoesDeSeguranca: View {
         }
     }
 
-    /// Com o aviso ligado, antes de confirmar lê os turnos de pé com o alvo (no máximo 2 segundos).
+    /// Com a regra ligada, a confirmação é a folha (o alerta do sistema não leva o link dos Termos), depois de ler os
+    /// turnos de pé com o alvo (no máximo 2 segundos).
     private func pedirBloqueio() {
-        guard AvisoDeTurnosNoBloqueio.ligado else {
-            confirmandoBloqueio = true
-            return
-        }
         lendoTurnos = true
         Task {
-            let aviso = await model.avisoAntesDeBloquear()
+            let folha = await model.folhaDeBloqueio()
             lendoTurnos = false
-            if let aviso { avisoDeTurnos = aviso } else { confirmandoBloqueio = true }
+            if let folha { avisoDeTurnos = folha } else { confirmandoBloqueio = true }
         }
     }
 }
@@ -180,6 +184,7 @@ public struct FolhaDeDenuncia: View {
                 }
             }
             .interactiveDismissDisabled(model.enviando)
+            .task { await model.acompanharRecursos() }
             .onChange(of: model.protocolo) { protocoloEmFoco = model.protocolo != nil }
             .onAppear { if model.protocolo != nil { protocoloEmFoco = true } }
         }
@@ -220,7 +225,7 @@ public struct FolhaDeDenuncia: View {
 
         // Escolha única: lista com visto em tinta, no lugar do seletor de navegação.
         FrilaGrupoDeLinhas(verbatim: TextosDaSeguranca.motivo, linhasComIcone: false) {
-            ForEach(MotivoDenuncia.allCases, id: \.self) { motivo in
+            ForEach(model.motivos, id: \.self) { motivo in
                 FrilaLinhaDeOpcao(titulo: TextosDaSeguranca.nome(motivo), remate: .marcada(model.motivo == motivo)) {
                     model.motivo = motivo
                 }
@@ -231,7 +236,13 @@ public struct FolhaDeDenuncia: View {
         .accessibilityIdentifier("motivo-denuncia")
         .disabled(model.enviando)
 
-        if model.podeDenunciarFoto {
+        if model.motivo?.urgente == true {
+            PerguntasDaDenunciaUrgente(model: model)
+        }
+
+        if model.atalhoDosCanaisNoFim { outrosCanaisDo180 }
+
+        if model.podeDenunciarFoto, model.motivo?.urgente != true {
             Toggle(isOn: $model.sobreAFoto) {
                 VStack(alignment: .leading, spacing: FrilaEspaco.junto) {
                     Text(verbatim: TextosDaSeguranca.sobreAFoto)
@@ -248,7 +259,19 @@ public struct FolhaDeDenuncia: View {
             .accessibilityIdentifier("denuncia-sobre-foto")
         }
 
+        if model.perguntaIdade {
+            PerguntaDaIdade(model: model)
+        }
+
         relato
+
+        if model.avisaPoucaGente {
+            Text(verbatim: TextosDaDenunciaUrgente.poucaGente)
+                .font(FrilaTipo.corpo.weight(.semibold))
+                .foregroundStyle(FrilaCor.texto)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("aviso-pouca-gente")
+        }
     }
 
     private var relato: some View {
@@ -327,6 +350,35 @@ public struct FolhaDeDenuncia: View {
             .accessibilityAddTraits(.isHeader)
             .accessibilityFocused($protocoloEmFoco)
 
+        if let frases = TextosDaDenunciaUrgente.depoisDoEnvio(protocolo, menor: model.avisouDeMenor) {
+            VStack(alignment: .leading, spacing: FrilaEspaco.item) {
+                ForEach(frases, id: \.self) { frase in
+                    Text(verbatim: frase)
+                        .font(FrilaTipo.corpo)
+                        .foregroundStyle(FrilaCor.texto)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("protocolo-denuncia")
+            .cartaoFrila()
+        } else {
+            // Sem `conteudo_oculto` na resposta, quem respondeu "Sim" à idade ainda assim fica sabendo (0.2.143).
+            if model.avisouDeMenor {
+                Text(verbatim: TextosDaDenunciaUrgente.aEquipeJaSabe)
+                    .font(FrilaTipo.corpo)
+                    .foregroundStyle(FrilaCor.texto)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("equipe-ja-avisada")
+            }
+            protocoloEPrazo(protocolo)
+        }
+
+        emergencia(naConfirmacao: true)
+    }
+
+    private func protocoloEPrazo(_ protocolo: Protocolo) -> some View {
         VStack(alignment: .leading, spacing: FrilaEspaco.bloco) {
             VStack(alignment: .leading, spacing: FrilaEspaco.junto) {
                 Text(verbatim: TextosDaSeguranca.protocolo)
@@ -356,8 +408,6 @@ public struct FolhaDeDenuncia: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cartaoFrila()
-
-        emergencia(naConfirmacao: true)
     }
 
     // MARK: - Emergência
@@ -374,6 +424,7 @@ public struct FolhaDeDenuncia: View {
                 .accessibilityIdentifier("aviso-violencia-contra-a-mulher")
             atalhoDeEmergencia(TextosDaSeguranca.policia, numero: "190")
             atalhoDeEmergencia(TextosDaSeguranca.mulher, numero: "180")
+            if model.atalhoDosCanaisNoTopo { outrosCanaisDo180 }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -388,6 +439,15 @@ public struct FolhaDeDenuncia: View {
             texto.accessibilityIdentifier("aviso-risco-imediato-confirmacao")
         } else {
             texto.accessibilityIdentifier("aviso-risco-imediato")
+        }
+    }
+
+    @ViewBuilder
+    private var outrosCanaisDo180: some View {
+        if let endereco = URL(string: TextosDaDenunciaUrgente.enderecoDoLigue180) {
+            Link(destination: endereco) { Text(verbatim: TextosDaDenunciaUrgente.outrosCanais) }
+                .buttonStyle(.frilaAcaoDiscreta)
+                .accessibilityIdentifier("outros-canais-180")
         }
     }
 

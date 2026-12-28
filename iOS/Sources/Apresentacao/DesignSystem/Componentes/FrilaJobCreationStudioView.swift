@@ -289,7 +289,6 @@ public struct FrilaJobCreationStudioView: View {
     public let onPublish: (FrilaOpportunityItem) -> Void
     public let onSaveDraft: ((FrilaJobCreationDraft) -> Void)?
     public let onDismiss: () -> Void
-    public let pickerGroupStyle: FrilaPickerGroupStyle
     public let shiftNavigationStyle: FrilaJobShiftNavigationStyle
 
     @State private var showingCelebrationSheet: Bool = false
@@ -431,7 +430,6 @@ public struct FrilaJobCreationStudioView: View {
         isDark: Bool = false,
         initialDraft: FrilaJobCreationDraft = .blank,
         startsWithPreview: Bool = false,
-        pickerGroupStyle: FrilaPickerGroupStyle = .neutral,
         shiftNavigationStyle: FrilaJobShiftNavigationStyle = .overviewList,
         onPublish: @escaping (FrilaOpportunityItem) -> Void,
         onSaveDraft: ((FrilaJobCreationDraft) -> Void)? = nil,
@@ -450,7 +448,6 @@ public struct FrilaJobCreationStudioView: View {
         self.onPublish = onPublish
         self.onSaveDraft = onSaveDraft
         self.onDismiss = onDismiss
-        self.pickerGroupStyle = pickerGroupStyle
         self.shiftNavigationStyle = shiftNavigationStyle
     }
 
@@ -693,6 +690,11 @@ public struct FrilaJobCreationStudioView: View {
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
                 if voltaAoValor.tecladoSaiu() { scrollProxy.scrollTo(FrilaJobFormSection.valor, anchor: .top) }
             }
+            .modifier(FrilaRepeteAVoltaAoAssentar(volta: $voltaAoValor) {
+                withAnimation(FrilaMovimento.animacao(.easeOut(duration: 0.25), reduzir: reduceMotion)) {
+                    scrollProxy.scrollTo(FrilaJobFormSection.valor, anchor: .top)
+                }
+            })
             // Os campos de uma linha são UITextField; os de várias, UITextView.
             .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { _ in
                 voltaAoValor.comecouAEditar()
@@ -757,7 +759,7 @@ public struct FrilaJobCreationStudioView: View {
         VStack(alignment: .leading, spacing: FrilaGeometry.space20) {
             Group {
                 switch section {
-                case .vaga: FrilaJobFormVagaSection(draft: $draft, isDark: isDark, groupStyle: pickerGroupStyle, showsMissing: showsMissingFields)
+                case .vaga: FrilaJobFormVagaSection(draft: $draft, isDark: isDark, showsMissing: showsMissingFields)
                 case .turno: FrilaJobFormTurnoSection(draft: $draft, editingShift: $editingShift, isDark: isDark, navigationStyle: shiftNavigationStyle, showsMissing: showsMissingFields)
                 case .valor: FrilaJobFormValorSection(draft: $draft, isDark: isDark, showsMissing: showsMissingFields, aoConfirmarValor: { voltaAoValor.confirmouOValor() },
                                                      apoioDoValor: hooks.apoioDoValor?(draft))
@@ -873,6 +875,7 @@ public struct FrilaJobCreationStudioView: View {
     /// Rola até a seção com mola e trava a detecção para o cabeçalho não piscar pelas seções intermediárias.
     private func jump(to section: FrilaJobFormSection, scrollProxy: ScrollViewProxy) {
         isJumpingToSection = true
+        voltaAoValor.seguiuAdiante()
         activeSection = section.rawValue + 1
         withAnimation(FrilaMovimento.animacao(.interpolatingSpring(stiffness: 350, damping: 25), reduzir: reduceMotion)) {
             scrollProxy.scrollTo(section, anchor: .top)

@@ -303,12 +303,15 @@ public final class MeuTurnoViewModel {
 
     public var quemRecebeExibicao: String {
         if let resp = responsavelLocal, !resp.isEmpty {
-            return resp
+            return DadoRemovido.nome(resp)
         }
         return turno.contraparte.nome
     }
 
+    var enderecoRemovido: Bool { DadoRemovido.foiRemovido(turno.vaga.local) }
+
     public var urlMapas: URL? {
+        guard !enderecoRemovido else { return nil }
         var componentes = URLComponents(string: "https://maps.apple.com/")
         componentes?.queryItems = [URLQueryItem(name: "q", value: turno.vaga.local)]
         return componentes?.url
@@ -363,7 +366,7 @@ public final class MeuTurnoViewModel {
         if responsavelLocal == nil {
             if let vagaDetalhe = await buscarDetalhe?.value {
                 self.responsavelLocal = vagaDetalhe.responsavelLocal
-                let texto = vagaDetalhe.observacoes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let texto = DadoRemovido.semMarca(vagaDetalhe.observacoes)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 self.observacoesDaVaga = texto.isEmpty ? nil : texto
                 presenca?.definir(pontoDaVaga: vagaDetalhe.ponto)
             }

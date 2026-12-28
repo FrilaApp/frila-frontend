@@ -10,6 +10,10 @@ extension TextosDoProfissional {
         static let titulo = String(localized: "Presença", bundle: bundleApresentacao)
         static let fazerCheckin = String(localized: "Fazer check-in", bundle: bundleApresentacao)
         static let fazerCheckout = String(localized: "Fazer check-out", bundle: bundleApresentacao)
+        static let confirmarCheckoutTitulo = String(localized: "Fazer o check-out agora?", bundle: bundleApresentacao)
+        static let confirmarCheckoutMensagem = String(localized: "Faça só quando terminar o trabalho. Depois de registrado, não dá para desfazer.", bundle: bundleApresentacao)
+        static let confirmarCheckout = String(localized: "Confirmar check-out", bundle: bundleApresentacao)
+        static let voltarDoCheckout = String(localized: "Voltar", bundle: bundleApresentacao)
 
         static let explicacaoTitulo = String(localized: "Sua localização, só neste toque", bundle: bundleApresentacao)
         static let explicacao = String(

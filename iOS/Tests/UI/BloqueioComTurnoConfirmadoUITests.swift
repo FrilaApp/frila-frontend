@@ -9,7 +9,7 @@ final class BloqueioComTurnoConfirmadoUITests: XCTestCase {
 
     private func abrirMeuTurno(_ cenario: String, argumentos: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-FRILA_SCENARIO", cenario, "-FRILA_CACHE_VAZIO_UI_TEST"] + argumentos
+        app.launchArguments = ["-FRILA_SCENARIO", cenario, "-FRILA_CACHE_VAZIO_UI_TEST", "-FRILA_ACEITE_DO_BLOQUEIO"] + argumentos
         AjudanteDeLancamentoUITests.preparar(app)
         app.launch()
         XCTAssertTrue(app.navigationBars["Vagas no DF"].waitForExistence(timeout: Espera.aparecer))
@@ -24,7 +24,7 @@ final class BloqueioComTurnoConfirmadoUITests: XCTestCase {
     private func abrirTurnoDaCasa() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [
-            "-FRILA_SCENARIO", "painel-contratante", "-FRILA_CACHE_VAZIO_UI_TEST",
+            "-FRILA_SCENARIO", "painel-contratante", "-FRILA_CACHE_VAZIO_UI_TEST", "-FRILA_ACEITE_DO_BLOQUEIO",
             "-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR",
         ]
         app.launch()

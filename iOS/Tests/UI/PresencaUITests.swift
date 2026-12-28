@@ -35,6 +35,38 @@ final class PresencaUITests: XCTestCase {
         tocar(app.buttons["permitir-localizacao"])
     }
 
+    /// "Fazer check-out" pergunta antes: encerrar o turno não tem volta.
+    private func confirmarCheckout(_ app: XCUIApplication) {
+        tocar(app.buttons["fazer-checkout"])
+        tocar(app.alerts.buttons["Confirmar check-out"])
+    }
+
+    func testCheckoutPedeConfirmacao() { conferirAPerguntaDoCheckout([]) }
+
+    func testCheckoutPedeConfirmacaoEmAX5() {
+        conferirAPerguntaDoCheckout(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+    }
+
+    private func conferirAPerguntaDoCheckout(_ argumentos: [String]) {
+        let app = abrirMeuTurno(localizacao: "perto", argumentos: [Self.jaComecou] + argumentos)
+        fazerCheckinComPermissao(app)
+        let botao = app.buttons["fazer-checkout"]
+        let pergunta = app.alerts["Fazer o check-out agora?"]
+        let registrado = app.descendants(matching: .any)["checkout-situacao"]
+
+        tocar(botao)
+        XCTAssertTrue(pergunta.waitForExistence(timeout: Espera.aparecer), "o primeiro toque só pergunta")
+        XCTAssertFalse(registrado.exists)
+        tocar(pergunta.buttons["Voltar"])
+        XCTAssertTrue(pergunta.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(registrado.waitForExistence(timeout: 2), "Voltar não encerra")
+
+        tocar(botao)
+        tocar(pergunta.buttons["Confirmar check-out"])
+        XCTAssertTrue(registrado.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertFalse(botao.exists)
+    }
+
     func testCheckinA150MetrosFicaVerificadoEOCheckoutRegistraASaida() {
         let app = abrirMeuTurno(localizacao: "perto", argumentos: [Self.jaComecou])
         fazerCheckinComPermissao(app)
@@ -45,8 +77,7 @@ final class PresencaUITests: XCTestCase {
         XCTAssertTrue(checkin.label.contains("150 m"), checkin.label)
         XCTAssertFalse(app.buttons["fazer-checkin"].exists)
 
-        let fazerCheckout = app.buttons["fazer-checkout"]
-        tocar(fazerCheckout)
+        confirmarCheckout(app)
         let checkout = app.descendants(matching: .any)["checkout-situacao"]
         XCTAssertTrue(checkout.waitForExistence(timeout: Espera.aparecer))
         XCTAssertTrue(checkout.label.contains("Check-out registrado"), checkout.label)
@@ -61,7 +92,7 @@ final class PresencaUITests: XCTestCase {
     func testCheckoutAntesDoFimAvisaQuandoAAvaliacaoLiberaESemCartao() {
         let app = abrirMeuTurno(localizacao: "perto", argumentos: [Self.jaComecou])
         fazerCheckinComPermissao(app)
-        tocar(app.buttons["fazer-checkout"])
+        confirmarCheckout(app)
         let checkout = app.descendants(matching: .any)["checkout-situacao"]
         XCTAssertTrue(checkout.waitForExistence(timeout: Espera.aparecer))
 
@@ -94,8 +125,7 @@ final class PresencaUITests: XCTestCase {
         let app = abrirMeuTurno(localizacao: "perto", argumentos: [Self.jaComecou])
         fazerCheckinComPermissao(app)
 
-        let fazerCheckout = app.buttons["fazer-checkout"]
-        tocar(fazerCheckout)
+        confirmarCheckout(app)
 
         let checkout = app.descendants(matching: .any)["checkout-situacao"]
         XCTAssertTrue(checkout.waitForExistence(timeout: Espera.aparecer))

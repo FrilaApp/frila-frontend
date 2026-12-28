@@ -21,16 +21,13 @@ public struct TelaApresentacaoERegioes: View {
         self.aoSalvar = aoSalvar
     }
 
-    /// O campo longo em que se escreve e o texto dele.
-    private var campoLongoEmFoco: CampoDaApresentacao? {
-        campoEmFoco == .sobreMim || campoEmFoco == .ondeTrabalhei ? campoEmFoco : nil
-    }
-
+    /// O texto do campo em que se escreve.
     private var textoEmEdicao: String {
-        switch campoLongoEmFoco {
+        switch campoEmFoco {
         case .sobreMim: viewModel.sobreMim
         case .ondeTrabalhei: viewModel.ondeTrabalhei
-        default: ""
+        case .novoCurso: viewModel.novoCursoTexto
+        case nil: ""
         }
     }
 
@@ -71,9 +68,11 @@ public struct TelaApresentacaoERegioes: View {
                 await viewModel.carregar()
             }
             .rodapeAncoradoDoPerfilSe(!viewModel.carregando) { rodape }
-            .frilaSegueAEscrita(rolagem, escrevendo: campoLongoEmFoco != nil, texto: textoEmEdicao,
-                                alvo: campoLongoEmFoco ?? .sobreMim)
-            .frilaBarraOkNoTeclado(quando: campoLongoEmFoco != nil) { campoEmFoco = nil }
+            .frilaSegueAEscrita(rolagem, escrevendo: campoEmFoco != nil, texto: textoEmEdicao,
+                                alvo: campoEmFoco ?? .sobreMim, cursorSempreNoFim: campoEmFoco == .novoCurso)
+            // Em todo campo da tela: a barra declarada e vazia ainda reserva a altura dela, e o rodapé subia essa altura a
+            // mais, por cima do campo.
+            .frilaBarraOkNoTeclado { campoEmFoco = nil }
         }
     }
 
@@ -203,11 +202,15 @@ public struct TelaApresentacaoERegioes: View {
                 CampoFrila(verbatim: TextosApresentacaoERegioes.cursoPrompt, texto: $viewModel.novoCursoTexto, emFoco: campoEmFoco == .novoCurso)
                     .focused($campoEmFoco, equals: .novoCurso)
                     .accessibilityIdentifier("campo-novo-curso")
+                    .frilaFormField(id: "apresentacao-novo-curso", isFocused: campoEmFoco == .novoCurso, onDismiss: { campoEmFoco = nil })
+                    .frilaAlvoDaUltimaLinha(CampoDaApresentacao.novoCurso)
 
                 BotaoSecundario(verbatim: TextosApresentacaoERegioes.adicionarCurso) {
                     viewModel.adicionarCurso()
                 }
                 .accessibilityIdentifier("botao-adicionar-curso")
+                // O toque vale no botão mesmo com o teclado aberto, em vez de só o fechar.
+                .frilaKeyboardPassThrough(id: "apresentacao-adicionar-curso")
             }
 
             if let erro = viewModel.erroCursos {
@@ -304,6 +307,7 @@ public struct TelaApresentacaoERegioes: View {
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityIdentifier("botao-salvar-apresentacao")
+        .frilaKeyboardPassThrough(id: "apresentacao-salvar")
     }
 
     // MARK: - Componentes de Apoio
@@ -354,6 +358,7 @@ public struct TelaApresentacaoERegioes: View {
         }
         .background(FrilaCor.superficieDoCampo, in: forma)
         .overlay(forma.strokeBorder(destacado ? FrilaCor.texto : FrilaCor.bordaDoCampo, lineWidth: destacado ? 2 : 1))
+        .frilaFormField(id: "apresentacao-\(campo)", isFocused: campoEmFoco == campo, onDismiss: { campoEmFoco = nil })
         .frilaAlvoDaUltimaLinha(campo)
     }
 

@@ -2226,8 +2226,16 @@ enum ContratoAPI {
         let midiaID: UUID?
         let chamadaID: UUID?
         let vagaID: UUID?
+        let conteudo: ConteudoDenunciado?
+        let papel: PapelDeQuemAvisa?
+        let representacao: RepresentacaoDeQuemAvisa?
+        let pareceMenor: PareceMenor?
 
         init(_ denuncia: Denuncia) {
+            conteudo = denuncia.conteudo
+            papel = denuncia.papel
+            representacao = denuncia.representacao
+            pareceMenor = denuncia.pareceMenor
             alvoTipo = denuncia.alvo.tipo
             alvoID = denuncia.alvo.id
             turnoID = denuncia.turnoID
@@ -2248,6 +2256,8 @@ enum ContratoAPI {
             case midiaID = "midia_id"
             case chamadaID = "chamada_id"
             case vagaID = "vaga_id"
+            case conteudo, papel, representacao
+            case pareceMenor = "parece_menor"
         }
     }
 
@@ -2255,7 +2265,11 @@ enum ContratoAPI {
         let alvoTipo: TipoPerfilPublico
         let alvoID: UUID
 
-        init(_ alvo: Alvo) {
+        /// Sem a frase na tela, o campo não vai (nem `null`).
+        let regraDoBloqueio: String?
+
+        init(_ alvo: Alvo, regraDoBloqueio: String? = nil) {
+            self.regraDoBloqueio = regraDoBloqueio
             alvoTipo = alvo.tipo
             alvoID = alvo.id
         }
@@ -2263,6 +2277,7 @@ enum ContratoAPI {
         enum CodingKeys: String, CodingKey {
             case alvoTipo = "alvo_tipo"
             case alvoID = "alvo_id"
+            case regraDoBloqueio = "regra_do_bloqueio"
         }
     }
 
@@ -2334,17 +2349,23 @@ enum ContratoAPI {
         let tipo: TipoDeProtocolo
         let criadaEm: Date
         let prazoRespostaAte: String
+        /// 0.2.139: só nos dois motivos com prazo em lei.
+        let conteudoOculto: Bool?
+        let decidirAte: Date?
 
         enum CodingKeys: String, CodingKey {
             case tipo
             case ocorrenciaID = "ocorrencia_id"
             case criadaEm = "criada_em"
             case prazoRespostaAte = "prazo_resposta_ate"
+            case conteudoOculto = "conteudo_oculto"
+            case decidirAte = "decidir_ate"
         }
 
         func dominio() throws -> Protocolo {
             guard let prazo = try? DataCivil(prazoRespostaAte) else { throw ErroDeConversao(campo: "prazo_resposta_ate") }
-            return Protocolo(ocorrenciaID: ocorrenciaID, tipo: tipo, criadaEm: criadaEm, prazoRespostaAte: prazo)
+            return Protocolo(ocorrenciaID: ocorrenciaID, tipo: tipo, criadaEm: criadaEm, prazoRespostaAte: prazo,
+                             conteudoOculto: conteudoOculto, decidirAte: decidirAte)
         }
     }
 
@@ -2455,6 +2476,10 @@ enum ContratoAPI {
         let documentoProfissionalObrigatorio: Bool?
         /// 0.2.142. Só vem quando está ligado.
         let valorSugerido: Bool?
+        /// 0.2.139. Só vem `true` com o esconder na hora ligado no servidor.
+        let denunciaUrgente: Bool?
+        /// Só vem quando está ligado.
+        let aceiteDoBloqueio: Bool?
 
         enum CodingKeys: String, CodingKey {
             case fotoDePerfil = "foto_de_perfil"
@@ -2464,6 +2489,8 @@ enum ContratoAPI {
             case buscaProfissionais = "busca_profissionais"
             case documentoProfissionalObrigatorio = "documento_profissional_obrigatorio"
             case valorSugerido = "valor_sugerido"
+            case denunciaUrgente = "denuncia_urgente"
+            case aceiteDoBloqueio = "aceite_do_bloqueio"
         }
 
         func dominio() -> RecursosDoApp {
@@ -2474,7 +2501,9 @@ enum ContratoAPI {
                 checkinPorCodigo: checkinPorCodigo ?? false,
                 buscaProfissionais: buscaProfissionais ?? false,
                 documentoProfissionalObrigatorio: documentoProfissionalObrigatorio ?? false,
-                valorSugerido: valorSugerido ?? false
+                valorSugerido: valorSugerido ?? false,
+                denunciaUrgente: denunciaUrgente ?? false,
+                aceiteDoBloqueio: aceiteDoBloqueio ?? false
             )
         }
     }

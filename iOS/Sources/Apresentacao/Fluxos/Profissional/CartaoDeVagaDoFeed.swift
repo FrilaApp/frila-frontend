@@ -109,7 +109,7 @@ struct CartaoDeVagaDoFeed: View {
 
     private var localizacao: String {
         let regiao = vaga.regiaoAdministrativa.trimmingCharacters(in: .whitespacesAndNewlines)
-        let lugar = regiao.isEmpty ? vaga.local : regiao
+        let lugar = regiao.isEmpty ? DadoRemovido.endereco(vaga.local) : regiao
         return "\(formatador.distancia(vaga.distanciaKm)), \(lugar)"
     }
 

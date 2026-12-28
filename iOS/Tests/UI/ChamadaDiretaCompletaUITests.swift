@@ -647,6 +647,27 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         XCTAssertTrue(presenca.waitForExistence(timeout: 15), "o aviso abre o turno, que diz que a presença não foi verificada")
     }
 
+    /// A folha aberta, sem ninguém tocar, fica parada. A animação sem fim do carregando chegou a pegar o layout da folha, que
+    /// ficava subindo e descendo uns 52 pt e levava o toque junto. Isso não acontecia em toda abertura (6 em 16 no iPhone 17
+    /// Pro, iOS 26.5): com 10 aberturas, o defeito passa sem ser visto menos de 1 vez em 100.
+    func testFolhaAbertaESemToqueFicaParada() {
+        for abertura in 1...10 {
+            let app = abrirFolhaDeChamarDeNovoPeloTurno(nomeDaCaptura: "folha-parada-\(abertura)")
+            let total = app.switches["confirmar-total-chamada"]
+            XCTAssertTrue(total.waitForExistence(timeout: Espera.aparecer))
+            // O tempo de a folha acabar de subir; depois disso nada mais anda.
+            Thread.sleep(forTimeInterval: 1.5)
+            var alturas: [CGFloat] = []
+            for _ in 0..<8 {  // cobre um ciclo inteiro do brilho (1,8 s)
+                alturas.append(total.frame.minY)
+                Thread.sleep(forTimeInterval: 0.23)
+            }
+            XCTAssertEqual(alturas.max() ?? 0, alturas.min() ?? 0, accuracy: 1,
+                           "a folha se mexeu sozinha na abertura \(abertura): \(alturas)")
+            app.terminate()
+        }
+    }
+
     func testRecadoDigitadoNaoFicaSobOEnviar() {
         let app = abrirFolhaDeChamarDeNovoPeloTurno(nomeDaCaptura: "chamar-de-novo-recado")
         let recado = app.descendants(matching: .any).matching(identifier: "chamada-recado").firstMatch

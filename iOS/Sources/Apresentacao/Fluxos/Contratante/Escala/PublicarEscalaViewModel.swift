@@ -79,6 +79,8 @@ public final class PublicarEscalaViewModel {
     public private(set) var enviando = false
     public private(set) var erros = ErrosDaEscala()
     public private(set) var resultado: EscalaPublicada?
+    /// As vagas cujo valor a pessoa mexeu desde a última conferência: só nelas a marca do valor sai ao deixar o campo.
+    private var valoresMexidos: Set<UUID> = []
     /// A escala que saiu sem resposta conhecida: o "Tentar de novo" a manda de novo, com a mesma chave.
     public private(set) var tentativaIncerta: PublicacaoEscala?
     /// Sobe a cada tentativa de publicar que termina com uma mensagem geral, mesmo repetida: a tela rola até ela e move o
@@ -218,10 +220,18 @@ public final class PublicarEscalaViewModel {
         }
         if depois.modo != antes.modo { erros.vagas[id]?[.modo] = nil }
         if depois.pessoas != antes.pessoas { erros.vagas[id]?[.pessoas] = nil }
+        if depois.valorTexto != antes.valorTexto { valoresMexidos.insert(id) }
         // A marca de um campo de TEXTO (valor, responsável, traje, observações) não some na primeira letra: com o teclado
         // aberto, o conteúdo encolheria e o campo pularia debaixo do dedo, e em AX5 o teclado caía. Ela sai na próxima tentativa
-        // de publicar (que confere tudo de novo). As escolhas por toque (função, horário, modo, pessoas) limpam na hora.
+        // de publicar (que confere tudo de novo); a do valor, também ao deixar o campo (`saiuDoValor`). As escolhas por toque (função, horário, modo, pessoas) limpam na hora.
         editou()
+    }
+
+    /// O campo do valor perdeu o teclado: com um valor novo e válido, a marca dele sai. Sem mexer no valor, ela fica (pode
+    /// ser uma recusa do servidor).
+    public func saiuDoValor(_ id: UUID) {
+        guard valoresMexidos.contains(id), let vaga = vagas.first(where: { $0.id == id }), vaga.valorCentavos >= 1 else { return }
+        erros.vagas[id]?[.valor] = nil
     }
 
     /// Escolhe o modo da vaga. A seleção é recusada, com a mensagem no campo, quando o início não está a mais de 24 horas.
@@ -241,6 +251,7 @@ public final class PublicarEscalaViewModel {
 
     /// O que dá para conferir sem o servidor: o resto (termos no nome, antecedência, soma) é dele, e a recusa volta no campo.
     public func validar() -> Bool {
+        valoresMexidos = []
         var novos = ErrosDaEscala()
         let nome = nome.trimmingCharacters(in: .whitespacesAndNewlines)
         if !(3...100).contains(nome.tamanhoNoServidor) { novos.evento[.nome] = TextosDaEscala.Erro.nome }

@@ -206,6 +206,25 @@ final class EscalaDeEventoUITests: XCTestCase {
         XCTAssertEqual(vagas(app).count, antes)
     }
 
+    /// A marca do valor não some a cada letra (o campo pularia debaixo do dedo): sai quando o teclado vai embora.
+    func testErroDoValorSaiDepoisDeDigitarEFecharOTeclado() {
+        let app = abrir()
+        abrirEscala(app)
+        tocar(app.buttons["escala-publicar"])
+        let erro = elemento("escala-erro-valor-0", em: app)
+        XCTAssertTrue(erro.waitForExistence(timeout: Espera.aparecer))
+
+        let valor = app.textFields.matching(identifier: "valor-vaga-campo").firstMatch
+        trazer(valor, em: app)
+        valor.tap()
+        valor.typeText("16000")
+        let ok = app.buttons.matching(NSPredicate(format: "label ==[c] 'ok'")).firstMatch
+        XCTAssertTrue(ok.waitForExistence(timeout: Espera.aparecer))
+        ok.tap()
+
+        XCTAssertTrue(erro.waitForNonExistence(timeout: 5), "com o valor escrito, a marca sai")
+    }
+
     /// Em AX5 o aviso vai para o alto da rolagem: depois de Publicar ele tem de aparecer na tela (rolagem até ele), e não
     /// ficar fora da primeira tela, onde quem só aumenta a letra acharia que o botão não fez nada.
     func testEmAX5OErroAparecaNaTelaDepoisDePublicar() {
@@ -341,6 +360,30 @@ final class EscalaDeEventoUITests: XCTestCase {
 
     func testValorDigitadoFicaAcimaDoPublicar() { conferirValorAcimaDoPublicar(ax5: false) }
     func testValorDigitadoFicaAcimaDoPublicarEmAX5() { conferirValorAcimaDoPublicar(ax5: true) }
+
+    /// Escrevendo nos campos de texto, o campo inteiro fica acima do Publicar preso, e o Publicar acima do teclado.
+    private func conferirCamposDeTextoAcimaDoPublicar(ax5: Bool) {
+        let app = abrir(ax5: ax5)
+        abrirEscala(app)
+        let publicar = app.buttons["escala-publicar"]
+        for id in ["escala-nome", "escala-responsavel-0", "escala-traje-0", "escala-observacoes-0"] {
+            let campo = elemento(id, em: app)
+            trazer(campo, em: app)
+            tocar(campo)
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: Espera.aparecer), id)
+            campo.typeText("Texto de teste")
+            capturar("teclado-\(id)", ax5: ax5)
+            print("MEDIDA teclado \(id) ax5=\(ax5) campo=\(campo.frame) publicar=\(publicar.frame) teclado=\(topoDoTeclado(app))")
+            XCTAssertLessThanOrEqual(publicar.frame.maxY, topoDoTeclado(app) + 1, "\(id): o botão fica acima do teclado")
+            // O rodapé começa antes do botão: com menos folga, a borda de baixo do campo some atrás dele.
+            XCTAssertGreaterThanOrEqual(publicar.frame.minY - campo.frame.maxY + 0.5, ax5 ? 16 : 24, "\(id): o campo inteiro fica acima do rodapé")
+            XCTAssertGreaterThanOrEqual(campo.frame.minY, app.navigationBars.firstMatch.frame.maxY, "\(id): e abaixo da barra")
+            fecharTecladoEscala(app)
+        }
+    }
+
+    func testCamposDeTextoFicamAcimaDoPublicar() { conferirCamposDeTextoAcimaDoPublicar(ax5: false) }
+    func testCamposDeTextoFicamAcimaDoPublicarEmAX5() { conferirCamposDeTextoAcimaDoPublicar(ax5: true) }
 
     func testCapturasDaEscala() {
         for ax5 in [false, true] {

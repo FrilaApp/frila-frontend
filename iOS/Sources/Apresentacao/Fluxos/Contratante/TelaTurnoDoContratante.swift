@@ -387,7 +387,7 @@ struct TelaTurnoDoContratante: View {
                 FrilaLinhaDeDado(icone: "clock") {
                     Text(verbatim: FormatoDeHorarioDoTurno().horario(inicio: turno.vaga.periodo.inicio, fim: turno.vaga.periodo.fim))
                 }
-                FrilaLinhaDeDado(icone: "mappin.and.ellipse") { Text(verbatim: turno.vaga.local) }
+                FrilaLinhaDeDado(icone: "mappin.and.ellipse") { Text(verbatim: DadoRemovido.endereco(turno.vaga.local)) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)

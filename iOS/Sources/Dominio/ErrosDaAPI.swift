@@ -71,6 +71,14 @@ public enum CodigoErroAPI: String, Codable, CaseIterable, Sendable {
     case cursorInvalido = "cursor_invalido"
     case semRede = "sem_rede"
     case respostaInvalida = "resposta_invalida"
+    /// 0.2.152: recusas da área da equipe, que só a web tem. O app não as recebe; estão aqui para o catálogo ficar inteiro.
+    case casoEncerrado = "caso_encerrado"
+    case casoJaAssumido = "caso_ja_assumido"
+    case casoMudou = "caso_mudou"
+    case casoNaoEstaComVoce = "caso_nao_esta_com_voce"
+    case precisaCodigo = "precisa_codigo"
+    case suspensaoDecididaPorVoce = "suspensao_decidida_por_voce"
+    case termoPendente = "termo_pendente"
     case desconhecido
 }
 

@@ -569,7 +569,9 @@ private struct EntradaDoApp: View {
         })
         let telemetria = telemetria
         // Ao reconectar e na abertura com rede: primeiro as ações (que podem gerar eventos), depois a telemetria.
-        let reenvio = ReenvioAoReconectar(monitor: MonitorDeConexaoDoSistema()) {
+        let reenvio = ReenvioAoReconectar(monitor: MonitorDeConexaoDoSistema()) { [api] in
+            // Abertura sem internet: os recursos são lidos quando a conexão voltar.
+            if await api.recursosDaSessao() == nil { _ = try? await api.configuracaoDoApp() }
             await sincronizador.sincronizar()
             await telemetria.reenviar()
         }

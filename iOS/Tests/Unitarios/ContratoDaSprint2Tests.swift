@@ -149,10 +149,11 @@ struct ContratoDaSprint2Tests {
 
     @Test("Os motivos de denúncia são os do contrato", arguments: [
         (MotivoDenuncia.assedio, "assedio"), (.discriminacao, "discriminacao"), (.riscoSeguranca, "risco_seguranca"), (.outro, "outro"),
+        (.conteudoIntimo, "conteudo_intimo"), (.violenciaMulher, "violencia_mulher"),
     ])
     func motivosDeDenuncia(motivo: MotivoDenuncia, noContrato: String) {
         #expect(motivo.rawValue == noContrato)
-        #expect(MotivoDenuncia.allCases.count == 4)
+        #expect(MotivoDenuncia.allCases.count == 6)
     }
 
     @Test("A situação da conta chega ativa sem suspensão, e suspensa com motivo, data e contestação (#41)")

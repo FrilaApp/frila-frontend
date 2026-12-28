@@ -94,7 +94,7 @@ public struct CampoMascara: UIViewRepresentable {
 
     /// Teclados numéricos não têm tecla Return: precisam de uma saída explícita.
     private static func tecladoSemReturn(_ tipo: UIKeyboardType) -> Bool {
-        [.numberPad, .phonePad, .decimalPad, .asciiCapableNumberPad].contains(tipo)
+        [.numberPad, .phonePad, .decimalPad, .asciiCapableNumberPad, .numbersAndPunctuation].contains(tipo)
     }
 
     /// Barra "Ok" acima do teclado. Só encerra a edição, sem enviar nem avançar o formulário.
@@ -178,6 +178,9 @@ public struct CampoMascara: UIViewRepresentable {
             texto.wrappedValue = formatado
         }
 
+        /// O que a pessoa digita, e não os separadores da máscara: o documento pode ter letras.
+        private static func conta(_ caractere: Character) -> Bool { caractere.isNumber || caractere.isLetter }
+
         private func ajustarCursor(
             em campo: UITextField,
             textoAnterior: String,
@@ -190,12 +193,12 @@ public struct CampoMascara: UIViewRepresentable {
                 return
             }
 
-            let digitosAntes = textoAnterior.prefix(intervalo.location).filter(\.isNumber).count
-            let digitosInseridos = substituicao.filter(\.isNumber).count
+            let digitosAntes = textoAnterior.prefix(intervalo.location).filter(Self.conta).count
+            let digitosInseridos = substituicao.filter(Self.conta).count
             let alvoDigitos = digitosAntes + digitosInseridos
 
             if alvoDigitos == 0 {
-                let separadoresIniciais = textoFormatado.prefix { !$0.isNumber }.utf16.count
+                let separadoresIniciais = textoFormatado.prefix { !Self.conta($0) }.utf16.count
                 let pos = campo.position(from: campo.beginningOfDocument, offset: separadoresIniciais) ?? campo.endOfDocument
                 campo.selectedTextRange = campo.textRange(from: pos, to: pos)
                 return
@@ -204,7 +207,7 @@ public struct CampoMascara: UIViewRepresentable {
             var contagem = 0
             var indiceAlvo = textoFormatado.count
             for (indice, caractere) in textoFormatado.enumerated() {
-                if caractere.isNumber {
+                if Self.conta(caractere) {
                     contagem += 1
                     if contagem == alvoDigitos {
                         indiceAlvo = indice + 1
@@ -215,7 +218,7 @@ public struct CampoMascara: UIViewRepresentable {
 
             while indiceAlvo < textoFormatado.count {
                 let idx = textoFormatado.index(textoFormatado.startIndex, offsetBy: indiceAlvo)
-                if !textoFormatado[idx].isNumber {
+                if !Self.conta(textoFormatado[idx]) {
                     indiceAlvo += 1
                 } else {
                     break

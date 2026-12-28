@@ -110,7 +110,7 @@ struct SegurancaViewModelTests {
         #expect(model.protocolo != nil)
     }
 
-    @Test("Cada motivo envia o alvo e mostra o protocolo e prazo devolvidos", arguments: MotivoDenuncia.allCases)
+    @Test("Cada motivo envia o alvo e mostra o protocolo e prazo devolvidos", arguments: MotivoDenuncia.comuns)
     func denunciaValida(_ motivo: MotivoDenuncia) async throws {
         let api = ApiDeSeguranca()
         let perfil = try await perfil(api)

@@ -10,7 +10,6 @@ private enum TextosCadastro {
     static let nomeCampo = String(localized: "Nome do estabelecimento", bundle: bundleApresentacao)
     static let documento = String(localized: "Documento", bundle: bundleApresentacao)
     static let documentoCampo = String(localized: "CNPJ ou CPF", bundle: bundleApresentacao)
-    static let soNumeros = String(localized: "Só números", bundle: bundleApresentacao)
     static let tipo = String(localized: "Tipo", bundle: bundleApresentacao)
     static let tipoCampo = String(localized: "Tipo do estabelecimento", bundle: bundleApresentacao)
     static let endereco = String(localized: "Endereço", bundle: bundleApresentacao)
@@ -107,14 +106,23 @@ public final class CadastroEstabelecimentoViewModel {
     }
 
     static func formatarDocumento(_ texto: String) -> String {
-        let digitos = String(texto.filter(\.isNumber).prefix(14))
-        if digitos.count <= 11 {
+        let digitos = normalizarDocumento(texto)
+        if digitos.count <= 11, digitos.allSatisfy(\.isNumber) {
             return Self.mascara(digitos, padroes: [(3, "."), (6, "."), (9, "-")])
         }
         return Self.mascara(digitos, padroes: [(2, "."), (5, "."), (8, "/"), (12, "-")])
     }
 
-    public func atualizarDocumento(_ texto: String) { documento = String(texto.filter(\.isNumber).prefix(14)) }
+    public func atualizarDocumento(_ texto: String) { documento = Self.normalizarDocumento(texto) }
+
+    /// Até 14 caracteres. Letra (maiúscula) só nas 12 primeiras posições, que é o CNPJ com letras; as 2 últimas são número.
+    static func normalizarDocumento(_ texto: String) -> String {
+        var valor = ""
+        for caractere in texto where caractere.isASCII && valor.count < 14 {
+            if caractere.isNumber || (caractere.isLetter && valor.count < 12) { valor += caractere.uppercased() }
+        }
+        return valor
+    }
 
     public func buscarEndereco() async {
         guard !endereco.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
@@ -310,7 +318,7 @@ public final class CadastroEstabelecimentoViewModel {
         guard !enviando else { return }
         erro = nil
         guard !nome.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { erro = .campo(.nome, .obrigatorio); return }
-        guard documento.count == 11 || documento.count == 14 else { erro = .campo(.documento, .invalido); return }
+        guard DocumentoPendenteViewModel.documentoTemFormato(documento, perfil: .contratante) else { erro = .campo(.documento, .invalido); return }
         guard !endereco.isEmpty, let ponto else { erro = .campo(.endereco, .obrigatorio); return }
         guard let coordenada = try? Coordenada(latitude: ponto.latitude, longitude: ponto.longitude) else { erro = .campo(.endereco, .invalido); return }
         guard !foraDoDF else { erro = .foraDoDF; return }
@@ -641,8 +649,10 @@ public struct TelaCadastroEstabelecimento: View {
 
             CampoMascara(
                 texto: $model.documentoFormatado,
-                placeholder: TextosCadastro.soNumeros,
+                placeholder: TextosCadastro.documentoCampo,
                 rotuloAcessibilidade: TextosCadastro.documentoCampo,
+                // Números à vista, para o CPF, e letras a um toque, para o CNPJ.
+                teclado: .numbersAndPunctuation,
                 emEdicao: $documentoEmEdicao,
                 formatar: { texto, _ in CadastroEstabelecimentoViewModel.formatarDocumento(texto) }
             )

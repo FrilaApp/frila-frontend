@@ -43,7 +43,7 @@ public struct ContextoSuporteTurno: Sendable, Equatable {
             profissional: nomeProfissional ?? "Profissional do turno",
             inicio: turno.vaga.periodo.inicio,
             fim: turno.vaga.periodo.fim,
-            endereco: turno.vaga.local
+            endereco: DadoRemovido.endereco(turno.vaga.local)
         )
     }
 
@@ -56,7 +56,7 @@ public struct ContextoSuporteTurno: Sendable, Equatable {
             profissional: turnoAcompanhado.posicao.profissional?.nome ?? "Profissional do turno",
             inicio: turnoAcompanhado.vaga.periodo.inicio,
             fim: turnoAcompanhado.vaga.periodo.fim,
-            endereco: turnoAcompanhado.vaga.local
+            endereco: DadoRemovido.endereco(turnoAcompanhado.vaga.local)
         )
     }
 

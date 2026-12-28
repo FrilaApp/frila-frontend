@@ -1,6 +1,435 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Enquanto o bloqueio durar, vocês não se cruzam em novas vagas, buscas, candidaturas e chamadas. O bloqueio vale para todos os estabelecimentos em que você está na equipe, enquanto você estiver nela. Outra pessoa da equipe também pode desfazer.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enquanto o bloqueio durar, vocês não se cruzam em novas vagas, buscas, candidaturas e chamadas. O bloqueio vale para todos os estabelecimentos em que você está na equipe, enquanto você estiver nela. Outra pessoa da equipe também pode desfazer."
+          }
+        }
+      }
+    },
+    "O que você está denunciando?": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O que você está denunciando?"
+          }
+        }
+      }
+    },
+    "A foto de perfil": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A foto de perfil"
+          }
+        }
+      }
+    },
+    "O texto do perfil": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O texto do perfil"
+          }
+        }
+      }
+    },
+    "O texto da vaga": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O texto da vaga"
+          }
+        }
+      }
+    },
+    "O recado da chamada": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O recado da chamada"
+          }
+        }
+      }
+    },
+    "O nome": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O nome"
+          }
+        }
+      }
+    },
+    "Não é algo publicado no Frila": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não é algo publicado no Frila"
+          }
+        }
+      }
+    },
+    "Quem é você neste caso?": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quem é você neste caso?"
+          }
+        }
+      }
+    },
+    "Este conteúdo é sobre você?": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este conteúdo é sobre você?"
+          }
+        }
+      }
+    },
+    "Sou a pessoa exposta": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sou a pessoa exposta"
+          }
+        }
+      }
+    },
+    "Represento a pessoa exposta": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Represento a pessoa exposta"
+          }
+        }
+      }
+    },
+    "Outra pessoa": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outra pessoa"
+          }
+        }
+      }
+    },
+    "Represento a pessoa": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Represento a pessoa"
+          }
+        }
+      }
+    },
+    "Como você representa essa pessoa?": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Como você representa essa pessoa?"
+          }
+        }
+      }
+    },
+    "Advogado": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Advogado"
+          }
+        }
+      }
+    },
+    "Autoridade": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autoridade"
+          }
+        }
+      }
+    },
+    "Responsável legal": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Responsável legal"
+          }
+        }
+      }
+    },
+    "Pessoa autorizada por ela": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pessoa autorizada por ela"
+          }
+        }
+      }
+    },
+    "A pessoa que aparece no conteúdo parece ter menos de 18 anos?": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A pessoa que aparece no conteúdo parece ter menos de 18 anos?"
+          }
+        }
+      }
+    },
+    "Na dúvida, escolha “Não sei”. Isso não atrasa a denúncia.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na dúvida, escolha “Não sei”. Isso não atrasa a denúncia."
+          }
+        }
+      }
+    },
+    "Não sei": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não sei"
+          }
+        }
+      }
+    },
+    "Pouca gente leu este texto. Não contamos quem avisou, mas quem escreveu pode desconfiar. Em perigo, ligue 190.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pouca gente leu este texto. Não contamos quem avisou, mas quem escreveu pode desconfiar. Em perigo, ligue 190."
+          }
+        }
+      }
+    },
+    "Falta responder uma pergunta. Nada foi enviado.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falta responder uma pergunta. Nada foi enviado."
+          }
+        }
+      }
+    },
+    "Escolha o que você está denunciando.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escolha o que você está denunciando."
+          }
+        }
+      }
+    },
+    "Diga quem é você neste caso.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diga quem é você neste caso."
+          }
+        }
+      }
+    },
+    "Diga como você representa essa pessoa.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diga como você representa essa pessoa."
+          }
+        }
+      }
+    },
+    "Outros canais do Ligue 180": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outros canais do Ligue 180"
+          }
+        }
+      }
+    },
+    "Recebemos a sua denúncia, protocolo {protocolo}. O conteúdo já saiu do ar, e uma pessoa da equipe decide em até {horas} horas. Não contamos a quem publicou quem fez a denúncia.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recebemos a sua denúncia, protocolo {protocolo}. O conteúdo já saiu do ar, e uma pessoa da equipe decide em até {horas} horas. Não contamos a quem publicou quem fez a denúncia."
+          }
+        }
+      }
+    },
+    "Recebemos a sua denúncia, protocolo {protocolo}. A equipe já foi avisada e responde em até {horas} horas. Não contamos a quem publicou quem fez a denúncia.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recebemos a sua denúncia, protocolo {protocolo}. A equipe já foi avisada e responde em até {horas} horas. Não contamos a quem publicou quem fez a denúncia."
+          }
+        }
+      }
+    },
+    "Em perigo, ligue 190. Para violência contra a mulher, ligue 180, a qualquer hora.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Em perigo, ligue 190. Para violência contra a mulher, ligue 180, a qualquer hora."
+          }
+        }
+      }
+    },
+    "Recebemos o seu aviso, protocolo {protocolo}. {situacao} Uma pessoa da equipe vai olhar com prioridade. Não salve, não copie e não envie a imagem a ninguém, nem a nós. Se houver perigo agora, ligue 190. Para denunciar às autoridades, ligue 100 (Disque 100), grátis, a qualquer hora. Guarde o número do protocolo.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recebemos o seu aviso, protocolo {protocolo}. {situacao} Uma pessoa da equipe vai olhar com prioridade. Não salve, não copie e não envie a imagem a ninguém, nem a nós. Se houver perigo agora, ligue 190. Para denunciar às autoridades, ligue 100 (Disque 100), grátis, a qualquer hora. Guarde o número do protocolo."
+          }
+        }
+      }
+    },
+    "O conteúdo já saiu do ar.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O conteúdo já saiu do ar."
+          }
+        }
+      }
+    },
+    "A equipe já foi avisada.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A equipe já foi avisada."
+          }
+        }
+      }
+    },
+    "Imagem ou texto íntimo sem autorização": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imagem ou texto íntimo sem autorização"
+          }
+        }
+      }
+    },
+    "Violência contra a mulher": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Violência contra a mulher"
+          }
+        }
+      }
+    },
+    "O bloqueio não cancela turno já confirmado. Ele pode alcançar outros estabelecimentos com pessoas em comum e, no bloqueio feito por um estabelecimento, outra pessoa da equipe também pode desfazer. Ao bloquear, você aceita esta regra dos [Termos de Uso](https://frilabr.com/termos) (seção 8).": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O bloqueio não cancela turno já confirmado. Ele pode alcançar outros estabelecimentos com pessoas em comum e, no bloqueio feito por um estabelecimento, outra pessoa da equipe também pode desfazer. Ao bloquear, você aceita esta regra dos [Termos de Uso](https://frilabr.com/termos) (seção 8)."
+          }
+        }
+      }
+    },
+    "Ex.: o que levar e como é o serviço.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ex.: o que levar e como é o serviço."
+          }
+        }
+      }
+    },
+    "Não escreva endereço, nome ou telefone aqui. Todo profissional que abrir a vaga vê este texto.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não escreva endereço, nome ou telefone aqui. Todo profissional que abrir a vaga vê este texto."
+          }
+        }
+      }
+    },
     "%@ no próprio estabelecimento ou %@ fora dele, por até %lld horas, antes dos descontos.": {
       "extractionState": "manual",
       "localizations": {
@@ -118,6 +547,61 @@
           "stringUnit": {
             "state": "translated",
             "value": "Este texto não pode ser enviado. Se tiver telefone, e-mail, link ou Pix, tire e tente de novo. Se você acha que é um engano, escreva para suporte@frilabr.com, e uma pessoa da equipe confere."
+          }
+        }
+      }
+    },
+    "Este turno é de %@, outra casa da sua conta.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este turno é de %@, outra casa da sua conta."
+          }
+        }
+      }
+    },
+    "Este aviso é de uma casa que não está na sua conta. Talvez você não faça mais parte dela.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este aviso é de uma casa que não está na sua conta. Talvez você não faça mais parte dela."
+          }
+        }
+      }
+    },
+    "Fazer o check-out agora?": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fazer o check-out agora?"
+          }
+        }
+      }
+    },
+    "Faça só quando terminar o trabalho. Depois de registrado, não dá para desfazer.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faça só quando terminar o trabalho. Depois de registrado, não dá para desfazer."
+          }
+        }
+      }
+    },
+    "Confirmar check-out": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmar check-out"
           }
         }
       }
@@ -5893,6 +6377,61 @@
           "stringUnit": {
             "state": "translated",
             "value": "Enviando…"
+          }
+        }
+      }
+    },
+    "Endereço removido, por exclusão de conta": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Endereço removido, por exclusão de conta"
+          }
+        }
+      }
+    },
+    "Endereço removido pelo fim do prazo de guarda": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Endereço removido pelo fim do prazo de guarda"
+          }
+        }
+      }
+    },
+    "Nome removido pela moderação": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nome removido pela moderação"
+          }
+        }
+      }
+    },
+    "Nome removido pelo fim do prazo de guarda": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nome removido pelo fim do prazo de guarda"
+          }
+        }
+      }
+    },
+    "Nome removido, por exclusão de conta": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nome removido, por exclusão de conta"
           }
         }
       }

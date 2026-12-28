@@ -62,7 +62,7 @@ struct FolhaDeBloqueio: View {
                     .foregroundStyle(FrilaCor.texto)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                paragrafo(TextosDaSeguranca.efeitoDoBloqueio(de: alvo))
+                paragrafo(TextosDaSeguranca.efeitoNaFolha(de: alvo))
                     .accessibilityIdentifier("efeito-bloqueio")
                 avisoDosTurnos
                 if tamanhoDoTexto.isAccessibilitySize {
@@ -80,6 +80,7 @@ struct FolhaDeBloqueio: View {
         .modifier(RodapeAncoradoForaDeAX { botoes })
         .presentationCornerRadius(FrilaRaio.folha)
         .presentationDragIndicator(.visible)
+        .frilaRegistrarAberturaDeLinkUITest()
         .sheet(item: $cancelamento, onDismiss: conferirCancelamento) { folha in
             FolhaDeCancelamento(viewModel: folha) { cancelamento = nil }
         }
@@ -130,6 +131,7 @@ struct FolhaDeBloqueio: View {
     }
 
     @ViewBuilder private var botoes: some View {
+        regraDoBloqueio
         // Bloquear é o principal: quem chegou aqui tocou em Bloquear, talvez por medo, e a tela não empurra para
         // desistir. Na folha de desbloquear é o contrário, e manter o bloqueio é o principal.
         BotaoPrimario(verbatim: TextosDaSeguranca.bloquear, acao: bloquear)
@@ -137,6 +139,18 @@ struct FolhaDeBloqueio: View {
         // "Voltar", e não "Cancelar": na mesma folha há o botão de cancelar o turno.
         BotaoSecundario(verbatim: TextosDoCancelamento.voltar, acao: voltar)
             .accessibilityIdentifier("nao-bloquear")
+    }
+
+    /// Texto do contrato, palavra por palavra, acima do botão. "Termos de Uso" abre o texto.
+    private var regraDoBloqueio: some View {
+        // "Termos de Uso" vai sublinhado: é um aceite, e a pessoa precisa perceber que dá para ler.
+        Text(AttributedString(localized: "O bloqueio não cancela turno já confirmado. Ele pode alcançar outros estabelecimentos com pessoas em comum e, no bloqueio feito por um estabelecimento, outra pessoa da equipe também pode desfazer. Ao bloquear, você aceita esta regra dos [Termos de Uso](https://frilabr.com/termos) (seção 8).", bundle: bundleApresentacao).comLinksSublinhados)
+            .font(FrilaTipo.apoio)
+            .foregroundStyle(FrilaCor.texto)
+            .tint(FrilaCor.texto)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("regra-do-bloqueio")
     }
 
     private func abrirCancelamento(de turno: Turno) {
@@ -158,5 +172,13 @@ struct FolhaDeBloqueio: View {
     private func conferirCancelamento() {
         if let aberto, case .concluido = aberto.folha.estado { cancelados.insert(aberto.turnoID) }
         aberto = nil
+    }
+}
+
+private extension AttributedString {
+    var comLinksSublinhados: AttributedString {
+        var texto = self
+        for trecho in texto.runs where trecho.link != nil { texto[trecho.range].underlineStyle = .single }
+        return texto
     }
 }

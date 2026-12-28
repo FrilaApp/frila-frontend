@@ -281,6 +281,36 @@ final class SegurancaUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["protocolo-denuncia"].waitForExistence(timeout: Espera.aparecer))
     }
 
+    /// Fechado pelo "Ok" e aberto de novo, o teclado não pode ficar por cima do botão.
+    func testReabrirOTecladoMantemOEnvioInteiroAcimaDele() {
+        let app = abrirVaga()
+        abrirPerfil(app)
+        trazerParaATela(app.buttons["denunciar"], em: app)
+        app.buttons["denunciar"].tap()
+        let enviar = app.buttons["enviar-denuncia"]
+        XCTAssertTrue(enviar.waitForExistence(timeout: Espera.aparecer))
+        escolherMotivo("Assédio", em: app)
+        let relato = app.descendants(matching: .any)["relato-denuncia"].firstMatch
+        rolarAcimaDoRodape(relato, rodape: enviar, em: app)
+        relato.tap()
+        relato.typeText("Relato de teste com mais de dez letras.")
+        let teclado = app.keyboards.firstMatch
+        XCTAssertTrue(teclado.waitForExistence(timeout: Espera.aparecer), "o teclado abre")
+        for abertura in 2...3 {
+            XCTAssertTrue(fecharTecladoPeloOk(app), "o teclado fecha pelo Ok")
+            XCTAssertTrue(teclado.waitForNonExistence(timeout: Espera.aparecer))
+            esperarParar(enviar)
+            rolarAcimaDoRodape(relato, rodape: enviar, em: app)
+            relato.tap()
+            XCTAssertTrue(teclado.waitForExistence(timeout: Espera.aparecer), "o teclado abre de novo")
+            esperarParar(enviar)
+            let ok = app.buttons["recolher-teclado"]
+            let borda = ok.exists ? ok.frame.minY : teclado.frame.minY
+            XCTAssertTrue(enviar.isHittable && enviar.frame.maxY <= borda,
+                          "abertura \(abertura): o envio fica inteiro acima do teclado (y=\(borda)): \(enviar.frame)")
+        }
+    }
+
     /// Na letra máxima, sem motivo, a frase que diz o que falta aparece inteira, com o envio desligado.
     func testSemMotivoAFolhaDizOQueFaltaNaLetraMaxima() {
         let app = abrirVaga(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
@@ -367,7 +397,7 @@ final class SegurancaUITests: XCTestCase {
 
     func testPerfilDoConfirmadoTemAcoesEFiltraNomeAoVoltar() {
         let app = XCUIApplication()
-        app.launchArguments = ["-FRILA_ABRIR_MINHAS_VAGAS", "-FRILA_SCENARIO", "painel-contratante"]
+        app.launchArguments = ["-FRILA_ABRIR_MINHAS_VAGAS", "-FRILA_SCENARIO", "painel-contratante", "-FRILA_ACEITE_DO_BLOQUEIO"]
         app.launch()
         let vaga = app.buttons["vaga-contratante-40000000-0000-0000-0000-000000000001"]
         XCTAssertTrue(vaga.waitForExistence(timeout: 10))
@@ -396,6 +426,7 @@ final class SegurancaUITests: XCTestCase {
     func testMeuTurnoDenunciaMostraProtocoloEPrazoEBloqueioComConfirmacao() {
         let app = XCUIApplication()
         app.launchArguments = [
+            "-FRILA_ACEITE_DO_BLOQUEIO",
             "-FRILA_SCENARIO", "turno-confirmado-perto",
             "-FRILA_CACHE_VAZIO_UI_TEST",
             "-AppleLanguages", "(pt-BR)",
@@ -471,6 +502,7 @@ final class SegurancaUITests: XCTestCase {
         let turnoID = "82000000-0000-0000-0000-000000000001"
         let posicaoID = "82000000-0000-0000-0000-000000000002"
         app.launchArguments = [
+            "-FRILA_ACEITE_DO_BLOQUEIO",
             "-FRILA_ABRIR_MINHAS_VAGAS",
             "-FRILA_SCENARIO", "checkin-confirmado",
             "-AppleLanguages", "(pt-BR)",
@@ -527,7 +559,7 @@ final class SegurancaUITests: XCTestCase {
         // O turno está em andamento: a folha diz que continua e não oferece cancelar.
         let efeito = app.staticTexts["efeito-bloqueio"]
         XCTAssertTrue(efeito.waitForExistence(timeout: Espera.aparecer))
-        XCTAssertTrue(efeito.label.contains("Vocês não voltam a se cruzar"), efeito.label)
+        XCTAssertEqual(efeito.label, "Enquanto o bloqueio durar, vocês não se cruzam em novas vagas, buscas, candidaturas e chamadas. O bloqueio vale para todos os estabelecimentos em que você está na equipe, enquanto você estiver nela. Outra pessoa da equipe também pode desfazer.", "com a regra ligada, o texto da casa é o dela")
         let emAndamento = app.staticTexts["turno-no-bloqueio-\(turnoID)"]
         XCTAssertTrue(emAndamento.label.hasPrefix("O turno deste profissional na casa "), emAndamento.label)
         XCTAssertFalse(app.buttons["cancelar-turno-no-bloqueio-\(turnoID)"].exists)
@@ -670,7 +702,7 @@ final class SegurancaUITests: XCTestCase {
         let turnoID = "82000000-0000-0000-0000-000000000001"
         let posicaoID = "82000000-0000-0000-0000-000000000002"
         // Sem o atalho de "Minhas vagas": é preciso a casa inteira, com as abas.
-        app.launchArguments = ["-FRILA_SCENARIO", "checkin-confirmado", "-FRILA_CACHE_VAZIO_UI_TEST", "-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
+        app.launchArguments = ["-FRILA_SCENARIO", "checkin-confirmado", "-FRILA_CACHE_VAZIO_UI_TEST", "-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR", "-FRILA_ACEITE_DO_BLOQUEIO"]
         app.launch()
         let vaga = app.buttons["vaga-contratante-40000000-0000-0000-0000-000000000001"]
         XCTAssertTrue(vaga.waitForExistence(timeout: 15))
