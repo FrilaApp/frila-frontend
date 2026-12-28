@@ -121,6 +121,7 @@ internal suspend fun carregarEstabelecimentoDaVaga(
                 endereco = casa.endereco,
                 regiaoAdministrativa = casa.regiaoAdministrativa,
                 ponto = casa.ponto,
+                nome = casa.nome,
             ),
         )
     } catch (erro: CancellationException) {

@@ -26,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -161,7 +162,8 @@ fun ConteudoPublicarVaga(
 ) {
     var seletorDeFuncaoAberto by rememberSaveable { mutableStateOf(false) }
     var maisOpcoesAberto by rememberSaveable { mutableStateOf(false) }
-    var previaAberta by rememberSaveable { mutableStateOf(false) }
+    // Não vai para o estado salvo: se o sistema matar o app, o formulário renasce vazio, e a prévia dele não pode renascer junto.
+    var previaAberta by remember { mutableStateOf(false) }
     // Fora do formulário, para ele voltar da prévia no mesmo ponto.
     val rolagem = rememberScrollState()
     // O erro de um campo de "Mais opções" (traje, observações) escondido pelo fechado não chega à pessoa: abre a seção.

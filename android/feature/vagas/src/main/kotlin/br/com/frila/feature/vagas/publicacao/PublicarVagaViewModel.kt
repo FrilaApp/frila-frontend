@@ -57,6 +57,8 @@ data class EstabelecimentoDaVaga(
     val endereco: String,
     val regiaoAdministrativa: String,
     val ponto: CoordenadaDto,
+    /** O nome da casa, como o profissional o lê na vaga. */
+    val nome: String = "",
 )
 
 data class EstadoPublicarVaga(
@@ -68,6 +70,7 @@ data class EstadoPublicarVaga(
     val fim: Instant,
     val modo: ModoDaVaga = ModoDaVaga.URGENCIA,
     val local: String = "",
+    val nomeDaCasa: String = "",
     /** A região do cadastro da casa; vai junto do endereço na vaga. */
     val regiaoAdministrativa: String = "",
     /** Texto digitado, em reais. */
@@ -238,6 +241,7 @@ class PublicarVagaViewModel(
             fim = inicio.plus(DURACAO_PADRAO),
             local = estabelecimento.endereco,
             regiaoAdministrativa = estabelecimento.regiaoAdministrativa,
+            nomeDaCasa = estabelecimento.nome,
             agora = instanteAtual,
         )
     }
@@ -348,8 +352,9 @@ class PublicarVagaViewModel(
         if (!_estado.value.podeEditar) return false
         val hora = relogio()
         val erros = validar(_estado.value.copy(agora = hora))
+        // Sem erro local, o que já estava na tela fica: pode ser a recusa do servidor, que a pessoa ainda não corrigiu.
         _estado.update {
-            it.copy(errosDeCampo = erros, erro = ErroGlobalPublicacao.CONFIRA_CAMPOS.takeIf { erros.isNotEmpty() }, agora = hora)
+            if (erros.isEmpty()) it.copy(agora = hora) else it.copy(errosDeCampo = erros, erro = ErroGlobalPublicacao.CONFIRA_CAMPOS, agora = hora)
         }
         return erros.isEmpty()
     }

@@ -172,7 +172,7 @@ class CapturasR5Test {
     fun `previa da vaga em letra normal`() {
         val estado = estadoDePublicar {
             copy(funcaoId = "f1", valor = "140", posicoes = "2", incluiRefeicao = true, responsavelLocal = "Pessoa de teste",
-                regiaoAdministrativa = "Asa Sul", observacoes = "Trazer avental.")
+                regiaoAdministrativa = "Asa Sul", nomeDaCasa = "Casa de teste", observacoes = "Trazer avental.")
         }
         compose.setContent { FrilaTheme(temaEscuro = false) { PreviaDaVaga(estado = estado, aoPublicar = {}, aoVoltar = {}) } }
         compose.capturar("publicar-previa-letra-10")
@@ -183,7 +183,7 @@ class CapturasR5Test {
     fun `previa da vaga em letra maxima`() {
         val estado = estadoDePublicar {
             copy(funcaoId = "f1", valor = "140", posicoes = "2", incluiRefeicao = true, responsavelLocal = "Pessoa de teste",
-                regiaoAdministrativa = "Asa Sul", observacoes = "Trazer avental.")
+                regiaoAdministrativa = "Asa Sul", nomeDaCasa = "Casa de teste", observacoes = "Trazer avental.")
         }
         compose.setContent { FrilaTheme(temaEscuro = false) { PreviaDaVaga(estado = estado, aoPublicar = {}, aoVoltar = {}) } }
         compose.capturar("publicar-previa-letra-20")

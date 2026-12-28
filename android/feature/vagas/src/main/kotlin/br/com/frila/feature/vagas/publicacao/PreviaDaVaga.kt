@@ -23,6 +23,7 @@ import br.com.frila.core.designsystem.componentes.FrilaDivisoria
 import br.com.frila.core.designsystem.componentes.FrilaGrupoDeLinhas
 import br.com.frila.core.designsystem.componentes.FrilaLinhaDeDado
 import br.com.frila.core.designsystem.componentes.RodapeAncorado
+import br.com.frila.core.designsystem.componentes.RotuloDeGrupo
 import br.com.frila.core.designsystem.componentes.SeloDeStatus
 import br.com.frila.core.designsystem.componentes.TituloDaTela
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
@@ -43,8 +44,8 @@ import br.com.frila.feature.vagas.feed.IconeCamisa
 import br.com.frila.feature.vagas.feed.IconeFuncao
 
 /**
- * A vaga como o profissional vai ver, antes de publicar, montada só com o que a casa escreveu (paridade com a prévia do iOS).
- * Não diz distância, posições abertas nem o nome público da casa: isso só o servidor responde. O formulário continua no
+ * A vaga como o profissional vai ver antes de ser confirmado, montada com o cadastro da casa e o que ela escreveu. O que só o
+ * confirmado vê não aparece: o nome de quem recebe dá lugar à frase do servidor. Não diz distância, que só o servidor responde. O formulário continua no
  * ViewModel, então voltar não perde nada. Tela provisória, com as peças do detalhe da vaga.
  */
 @Composable
@@ -75,6 +76,8 @@ internal fun PreviaDaVaga(estado: EstadoPublicarVaga, aoPublicar: () -> Unit, ao
             TituloDaTela(TextosPublicarVaga.PREVIA_TITULO)
             Text(text = TextosPublicarVaga.PREVIA_EXPLICACAO, style = FrilaTipo.apoio, color = cores.tintaSuave)
 
+            if (estado.nomeDaCasa.isNotBlank()) Text(text = estado.nomeDaCasa, style = FrilaTipo.nome, color = cores.tinta)
+
             Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
                 if (urgencia) {
                     SeloDeStatus(texto = TextosPublicarVaga.MODO_URGENCIA, estilo = EstiloDoSelo.URGENCIA)
@@ -97,6 +100,7 @@ internal fun PreviaDaVaga(estado: EstadoPublicarVaga, aoPublicar: () -> Unit, ao
                         qualificador = "(${duracaoCurta(estado.duracao)} de turno)",
                     )
                     FrilaLinhaDeDado(icone = Icons.Default.Place, valor = enderecoComRegiao(estado.local.trim(), estado.regiaoAdministrativa))
+                    Text(text = TextosPublicarVaga.PREVIA_ENDERECO_COM_CPF, style = FrilaTipo.apoio, color = cores.tintaSuave)
                     estado.traje.trim().takeIf { it.isNotEmpty() }?.let {
                         FrilaLinhaDeDado(icone = IconeCamisa, valor = "${TextosAberturaDeVaga.TRAJE}: $it")
                     }
@@ -112,6 +116,19 @@ internal fun PreviaDaVaga(estado: EstadoPublicarVaga, aoPublicar: () -> Unit, ao
             FrilaGrupoDeLinhas(titulo = TextosAberturaDeVaga.INCLUSO) {
                 itensDaPrevia(estado).forEach { item -> linha { LinhaDeItemIncluso(item.rotulo, item.valor) } }
             }
+
+            estado.posicoesNumero?.let { posicoes ->
+                Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
+                    RotuloDeGrupo(texto = TextosAberturaDeVaga.DETALHES)
+                    CartaoFrila(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "${TextosAberturaDeVaga.POSICOES_ABERTAS}: ${TextosAberturaDeVaga.POSICOES_DE.format(posicoes, posicoes)}",
+                            style = FrilaTipo.corpo,
+                            color = cores.tinta,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -119,7 +136,7 @@ internal fun PreviaDaVaga(estado: EstadoPublicarVaga, aoPublicar: () -> Unit, ao
 /** Os mesmos itens, na mesma ordem, do detalhe que o profissional abre. */
 private fun itensDaPrevia(estado: EstadoPublicarVaga): List<ItemIncluso> = buildList {
     addAll(itensInclusos(InclusosDto(estado.incluiRefeicao, estado.incluiTransporte, estado.exigeMaterialProprio), detalhe = null))
-    add(ItemIncluso(TextosAberturaDeVaga.QUEM_RECEBE, estado.responsavelLocal.trim()))
+    add(ItemIncluso(TextosAberturaDeVaga.QUEM_RECEBE, TextosPublicarVaga.PREVIA_QUEM_RECEBE))
     add(ItemIncluso(TextosAberturaDeVaga.RATEIO, if (estado.participaRateio) TextosAberturaDeVaga.SIM else TextosAberturaDeVaga.NAO))
     estado.observacoes.trim().takeIf { it.isNotEmpty() }?.let { add(ItemIncluso(TextosAberturaDeVaga.OBSERVACOES, it)) }
 }
