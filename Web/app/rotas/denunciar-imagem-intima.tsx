@@ -139,7 +139,7 @@ export default function DenunciarImagemIntima({ loaderData, actionData }: Route.
       {recebido ? (
         <div ref={recibo} role="status" tabIndex={-1} autoFocus className="font-semibold">
           <p className="break-words">
-            <Recibo frase={recebido.menor ? u.comSim.replace("{situacao} ", "") : t.recibo} protocolo={recebido.protocolo} />
+            <Recibo frase={recebido.menor ? t.reciboComSim : t.recibo} protocolo={recebido.protocolo} />
           </p>
         </div>
       ) : (
