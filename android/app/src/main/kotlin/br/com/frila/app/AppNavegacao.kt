@@ -58,6 +58,7 @@ import br.com.frila.core.dominio.regra.AtualizacaoAutomatica
 import br.com.frila.core.dominio.regra.ListaAtualizavel
 import br.com.frila.core.designsystem.componentes.AvisoFrila
 import br.com.frila.core.designsystem.componentes.TomAviso
+import br.com.frila.core.dominio.modelo.PapelMembro
 import br.com.frila.core.dominio.modelo.TipoDeAlvo
 import br.com.frila.core.dominio.regra.instanteDoServidor
 import br.com.frila.core.rede.ClienteSupabase
