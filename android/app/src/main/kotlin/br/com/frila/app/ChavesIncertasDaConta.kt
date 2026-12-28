@@ -43,6 +43,8 @@ class ChavesIncertasDaConta(
 
     override fun esquecer(resumo: String) = mudar { atuais -> atuais.filterNot { it[0] == resumo } }
 
+    override fun confirmada(chave: String) = chave in confirmadas
+
     override fun confirmar(resumo: String, chave: String) = confirmadas.add(chave).let { esquecer(resumo) }
 
     private companion object {
