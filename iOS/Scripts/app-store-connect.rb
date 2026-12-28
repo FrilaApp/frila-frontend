@@ -87,7 +87,7 @@ module AppStoreConnect
       unless uri.scheme == 'https' && uri.host == 'api.appstoreconnect.apple.com' && uri.port == 443 && uri.userinfo.nil? && uri.fragment.nil? && uri.path.start_with?('/v1/')
         raise Erro, 'Link da API inválido; token não enviado.'
       end
-      klass = {'GET'=>Net::HTTP::Get,'POST'=>Net::HTTP::Post,'PATCH'=>Net::HTTP::Patch}.fetch(method)
+      klass = {'GET'=>Net::HTTP::Get,'POST'=>Net::HTTP::Post,'PATCH'=>Net::HTTP::Patch,'DELETE'=>Net::HTTP::Delete}.fetch(method)
       req = klass.new(uri)
       req['Authorization'] = "Bearer #{@token.call}"
       req['Accept'] = 'application/json'
@@ -103,6 +103,24 @@ module AppStoreConnect
     rescue IOError, SystemCallError, Timeout::Error, OpenSSL::OpenSSLError
       # Mensagens do transporte podem conter URL com e-mail ou detalhes de chave.
       raise Erro, 'Falha de conexão com a API; nenhuma resposta confirmada.'
+    end
+
+    # Envio de arquivo: o endereço vem da reserva da API e é de outro servidor da Apple. Vai SEM o token.
+    def enviar_parte(operacao, bytes)
+      raise Erro, 'Escrita bloqueada: aplicar=false.' unless @aplicar
+      uri = URI(operacao['url'].to_s)
+      unless operacao['method'] == 'PUT' && uri.scheme == 'https' && uri.host.to_s.end_with?('.apple.com') && uri.port == 443 && uri.userinfo.nil?
+        raise Erro, 'Endereço de envio inesperado; nada foi enviado a ele.'
+      end
+      req = Net::HTTP::Put.new(uri)
+      operacao['requestHeaders'].to_a.each { |h| req[h['name']] = h['value'] unless h['name'].to_s.casecmp?('authorization') }
+      req.body = bytes.byteslice(Integer(operacao['offset']), Integer(operacao['length']))
+      response = @transport.call(req)
+      raise ErroAPI.new(response.code.to_i) unless (200..299).cover?(response.code.to_i)
+    rescue URI::InvalidURIError
+      raise Erro, 'Endereço de envio inválido.'
+    rescue IOError, SystemCallError, Timeout::Error, OpenSSL::OpenSSLError
+      raise Erro, 'Falha de conexão no envio do arquivo; rode a ação de novo.'
     end
 
     def list(path, query = {})
@@ -149,8 +167,8 @@ module AppStoreConnect
       end
     end
 
-    def run
-      raise Erro, 'Ação inválida.' unless %w[conferir grupo-interno classificacao grupo-externo revisao-beta notas-do-build privacidade].include?(@acao)
+    def run(pacote: nil, confirmacao: nil)
+      raise Erro, 'Ação inválida.' unless %w[conferir grupo-interno classificacao grupo-externo revisao-beta notas-do-build privacidade].include?(@acao) || ACOES_DA_VERSAO.include?(@acao)
       @log.info("Ação: #{@acao}; aplicar=#{@aplicar}")
       apps = @client.list('/v1/apps', 'filter[bundleId]'=>BUNDLE, 'fields[apps]'=>'name,bundleId')
       raise Erro, 'App com.frila.org.app não encontrado de forma única.' unless apps.size == 1 && apps[0].dig('attributes','bundleId') == BUNDLE
@@ -164,6 +182,7 @@ module AppStoreConnect
       when 'revisao-beta' then revisao_beta
       when 'notas-do-build' then notas_do_build
       when 'privacidade' then privacidade
+      else rodar_versao(pacote: pacote, confirmacao: confirmacao)
       end
     end
 
@@ -685,7 +704,8 @@ module AppStoreConnect
       {'acao'=>'ASC_ACAO','aplicar'=>'ASC_APLICAR','testadores'=>'ASC_TESTADORES',
         'grupo'=>'ASC_GRUPO','verificacao_idade'=>'ASC_VERIFICACAO_IDADE',
         'sem_referencias_alcool'=>'ASC_SEM_REFERENCIAS_ALCOOL',
-        'versao'=>'ASC_VERSAO', 'limite_testadores'=>'ASC_LIMITE_TESTADORES'}.each do |input, name|
+        'versao'=>'ASC_VERSAO', 'limite_testadores'=>'ASC_LIMITE_TESTADORES',
+        'numero_build'=>'ASC_NUMERO_DO_BUILD', 'confirmacao'=>'ASC_CONFIRMACAO'}.each do |input, name|
         values[name] = inputs[input].to_s if inputs.key?(input)
       end
     end
@@ -707,20 +727,25 @@ module AppStoreConnect
     token = autenticar(env, log)
     return if env['ASC_VALIDAR_SEGREDOS'] == 'true'
     aplicar = boolean(env, 'ASC_APLICAR')
+    acao = env.fetch('ASC_ACAO', 'conferir')
+    pacote = Pacote.new(env['ASC_PACOTE'], env.fetch('ASC_VERSAO', '')) if Job::ACOES_DA_VERSAO.include?(acao)
     Job.new(client: Client.new(token: token, aplicar: aplicar), log: log,
-      acao: env.fetch('ASC_ACAO', 'conferir'), aplicar: aplicar,
+      acao: acao, aplicar: aplicar,
       emails: env.fetch('ASC_TESTADORES', ''), grupo: env.fetch('ASC_GRUPO', 'Equipe Frila'),
       sem_referencias_alcool: boolean(env, 'ASC_SEM_REFERENCIAS_ALCOOL'),
       verificacao_idade: boolean(env, 'ASC_VERIFICACAO_IDADE', 'true'),
       versao: env.fetch('ASC_VERSAO', '0.5.1'), limite: env.fetch('ASC_LIMITE_TESTADORES', '1000'),
       beta_segredos: Job::SEGREDOS_BETA.values.uniq.to_h { |name| [name, env[name]] },
       numero_build: env['ASC_NUMERO_DO_BUILD'], notas_arquivo: env['ASC_NOTAS_ARQUIVO'],
-      espera: inteiro(env, 'ASC_ESPERA_SEGUNDOS', '1200'), intervalo: inteiro(env, 'ASC_INTERVALO_SEGUNDOS', '30')).run
+      espera: inteiro(env, 'ASC_ESPERA_SEGUNDOS', '1200'), intervalo: inteiro(env, 'ASC_INTERVALO_SEGUNDOS', '30'))
+      .run(pacote: pacote, confirmacao: env['ASC_CONFIRMACAO'])
   rescue Erro => error
     log.info("ERRO: #{error.message}")
     raise
   end
 end
+
+require_relative 'app-store-connect-versao'
 
 if $PROGRAM_NAME == __FILE__
   begin

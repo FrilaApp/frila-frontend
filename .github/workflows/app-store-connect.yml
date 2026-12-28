@@ -7,7 +7,7 @@ on:
       acao:
         description: "Consultar grupos, revisão beta, classificação ou URL de privacidade"
         type: choice
-        options: [conferir, grupo-interno, classificacao, grupo-externo, revisao-beta, privacidade]
+        options: [conferir, grupo-interno, classificacao, grupo-externo, revisao-beta, privacidade, versao-conferir, versao-textos, versao-build, versao-fotos, versao-revisao, versao-idade, versao-enviar]
         default: conferir
         required: true
       aplicar:
@@ -26,6 +26,14 @@ on:
         description: "Versão iOS do build processado (grupo-externo e revisao-beta); confirmar origem Frila-Beta"
         type: string
         default: "0.5.1"
+      numero_build:
+        description: "Ações versao-*: número do build (AAAAMMDD.HHMMSS)"
+        type: string
+        required: false
+      confirmacao:
+        description: "Somente versao-enviar: ENVIAR <versão> <número do build>"
+        type: string
+        required: false
       limite_testadores:
         description: "Limite do link público de Testadores Frila (1 a 10000)"
         type: string
@@ -49,6 +57,7 @@ concurrency:
 jobs:
   metadados:
     name: Grupos, revisão beta e classificação pela API
+    if: ${{ !startsWith(inputs.acao, 'versao-') }}
     runs-on: macos-26
     timeout-minutes: 15
     permissions:
@@ -71,12 +80,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          ACAO: ${{ inputs.acao }}
         run: |
           ULTIMA="$(gh run list --workflow ios-noturna.yml --branch main --status completed --limit 1 --json conclusion,databaseId,headSha --jq '.[0] | "\(.conclusion) \(.databaseId) \(.headSha)"')"
           echo "Última noturna concluída: ${ULTIMA:-nenhuma}"
           read -r CONCLUSAO ID SHA <<< "$ULTIMA"
           if [[ "$CONCLUSAO" != "success" ]]; then
-            echo "::error::A última noturna do iOS não está verde (${CONCLUSAO:-nenhuma execução}). Corrija ou rode a noturna de novo (Actions > iOS noturna > Run workflow) antes de aplicar ${{ inputs.acao }}."
+            echo "::error::A última noturna do iOS não está verde (${CONCLUSAO:-nenhuma execução}). Corrija ou rode a noturna de novo (Actions > iOS noturna > Run workflow) antes de aplicar $ACAO."
             exit 1
           fi
           echo "Noturna verde: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${ID} (commit ${SHA:0:7})"
@@ -105,3 +115,53 @@ jobs:
           # Entradas são lidas do GITHUB_EVENT_PATH pelo script, sem env que
           # o runner imprimiria antes de mascarar os e-mails.
         run: ruby Scripts/app-store-connect.rb
+
+  # Página da versão na loja. Roda em Linux (o script só usa a biblioteca padrão do Ruby).
+  versao:
+    name: Página da versão na loja pela API
+    if: ${{ startsWith(inputs.acao, 'versao-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      # "write" é o que deixa o token ler um release em rascunho; nenhum passo escreve no repositório.
+      contents: write
+    defaults:
+      run:
+        shell: bash
+        working-directory: iOS
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Testar os scripts sem rede e sem chave
+        run: |
+          ruby Scripts/teste-app-store-connect.rb
+          ruby Scripts/teste-app-store-connect-versao.rb
+
+      # O pacote (textos, notas, fotos e anexo) fica num release em RASCUNHO, nunca no repositório nem
+      # em artefato. Este passo é o único com o token do GitHub.
+      - name: Baixar o pacote da versão
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          VERSAO="$(jq -r '.inputs.versao // ""' "$GITHUB_EVENT_PATH")"
+          [[ "$VERSAO" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Versão no formato X.Y.Z."; exit 1; }
+          TAG="loja-ios-$VERSAO"
+          [[ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" == "true" ]] || { echo "::error::$TAG precisa existir e ser rascunho."; exit 1; }
+          mkdir -p "$RUNNER_TEMP/pacote"
+          gh release download "$TAG" --dir "$RUNNER_TEMP/pacote"
+
+      - name: Conferir ou gravar a página da versão
+        env:
+          ASC_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          ASC_PACOTE: ${{ runner.temp }}/pacote
+        run: ruby Scripts/app-store-connect.rb
+
+      - name: Apagar o pacote
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/pacote"

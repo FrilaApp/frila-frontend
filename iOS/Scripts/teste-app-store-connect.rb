@@ -2,6 +2,7 @@
 # Testes locais: respostas de exemplo, transporte em memória e assinatura fictícia.
 require 'minitest/autorun'
 require 'stringio'
+require 'yaml'
 require_relative 'app-store-connect'
 
 # Qualquer caminho que escapar do transporte fictício reprova a prova offline.
@@ -270,7 +271,10 @@ class AppStoreConnectTest < Minitest::Test
     assert_equal 'privado@example.invalid', env['ASC_TESTADORES']
     assert_equal 'false', env['ASC_APLICAR']
     yaml = File.read(File.join(__dir__, '../../.github/workflows/app-store-connect.yml'))
-    refute_match(/\$\{\{\s*inputs\./, yaml)
+    # Entrada do disparo nunca entra no texto de um `run:` (injeção de shell). Em `if:` e `env:` pode.
+    YAML.safe_load(yaml).fetch('jobs').each_value do |job|
+      job.fetch('steps').each { |passo| refute_match(/\$\{\{\s*inputs\./, passo['run'].to_s) }
+    end
     refute_includes yaml, 'ASC_TESTADORES:'
   end
 
