@@ -11,6 +11,7 @@ public struct TelaContaSuspensa: View {
     @State private var viewModel: ContaSuspensaViewModel
     @State private var exportarModel: ExportarDadosViewModel
     @FocusState private var focoNoRelato: Bool
+    @Environment(\.scenePhase) private var fase
     private let api: any ApiCliente
 
     public init(viewModel: ContaSuspensaViewModel, api: any ApiCliente) {
@@ -22,6 +23,9 @@ public struct TelaContaSuspensa: View {
     public var body: some View {
         conteudoDaTela
             .frilaKeyboardDismissScope()
+            .onChange(of: fase) { anterior, nova in
+                if nova == .active, anterior != .active { Task { await viewModel.conferirNaVolta() } }
+            }
             .sheet(isPresented: $mostrarConfirmacaoDeSaida) { confirmacaoDeSaida }
     }
 

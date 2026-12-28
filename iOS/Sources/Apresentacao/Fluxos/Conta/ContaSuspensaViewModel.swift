@@ -111,6 +111,33 @@ public final class ContaSuspensaViewModel: Identifiable {
         }
     }
 
+    /// Na volta ao app: a conta pode ter sido reativada, ou a suspensão ser outra. A mesma suspensão mantém o
+    /// formulário e o que a pessoa escreveu; outra descarta. Sem resposta, nada muda na tela.
+    public func conferirNaVolta() async {
+        guard !enviandoContestacao, !contaReativada,
+              let nova = try? await obterSituacao(),
+              !enviandoContestacao, !contaReativada else { return }
+        if nova.estado == .ativa {
+            contaReativada = true
+            aoReativar()
+            return
+        }
+        guard let suspensao = nova.suspensao else { return }
+        if let anterior = situacao?.suspensao, anterior.motivo != suspensao.motivo || anterior.desde != suspensao.desde {
+            relato = ""
+            mostrarFormularioContestacao = false
+            protocolo = nil
+            bloqueadoPor409 = false
+            avisoExplicacao409 = nil
+            mensagemErro = nil
+        }
+        situacao = nova
+        if let contestacao = suspensao.contestacao {
+            protocolo = contestacao
+            mostrarFormularioContestacao = false
+        }
+    }
+
     public func abrirFormularioContestacao() {
         guard podeContestar else { return }
         mostrarFormularioContestacao = true
