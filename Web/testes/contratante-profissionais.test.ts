@@ -369,6 +369,7 @@ describe("profissionais da casa: quem abre e a chave", () => {
     expect(Object.keys(vars).sort()).toEqual([
       "AMBIENTE",
       "APPLE_SERVICES_ID",
+      "DENUNCIA_SEM_CONTA",
       "GOOGLE_DIRETO_CLIENT_ID",
       "IP_VISITANTE_HMAC_ID",
       "PARAR_DE_PROCURAR",

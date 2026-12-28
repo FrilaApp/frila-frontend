@@ -13,6 +13,7 @@ import { denunciaSemConta as t } from "../app/textos/denuncia-sem-conta";
 import { denunciaUrgente as u } from "../app/textos/denuncia-urgente";
 import { envioEmDuvida } from "../app/textos/envio-em-duvida";
 import { abrir, fecharTela } from "./queda-apoio";
+import textoDoWrangler from "../wrangler.jsonc?raw";
 
 const env = vi.hoisted(() => ({}) as Record<string, string | undefined>);
 vi.mock("cloudflare:workers", () => ({ env }));
@@ -317,5 +318,14 @@ describe("servidor fora do ar ou sem resposta", () => {
     expect(tela.campo("envio")?.value).toBe(ENVIO);
     expect(tela.links()).toContainEqual(["Escrever para suporte@frilabr.com", "mailto:suporte@frilabr.com"]);
     expect(tela.botoes()).toContain(t.enviar);
+  });
+});
+
+describe("a chave DENUNCIA_SEM_CONTA no wrangler.jsonc", () => {
+  const semComentarios = textoDoWrangler.replace(/^\/\*[\s\S]*?\*\//, "").replace(/^\s*\/\/.*$/gm, "");
+  const config = JSON.parse(semComentarios) as { env: { producao: { vars: Record<string, string> } } };
+
+  it("ligada em producao", () => {
+    expect(config.env.producao.vars.DENUNCIA_SEM_CONTA).toBe("ligado");
   });
 });

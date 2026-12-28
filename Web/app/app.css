@@ -162,3 +162,9 @@ h1.font-titulo {
   overflow-wrap: break-word;
   hyphens: auto;
 }
+/* Título longo que é a primeira coisa lida: a palavra desce inteira, sem hífen. Com a letra aumentada, parte na sílaba. */
+@media (min-width: 19em) {
+  h1.font-titulo.titulo-inteiro {
+    hyphens: manual;
+  }
+}

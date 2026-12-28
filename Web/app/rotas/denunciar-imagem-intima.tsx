@@ -111,7 +111,7 @@ export default function DenunciarImagemIntima({ loaderData, actionData }: Route.
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
-      <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
+      <h1 className="titulo-inteiro font-titulo text-3xl font-bold">{t.titulo}</h1>
       <section className="flex flex-col gap-2 rounded-cartao border border-borda bg-superficie p-4">
         <p className="font-semibold">{u.emPerigo}</p>
         <p className="flex flex-wrap gap-4">
