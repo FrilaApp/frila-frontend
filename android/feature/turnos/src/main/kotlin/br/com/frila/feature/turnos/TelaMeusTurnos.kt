@@ -523,7 +523,7 @@ private fun CartaoDoTurno(
         Modifier.testTag("cartao-turno-${turno.turnoId}")
     }
 
-    CartaoDeStatusDoTurno(turno = turno, selo = seloDoTurno(turno, comprovante), modifier = modifierDoCartao) {
+    CartaoDeStatusDoTurno(turno = turno, selo = seloDoTurno(turno, comprovante, horaDaSaida(turno, estadoCheckin)), modifier = modifierDoCartao) {
         // O pedido de cancelar esperou a internet e foi recusado depois: a folha pode já estar fechada, então o aviso fica no cartão.
         recusaDeCancelar?.let {
             AvisoFrila(

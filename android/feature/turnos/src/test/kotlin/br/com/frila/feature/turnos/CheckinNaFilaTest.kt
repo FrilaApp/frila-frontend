@@ -154,6 +154,10 @@ class CheckinNaFilaTest {
         assertEquals(TipoAcaoPendente.CHECKOUT, acao.tipo)
         assertEquals(111, acao.distanciaMetros)
         assertEquals(StatusCheckout.NA_FILA, viewModel().estado.value.checkout)
+        // Saída registrada, mesmo ainda na fila: o turno já é "Concluído", com a hora do toque.
+        val turno = ItemTurno(turnoId, "posicao", agora, agora.plusSeconds(3600), "Função", "Casa", "02/11 00:10", "R$ 100,00", "confirmada")
+        assertEquals(agora, horaDaSaida(turno, vm.estado.value))
+        assertEquals("Concluído", seloDoTurno(turno, null, horaDaSaida(turno, vm.estado.value)).texto)
     }
 
     @Test fun `volta da rede envia uma unica vez e a tela sai do estado na fila`() = runBlocking {
@@ -170,6 +174,7 @@ class CheckinNaFilaTest {
         assertTrue(fila.pendentes().isEmpty())
         aguardar { vm.estado.value.checkout == StatusCheckout.FEITO }
         assertEquals(StatusCheckout.FEITO, vm.estado.value.checkout)
+        assertEquals(agora, vm.estado.value.checkoutEm, "enviado o que estava na fila, a hora continua a do toque")
         // Sem ler o que o servidor gravou (aqui indisponível), o check-in aparece como à espera da casa: o mais prudente.
         aguardar { vm.estado.value.status == StatusCheckin.MANUAL_PENDENTE }
         assertNull(vm.estado.value.checkinNaFila)

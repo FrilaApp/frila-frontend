@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -159,6 +160,50 @@ class TelaCheckoutECodigoTest {
 
     private fun contar(texto: String) = compose.onAllNodesWithText(texto).fetchSemanticsNodes().size
 
+    private fun selo(texto: String) = compose.onAllNodesWithContentDescription("Status: $texto").fetchSemanticsNodes().size
+
+    // ---- Concluído depois da saída ----
+
+    @Test
+    fun `registrada a saida, o turno vira Concluido com a hora, sem o servidor encerrar`() {
+        montar(turnoJson(), noMeioDoTurno)
+        assertEquals(1, selo("Presença marcada"))
+
+        compose.onNodeWithText(TextosCheckoutECodigo.BOTAO_CHECKOUT).performScrollTo().performClick()
+        compose.onNodeWithText(TextosCheckoutECodigo.CONFIRMAR_CHECKOUT).performClick()
+
+        compose.waitUntil(5_000) { selo("Concluído") == 1 }
+        assertEquals(0, selo("Presença marcada"))
+        assertEquals(1, contar("Check-out registrado às 20:00."))
+    }
+
+    @Test
+    fun `saida que o servidor ja tem mostra Concluido depois do fim do turno`() {
+        montar(turnoJson(checkoutEm = "2026-11-02T03:10:00Z"), logoDepoisDoFim)
+
+        assertEquals(1, selo("Concluído"))
+        assertEquals(1, contar("Check-out registrado às 00:10."))
+    }
+
+    @Test
+    fun `sem saida registrada o turno nunca aparece como Concluido, nem passado o horario`() {
+        montar(turnoJson(), passouDaJanelaDoCheckout)
+
+        assertEquals(0, selo("Concluído"))
+        assertEquals(1, selo("Presença marcada"))
+    }
+
+    @Test
+    fun `check-out recusado nao marca o turno como Concluido`() {
+        montar(turnoJson(), noMeioDoTurno, statusDoCheckout = HttpStatusCode.InternalServerError, corpoDoCheckout = "erro")
+
+        compose.onNodeWithText(TextosCheckoutECodigo.BOTAO_CHECKOUT).performScrollTo().performClick()
+        compose.onNodeWithText(TextosCheckoutECodigo.CONFIRMAR_CHECKOUT).performClick()
+
+        compose.waitUntil(5_000) { contar(TextosCheckoutECodigo.BOTAO_CHECKOUT_TENTAR_DE_NOVO) > 0 }
+        assertEquals(0, selo("Concluído"))
+    }
+
     // ---- Check-out ----
 
     @Test
@@ -172,7 +217,8 @@ class TelaCheckoutECodigoTest {
         assertEquals("o toque sozinho não registra nada", emptyList<String>(), rede.caminhos)
         compose.onNodeWithText(TextosCheckoutECodigo.CONFIRMAR_CHECKOUT).performClick()
 
-        compose.waitUntil(5_000) { contar(TextosCheckoutECodigo.CHECKOUT_FEITO) > 0 }
+        val comHora = TextosCheckoutECodigo.checkoutRegistrado(noMeioDoTurno, null)
+        compose.waitUntil(5_000) { contar(comHora) > 0 }
         assertEquals(listOf("/rest/v1/rpc/fazer_checkout"), rede.caminhos)
         assertEquals(0, contar(TextosCheckoutECodigo.BOTAO_CHECKOUT))
     }

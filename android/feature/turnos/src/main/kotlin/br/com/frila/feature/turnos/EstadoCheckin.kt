@@ -32,6 +32,8 @@ data class EstadoCheckin(
     /** L1-4: o check-out feito neste aparelho; o que o servidor já tinha vem em `ItemTurno.checkoutEm`. */
     val checkout: StatusCheckout = StatusCheckout.OCIOSO,
     val mensagemErroCheckout: String? = null,
+    /** A hora do toque do check-out já aceito, até o turno relido do servidor trazer a dele. */
+    val checkoutEm: Instant? = null,
     val mensagemErro: String? = null,
     val comprovante: ComprovanteCheckin? = null,
     val dialogoDefensivo: DialogoDefensivoLocalizacao? = null,
@@ -68,6 +70,16 @@ data class EstadoCheckin(
         val verificado = tipo == TipoVerificacaoCheckin.GEOLOCALIZADO || tipo == TipoVerificacaoCheckin.MANUAL_CONFIRMADO
         return if (verificado && status == StatusCheckin.MANUAL_PENDENTE) copy(status = StatusCheckin.OCIOSO, comprovante = null) else this
     }
+}
+
+/**
+ * A hora da saída registrada neste turno: a do servidor, a do check-out aceito há pouco ou a do que ainda está na fila.
+ * `null` enquanto não há saída registrada (recusada ou com erro não conta).
+ */
+internal fun horaDaSaida(turno: ItemTurno, estado: EstadoCheckin?): Instant? = turno.checkoutEm ?: when (estado?.checkout) {
+    StatusCheckout.FEITO -> estado.checkoutEm
+    StatusCheckout.NA_FILA -> estado.checkoutNaFila?.instante
+    else -> null
 }
 
 data class AvisoDaNovaChegada(val texto: String, val ehErro: Boolean)

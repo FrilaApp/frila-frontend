@@ -88,7 +88,7 @@ internal fun SecaoDeCheckout(
     Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
         when {
             feito -> Text(
-                text = turno.checkoutEm?.let { TextosCheckoutECodigo.checkoutRegistrado(it, turno.checkoutDistanciaM) }
+                text = (turno.checkoutEm ?: estado.checkoutEm)?.let { TextosCheckoutECodigo.checkoutRegistrado(it, turno.checkoutDistanciaM) }
                     ?: TextosCheckoutECodigo.CHECKOUT_FEITO,
                 style = FrilaTipo.corpo,
                 color = FrilaTema.cores.tinta,
