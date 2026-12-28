@@ -3218,6 +3218,13 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// O 409 vale também para a contestação já respondida. `situacao_da_conta` mantém o protocolo
     /// nos dois casos, sem expor o resultado da análise (0.2.36).
     public func contestarSuspensao(relato: String) async throws -> Protocolo {
+        #if DEBUG
+        if prenderProximoEnvio {
+            prenderProximoEnvio = false
+            await withCheckedContinuation { envioPreso = $0 }
+            throw erro("sem_suspensao_ativa")
+        }
+        #endif
         try verificarRede()
         guard conta != nil else { throw erro("nao_autenticado") }
         guard let atual = suspensao else { throw erro("sem_suspensao_ativa") }
@@ -3900,7 +3907,13 @@ public actor ApiClienteEmMemoria: ApiCliente {
         /// Uma suspensão diferente da que a pessoa estava vendo.
         case outra
         case semRede = "sem-rede"
+        /// Responde o envio de contestação que `-FRILA_ENVIO_PRESO` deixou esperando: a suspensão já não existia.
+        case soltarEnvio = "soltar-envio"
     }
+
+    /// O envio de contestação que espera o teste mandar responder.
+    private var envioPreso: CheckedContinuation<Void, Never>?
+    private var prenderProximoEnvio = ProcessInfo.processInfo.arguments.contains("-FRILA_ENVIO_PRESO")
 
     public func mudarForaDoApp(_ mudanca: MudancaForaDoApp) {
         switch mudanca {
@@ -3916,6 +3929,9 @@ public actor ApiClienteEmMemoria: ApiCliente {
         case .reativada: mudarEstadoDaConta(.ativa, motivo: nil)
         case .outra: mudarEstadoDaConta(.suspensa, motivo: "Outra denúncia confirmada pela Equipe Frila")
         case .semRede: redeCaida = true
+        case .soltarEnvio:
+            envioPreso?.resume()
+            envioPreso = nil
         }
     }
 

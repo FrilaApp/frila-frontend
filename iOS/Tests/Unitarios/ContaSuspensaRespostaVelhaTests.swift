@@ -20,6 +20,8 @@ private final class Consultas {
     func responder(_ indice: Int, _ situacao: SituacaoDaConta) { pendentes[indice].resume(returning: situacao) }
 
     func contarReativacao() { reativacoes += 1 }
+
+    func falhar(_ indice: Int) { pendentes[indice].resume(throwing: ErroDaApi(codigo: .semRede)) }
 }
 
 @MainActor
@@ -133,5 +135,47 @@ struct ContaSuspensaRespostaVelhaTests {
 
         #expect(consultas.reativacoes == 0)
         #expect(!vm.contaReativada)
+    }
+
+    /// A guarda abre a tela só com "suspensa": o motivo e o protocolo vêm da leitura.
+    private static let semDetalhes = SituacaoDaConta(estado: .suspensa, suspensao: nil)
+
+    @Test("A volta que falha não derruba a leitura inicial que ia dar certo")
+    func voltaQueFalhaNaoDerrubaALeituraInicial() async {
+        let consultas = Consultas()
+        let vm = modelo(consultas, situacao: Self.semDetalhes)
+        let abertura = Task { await vm.carregar() }
+        await consultas.esperar(1)
+        let volta = Task { await vm.conferirNaVolta() }
+        await consultas.esperar(2)
+
+        consultas.falhar(1)
+        await volta.value
+        consultas.responder(0, Self.suspensa("B"))
+        await abertura.value
+
+        #expect(vm.motivo == "B")
+        #expect(vm.podeContestar)
+        #expect(vm.mensagemErro == nil, "a falha que ficou para trás não continua na tela")
+    }
+
+    @Test("Sem a situação, não libera a contestação: mostra a falha e deixa tentar de novo")
+    func semSituacaoNaoLibera() async {
+        let consultas = Consultas()
+        let vm = modelo(consultas, situacao: Self.semDetalhes)
+        let abertura = Task { await vm.carregar() }
+        await consultas.esperar(1)
+        consultas.falhar(0)
+        await abertura.value
+
+        #expect(!vm.podeContestar)
+        #expect(vm.mensagemErro != nil)
+
+        let nova = Task { await vm.carregar() }
+        await consultas.esperar(2)
+        consultas.responder(1, Self.suspensa("B"))
+        await nova.value
+        #expect(vm.podeContestar)
+        #expect(vm.mensagemErro == nil)
     }
 }

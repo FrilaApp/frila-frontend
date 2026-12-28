@@ -284,6 +284,30 @@ final class ContaSuspensaUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["aviso-erro-contestacao"].exists, "a conferência falha calada")
     }
 
+    private func sairDaContaSuspensa(_ app: XCUIApplication) {
+        fecharTecladoPeloOk(app)
+        let sair = app.buttons["conta-suspensa-sair"]
+        for _ in 0..<8 where !sair.isHittable { app.swipeUp() }
+        sair.tap()
+        let confirmar = app.buttons["botao-confirmar-saida-dialogo"]
+        XCTAssertTrue(confirmar.waitForExistence(timeout: Espera.aparecer))
+        confirmar.tap()
+    }
+
+    /// A envia a contestação, sai antes da resposta e B entra. A resposta de A não pode mexer na tela de B.
+    func testEnvioDeQuemSaiuNaoReavaliaASessaoDeQuemEntrou() {
+        let (app, _) = abrirContestacaoEEscrever(["-FRILA_ENVIO_PRESO", "-FRILA_CONTA_AO_SAIR", "soltar-envio"])
+        tocarFechandoTeclado(app.buttons["botao-enviar-contestacao"], em: app)
+        sairDaContaSuspensa(app)
+        entrarComSenha(app, email: "pessoa@exemplo.com")
+        XCTAssertTrue(app.buttons["botao-contestar-suspensao"].waitForExistence(timeout: Espera.aparecer))
+
+        let relato = escreverRelato(app)
+        sairEVoltar(app)  // solta o envio de A
+        Thread.sleep(forTimeInterval: 1.5)
+        conferirRelatoGuardado(relato)
+    }
+
     func testContestacaoDigitadaNaoFicaSobOsBotoes() {
         let app = XCUIApplication()
         app.launchArguments = ["-FRILA_SCENARIO", "conta-suspensa"]
