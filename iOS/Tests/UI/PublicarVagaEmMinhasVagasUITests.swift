@@ -252,6 +252,34 @@ final class PublicarVagaEmMinhasVagasUITests: XCTestCase {
         salvarCaptura("03-publicar-vaga-xxxl")
     }
 
+    /// Em letra grande a data era cortada no campo e as linhas do cartão do seletor se sobrepunham.
+    func testEmAX5SeletorDeHorarioMostraADataInteiraSemSobrepor() {
+        continueAfterFailure = false
+        let app = abrir(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        XCTAssertTrue(app.descendants(matching: .any)["minhas-vagas"].waitForExistence(timeout: 15))
+        tocar(app.buttons["publicar-vaga-entrada"])
+        XCTAssertTrue(esperarFormularioDePublicarVaga(app))
+
+        let data = app.buttons["datepicker-data"]
+        XCTAssertTrue(data.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertGreaterThan(data.frame.height, 100, "a data por extenso quebra em linhas em vez de cortar")
+        trazerParaAFaixaDoConteudo(data, em: app)
+        salvarCaptura("03-publicar-vaga-xxxl-data")
+        data.tap()
+
+        func linha(_ nome: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT label CONTAINS 'do turno'", nome)).firstMatch
+        }
+        XCTAssertTrue(linha("Data").waitForExistence(timeout: Espera.aparecer), "o cartão do seletor abre")
+        RunLoop.current.run(until: Date().addingTimeInterval(1.0))
+        salvarCaptura("03-publicar-vaga-xxxl-cartao")
+        XCTAssertLessThanOrEqual(linha("Data").frame.maxY, linha("Início").frame.minY + 0.5, "a data não fica sob o início")
+        XCTAssertLessThanOrEqual(linha("Início").frame.maxY, linha("Fim").frame.minY + 0.5, "o início não fica sob o fim")
+        let proximo = linha("Próximo")
+        XCTAssertTrue(proximo.isHittable, "o botão do cartão fica preso embaixo")
+        XCTAssertLessThanOrEqual(proximo.frame.maxY, app.windows.firstMatch.frame.maxY)
+    }
+
     /// R8b, item 9b: em AX5, arrastar a tela do Estúdio pelo meio não pode mudar início nem término (roda dentro da rolagem
     /// giraria com o dedo). O seletor do Estúdio abre numa camada própria, fora da rolagem; o teste fixa isso.
     func testEmAX5RolarPeloCentroNaoMudaNenhumHorario() {
