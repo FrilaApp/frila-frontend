@@ -11,7 +11,9 @@ module AppStoreConnect
     TEXTOS = {'description'=>4000, 'whatsNew'=>4000, 'keywords'=>100, 'promotionalText'=>170,
               'supportUrl'=>255, 'marketingUrl'=>255, 'subtitle'=>30, 'notas'=>4000,
               'copyright'=>200, 'demoUsuario'=>100}.freeze
-    attr_reader :dados, :fotos, :anexo
+    # 6,9" e 6,1". A Apple lista o de 6,1" (Dynamic Island, médio) como obrigatório para enviar.
+    TAMANHOS = {'APP_IPHONE_67'=>'fotos', 'APP_IPHONE_61'=>'fotos61'}.freeze
+    attr_reader :dados, :fotos_por_tamanho, :anexo
 
     def initialize(pasta, versao)
       raise Erro, 'Pacote da versão ausente (ASC_PACOTE).' if pasta.to_s.empty? || !File.directory?(pasta)
@@ -23,10 +25,13 @@ module AppStoreConnect
         raise Erro, "pacote.json: falta #{campo}." unless valor.is_a?(String) && !valor.strip.empty?
         raise Erro, "pacote.json: #{campo} passa de #{limite} caracteres." if valor.length > limite
       end
-      nomes = @dados['fotos']
-      raise Erro, 'pacote.json: fotos deve listar de 1 a 10 arquivos PNG, sem repetir.' unless nomes.is_a?(Array) && (1..10).cover?(nomes.size) && nomes.uniq == nomes && nomes.all? { |n| n.to_s.match?(/\A[A-Za-z0-9._-]+\.png\z/) }
-      @fotos = nomes.map { |n| arquivo(n) }
-      raise Erro, 'pacote.json: há fotos com conteúdo idêntico.' unless @fotos.map { |f| f[:md5] }.uniq.size == @fotos.size
+      @fotos_por_tamanho = TAMANHOS.to_h do |tipo, chave|
+        nomes = @dados[chave]
+        raise Erro, "pacote.json: #{chave} deve listar de 1 a 10 arquivos PNG, sem repetir." unless nomes.is_a?(Array) && (1..10).cover?(nomes.size) && nomes.uniq == nomes && nomes.all? { |n| n.to_s.match?(/\A[A-Za-z0-9._-]+\.png\z/) }
+        arquivos = nomes.map { |n| arquivo(n) }
+        raise Erro, "pacote.json: há fotos com conteúdo idêntico em #{chave}." unless arquivos.map { |f| f[:md5] }.uniq.size == arquivos.size
+        [tipo, arquivos]
+      end
       nome = @dados['anexo']
       raise Erro, 'pacote.json: falta anexo (nome de um arquivo PDF do pacote).' unless nome.to_s.match?(/\A[A-Za-z0-9._-]+\.pdf\z/)
       @anexo = arquivo(nome)
@@ -63,7 +68,6 @@ module AppStoreConnect
       'a frase das notas sobre as contas de demonstração continua verdadeira'
     ].freeze
     IDIOMA = 'pt-BR'.freeze
-    TELA = 'APP_IPHONE_67'.freeze
     CAMPOS_DA_VERSAO = %w[description whatsNew keywords promotionalText supportUrl marketingUrl].freeze
     CAMPOS_DE_CONTATO = %w[contactFirstName contactLastName contactPhone contactEmail].freeze
     ROTULO_DA_LOJA = 'Frila-Prod · frila-prod · LOJA'.freeze
@@ -229,79 +233,125 @@ module AppStoreConnect
 
     def conjuntos(local) = @client.list("/v1/appStoreVersionLocalizations/#{id(local)}/appScreenshotSets")
 
-    def conjunto_de_fotos(local)
-      conjuntos(local).find { |s| s.dig('attributes', 'screenshotDisplayType') == TELA }
-    end
+    def tipo_de(conjunto) = conjunto.dig('attributes', 'screenshotDisplayType').to_s
 
-    # Foto de iPhone em outro tamanho é sempre antiga: o pacote só tem as de 6,9". O script não apaga.
-    def outros_tamanhos(local)
-      conjuntos(local).filter_map do |conjunto|
-        tipo = conjunto.dig('attributes', 'screenshotDisplayType').to_s
-        next unless tipo.start_with?('APP_IPHONE') && tipo != TELA
-        nomes = fotos_do_conjunto(conjunto).map { |f| f.dig('attributes', 'fileName') }
-        next if nomes.empty?
-        @log.info("DIFERE: fotos antigas em outro tamanho, tire no portal. #{tipo}: #{nomes.join(', ')}")
-        tipo
-      end
-    end
+    def conjunto_de_fotos(local, tipo) = conjuntos(local).find { |c| tipo_de(c) == tipo }
 
     def fotos_do_conjunto(conjunto)
       conjunto ? @client.list("/v1/appScreenshotSets/#{id(conjunto)}/appScreenshots") : []
     end
 
-    def inteira?(foto) = foto.dig('attributes', 'assetDeliveryState', 'state') == 'COMPLETE'
+    def nomes_de(fotos) = fotos.map { |f| f.dig('attributes', 'fileName') }.join(', ')
 
-    def nova?(foto) = inteira?(foto) && @pacote.fotos.any? { |f| f[:md5] == foto.dig('attributes', 'sourceFileChecksum') }
-
-    def fotos_certas?(fotos)
-      fotos.all? { |f| inteira?(f) } && fotos.map { |f| f.dig('attributes', 'sourceFileChecksum') } == @pacote.fotos.map { |f| f[:md5] }
+    # Conjuntos de iPhone em tamanho que o pacote não traz, com foto: são antigos. iPad, relógio e os
+    # outros tipos não começam com APP_IPHONE e ficam de fora.
+    def outros_tamanhos(local)
+      conjuntos(local).filter_map do |conjunto|
+        tipo = tipo_de(conjunto)
+        next unless tipo.start_with?('APP_IPHONE') && !Pacote::TAMANHOS.key?(tipo)
+        fotos = fotos_do_conjunto(conjunto)
+        next if fotos.empty?
+        @log.info("DIFERE: fotos antigas em outro tamanho (versao-fotos tira). #{tipo}: #{nomes_de(fotos)}")
+        conjunto
+      end
     end
 
-    # Troca as fotos sem passar do limite de 10 por conjunto. Uma antiga só sai depois de uma nova estar
-    # inteira (COMPLETE). As antigas continuam também na versão que está à venda, que não é tocada.
+    def inteira?(foto) = foto.dig('attributes', 'assetDeliveryState', 'state') == 'COMPLETE'
+
+    def nova?(foto, arquivos) = inteira?(foto) && arquivos.any? { |f| f[:md5] == foto.dig('attributes', 'sourceFileChecksum') }
+
+    def fotos_certas?(fotos, arquivos)
+      fotos.all? { |f| inteira?(f) } && fotos.map { |f| f.dig('attributes', 'sourceFileChecksum') } == arquivos.map { |f| f[:md5] }
+    end
+
+    def tamanhos_certos?(local)
+      @pacote.fotos_por_tamanho.all? { |tipo, arquivos| fotos_certas?(fotos_do_conjunto(conjunto_de_fotos(local, tipo)), arquivos) }
+    end
+
+    def a_venda = versoes.select { |v| estado(v) == 'READY_FOR_SALE' }
+
+    # Retrato das fotos da versão à venda: conjuntos, fotos e somas. Serve para provar que nada nela mudou.
+    def retrato_a_venda
+      a_venda.flat_map do |versao|
+        @client.list("/v1/appStoreVersions/#{id(versao)}/appStoreVersionLocalizations").flat_map do |local|
+          conjuntos(local).map { |c| [id(c), tipo_de(c), fotos_do_conjunto(c).map { |f| [id(f), f.dig('attributes', 'sourceFileChecksum')] }.sort_by(&:first)] }
+        end
+      end.sort_by(&:first)
+    end
+
+    # Troca as fotos de 6,9" e de 6,1" e tira os outros tamanhos de iPhone, só na versão pedida.
     def versao_fotos
       versao = versao_editavel
+      raise Erro, "As fotos só mudam com a versão em PREPARE_FOR_SUBMISSION (está em #{estado(versao)})." unless estado(versao) == 'PREPARE_FOR_SUBMISSION'
       local = localizacao(versao)
       raise Erro, 'A versão ainda não tem textos; rode versao-textos primeiro.' unless local
-      conjunto = conjunto_de_fotos(local)
-      outros_tamanhos(local)
-      atuais = fotos_do_conjunto(conjunto)
-      atuais.each { |f| @log.info("Na loja: #{f.dig('attributes', 'fileName')}; #{f.dig('attributes', 'assetDeliveryState', 'state')}; md5 #{f.dig('attributes', 'sourceFileChecksum').to_s[0, 8]}") }
-      return @log.info('OK: as fotos já são as do pacote, na ordem.') if fotos_certas?(atuais)
-      presentes = atuais.select { |f| nova?(f) }.map { |f| f.dig('attributes', 'sourceFileChecksum') }
-      faltam = @pacote.fotos.reject { |f| presentes.include?(f[:md5]) }
-      antigas = atuais.reject { |f| nova?(f) }
-      @log.info("Plano: subir #{faltam.size} foto(s), tirar #{antigas.size} antiga(s) ou incompleta(s) e ordenar")
+      pendente = @pacote.fotos_por_tamanho.reject do |tipo, arquivos|
+        atuais = fotos_do_conjunto(conjunto_de_fotos(local, tipo))
+        atuais.each { |f| @log.info("Na loja #{tipo}: #{f.dig('attributes', 'fileName')}; #{f.dig('attributes', 'assetDeliveryState', 'state')}; md5 #{f.dig('attributes', 'sourceFileChecksum').to_s[0, 8]}") }
+        certas = fotos_certas?(atuais, arquivos)
+        antigas = atuais.reject { |f| nova?(f, arquivos) }
+        @log.info(certas ? "OK: #{tipo} já tem as fotos do pacote, na ordem." :
+          "Plano #{tipo}: subir #{arquivos.size - (atuais.size - antigas.size)} foto(s) e ordenar; sai: #{antigas.empty? ? 'nada' : nomes_de(antigas)}")
+        certas
+      end
+      outros = outros_tamanhos(local)
+      outros.each { |c| @log.info("Plano: depois das novas inteiras, tirar o conjunto #{tipo_de(c)}") }
+      return @log.info('Nada a mudar nas fotos.') if pendente.empty? && outros.empty?
       return unless @aplicar
-      conjunto ||= criar('appScreenshotSets', {'screenshotDisplayType'=>TELA}, 'appStoreVersionLocalization'=>['appStoreVersionLocalizations', id(local)])
 
+      # Tirar conjunto só com a versão à venda achada, para provar depois que nada nela mudou.
+      raise Erro, 'Não achei a versão à venda para comparar; nenhum conjunto sai.' if !outros.empty? && a_venda.empty?
+      antes = retrato_a_venda
+      @intocaveis = antes.flat_map { |conjunto, _, fotos| [conjunto] + fotos.map(&:first) }.to_set
+      begin
+        pendente.each { |tipo, arquivos| trocar_fotos(local, tipo, arquivos) }
+        raise Erro, 'A releitura não confirmou as fotos e a ordem.' unless tamanhos_certos?(local)
+        # Só aqui, com as novas inteiras e conferidas nos dois tamanhos.
+        outros.each { |conjunto| apagar('appScreenshotSets', conjunto) }
+        raise Erro, 'A releitura ainda mostra conjunto de outro tamanho.' unless outros_tamanhos(local).empty?
+      ensure
+        raise Erro, 'ATENÇÃO: as fotos da versão à venda mudaram. Pare e confira no portal.' unless retrato_a_venda == antes
+      end
+      @log.info('Conferido pela API: fotos de 6,9" e 6,1" inteiras, na ordem; a versão à venda não mudou.')
+    end
+
+    # Sem passar do limite de 10 por conjunto. Uma antiga só sai depois de uma nova estar inteira (COMPLETE).
+    def trocar_fotos(local, tipo, arquivos)
+      conjunto = conjunto_de_fotos(local, tipo) ||
+        criar('appScreenshotSets', {'screenshotDisplayType'=>tipo}, 'appStoreVersionLocalization'=>['appStoreVersionLocalizations', id(local)])
+      atuais = fotos_do_conjunto(conjunto)
+      presentes = atuais.select { |f| nova?(f, arquivos) }.map { |f| f.dig('attributes', 'sourceFileChecksum') }
+      faltam = arquivos.reject { |f| presentes.include?(f[:md5]) }
+      antigas = atuais.reject { |f| nova?(f, arquivos) }
       # Restos de um envio interrompido (nossos, nunca ficaram inteiros) saem antes: não são foto de ninguém.
-      nomes = @pacote.fotos.map { |f| f[:nome] }
+      nomes = arquivos.map { |f| f[:nome] }
       restos, antigas = antigas.partition { |f| !inteira?(f) && nomes.include?(f.dig('attributes', 'fileName')) }
       restos.each { |f| apagar('appScreenshots', f) }
 
       until faltam.empty?
-        vagas = 10 - fotos_do_conjunto(conjunto).size
+        na_loja = fotos_do_conjunto(conjunto)
+        vagas = 10 - na_loja.size
         if vagas <= 0
+          inteiras = na_loja.count { |f| nova?(f, arquivos) }
           raise Erro, 'Conjunto cheio e sem foto antiga para tirar; confira no portal.' if antigas.empty?
-          raise Erro, 'Conjunto cheio de fotos antigas e nenhuma nova inteira; tire uma no portal e repita.' if fotos_do_conjunto(conjunto).none? { |f| nova?(f) }
+          raise Erro, 'Conjunto cheio de fotos antigas e nenhuma nova inteira; tire uma no portal e repita.' if inteiras.zero?
           # Só quando já há novas inteiras: abre espaço tirando no máximo essa quantidade de antigas.
-          antigas.shift(fotos_do_conjunto(conjunto).count { |f| nova?(f) }).each { |f| apagar('appScreenshots', f) }
+          antigas.shift(inteiras).each { |f| apagar('appScreenshots', f) }
           next
         end
-        lote = faltam.shift(vagas)
-        lote.each { |arquivo| subir('appScreenshots', arquivo, 'appScreenshotSet'=>['appScreenshotSets', id(conjunto)]) }
+        faltam.shift(vagas).each { |arquivo| subir('appScreenshots', arquivo, 'appScreenshotSet'=>['appScreenshotSets', id(conjunto)]) }
       end
-      # Aqui todas as novas estão inteiras.
+      # Aqui todas as novas deste tamanho estão inteiras.
       antigas.each { |f| apagar('appScreenshots', f) }
       por_md5 = fotos_do_conjunto(conjunto).to_h { |f| [f.dig('attributes', 'sourceFileChecksum'), id(f)] }
-      ordem = @pacote.fotos.map { |f| {'type'=>'appScreenshots', 'id'=>por_md5.fetch(f[:md5])} }
+      ordem = arquivos.map { |f| {'type'=>'appScreenshots', 'id'=>por_md5.fetch(f[:md5])} }
       @client.request('PATCH', "/v1/appScreenshotSets/#{id(conjunto)}/relationships/appScreenshots", {'data'=>ordem})
-      raise Erro, 'A releitura não confirmou as fotos e a ordem.' unless fotos_certas?(fotos_do_conjunto(conjunto))
-      @log.info("Conferido pela API: #{@pacote.fotos.size} fotos inteiras, na ordem.")
     end
 
-    def apagar(tipo, recurso) = @client.request('DELETE', "/v1/#{tipo}/#{id(recurso)}")
+    def apagar(tipo, recurso)
+      raise Erro, 'Recurso que a versão à venda também usa; não apago.' if @intocaveis&.include?(id(recurso))
+      @client.request('DELETE', "/v1/#{tipo}/#{id(recurso)}")
+    end
 
     # Reserva, envia as partes, confirma e espera a Apple processar.
     def subir(tipo, arquivo, relacoes)
@@ -427,7 +477,7 @@ module AppStoreConnect
       info = app_info_editavel(ESTADOS_EDITAVEIS + [NO_RASCUNHO])
       lista << 'subtitle' unless comparar('subtitle', info_localizacao(info)&.dig('attributes', 'subtitle'), @pacote['subtitle'])
       lista << 'fases de 7 dias' unless fases(versao)
-      lista << 'fotos' unless local && fotos_certas?(fotos_do_conjunto(conjunto_de_fotos(local)))
+      lista << 'fotos' unless local && tamanhos_certos?(local)
       lista << 'fotos de outro tamanho de iPhone' unless local.nil? || outros_tamanhos(local).empty?
       det = detalhe(versao)
       segredar(det)

@@ -100,7 +100,7 @@ class LojaDeMentira
           ordem = corpo['data'].map { |d| d['id'] }
           antes = @bd['appScreenshots'].dup
           raise 'ordem incompleta' unless onde('appScreenshots', 'set', id).map { |r| r['id'] }.sort == ordem.sort
-          @bd['appScreenshots'] = ordem.to_h { |i| [i, antes[i]] }
+          @bd['appScreenshots'] = antes.reject { |i, _| ordem.include?(i) }.merge(ordem.to_h { |i| [i, antes[i]] })
         end
         return responder(204)
       end
@@ -117,6 +117,7 @@ class LojaDeMentira
       responder(200, recurso)
     when 'DELETE'
       @bd[tipo].delete(id) or return responder(404)
+      @bd['appScreenshots'].delete_if { |_, f| f['rel']['set'] == id } if tipo == 'appScreenshotSets'
       responder(204)
     end
   end
@@ -135,7 +136,7 @@ class LojaDeMentira
     when ['builds', nil] then @bd['builds'].values.select { |b| b['attributes']['version'] == query['filter[version]'] }
     when ['builds', 'preReleaseVersion'] then {'attributes'=>{'version'=>'1.4.0', 'platform'=>'IOS'}}
     when ['builds', 'betaBuildLocalizations'] then onde('betaBuildLocalizations', 'build', id)
-    when ['appStoreVersionLocalizations', 'appScreenshotSets'] then onde('appScreenshotSets', 'loc', id)
+    when ['appStoreVersionLocalizations', 'appScreenshotSets'] then onde('appScreenshotSets', 'loc', id) + onde('appScreenshotSets', 'tambem_em', id)
     when ['appScreenshotSets', 'appScreenshots'] then onde('appScreenshots', 'set', id)
     when ['appStoreReviewDetails', 'appStoreReviewAttachments'] then onde('appStoreReviewAttachments', 'det', id)
     when ['reviewSubmissions', nil] then @bd['reviewSubmissions'].values
@@ -159,12 +160,13 @@ class AcoesDaVersaoTest < Minitest::Test
 
   def escrever_pacote(extra = {})
     fotos = (1..6).map { |i| "0#{i}.png" }
-    fotos.each { |f| File.binwrite(File.join(@pasta, f), "png #{f}") }
+    fotos61 = fotos.map { |f| "61-#{f}" }
+    (fotos + fotos61).each { |f| File.binwrite(File.join(@pasta, f), "png #{f}") }
     File.binwrite(File.join(@pasta, 'anexo.pdf'), 'pdf')
     File.write(File.join(@pasta, 'pacote.json'), JSON.generate({'versao'=>'1.4.0', 'description'=>'Descrição', 'whatsNew'=>'Novidades',
       'keywords'=>'a,b', 'promotionalText'=>'Promo', 'supportUrl'=>'https://example.invalid/s', 'marketingUrl'=>'https://example.invalid',
       'subtitle'=>'Subtítulo', 'notas'=>NOTAS, 'copyright'=>'© teste', 'demoUsuario'=>'demo@example.invalid',
-      'fotos'=>fotos, 'anexo'=>'anexo.pdf'}.merge(extra)))
+      'fotos'=>fotos, 'fotos61'=>fotos61, 'anexo'=>'anexo.pdf'}.merge(extra)))
   end
 
   def rodar(acao, aplicar: true, confirmacao: nil, alcool: true, numero: '20270101.1')
@@ -179,7 +181,99 @@ class AcoesDaVersaoTest < Minitest::Test
   TODAS = %w[textos build fotos revisao idade].freeze
   def montar = TODAS.each { |a| rodar(a) }
   def versao_nova = @loja.bd['appStoreVersions'].values.find { |v| v['attributes']['versionString'] == '1.4.0' }
-  def fotos = @loja.bd['appScreenshots'].values
+  def fotos(tipo = 'APP_IPHONE_67')
+    conjunto = @loja.bd['appScreenshotSets'].values.find { |c| c['attributes']['screenshotDisplayType'] == tipo && c['rel']['loc'] != 'loc-ant' }
+    conjunto ? @loja.onde('appScreenshots', 'set', conjunto['id']) : []
+  end
+
+  def loc_nova = @loja.bd['appStoreVersionLocalizations'].keys.find { |k| k != 'loc-ant' }
+
+  def conjunto_de(tipo, id, nomes, loc: loc_nova)
+    @loja.por('appScreenshotSets', id, {'screenshotDisplayType'=>tipo}, 'loc'=>loc)
+    nomes.each_with_index { |n, i| @loja.por('appScreenshots', "#{id}-#{i}", {'fileName'=>n, 'sourceFileChecksum'=>"#{id}-#{i}", 'assetDeliveryState'=>{'state'=>'COMPLETE'}}, 'set'=>id) }
+  end
+
+  # Como na loja: a 1.3.0 à venda e a versão nova, que herdou as fotos, só em 6,1".
+  def heranca
+    @loja.por('appStoreVersionLocalizations', 'loc-ant', {'locale'=>'pt-BR'}, 'v'=>'v-ant')
+    conjunto_de('APP_IPHONE_61', 'venda', %w[01-lista.png 02-detalhe.png], loc: 'loc-ant')
+    rodar('textos')
+    conjunto_de('APP_IPHONE_61', 'herdado', (1..6).map { |i| "antiga61-#{i}.png" })
+    conjunto_de('APP_IPHONE_65', 'set-65', %w[antiga65.png])
+    conjunto_de('APP_IPAD_PRO_3GEN_129', 'ipad', %w[ipad.png])
+  end
+
+  def existe?(id) = @loja.bd['appScreenshotSets'].key?(id)
+  def nomes(tipo) = fotos(tipo).map { |f| f['attributes']['fileName'] }
+  def da_venda = @loja.onde('appScreenshots', 'set', 'venda').map { |f| f['id'] }
+
+  def test_troca_o_6_1_tira_o_outro_tamanho_e_nao_toca_no_ipad_nem_na_venda
+    heranca
+    venda = da_venda
+    rodar('fotos')
+    assert_equal (1..6).map { |i| "0#{i}.png" }, nomes('APP_IPHONE_67')
+    assert_equal (1..6).map { |i| "61-0#{i}.png" }, nomes('APP_IPHONE_61')
+    refute existe?('set-65')
+    assert existe?('ipad') && existe?('venda')
+    assert_equal venda, da_venda
+    n = @loja.escritas.size
+    rodar('fotos')
+    assert_equal n, @loja.escritas.size
+  end
+
+  def test_plano_lista_o_que_sai_sem_escrever
+    heranca
+    n = @loja.escritas.size
+    rodar('fotos', aplicar: false)
+    assert_equal n, @loja.escritas.size
+    assert_includes @saida.string, 'APP_IPHONE_65: antiga65.png'
+    assert_includes @saida.string, 'antiga61-6.png'
+  end
+
+  def test_outro_tamanho_so_sai_com_as_novas_inteiras_e_repetir_conclui
+    heranca
+    envios = 0
+    @loja.falhar = ->(metodo, *_) { metodo == 'PUT' && (envios += 1) == 8 }
+    assert_raises(AppStoreConnect::Erro) { rodar('fotos') }
+    assert existe?('set-65')
+    @loja.falhar = ->(metodo, caminho, *_) { metodo == 'DELETE' && caminho.include?('appScreenshotSets') }
+    assert_raises(AppStoreConnect::Erro) { rodar('fotos') }
+    assert existe?('set-65')
+    @loja.falhar = nil
+    rodar('fotos')
+    refute existe?('set-65')
+    assert_equal 6, fotos('APP_IPHONE_61').size
+  end
+
+  def test_para_se_a_versao_a_venda_mudar
+    heranca
+    @loja.falhar = lambda do |metodo, caminho, *_|
+      @loja.bd['appScreenshots'].delete('venda-0') if metodo == 'DELETE' && caminho.include?('appScreenshotSets')
+      false
+    end
+    erro = assert_raises(AppStoreConnect::Erro) { rodar('fotos') }
+    assert_match(/à venda mudaram/, erro.message)
+  end
+
+  def test_nao_apaga_conjunto_que_a_versao_a_venda_tambem_usa
+    heranca
+    @loja.bd['appScreenshotSets']['set-65']['rel']['tambem_em'] = 'loc-ant'
+    assert_raises(AppStoreConnect::Erro) { rodar('fotos') }
+    assert existe?('set-65')
+  end
+
+  def test_fora_de_preparacao_nao_tira_nada
+    heranca
+    versao_nova['attributes']['appStoreState'] = 'DEVELOPER_REJECTED'
+    n = @loja.escritas.size
+    assert_raises(AppStoreConnect::Erro) { rodar('fotos') }
+    assert_equal n, @loja.escritas.size
+  end
+
+  def test_pacote_sem_as_fotos_de_6_1_e_recusado
+    escrever_pacote('fotos61'=>nil)
+    assert_raises(AppStoreConnect::Erro) { AppStoreConnect::Pacote.new(@pasta, '1.4.0') }
+  end
 
   def antigas(n = 6)
     rodar('textos')
