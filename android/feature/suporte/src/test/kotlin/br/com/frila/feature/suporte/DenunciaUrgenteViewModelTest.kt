@@ -131,6 +131,19 @@ class DenunciaUrgenteViewModelTest {
     }
 
     @Test
+    fun `confirmada, a chave e dada por usada`() {
+        val confirmadas = mutableListOf<String>()
+        val chaves = object : ChavesIncertas by ChavesIncertas.Nenhuma {
+            override fun confirmar(resumo: String, chave: String) { confirmadas += chave }
+        }
+        val vm = viewModel(chaves = chaves)
+        vm.escolherMotivo(MotivoDenuncia.ASSEDIO)
+        vm.enviarDenuncia()
+
+        assertEquals(listOf(corpos.single().chave), confirmadas)
+    }
+
+    @Test
     fun `a denuncia sai mesmo que o aparelho nao guarde a chave`() {
         val quebrado = object : ChavesIncertas {
             override fun chave(resumo: String): String? = error("disco")

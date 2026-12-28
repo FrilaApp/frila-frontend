@@ -12,6 +12,12 @@ interface ChavesIncertas {
     fun guardar(resumo: String, chave: String)
     fun esquecer(resumo: String)
 
+    /** O servidor confirmou: a chave não vale de novo, mesmo que apagar falhe. */
+    fun confirmar(resumo: String, chave: String) = esquecer(resumo)
+
+    /** Se o servidor já confirmou esta chave com o app aberto, mesmo que por outra tela. */
+    fun confirmada(chave: String): Boolean = false
+
     object Nenhuma : ChavesIncertas {
         override fun chave(resumo: String): String? = null
         override fun guardar(resumo: String, chave: String) = Unit

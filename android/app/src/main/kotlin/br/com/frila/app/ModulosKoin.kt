@@ -1131,5 +1131,5 @@ private fun Scope.bloqueioComRegra(
 private fun Scope.chavesIncertas(): ChavesIncertas {
     val contexto = getOrNull<Context>() ?: return ChavesIncertas.Nenhuma
     val sessao = get<ArmazenamentoDeSessao>()
-    return ChavesIncertasDaConta(contexto) { contaDaSessaoParaTelemetria(sessao.obterSessao()) }
+    return ChavesIncertasDaConta(contexto, conta = { contaDaSessaoParaTelemetria(sessao.obterSessao()) })
 }

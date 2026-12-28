@@ -365,6 +365,13 @@ class DenunciaViewModel(
         val urgente = conteudo.urgente
         val resumo = resumoDoConteudo(conteudo)
         val guardada = noAparelho { chavesIncertas.chave(resumo) }
+        // A chave que a tela (ou o estado restaurado) ainda lembra pode ter sido confirmada por outra tela: aí não vale mais.
+        chavesPorResumo[resumo]?.let { lembrada ->
+            if (noAparelho { chavesIncertas.confirmada(lembrada) } == true) {
+                chavesPorResumo.remove(resumo)
+                resumosIncertos.remove(resumo)
+            }
+        }
         val chave = chavesPorResumo.getOrPut(resumo) { guardada ?: gerarChave() }
         val jaEstavaEmDuvida = resumo in resumosIncertos || guardada != null
         val despejadaSeSemRede = if (!jaEstavaEmDuvida && resumosIncertos.size >= MAX_DUVIDAS_SALVAS) {
@@ -402,7 +409,7 @@ class DenunciaViewModel(
                     if (!soOVinculo) throw erro
                     denunciar(corpo.copy(vagaId = null))
                 }
-                noAparelho { chavesIncertas.esquecer(resumo) }
+                noAparelho { chavesIncertas.confirmar(resumo, chave) }
                 chavesPorResumo.clear()
                 resumosIncertos.clear()
                 persistirEstadoSalvo()
