@@ -242,33 +242,37 @@ final class PresencaUITests: XCTestCase {
 
         let topo = app.navigationBars.firstMatch.frame.maxY
         let base = app.tabBars.firstMatch.frame.minY
-        for (nome, elemento) in [("a confirmação do check-in", checkin), ("o botão de check-out", checkout)] {
+        let confirmacao = checkin.frame
+        let botao = checkout.frame
+        // A conta é a da própria tela: num aparelho pequeno, com a letra no máximo, os dois não cabem juntos.
+        let soma = confirmacao.height + (botao.minY - confirmacao.maxY) + botao.height
+        let cabem = soma <= base - topo
+        print("MEDIDA checkout: area=\(topo)..\(base) confirmacao=\(confirmacao.minY)..\(confirmacao.maxY) botao=\(botao.minY)..\(botao.maxY) soma=\(soma) cabem=\(cabem)")
+        salvarAnexo(app, "checkout-depois-do-checkin-ax5")
+
+        func conferirInteiro(_ elemento: XCUIElement, _ nome: String) {
             let quadro = elemento.frame
-            XCTAssertTrue(elemento.isHittable, "\(nome) deve estar na tela sem rolar")
+            XCTAssertTrue(elemento.isHittable, "\(nome) deve estar na tela")
             XCTAssertGreaterThanOrEqual(quadro.minY, topo - 1, "\(nome) não pode ficar acima da barra de navegação (\(quadro))")
             XCTAssertLessThanOrEqual(quadro.maxY, base + 1, "\(nome) não pode ficar sob a barra de abas (\(quadro))")
         }
-    }
 
-    /// Num aparelho pequeno a confirmação e o botão não cabem juntos com a letra no máximo: o botão inteiro vem primeiro.
-    func testEmAX5DepoisDoCheckinOBotaoDeCheckoutApareceInteiroSemRolar() {
-        let app = abrirMeuTurno(localizacao: "perto", argumentos: [Self.jaComecou, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
-        fazerCheckinComPermissao(app)
-
-        let checkout = app.buttons["fazer-checkout"]
-        XCTAssertTrue(checkout.waitForExistence(timeout: Espera.aparecer))
-        // Folga para a rolagem que acompanha o fim da explicação terminar.
-        RunLoop.current.run(until: Date().addingTimeInterval(2))
-
-        let topo = app.navigationBars.firstMatch.frame.maxY
-        let base = app.tabBars.firstMatch.frame.minY
-        let quadro = checkout.frame
-        XCTAssertTrue(checkout.isHittable)
-        XCTAssertGreaterThanOrEqual(quadro.minY, topo - 1, "o botão não pode ficar acima da barra de navegação (\(quadro))")
-        XCTAssertLessThanOrEqual(quadro.maxY, base + 1, "o botão não pode ficar sob a barra de abas (\(quadro))")
-        let confirmacao = app.descendants(matching: .any)["checkin-situacao"]
-        print("MEDIDA checkout: area=\(topo)..\(base) confirmacao=\(confirmacao.frame.minY)..\(confirmacao.frame.maxY) botao=\(quadro.minY)..\(quadro.maxY)")
-        salvarAnexo(app, "checkout-depois-do-checkin-ax5")
+        // O botão vem inteiro, sem rolar, em qualquer aparelho.
+        conferirInteiro(checkout, "o botão de check-out")
+        if cabem {
+            conferirInteiro(checkin, "a confirmação do check-in")
+        } else {
+            XCTAssertTrue(checkin.isHittable, "a confirmação aparece acima do botão")
+            XCTAssertLessThanOrEqual(confirmacao.maxY, botao.minY, "e termina antes dele")
+            // A hora está na primeira metade do texto: com mais de um terço escondido no topo, ela sumiria.
+            XCTAssertLessThanOrEqual(topo - confirmacao.minY, confirmacao.height / 3, "a hora do check-in fica à vista (\(confirmacao))")
+            // Rolando para cima, a confirmação aparece inteira.
+            let inicio = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            inicio.press(forDuration: 0.05, thenDragTo: inicio.withOffset(CGVector(dx: 0, dy: topo - confirmacao.minY + 16)),
+                         withVelocity: .slow, thenHoldForDuration: 0.3)
+            conferirInteiro(checkin, "a confirmação do check-in, depois de rolar")
+            salvarAnexo(app, "checkout-confirmacao-inteira-ax5")
+        }
     }
 
     func testAbrirNoMapaDoTurnoConfirmadoAbreOMapas() {
