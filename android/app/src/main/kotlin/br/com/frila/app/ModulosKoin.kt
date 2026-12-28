@@ -973,6 +973,13 @@ internal fun moduloFeaturesCom(
             listarMidias = midia::minhasMidias,
             pedirNovaAnaliseMidia = midia::pedirNovaAnaliseMidia,
             removerMidia = midia::removerMidia,
+            aoRemoverFotoLocal = {
+                getOrNull<Context>()?.let { ctx ->
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        br.com.frila.feature.perfil.CompressorDeFotoPerfil.descartarTodosOsAvatares(ctx)
+                    }
+                }
+            },
         )
     }
     /**

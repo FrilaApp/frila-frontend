@@ -66,6 +66,23 @@ object CompressorDeFotoPerfil {
         }
     }
 
+    /**
+     * Apaga todos os avatares locais persistidos em `filesDir` (UdW2cdnZ / oAUGSAg3).
+     * Devolve `true` quando nenhum arquivo de avatar pôde continuar legível em disco.
+     */
+    fun descartarTodosOsAvatares(contexto: Context): Boolean {
+        var todosRemovidos = true
+        for (pasta in pastasDaFoto(contexto.filesDir)) {
+            val arquivos = pasta.listFiles { arquivo ->
+                arquivo.isFile && arquivo.name.startsWith(PREFIXO_ARQUIVO_AVATAR)
+            }.orEmpty()
+            for (arquivo in arquivos) {
+                if (!descartar(arquivo)) todosRemovidos = false
+            }
+        }
+        return todosRemovidos
+    }
+
     /** Ver doc idêntica em `CompressorDeFoto.calcularInSampleSize`. */
     fun calcularInSampleSize(largura: Int, altura: Int, ladoMaximo: Int = LADO_MAXIMO_PX): Int {
         if (largura <= 0 || altura <= 0) return 1

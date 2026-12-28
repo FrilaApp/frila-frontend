@@ -353,6 +353,7 @@ class PerfilViewModelTest {
 
     private fun viewModelComCompressor(
         obterAvatarSalvo: (android.content.Context) -> java.io.File? = { null },
+        removerAvatarSalvo: (android.content.Context) -> Boolean = { true },
         comprimirFoto: (android.content.Context, android.net.Uri) -> java.io.File,
     ): PerfilViewModel {
         val engineVazio = MockEngine { respond(content = "[]", status = HttpStatusCode.OK, headers = headersOf(HttpHeaders.ContentType, "application/json")) }
@@ -364,6 +365,7 @@ class PerfilViewModelTest {
             escopo = CoroutineScope(Dispatchers.Default),
             comprimirFoto = comprimirFoto,
             obterAvatarSalvo = obterAvatarSalvo,
+            removerAvatarSalvo = removerAvatarSalvo,
         )
     }
 
@@ -437,6 +439,45 @@ class PerfilViewModelTest {
         viewModel.carregarAvatarSalvo(mockk(relaxed = true)).join()
 
         assertEquals(arquivoSalvo.absolutePath, viewModel.estado.value.fotoLocalPath)
+    }
+
+    @Test
+    fun `UdW2cdnZ - removerFotoLocal apaga foto recem-escolhida em selecionarFoto e limpa fotoLocalPath`() = runBlocking {
+        val arquivoEscolhido = java.io.File("/caminho/falso/avatar_perfil_novo.jpg")
+        var removeuEmDisco = 0
+        val viewModel = viewModelComCompressor(
+            comprimirFoto = { _, _ -> arquivoEscolhido },
+            removerAvatarSalvo = {
+                removeuEmDisco++
+                true
+            },
+        )
+
+        viewModel.selecionarFoto(mockk(relaxed = true), mockk(relaxed = true)).join()
+        assertEquals(arquivoEscolhido.absolutePath, viewModel.estado.value.fotoLocalPath)
+
+        viewModel.removerFotoLocal(mockk(relaxed = true)).join()
+
+        assertEquals(1, removeuEmDisco)
+        assertEquals(null, viewModel.estado.value.fotoLocalPath)
+        assertEquals(StatusFotoPerfil.OCIOSO, viewModel.estado.value.statusFoto)
+    }
+
+    @Test
+    fun `UdW2cdnZ - carregarAvatarSalvo limpa fotoLocalPath quando o avatar foi removido em disco`() = runBlocking {
+        var avatarEmDisco: java.io.File? = java.io.File("/caminho/falso/avatar_perfil_existente.jpg")
+        val viewModel = viewModelComCompressor(
+            comprimirFoto = { _, _ -> error("não usado") },
+            obterAvatarSalvo = { avatarEmDisco },
+        )
+
+        viewModel.carregarAvatarSalvo(mockk(relaxed = true)).join()
+        assertEquals(avatarEmDisco?.absolutePath, viewModel.estado.value.fotoLocalPath)
+
+        avatarEmDisco = null
+        viewModel.carregarAvatarSalvo(mockk(relaxed = true)).join()
+
+        assertEquals(null, viewModel.estado.value.fotoLocalPath)
     }
 
     @Test

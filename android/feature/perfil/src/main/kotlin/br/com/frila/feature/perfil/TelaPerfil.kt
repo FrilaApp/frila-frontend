@@ -146,6 +146,8 @@ fun TelaPerfil(
     /** L1-7c: atalhos do profissional para "Apresentação e regiões" e "Foto de perfil". Nulo esconde o atalho (chaves `perfil_rico` e `foto_de_perfil`). */
     aoAbrirApresentacao: (() -> Unit)? = null,
     aoAbrirFotoDePerfil: (() -> Unit)? = null,
+    /** UdW2cdnZ: chave `foto_de_perfil` ligada. Quando desligada, o link de remoção local no bloco de avatar não aparece. */
+    fotoDePerfilHabilitada: Boolean = false,
     /** Atalho do profissional para o ponto base (tela provisória). Nulo esconde o atalho. */
     aoAbrirPontoBase: (() -> Unit)? = null,
     /** Atalho do profissional para funções e horários (Item #17 da Paridade, Lote B). Nulo esconde o atalho. */
@@ -217,6 +219,7 @@ fun TelaPerfil(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 notificacoesDoSistemaAtivadas = verificarNotificacoesDoSistema(contexto)
+                viewModel.carregarAvatarSalvo(contexto)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -314,6 +317,11 @@ fun TelaPerfil(
                     mensagemErroFoto = estado.mensagemErroFoto,
                     aoSelecionarFoto = { uri, aoConcluir ->
                         viewModel.selecionarFoto(contexto, uri).invokeOnCompletion { aoConcluir?.invoke() }
+                    },
+                    aoRemoverFoto = if (fotoDePerfilHabilitada && estado.fotoLocalPath != null && estado.statusFoto != StatusFotoPerfil.COMPRIMINDO) {
+                        { viewModel.removerFotoLocal(contexto) }
+                    } else {
+                        null
                     },
                     funcoes = estado.perfil?.funcoes.orEmpty(),
                     reputacao = estado.perfil?.reputacao,
@@ -423,6 +431,7 @@ private fun ConteudoDoPerfil(
     statusFoto: StatusFotoPerfil,
     mensagemErroFoto: String?,
     aoSelecionarFoto: (Uri, (() -> Unit)?) -> Unit,
+    aoRemoverFoto: (() -> Unit)? = null,
     funcoes: List<FuncaoDto>,
     reputacao: ReputacaoDto?,
     resumoFinanceiro: ResumoFinanceiroPerfil?,
@@ -451,6 +460,8 @@ private fun ConteudoDoPerfil(
     /** L1-7c: atalhos do profissional para "Apresentação e regiões" e "Foto de perfil". Nulo esconde o atalho (chaves `perfil_rico` e `foto_de_perfil`). */
     aoAbrirApresentacao: (() -> Unit)? = null,
     aoAbrirFotoDePerfil: (() -> Unit)? = null,
+    /** UdW2cdnZ: chave `foto_de_perfil` ligada. Quando desligada, o link de remoção local no bloco de avatar não aparece. */
+    fotoDePerfilHabilitada: Boolean = false,
     /** Atalho do profissional para o ponto base. Nulo esconde o atalho. */
     aoAbrirPontoBase: (() -> Unit)? = null,
     aoAbrirFuncoesEHorarios: (() -> Unit)? = null,
@@ -476,6 +487,7 @@ private fun ConteudoDoPerfil(
             statusFoto = statusFoto,
             mensagemErroFoto = mensagemErroFoto,
             aoSelecionarFoto = aoSelecionarFoto,
+            aoRemoverFoto = aoRemoverFoto,
         )
         // E-mail da conta com copiar; editar o contato fica de fora.
         BlocoDeContato(email = email, aoCopiar = aoCopiarContato)
@@ -700,6 +712,7 @@ private fun BlocoDeAvatar(
     statusFoto: StatusFotoPerfil,
     mensagemErroFoto: String?,
     aoSelecionarFoto: (Uri, (() -> Unit)?) -> Unit,
+    aoRemoverFoto: (() -> Unit)? = null,
 ) {
     val cores = FrilaTema.cores
     val contexto = LocalContext.current
@@ -805,6 +818,13 @@ private fun BlocoDeAvatar(
                         }
                     },
                 )
+                if (aoRemoverFoto != null) {
+                    LinkFrila(
+                        texto = TextosDaFotoDePerfil.REMOVER_FOTO,
+                        aoClicar = aoRemoverFoto,
+                        modifier = Modifier.testTag("remover-foto-local-perfil"),
+                    )
+                }
                 if (statusFoto == StatusFotoPerfil.ERRO) {
                     val textoErro = mensagemErroFoto ?: "Não foi possível processar a foto."
                     // Problema não tem cor: o erro vai escrito em tinta, e o leitor de tela o anuncia na hora.
@@ -1053,6 +1073,8 @@ private fun BlocoDeConta(
     /** L1-7c: atalhos do profissional para "Apresentação e regiões" e "Foto de perfil". Nulo esconde o atalho (chaves `perfil_rico` e `foto_de_perfil`). */
     aoAbrirApresentacao: (() -> Unit)? = null,
     aoAbrirFotoDePerfil: (() -> Unit)? = null,
+    /** UdW2cdnZ: chave `foto_de_perfil` ligada. Quando desligada, o link de remoção local no bloco de avatar não aparece. */
+    fotoDePerfilHabilitada: Boolean = false,
     /** Atalho do profissional para o ponto base. Nulo esconde o atalho. */
     aoAbrirPontoBase: (() -> Unit)? = null,
     aoAbrirFuncoesEHorarios: (() -> Unit)? = null,

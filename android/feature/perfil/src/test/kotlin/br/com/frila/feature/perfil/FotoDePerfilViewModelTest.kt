@@ -631,4 +631,31 @@ class FotoDePerfilViewModelTest {
         vm.escolherOutra()
         assertEquals(EtapaDaFoto.Parada, vm.etapa.value)
     }
+
+    @Test
+    fun `UdW2cdnZ - remover aciona limpeza da foto local apos sucesso no servidor e nao limpa em falha`() = runBlocking {
+        var limpezasLocais = 0
+        var falharNoServidor = true
+        val vm = FotoDePerfilViewModel(
+            prepararJpeg = { jpeg },
+            enviar = { _, _ -> SaidaDoEnvioDaFoto.Enviada(midia) },
+            listarMidias = { listOf(foto(id = "m-local", estado = "aprovada", motivo = null, podePedir = false)) },
+            removerMidia = { id ->
+                if (falharNoServidor) {
+                    throw ErroDaApi(CodigoErroAPI.SEM_REDE, "sem_rede", null, "offline")
+                }
+                foto(id = id, estado = "removida", motivo = null, podePedir = false)
+            },
+            aoRemoverFotoLocal = { limpezasLocais++ },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.carregar().join()
+
+        vm.remover().join()
+        assertEquals(0, limpezasLocais)
+
+        falharNoServidor = false
+        vm.remover().join()
+        assertEquals(1, limpezasLocais)
+    }
 }
