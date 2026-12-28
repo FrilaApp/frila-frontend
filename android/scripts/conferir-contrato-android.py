@@ -254,6 +254,7 @@ def main() -> None:
         "ValidarCodigoCheckinDto": "/rpc/validar_codigo_checkin",
         "AvisarACaminhoDto": "/rpc/avisar_a_caminho",
         "ReabrirPorAtrasoDto": "/rpc/reabrir_por_atraso",
+        "ExportarTurnosRequestDto": "/exportar-turnos",
         "CancelarVagaDto": "/rpc/cancelar_vaga",
         "PararDeProcurarDto": "/rpc/parar_de_procurar",
         "RepublicarVagaDto": "/rpc/republicar_vaga",
