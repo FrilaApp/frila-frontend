@@ -404,11 +404,17 @@ struct AvisosDaFilaTests {
         #expect(try await fila.recusadas().isEmpty)
     }
 
-    @Test("Turno cancelado lê a recusa da fila antes da guarda das ações", arguments: [TipoAcaoPendente.checkin, .checkout])
+    @Test("Turno cancelado lê a recusa da fila antes da guarda das ações; a do registro que o turno já traz some",
+          arguments: [TipoAcaoPendente.checkin, .checkout], [false, true])
     @MainActor
-    func turnoCancelado(tipo: TipoAcaoPendente) async throws {
+    func turnoCancelado(tipo: TipoAcaoPendente, jaRegistrado: Bool) async throws {
         let api = ApiClienteEmMemoria(cenario: .turnoCancelado)
-        let turno = try #require(try await api.meusTurnos().first)
+        let lido = try #require(try await api.meusTurnos().first)
+        try #require(lido.checkin != nil && lido.checkout != nil)
+        let turno = jaRegistrado ? lido : Turno(
+            id: lido.id, posicaoID: lido.posicaoID, vaga: lido.vaga, contraparte: lido.contraparte,
+            contatoVisivelAte: lido.contatoVisivelAte, verificacao: lido.verificacao, valorAcordado: lido.valorAcordado,
+            podeAvaliar: false, estado: .cancelada, avaliacaoInformada: true, cancelamento: lido.cancelamento)
         let fila = ArmazenamentoSwiftData(modelContainer: try PersistenciaFrila.criarContainer(emMemoria: true))
         let acao = AcaoPendente(tipo: tipo, turnoID: turno.id, instanteDoToque: .now, chave: UUID())
         try await fila.enfileirar(acao)
@@ -417,7 +423,7 @@ struct AvisosDaFilaTests {
         await tela.carregar()
         #expect(tela.cancelado)
         #expect(tela.presenca == nil)
-        #expect(tela.recusasDaFila == [AcaoRecusada(acao: acao, codigo: .vagaEncerrada)])
+        #expect(tela.recusasDaFila == (jaRegistrado ? [] : [AcaoRecusada(acao: acao, codigo: .vagaEncerrada)]))
         await tela.fecharAvisoDaFila(id: acao.id)
         #expect(tela.recusasDaFila.isEmpty)
         try await fila.enfileirar(acao)
