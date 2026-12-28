@@ -403,8 +403,9 @@ class DenunciaViewModel(
                 val protocolo = try {
                     denunciar(corpo)
                 } catch (erro: ErroDaApi) {
-                    // A denúncia urgente vale mais que o vínculo: recusada só a vaga, ela vai sem a vaga, com a mesma chave.
-                    val soOVinculo = urgente != null && urgente.vagaDoConteudo == null && corpo.vagaId != null &&
+                    // A denúncia vale mais que o vínculo: recusada só a vaga, ela vai sem a vaga, com a mesma chave. Quando a vaga
+                    // é o próprio conteúdo denunciado, não há o que tirar.
+                    val soOVinculo = urgente?.vagaDoConteudo == null && corpo.vagaId != null &&
                         erro.codigo == CodigoErroAPI.CAMPO_INVALIDO && erro.detalhes == "vaga_id"
                     if (!soOVinculo) throw erro
                     denunciar(corpo.copy(vagaId = null))
