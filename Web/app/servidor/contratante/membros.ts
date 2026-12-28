@@ -91,3 +91,47 @@ export async function mudarMembro(api: Api | null, casaId: string, membroId: str
     return { ok: false, motivo: "indisponivel" };
   }
 }
+
+/* Convites pendentes (contrato 0.2.158). Os tipos ficam aqui até o espelho do contrato trazer as duas funções. */
+export type ConvitePendente = { convite_id: string; email: string; papel: Papel; criado_em: string; expira_em: string };
+type Resposta<Dados> = Promise<{ data?: Dados; error?: { code?: string }; response: Response }>;
+type ApiDosConvites = {
+  GET(caminho: "/rpc/convites_do_estabelecimento", opcoes: { params: { query: { estabelecimento_id: string } }; signal: AbortSignal }): Resposta<ConvitePendente[]>;
+  POST(caminho: "/rpc/cancelar_convite_membro", opcoes: { body: { convite_id: string }; signal: AbortSignal }): Resposta<{ cancelado: boolean }>;
+};
+
+export type ListaDeConvites = { estado: "ok"; lista: ConvitePendente[] } | { estado: "sem_sessao" | "indisponivel"; lista: [] };
+
+/** `null`: não há o que mostrar (servidor sem a função, ou quem chama já não administra a casa). */
+export async function lerConvites(api: Api | null, casaId: string): Promise<ListaDeConvites | null> {
+  if (!api) return { estado: "indisponivel", lista: [] };
+  try {
+    const { data, response } = await (api as unknown as ApiDosConvites).GET("/rpc/convites_do_estabelecimento", { params: { query: { estabelecimento_id: casaId } }, signal: prazo() });
+    if (data) return { estado: "ok", lista: data.map(({ convite_id, email, papel, criado_em, expira_em }) => ({ convite_id, email, papel, criado_em, expira_em })) };
+    if (response.status === 401) return { estado: "sem_sessao", lista: [] };
+    if (response.status >= 400 && response.status < 500) return null;
+    return { estado: "indisponivel", lista: [] };
+  } catch {
+    return { estado: "indisponivel", lista: [] };
+  }
+}
+
+export type Cancelamento =
+  | { ok: true }
+  | { ok: false; motivo: "convite_ja_aceito" | "convite_expirado" | "convite_nao_encontrado" | "so_administrador" | "sem_sessao" | "indisponivel" };
+
+export async function cancelarConvite(api: Api | null, conviteId: string): Promise<Cancelamento> {
+  if (!ehUuid(conviteId)) return { ok: false, motivo: "convite_nao_encontrado" };
+  if (!api) return { ok: false, motivo: "indisponivel" };
+  try {
+    const { data, error, response } = await (api as unknown as ApiDosConvites).POST("/rpc/cancelar_convite_membro", { body: { convite_id: conviteId }, signal: prazo() });
+    if (data) return { ok: true };
+    if (response.status === 401) return { ok: false, motivo: "sem_sessao" };
+    if (response.status === 403) return { ok: false, motivo: "so_administrador" };
+    if (error?.code === "convite_ja_aceito" || error?.code === "convite_expirado") return { ok: false, motivo: error.code };
+    if (error?.code === "nao_encontrado") return { ok: false, motivo: "convite_nao_encontrado" };
+    return { ok: false, motivo: "indisponivel" };
+  } catch {
+    return { ok: false, motivo: "indisponivel" };
+  }
+}

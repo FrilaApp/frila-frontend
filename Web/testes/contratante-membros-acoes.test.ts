@@ -8,7 +8,7 @@ import { textos } from "../app/textos/pt-BR";
 import { argumentos, CASA, ok, recusa, redirecionamento } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, cancelarConviteLigado: () => false }));
 const MEMBRO = "b027f000-0000-4000-8000-0000000000d1";
 const membro = { membro_id: MEMBRO, nome: "Ana Sintética", papel: "operador", desde: "2026-11-17T10:00:00Z", e_voce: false };
 const t = textos.contratanteMembros;

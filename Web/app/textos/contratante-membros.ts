@@ -29,6 +29,17 @@ export const contratanteMembros = {
   enviando: "Enviando…",
   removido: "Pessoa removida da casa.",
   transferido: "A pessoa agora é administradora da casa.",
+  convites: {
+    titulo: "Convites pendentes",
+    vazia: "Nenhum convite pendente.",
+    indisponivel: "Não foi possível ler os convites pendentes. Tente abrir a página novamente.",
+    criado: "Criado em {quando}",
+    ate: "Vale até {quando}",
+    cancelar: "Cancelar convite",
+    cancelarDe: "Cancelar convite de {email}",
+    confirmar: "Confirmo que o link deste convite deixará de valer.",
+    cancelado: "Convite cancelado. O link dele não vale mais.",
+  },
   falhasDaLista: {
     so_administrador: "Só o administrador da casa pode ver e gerenciar as pessoas.",
     conta_suspensa: "Sua conta está suspensa. Não é possível consultar as pessoas da casa agora.",
@@ -42,6 +53,9 @@ export const contratanteMembros = {
     indisponivel: "Não foi possível concluir agora. Tente novamente.",
     confirmacao: "Confirme a alteração antes de enviar.",
     ultimo_administrador: "Não é possível remover o último administrador. Transfira a administração para outra pessoa antes.",
+    convite_ja_aceito: "Esse convite já foi aceito e a pessoa entrou na casa. Para tirá-la, use a lista de quem faz parte da casa.",
+    convite_expirado: "Esse convite venceu e já não vale. Não é preciso cancelar.",
+    convite_nao_encontrado: "Esse convite não está mais pendente. Atualize a tela para ver a lista.",
   },
   convite: {
     tituloDaAba: "Convite · Frila",

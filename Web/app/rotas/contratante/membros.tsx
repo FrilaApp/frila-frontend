@@ -4,8 +4,8 @@ import { Form, Link, redirect, useNavigation } from "react-router";
 import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
-import { type Convite, convidarMembro, lerMembros, type MudancaDeMembro, mudarMembro, PAPEIS, type Papel } from "../../servidor/contratante/membros";
-import { apiDoUsuario } from "../../servidor/deste-ambiente";
+import { type Cancelamento, cancelarConvite, type Convite, convidarMembro, lerConvites, lerMembros, type MudancaDeMembro, mudarMembro, PAPEIS, type Papel } from "../../servidor/contratante/membros";
+import { apiDoUsuario, cancelarConviteLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
@@ -34,17 +34,21 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const estado = lista.estado;
   if (estado === "sem_sessao") throw redirect("/entrar");
   const consulta = new URL(request.url).searchParams;
+  // Desligada, nem o pedido sai. Só o administrador lê os pendentes.
+  const convites = casa.papel === "administrador" && cancelarConviteLigado() ? await lerConvites(apiDoUsuario(sessao), casa.id) : null;
+  if (convites?.estado === "sem_sessao") throw redirect("/entrar");
   return {
     casa: { id: casa.id, nome: casa.nome, administrador: casa.papel === "administrador" },
     ...lista,
     estado,
-    aviso: consulta.has("removido") ? t.removido : consulta.has("transferido") ? t.transferido : null,
+    convites,
+    aviso: consulta.has("removido") ? t.removido : consulta.has("transferido") ? t.transferido : consulta.has("cancelado") ? t.convites.cancelado : null,
   };
 }
 
 type Retorno =
   | { link: string; ate: string; email: string; papel: Papel }
-  | { falha: Exclude<Extract<Convite | MudancaDeMembro, { ok: false }>["motivo"], "sem_sessao"> | "confirmacao"; email?: string; papel?: string };
+  | { falha: Exclude<Extract<Convite | MudancaDeMembro | Cancelamento, { ok: false }>["motivo"], "sem_sessao"> | "confirmacao"; email?: string; papel?: string };
 
 function formatarPrazo(expiraEm: string | null | undefined): string {
   if (!expiraEm) return "";
@@ -82,6 +86,17 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
   const envio = acompanharEnvio(apiDoUsuario(sessao));
   const formulario = await request.formData();
   const intencao = String(formulario.get("intencao") ?? "convidar");
+  if (intencao === "cancelar_convite") {
+    if (!cancelarConviteLigado()) return { falha: "indisponivel" };
+    if (formulario.get("confirmado") !== "sim") return { falha: "confirmacao" };
+    const casaId = String(formulario.get("casa") ?? "");
+    const resultado = await cancelarConvite(envio.api, String(formulario.get("convite_id") ?? ""));
+    if (!resultado.ok) {
+      if (resultado.motivo === "sem_sessao") throw redirect("/entrar");
+      return envio.comDuvida({ falha: resultado.motivo });
+    }
+    throw redirect(`/casa/membros?casa=${casaId}&cancelado=1`);
+  }
   if (intencao !== "convidar") {
     if (intencao !== "remover" && intencao !== "transferir") return { falha: "indisponivel" };
     if (formulario.get("confirmado") !== "sim") return { falha: "confirmacao" };
@@ -117,7 +132,7 @@ const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function MembrosDaCasa({ loaderData, actionData }: Route.ComponentProps) {
   const gerando = useNavigation().state !== "idle";
-  const { casa, membros, estado, aviso } = loaderData;
+  const { casa, membros, estado, convites, aviso } = loaderData;
   const falha = actionData && "falha" in actionData ? actionData : null;
   const pronto = actionData && "link" in actionData ? actionData : null;
   // Repetir "convidar" cria outro convite, e o que já estava na tela continua valendo: um envio sem resposta não o apaga,
@@ -125,8 +140,10 @@ export default function MembrosDaCasa({ loaderData, actionData }: Route.Componen
   const [guardado, guardar] = useState({ casa: casa.id, convite: pronto });
   if (pronto && pronto !== guardado.convite) guardar({ casa: casa.id, convite: pronto });
   const duvida = emDuvida(actionData);
-  const convite = pronto ?? (duvida && guardado.casa === casa.id ? guardado.convite : null);
   const ultimo = useUltimoEnvio();
+  const cancelando = ultimo?.get("intencao") === "cancelar_convite";
+  // Na dúvida de um cancelamento, o link guardado pode ser o do convite cancelado: a tela não diz que ele vale.
+  const convite = pronto ?? (duvida && !cancelando && guardado.casa === casa.id ? guardado.convite : null);
   // Sem JavaScript não há último envio: a resposta do convite é a que traz o e-mail.
   const convidando = ultimo ? ultimo.get("intencao") === "convidar" : Boolean(falha?.email);
   return (
@@ -136,7 +153,7 @@ export default function MembrosDaCasa({ loaderData, actionData }: Route.Componen
       </Link>
       <p className="font-titulo text-xl font-bold">{casa.nome}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
-      <EnvioEmDuvida resposta={actionData} frase={convidando ? duvidaNaCasa.convidar : duvidaNaCasa.membros} para="tela" avisos={["removido", "transferido"]} casa={casa.id} />
+      <EnvioEmDuvida resposta={actionData} frase={convidando ? duvidaNaCasa.convidar : cancelando ? duvidaNaCasa.cancelarConvite : duvidaNaCasa.membros} para="tela" avisos={["removido", "transferido", "cancelado"]} casa={casa.id} />
       {falha && semDuvida(actionData) ? <ErroGeral id="falha-membros" focar={actionData}>{t.erros[falha.falha]}</ErroGeral> : null}
       {aviso && semDuvida(actionData) === actionData ? <p role="status">{aviso}</p> : null}
       <section className="flex flex-col gap-4" aria-labelledby="lista-de-membros">
@@ -216,6 +233,36 @@ export default function MembrosDaCasa({ loaderData, actionData }: Route.Componen
               className={`${classeDoCampo} py-3 text-base`}
             />
           </label>
+        </section>
+      ) : null}
+      {convites ? (
+        <section className="flex flex-col gap-4" aria-labelledby="convites-pendentes">
+          <h2 id="convites-pendentes" className="font-titulo text-xl font-bold">{t.convites.titulo}</h2>
+          {convites.estado !== "ok" ? <p role="status">{t.convites.indisponivel}</p> : convites.lista.length === 0 ? <p>{t.convites.vazia}</p> : (
+            <ul className="flex flex-col gap-4">
+              {convites.lista.map((pendente) => (
+                <li key={pendente.convite_id} className="flex flex-col gap-2 rounded-cartao border border-borda bg-superficie p-4">
+                  <p className="break-words font-semibold">{pendente.email}</p>
+                  <p>{t.papeis[pendente.papel]}</p>
+                  <p>{preencher(t.convites.criado, { quando: formatarPrazo(pendente.criado_em) })}</p>
+                  <p>{preencher(t.convites.ate, { quando: formatarPrazo(pendente.expira_em) })}</p>
+                  <details>
+                    <summary className="min-h-11 cursor-pointer py-2 font-semibold underline underline-offset-4">{t.convites.cancelar}</summary>
+                    <Form method="post" className="flex flex-col gap-3" aria-busy={gerando}>
+                      <input type="hidden" name="casa" value={casa.id} />
+                      <input type="hidden" name="convite_id" value={pendente.convite_id} />
+                      <input type="hidden" name="intencao" value="cancelar_convite" />
+                      <label className="flex min-h-12 items-center gap-3">
+                        <input type="checkbox" required name="confirmado" value="sim" className="size-5 shrink-0" />
+                        <span>{t.convites.confirmar}</span>
+                      </label>
+                      <button type="submit" disabled={gerando} aria-label={preencher(t.convites.cancelarDe, { email: pendente.email })} className={classeDoBotao}>{gerando ? t.enviando : t.confirmar}</button>
+                    </Form>
+                  </details>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       ) : null}
     </main>

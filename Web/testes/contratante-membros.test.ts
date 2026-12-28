@@ -9,7 +9,7 @@ import { textos } from "../app/textos/pt-BR";
 import { argumentos, CASA, ok, recusa, redirecionamento } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, cancelarConviteLigado: () => false }));
 
 const TOKEN = "a".repeat(64);
 const casas = (papel = "administrador") => ok([{ id: CASA, nome: "Bar Sintético", papel }]);
