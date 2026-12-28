@@ -44,6 +44,7 @@ class PerfilViewModel(
     /** RF03/RNF04: injetável para teste de JVM sem decodificar bitmap real (Robolectric só na tela). */
     private val comprimirFoto: (Context, Uri) -> File = CompressorDeFotoPerfil::comprimir,
     private val obterAvatarSalvo: (Context) -> File? = CompressorDeFotoPerfil::avatarExistente,
+    private val removerAvatarSalvo: (Context) -> Boolean = CompressorDeFotoPerfil::descartarTodosOsAvatares,
     private val preferenciasNotificacao: GerenciadorPreferenciasNotificacao = GerenciadorPreferenciasNotificacaoEmMemoria(),
     /**
      * `minha_conta` (como o iOS): a conta de casa não tem `meu_perfil_profissional` (responde 404) e abre o perfil
@@ -220,8 +221,30 @@ class PerfilViewModel(
      */
     fun carregarAvatarSalvo(contexto: Context): Job = escopoDeTrabalho.launch {
         val arquivo = withContext(Dispatchers.IO) { obterAvatarSalvo(contexto) }
-        if (arquivo != null) {
-            _estado.update { it.copy(fotoLocalPath = arquivo.absolutePath) }
+        _estado.update { it.copy(fotoLocalPath = arquivo?.absolutePath) }
+    }
+
+    /**
+     * UdW2cdnZ / oAUGSAg3: apaga o avatar local recém-escolhido em Conta > Alterar foto de perfil
+     * e limpa [EstadoPerfil.fotoLocalPath] para restaurar o placeholder.
+     */
+    fun removerFotoLocal(contexto: Context): Job = escopoDeTrabalho.launch {
+        val removido = try {
+            withContext(Dispatchers.IO) { removerAvatarSalvo(contexto) }
+        } catch (cancelado: CancellationException) {
+            throw cancelado
+        } catch (_: Exception) {
+            false
+        }
+        if (removido) {
+            _estado.update { it.copy(fotoLocalPath = null, statusFoto = StatusFotoPerfil.OCIOSO, mensagemErroFoto = null) }
+        } else {
+            _estado.update {
+                it.copy(
+                    statusFoto = StatusFotoPerfil.ERRO,
+                    mensagemErroFoto = "Não foi possível remover a foto. Tente novamente.",
+                )
+            }
         }
     }
 

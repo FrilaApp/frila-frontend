@@ -1745,6 +1745,7 @@ fun AppNavegacao(
                         } else {
                             null
                         },
+                        fotoDePerfilHabilitada = fotoDePerfilHabilitada,
                         // O ponto base é do profissional (mesma regra de `casas`). Sem chave: sem ele a lista de vagas não abre.
                         aoAbrirPontoBase = if (casas == CasasDaConta.Desconhecidas) {
                             { navController.navigate(Rotas.PONTO_BASE) }

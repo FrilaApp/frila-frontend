@@ -103,6 +103,7 @@ class TelaPerfilTest {
             throw IllegalStateException("comprimirFoto não configurado neste teste")
         },
         obterAvatarSalvo: (android.content.Context) -> java.io.File? = { null },
+        removerAvatarSalvo: (android.content.Context) -> Boolean = { true },
         preferenciasNotificacao: br.com.frila.core.notificacoes.GerenciadorPreferenciasNotificacao =
             br.com.frila.core.notificacoes.GerenciadorPreferenciasNotificacaoEmMemoria(),
         /** Corpo de `minha_conta`; nulo deixa o perfil sem o serviço da conta (o profissional de sempre). */
@@ -138,6 +139,7 @@ class TelaPerfilTest {
             escopo = CoroutineScope(Dispatchers.Default),
             comprimirFoto = comprimirFoto,
             obterAvatarSalvo = obterAvatarSalvo,
+            removerAvatarSalvo = removerAvatarSalvo,
             preferenciasNotificacao = preferenciasNotificacao,
             revogarDispositivos = revogarDispositivos,
             servicoConta = respostaContaJson?.let { corpo ->
@@ -849,6 +851,91 @@ class TelaPerfilTest {
 
             rule.onNodeWithContentDescription("Foto de perfil do profissional").assertIsDisplayed()
             assertTrue(rule.onAllNodesWithContentDescription("Sem foto de perfil cadastrada").fetchSemanticsNodes().isEmpty())
+        }
+    }
+
+    @Test
+    fun removerFotoApagaFotoLocalRecemEscolhidaERestauraPlaceholderQuandoChaveLigada() {
+        runBlocking {
+            val arquivoAvatar = kotlin.io.path.createTempFile(prefix = "avatar_perfil_local_", suffix = ".jpg").toFile()
+            android.graphics.Bitmap.createBitmap(10, 10, android.graphics.Bitmap.Config.ARGB_8888)
+                .compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, arquivoAvatar.outputStream())
+            var avatarAtual: java.io.File? = null
+            var apagou = 0
+
+            val viewModel = criarViewModel(
+                comprimirFoto = { _, _ ->
+                    avatarAtual = arquivoAvatar
+                    arquivoAvatar
+                },
+                obterAvatarSalvo = { avatarAtual },
+                removerAvatarSalvo = {
+                    apagou++
+                    arquivoAvatar.delete()
+                    avatarAtual = null
+                    true
+                },
+            )
+            viewModel.carregar().join()
+
+            rule.setContent {
+                FrilaTheme {
+                    TelaPerfil(
+                        viewModel = viewModel,
+                        aoDeslogar = {},
+                        aoAbrirExclusaoDeConta = {},
+                        fotoDePerfilHabilitada = true,
+                    )
+                }
+            }
+            rule.waitForIdle()
+
+            viewModel.selecionarFoto(mockk(relaxed = true), mockk(relaxed = true)).join()
+            rule.waitUntil(5_000) {
+                rule.onAllNodesWithTag("remover-foto-local-perfil").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            rule.onNodeWithContentDescription("Foto de perfil do profissional").assertIsDisplayed()
+            rule.onNodeWithTag("remover-foto-local-perfil").assertIsDisplayed().performClick()
+
+            rule.waitUntil(5_000) {
+                rule.onAllNodesWithContentDescription("Sem foto de perfil cadastrada").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(1, apagou)
+            assertFalse(arquivoAvatar.exists())
+            assertTrue(rule.onAllNodesWithTag("remover-foto-local-perfil").fetchSemanticsNodes().isEmpty())
+        }
+    }
+
+    @Test
+    fun comChaveDeFotoDesligadaLinkRemoverFotoNaoApareceMesmoComFotoLocal() {
+        runBlocking {
+            val arquivoAvatar = kotlin.io.path.createTempFile(prefix = "avatar_perfil_off_", suffix = ".jpg").toFile()
+            android.graphics.Bitmap.createBitmap(10, 10, android.graphics.Bitmap.Config.ARGB_8888)
+                .compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, arquivoAvatar.outputStream())
+            try {
+                val viewModel = criarViewModel(obterAvatarSalvo = { arquivoAvatar })
+                viewModel.carregar().join()
+
+                rule.setContent {
+                    FrilaTheme {
+                        TelaPerfil(
+                            viewModel = viewModel,
+                            aoDeslogar = {},
+                            aoAbrirExclusaoDeConta = {},
+                            fotoDePerfilHabilitada = false,
+                        )
+                    }
+                }
+                rule.waitUntil(5_000) {
+                    rule.onAllNodesWithContentDescription("Foto de perfil do profissional").fetchSemanticsNodes().isNotEmpty()
+                }
+
+                assertTrue(rule.onAllNodesWithTag("remover-foto-local-perfil").fetchSemanticsNodes().isEmpty())
+                assertTrue(rule.onAllNodesWithText(TextosDaFotoDePerfil.REMOVER_FOTO).fetchSemanticsNodes().isEmpty())
+            } finally {
+                arquivoAvatar.delete()
+            }
         }
     }
 

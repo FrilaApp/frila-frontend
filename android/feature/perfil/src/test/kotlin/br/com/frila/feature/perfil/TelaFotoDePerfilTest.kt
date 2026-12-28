@@ -1,6 +1,8 @@
 package br.com.frila.feature.perfil
 
 import android.graphics.Bitmap
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -51,6 +53,7 @@ class TelaFotoDePerfilTest {
                     situacao = situacao,
                     aoPedirNovaAnalise = { toques += "nova-analise" },
                     aoRemoverFoto = { toques += "remover" },
+                    aoTentarLimparFotoLocalNovamente = { toques += "limpar-local" },
                     aoConfirmarRecorte = {
                         ultimoRecorte = it
                         toques += "confirmar-recorte"
@@ -361,5 +364,111 @@ class TelaFotoDePerfilTest {
         CameraFotoDePerfil.processarResultado(sucesso = false, destino = destino) { capturada = it }
         assertEquals(null, capturada)
         assertEquals(false, temp.exists())
+    }
+
+    @Test
+    fun avisoDeRemocaoLocalPendenteApareceNaTelaMesmoSemMidiaEComChaveDesligada() {
+        mostrar(
+            etapa = EtapaDaFoto.Parada,
+            situacao = SituacaoDaFoto(
+                midia = null,
+                recursoLigado = false,
+                aviso = TextosDaFotoDePerfil.ERRO_REMOCAO_LOCAL_PENDENTE,
+            ),
+        )
+
+        rule.onNodeWithText(TextosDaFotoDePerfil.ERRO_REMOCAO_LOCAL_PENDENTE).assertIsDisplayed()
+    }
+
+    @Test
+    fun comRemocaoLocalPendenteEChaveDesligadaMostraAcaoSomenteDeLimpezaLocal() {
+        mostrar(
+            etapa = EtapaDaFoto.Parada,
+            situacao = SituacaoDaFoto(
+                midia = null,
+                recursoLigado = false,
+                remocaoLocalPendente = true,
+                aviso = TextosDaFotoDePerfil.ERRO_REMOCAO_LOCAL_PENDENTE,
+            ),
+        )
+
+        rule.onNodeWithText(TextosDaFotoDePerfil.ERRO_REMOCAO_LOCAL_PENDENTE).assertIsDisplayed()
+        rule.onNodeWithText(TextosDaFotoDePerfil.ESCOLHER_FOTO).assertDoesNotExist()
+        rule.onNodeWithText(TextosDaFotoDePerfil.TROCAR_FOTO).assertDoesNotExist()
+        rule.onNodeWithText(TextosDaFotoDePerfil.REMOVER_FOTO).assertDoesNotExist()
+        rule.onNodeWithTag("botao-tentar-limpeza-local")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(FrilaMetricas.alvoMinimo)
+            .performClick()
+
+        assertEquals(listOf("limpar-local"), toques)
+    }
+
+    @Test
+    fun tentarLimpezaLocalPendenteComViewModelRealMantemAvisoEmFalhaELimpaNoSucessoSemRepetirRemocaoRemota() {
+        var existeNoServidor = true
+        var chamadasRemotas = 0
+        var chamadasLocais = 0
+        var limpezaDevePassar = false
+        val vm = FotoDePerfilViewModel(
+            prepararJpeg = { byteArrayOf() },
+            enviar = { _, _ -> throw AssertionError("não devia enviar") },
+            listarMidias = { if (existeNoServidor) listOf(midia("aprovada", podePedir = false)) else emptyList() },
+            removerMidia = {
+                chamadasRemotas++
+                existeNoServidor = false
+                midia("removida", podePedir = false)
+            },
+            aoRemoverFotoLocal = {
+                chamadasLocais++
+                limpezaDevePassar
+            },
+            recursoLigado = false,
+            escopo = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+        )
+        kotlinx.coroutines.runBlocking {
+            vm.carregar().join()
+            vm.remover().join()
+        }
+
+        rule.setContent {
+            val etapa by vm.etapa.collectAsState()
+            val situacao by vm.situacao.collectAsState()
+            FrilaTheme {
+                TelaFotoDePerfil(
+                    etapa = etapa,
+                    aoEscolherFoto = { toques += "escolher" },
+                    aoEnviarMesmoAssim = {},
+                    aoEscolherOutra = {},
+                    aoTentarDeNovo = {},
+                    situacao = situacao,
+                    aoRemoverFoto = vm::remover,
+                    aoTentarLimparFotoLocalNovamente = vm::tentarLimparFotoLocalNovamente,
+                )
+            }
+        }
+        rule.waitForIdle()
+
+        rule.onNodeWithText(TextosDaFotoDePerfil.ERRO_REMOCAO_LOCAL_PENDENTE).assertIsDisplayed()
+        rule.onNodeWithText(TextosDaFotoDePerfil.ESCOLHER_FOTO).assertDoesNotExist()
+        rule.onNodeWithText(TextosDaFotoDePerfil.REMOVER_FOTO).assertDoesNotExist()
+
+        // Nova falha mantém o aviso e o botão sem repetir remoção remota.
+        rule.onNodeWithTag("botao-tentar-limpeza-local").assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        assertEquals(1, chamadasRemotas)
+        assertEquals(2, chamadasLocais)
+        rule.onNodeWithText(TextosDaFotoDePerfil.ERRO_REMOCAO_LOCAL_PENDENTE).assertIsDisplayed()
+        rule.onNodeWithTag("botao-tentar-limpeza-local").assertIsDisplayed()
+
+        // Sucesso limpa o aviso e esconde o botão sem reativar upload nem repetir remoção remota.
+        limpezaDevePassar = true
+        rule.onNodeWithTag("botao-tentar-limpeza-local").performClick()
+        rule.waitForIdle()
+        assertEquals(1, chamadasRemotas)
+        assertEquals(3, chamadasLocais)
+        rule.onNodeWithText(TextosDaFotoDePerfil.ERRO_REMOCAO_LOCAL_PENDENTE).assertDoesNotExist()
+        rule.onNodeWithTag("botao-tentar-limpeza-local").assertDoesNotExist()
+        rule.onNodeWithText(TextosDaFotoDePerfil.ESCOLHER_FOTO).assertDoesNotExist()
     }
 }
