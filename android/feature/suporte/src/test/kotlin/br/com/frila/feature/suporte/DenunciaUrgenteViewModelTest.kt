@@ -287,4 +287,34 @@ class DenunciaUrgenteViewModelTest {
         assertEquals(listOf("v", null), corpos.map { it.vagaId })
         assertEquals(corpos[0].chave, corpos[1].chave)
     }
+
+    @Test
+    fun `na denuncia comum, recusada so a vaga, ela vai sem a vaga uma vez so`() {
+        listOf(1, 2).forEach { recusas ->
+            corpos.clear()
+            var vezes = 0
+            val vm = DenunciaViewModel(
+                alvoTipo = TipoDeAlvo.ESTABELECIMENTO,
+                alvoId = "a",
+                denunciar = {
+                    corpos += it
+                    if (++vezes <= recusas) throw ErroDaApi(CodigoErroAPI.CAMPO_INVALIDO, "campo_invalido", "vaga_id", "x")
+                    comPrazo
+                },
+                bloquear = { _, _ -> error("não bloqueia") },
+                vagaId = "v",
+                enviarVagaId = true,
+                escopo = CoroutineScope(Dispatchers.Unconfined),
+                denunciaUrgente = false,
+            )
+            vm.escolherMotivo(MotivoDenuncia.ASSEDIO)
+            vm.editarRelato("Relato com mais de dez caracteres.")
+
+            vm.enviarDenuncia()
+
+            assertEquals(listOf("v", null), corpos.map { it.vagaId })
+            assertEquals(corpos[0].chave, corpos[1].chave)
+            assertEquals(recusas == 1, vm.estado.value.protocolo != null)
+        }
+    }
 }

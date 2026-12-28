@@ -57,7 +57,7 @@ val loginDocumentoAtivo: Boolean = (
     project.findProperty("frila.loginDocumento") as? String ?: System.getenv("FRILA_LOGIN_DOCUMENTO")
 )?.trim()?.equals("true", ignoreCase = true) == true
 
-// Envio de vaga_id ao denunciar a partir de uma vaga: só no debug (OFF por padrão); release não lê variável nem propriedade.
+// Envio de vaga_id ao denunciar a partir de uma vaga. No debug é desligado por padrão; no release é ligado e não lê daqui.
 val vagaIdNaDenunciaAtivo: Boolean = (
     project.findProperty("frila.vagaIdNaDenuncia") as? String
         ?: System.getenv("FRILA_VAGA_ID_NA_DENUNCIA")
@@ -244,8 +244,9 @@ android {
             // "Parar de procurar" (contrato 0.2.138): só funciona com a operação no servidor que esta versão usa.
             buildConfigField("boolean", "PARAR_DE_PROCURAR", "true")
             buildConfigField("boolean", "CRASHLYTICS_ATIVO", crashlyticsAtivo.toString())
-            // A chave da loja só muda por PR: release nunca lê variável de ambiente nem propriedade do build.
-            buildConfigField("boolean", "VAGA_ID_NA_DENUNCIA_ATIVO", "false")
+            // A denúncia aberta de uma vaga diz qual é a vaga. A chave da loja só muda por PR: release nunca lê variável de
+            // ambiente nem propriedade do build.
+            buildConfigField("boolean", "VAGA_ID_NA_DENUNCIA_ATIVO", "true")
         }
         debug {
             isMinifyEnabled = false
