@@ -36,6 +36,7 @@ public struct GuardaDeDocumento: ViewModifier {
                     let versao = modelo.versaoDaConta
                     TelaContaSuspensa(viewModel: ContaSuspensaViewModel(
                         situacao: situacao, api: api, contaAindaVale: { modelo.versaoDaConta == versao },
+                        rascunho: SessaoDaConta.compartilhada.rascunho,
                         aoReativar: { modelo.reiniciar() }, sair: sair), api: api)
                         // Outra conta é outra tela: o que uma pessoa escreveu não passa para a seguinte. A situação fica
                         // de fora de propósito: ela volta sem o motivo a cada retomada do app.

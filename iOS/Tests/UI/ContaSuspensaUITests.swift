@@ -308,6 +308,19 @@ final class ContaSuspensaUITests: XCTestCase {
         conferirRelatoGuardado(relato)
     }
 
+    /// O aviso sobre a situação da conta reavalia a sessão e recria a tela: o texto da mesma suspensão continua.
+    func testAvisoSobreASituacaoDaContaNaoApagaOTexto() {
+        let app = suspensaDentroDoApp(depois: ["aviso", "aviso"])
+        _ = escreverRelato(app)
+        let relato = app.descendants(matching: .any)["campo-relato-contestacao"].firstMatch
+        // A primeira volta passa da guarda para a tela da entrada; a segunda recria a da entrada.
+        for _ in 0..<2 {
+            sairEVoltar(app)
+            _ = relato.waitForExistence(timeout: Espera.aparecer)
+            conferirRelatoGuardado(relato)
+        }
+    }
+
     func testContestacaoDigitadaNaoFicaSobOsBotoes() {
         let app = XCUIApplication()
         app.launchArguments = ["-FRILA_SCENARIO", "conta-suspensa"]

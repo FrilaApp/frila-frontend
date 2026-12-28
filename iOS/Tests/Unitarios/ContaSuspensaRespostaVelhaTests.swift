@@ -32,7 +32,7 @@ struct ContaSuspensaRespostaVelhaTests {
         criadaEm: Date(timeIntervalSince1970: 1_800_000_000),
         prazoRespostaAte: DataCivil.deSaoPaulo(Date(timeIntervalSince1970: 1_800_400_000))!)
 
-    private static func suspensa(_ motivo: String) -> SituacaoDaConta {
+    nonisolated private static func suspensa(_ motivo: String) -> SituacaoDaConta {
         SituacaoDaConta(estado: .suspensa, suspensao: Suspensao(
             motivo: motivo, desde: Date(timeIntervalSince1970: 1_799_000_000), contestacao: nil))
     }
@@ -113,6 +113,7 @@ struct ContaSuspensaRespostaVelhaTests {
             obterSituacao: { try await consultas.consultar() },
             enviarContestacaoAcao: { _ in Self.protocolo },
             contaAindaVale: { false },
+            rascunho: RascunhoDaContestacao(),
             aoReativar: { consultas.contarReativacao() })
         let consulta = Task { await vm.conferirNaVolta() }
         await consultas.esperar(1)
@@ -199,5 +200,45 @@ struct ContaSuspensaRespostaVelhaTests {
 
         #expect(vm.protocolo == Self.protocolo)
         #expect(vm.mensagemErro == nil)
+    }
+
+    @Test("A tela recriada recupera o texto só da mesma suspensão, e a sessão encerrada o esquece")
+    func rascunhoSoDaMesmaSuspensao() {
+        let sessao = SessaoDaConta()
+        func tela(_ motivo: String) -> ContaSuspensaViewModel {
+            ContaSuspensaViewModel(
+                situacao: Self.suspensa(motivo), obterSituacao: { Self.suspensa(motivo) },
+                enviarContestacaoAcao: { _ in Self.protocolo }, rascunho: sessao.rascunho)
+        }
+        let primeira = tela("A")
+        primeira.abrirFormularioContestacao()
+        primeira.relato = "Peço a revisão da suspensão"
+
+        let recriada = tela("A")
+        #expect(recriada.relato == "Peço a revisão da suspensão")
+        #expect(recriada.mostrarFormularioContestacao)
+        #expect(tela("B").relato.isEmpty)
+
+        sessao.encerrar()
+        #expect(tela("A").relato.isEmpty)
+    }
+
+    @Test("Sem a situação na abertura, o texto volta quando ela é lida")
+    func rascunhoVoltaComALeitura() async {
+        let sessao = SessaoDaConta()
+        let situacao = Self.suspensa("A")
+        let primeira = ContaSuspensaViewModel(
+            situacao: situacao, obterSituacao: { situacao },
+            enviarContestacaoAcao: { _ in Self.protocolo }, rascunho: sessao.rascunho)
+        primeira.abrirFormularioContestacao()
+        primeira.relato = "Peço a revisão da suspensão"
+
+        let semSituacao = ContaSuspensaViewModel(
+            obterSituacao: { situacao }, enviarContestacaoAcao: { _ in Self.protocolo }, rascunho: sessao.rascunho)
+        #expect(semSituacao.relato.isEmpty)
+        await semSituacao.carregar()
+
+        #expect(semSituacao.relato == "Peço a revisão da suspensão")
+        #expect(semSituacao.mostrarFormularioContestacao)
     }
 }

@@ -7,8 +7,8 @@ public final class ContaSuspensaViewModel: Identifiable {
     public private(set) var situacao: SituacaoDaConta?
     public private(set) var protocolo: Protocolo?
     public private(set) var carregando = false
-    public var mostrarFormularioContestacao = false
-    public var relato = ""
+    public var mostrarFormularioContestacao = false { didSet { guardarRascunho() } }
+    public var relato = "" { didSet { guardarRascunho() } }
     public private(set) var enviandoContestacao = false
     public private(set) var mensagemErro: String?
     public private(set) var avisoExplicacao409: String?
@@ -27,6 +27,7 @@ public final class ContaSuspensaViewModel: Identifiable {
     /// velhas. O começo do envio sobe esse piso.
     private var pedidos = 0
     private var aplicado = 0
+    private let rascunho: RascunhoDaContestacao
 
     public var motivo: String {
         situacao?.suspensao?.motivo ?? ""
@@ -63,9 +64,11 @@ public final class ContaSuspensaViewModel: Identifiable {
         obterSituacao: @escaping @Sendable () async throws -> SituacaoDaConta,
         enviarContestacaoAcao: @escaping @Sendable (String) async throws -> Protocolo,
         contaAindaVale: @escaping @MainActor () -> Bool,
+        rascunho: RascunhoDaContestacao,
         aoReativar: @escaping () -> Void = {},
         sair: @escaping () -> Void = {}
     ) {
+        self.rascunho = rascunho
         self.relogio = relogio
         self.enderecos = enderecos
         self.situacao = situacao
@@ -75,6 +78,7 @@ public final class ContaSuspensaViewModel: Identifiable {
         self.contaAindaVale = contaAindaVale
         self.aoReativar = aoReativar
         self.sair = sair
+        if let suspensao = situacao?.suspensao { restaurarRascunho(de: suspensao) }
     }
 
     public convenience init(
@@ -83,6 +87,7 @@ public final class ContaSuspensaViewModel: Identifiable {
         relogio: any Relogio = RelogioDoSistema(),
         enderecos: EnderecosOficiais = .padrao,
         contaAindaVale: @escaping @MainActor () -> Bool,
+        rascunho: RascunhoDaContestacao,
         aoReativar: @escaping () -> Void = {},
         sair: @escaping () -> Void = {}
     ) {
@@ -93,9 +98,21 @@ public final class ContaSuspensaViewModel: Identifiable {
             obterSituacao: { try await api.situacaoDaConta() },
             enviarContestacaoAcao: { relato in try await api.contestarSuspensao(relato: relato) },
             contaAindaVale: contaAindaVale,
+            rascunho: rascunho,
             aoReativar: aoReativar,
             sair: sair
         )
+    }
+
+    private func guardarRascunho() {
+        guard let suspensao = situacao?.suspensao else { return }
+        rascunho.guardar(.init(relato: relato, formularioAberto: mostrarFormularioContestacao), de: suspensao)
+    }
+
+    private func restaurarRascunho(de suspensao: Suspensao) {
+        guard suspensao.contestacao == nil, let texto = rascunho.texto(de: suspensao) else { return }
+        relato = texto.relato
+        mostrarFormularioContestacao = texto.formularioAberto
     }
 
     private func novoPedido() -> Int {
@@ -127,7 +144,8 @@ public final class ContaSuspensaViewModel: Identifiable {
             return
         }
         aplicado = pedido
-        if let anterior = situacao?.suspensao {
+        let anterior = situacao?.suspensao
+        if let anterior {
             if anterior.motivo != suspensao.motivo || anterior.desde != suspensao.desde {
                 relato = ""
                 mostrarFormularioContestacao = false
@@ -141,6 +159,7 @@ public final class ContaSuspensaViewModel: Identifiable {
             mensagemErro = nil
         }
         situacao = nova
+        if anterior == nil { restaurarRascunho(de: suspensao) }
         if let contestacao = suspensao.contestacao {
             protocolo = contestacao
             mostrarFormularioContestacao = false

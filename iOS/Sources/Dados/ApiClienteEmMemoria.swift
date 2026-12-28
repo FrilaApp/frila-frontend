@@ -3909,6 +3909,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
         case semRede = "sem-rede"
         /// Responde o envio de contestação que `-FRILA_ENVIO_PRESO` deixou esperando: a suspensão já não existia.
         case soltarEnvio = "soltar-envio"
+        /// O aviso (push) sobre a situação da conta. Quem o entrega é o app, não o dublê.
+        case aviso
     }
 
     /// O envio de contestação que espera o teste mandar responder.
@@ -3929,6 +3931,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         case .reativada: mudarEstadoDaConta(.ativa, motivo: nil)
         case .outra: mudarEstadoDaConta(.suspensa, motivo: "Outra denúncia confirmada pela Equipe Frila")
         case .semRede: redeCaida = true
+        case .aviso: break
         case .soltarEnvio:
             envioPreso?.resume()
             envioPreso = nil

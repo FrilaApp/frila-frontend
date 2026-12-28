@@ -151,6 +151,7 @@ struct FrilaApp: App {
             forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
         ) { _ in
             guard let mudanca = fila.withLock({ $0.isEmpty ? nil : $0.removeFirst() }) else { return }
+            if mudanca == .aviso { NotificationCenter.default.post(name: .frilaAvisoSimuladoDaConta, object: nil) }
             Task { await duble.mudarForaDoApp(mudanca) }
         }
     }
@@ -546,6 +547,11 @@ private struct EntradaDoApp: View {
         .onChange(of: roteadorDePush.reavaliacoesDaConta) {
             Task { await avaliarSessao() }
         }
+        #if DEBUG
+        .onReceive(NotificationCenter.default.publisher(for: .frilaAvisoSimuladoDaConta)) { _ in
+            roteadorDePush.tocar(payload: ["tipo": TipoDeAviso.suspensao.rawValue], entregueEm: .now)
+        }
+        #endif
         // Sem ampliar o observador (que só avisa encerramento): ao voltar a ficar ativo, a entrada
         // confere a sessão de novo. Cobre quem entrou pela seção de validação (Debug) e saiu do app.
         .onChange(of: fase) { antiga, nova in
@@ -674,6 +680,7 @@ private struct EntradaDoApp: View {
                         situacao: situacao,
                         api: api,
                         contaAindaVale: SessaoDaConta.compartilhada.conferencia(),
+                        rascunho: SessaoDaConta.compartilhada.rascunho,
                         aoReativar: {
                             Task { await avaliarSessao() }
                         },
@@ -1513,5 +1520,12 @@ private struct TelaDetalheLicencaParaTeste: View {
             }
         }
     }
+}
+#endif
+
+#if DEBUG
+extension Notification.Name {
+    /// `-FRILA_CONTA_AO_SAIR aviso`: entrega ao roteador o aviso sobre a situação da conta.
+    static let frilaAvisoSimuladoDaConta = Notification.Name("FrilaAvisoSimuladoDaConta")
 }
 #endif
