@@ -31,8 +31,16 @@ public struct TelaMeuTurno: View {
                 // estava, com a confirmação e o botão de check-out acima da tela: ao voltar à etapa parada, mostra a seção.
                 .onChange(of: viewModel.presenca?.etapa) { antiga, nova in
                     guard nova == .parada, let antiga, antiga != .parada else { return }
+                    // Com texto de acessibilidade a confirmação e o botão de check-out não cabem juntos num aparelho
+                    // pequeno: o botão inteiro vem primeiro, com o que couber da confirmação acima dele.
+                    let mostraOCheckout = tamanhoDoTexto.isAccessibilitySize && viewModel.presenca?.podeFazerCheckout == true
                     withAnimation(FrilaMovimento.animacao(.easeOut(duration: 0.25), reduzir: reduzirMovimento)) {
-                        proxy.scrollTo(Self.idDaSecaoDePresenca, anchor: .top)
+                        if mostraOCheckout {
+                            // Um pouco acima do pé: com `.bottom` o botão encosta na barra de abas.
+                            proxy.scrollTo(SecaoDePresenca.idDoBotaoDeCheckout, anchor: UnitPoint(x: 0.5, y: 0.98))
+                        } else {
+                            proxy.scrollTo(Self.idDaSecaoDePresenca, anchor: .top)
+                        }
                     }
                 }
         }
