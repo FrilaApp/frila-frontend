@@ -242,6 +242,16 @@ class AppNavegacaoChamarDeNovoNoTurnoTest {
     }
 
     @Test
+    fun semFimConhecidoNaoMostraChamarDeNovo() {
+        montar(
+            painel = painel(fimEm = ""),
+            chamadaDiretaHabilitada = true,
+        )
+
+        rule.onNodeWithTag("chamar-de-novo-pr1").assertDoesNotExist()
+    }
+
+    @Test
     fun semPresencaVerificadaNaoMostraChamarDeNovo() {
         montar(painel = painel(verificacao = "pendente"), chamadaDiretaHabilitada = true)
 

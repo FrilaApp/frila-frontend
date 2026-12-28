@@ -450,7 +450,12 @@ internal fun RotaTurnoDoContratante(
                 acoesDeSeguranca = seguranca,
                 depoisDaChegada = profissional?.takeIf { !profissionalBloqueado }?.let { pessoa ->
                     {
-                        val mostrarChamarDeNovo = chamadaDiretaHabilitada && aoChamarDeNovo != null && estadoTurno.podeAvaliar
+                        val fimConhecido = estadoTurno.contexto.fim
+                        val mostrarChamarDeNovo = chamadaDiretaHabilitada &&
+                            aoChamarDeNovo != null &&
+                            estadoTurno.podeAvaliar &&
+                            fimConhecido != null &&
+                            !fimConhecido.isAfter(estadoTurno.agora())
                         Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
                             if (mostrarChamarDeNovo) {
                                 BotaoSecundario(
