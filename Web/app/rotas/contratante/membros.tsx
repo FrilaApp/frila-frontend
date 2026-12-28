@@ -21,8 +21,10 @@ const instante = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo
 export const handle = {
   duvidaSemResposta: true,
   camposDaQueda: ["intencao", "convite_id"],
-  // Cancelamento que caiu no caminho: a lista não foi relida. A marca fica até o servidor voltar a responder.
-  marcaDaQueda: (envio: FormData | undefined) => (envio?.get("intencao") === "cancelar_convite" ? { listaVelha: true } : {}),
+  // Convite gerado ou cancelado sem a lista ser relida (o envio ou a releitura caiu): ela é a de antes, até o servidor
+  // voltar a responder.
+  marcaDaQueda: (envio: FormData | undefined) => (["convidar", "cancelar_convite"].includes(String(envio?.get("intencao"))) ? { listaVelha: true } : {}),
+  marcaDaReleitura: (anterior: unknown) => ({ ...(anterior as object), listaVelha: true }),
 };
 
 export function meta() {
@@ -182,7 +184,7 @@ export default function MembrosDaCasa({ loaderData, actionData }: Route.Componen
   if (cancelando && emTela && (!alvo || alvo === emTela) && !cancelados.includes(emTela)) marcarCancelados([...cancelados, emTela]);
   const oferecido = pronto ?? (duvida && guardado.casa === casa.id ? guardado.convite : null);
   const convite = oferecido && !cancelados.includes(oferecido.conviteId) ? oferecido : null;
-  const listaVelha = Boolean((actionData as { listaVelha?: boolean } | undefined)?.listaVelha);
+  const listaVelha = [actionData, loaderData].some((dados) => (dados as { listaVelha?: boolean } | undefined)?.listaVelha);
   const cancelado = Boolean(actionData && "cancelado" in actionData);
   // Só depois de a lista ser relida: antes disso o cancelado ainda está nela.
   const avisoDaVez = cancelado ? (gerando ? null : t.convites.cancelado) : aviso;
@@ -288,7 +290,7 @@ export default function MembrosDaCasa({ loaderData, actionData }: Route.Componen
               </Link>
             </>
           ) : null}
-          {convites.estado !== "ok" ? <p role="status">{t.convites.indisponivel}</p> : convites.lista.length === 0 ? <p>{t.convites.vazia}</p> : (
+          {convites.estado !== "ok" ? <p role="status">{t.convites.indisponivel}</p> : convites.lista.length === 0 ? (listaVelha ? null : <p>{t.convites.vazia}</p>) : (
             <ul className="flex flex-col gap-4">
               {convites.lista.map((pendente) => (
                 <li key={pendente.convite_id} className="flex flex-col gap-2 rounded-cartao border border-borda bg-superficie p-4">

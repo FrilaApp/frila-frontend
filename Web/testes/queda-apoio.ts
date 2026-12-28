@@ -1,6 +1,6 @@
 /** A tela de verdade, com o middleware de verdade que segura a queda da rede. Usado pelos testes de dúvida. */
 import { act, createElement, Fragment, type ComponentType } from "react";
-import { createMemoryRouter, Outlet, RouterProvider, useActionData } from "react-router";
+import { createMemoryRouter, Outlet, RouterProvider, useActionData, useLoaderData } from "react-router";
 import { expect, vi } from "vitest";
 
 import { AvisoSemInternet, segurarQuedaDaRede } from "../app/pwa/sem-internet";
@@ -17,7 +17,7 @@ export async function fecharTela() {
 export type Rota = { default: unknown; handle?: unknown };
 
 /** A tela aberta. Cada `mandar` envia os campos; `respostas` são as dos primeiros envios, e do seguinte em diante a rede cai. */
-export async function abrir(rota: Rota, loaderData: unknown, respostas: (object | null)[] = [], { naHora = false } = {}) {
+export async function abrir(rota: Rota, loaderData: unknown, respostas: (object | null)[] = [], { naHora = false, releituraCai = false } = {}) {
   const { janela, documento, corpo } = criarJanela("https://frilabr.com/app/tela", () => {});
   vi.stubGlobal("window", janela);
   vi.stubGlobal("document", documento);
@@ -35,7 +35,11 @@ export async function abrir(rota: Rota, loaderData: unknown, respostas: (object 
     });
   }
   const Tela = rota.default as ComponentType<Record<string, unknown>>;
-  const ComResposta = () => createElement(Tela, { loaderData, actionData: useActionData() });
+  // Com `releituraCai`, o envio responde e a leitura da página depois dele cai: os dados são os do roteador.
+  const ComResposta = () => {
+    const lidos = useLoaderData();
+    return createElement(Tela, { loaderData: releituraCai ? lidos : loaderData, actionData: useActionData() });
+  };
   // A ação fica presa até o teste soltar: a tela desenha o envio no ar sem depender de relógio.
   let presa: Promise<void> | undefined;
   const roteador = createMemoryRouter([
@@ -46,9 +50,13 @@ export async function abrir(rota: Rota, loaderData: unknown, respostas: (object 
       element: createElement(Fragment, null, createElement(AvisoSemInternet), createElement(Outlet)),
       children: [
         {
+          id: "tela",
           index: true,
           handle: rota.handle,
-          loader: () => null,
+          loader: () => {
+            if (releituraCai) throw new TypeError("Failed to fetch");
+            return null;
+          },
           action: async () => {
             await presa;
             return enviar();
@@ -57,7 +65,7 @@ export async function abrir(rota: Rota, loaderData: unknown, respostas: (object 
         },
       ],
     },
-  ]);
+  ], releituraCai ? { hydrationData: { loaderData: { tela: loaderData } } } : undefined);
   const { createRoot } = await import("react-dom/client");
   const raiz = createRoot(corpo as unknown as Element);
   await act(async () => raiz.render(createElement(RouterProvider, { router: roteador })));

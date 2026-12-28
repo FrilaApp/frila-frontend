@@ -254,6 +254,32 @@ describe("convites pendentes: o link guardado na tela montada", () => {
     expect(aberta.texto()).toContain(t.convites.desatualizada);
   });
 
+  it("cancelou e só a releitura caiu: diz que cancelou, e o convite da lista velha não tem cancelar", async () => {
+    const aberta = await abrir(membros, dados, [{ cancelado: true }], { releituraCai: true });
+    await aberta.mandar(cancelar());
+    expect(aberta.texto()).toContain(t.convites.cancelado);
+    expect(aberta.texto()).toContain(t.convites.desatualizada);
+    expect(aberta.texto()).not.toContain(t.convites.cancelar);
+    expect(aberta.links().map(([texto]) => texto)).toContain(t.convites.consultar);
+  });
+
+  it("gerou e só a releitura caiu: não diz que não há convite pendente", async () => {
+    const semPendentes = { ...dados, convites: { estado: "ok", lista: [] } };
+    const aberta = await abrir(membros, semPendentes, [conviteA], { releituraCai: true });
+    await aberta.mandar(gerarA);
+    expect(aberta.todos("TEXTAREA")).toHaveLength(1);
+    expect(aberta.texto()).not.toContain(t.convites.vazia);
+    expect(aberta.texto()).toContain(t.convites.desatualizada);
+    expect(aberta.links().map(([texto]) => texto)).toContain(t.convites.consultar);
+  });
+
+  it("gerar que cai no caminho também não diz que não há convite pendente", async () => {
+    const aberta = await abrir(membros, { ...dados, convites: { estado: "ok", lista: [] } }, []);
+    await aberta.mandar(gerarA);
+    expect(aberta.texto()).not.toContain(t.convites.vazia);
+    expect(aberta.texto()).toContain(t.convites.desatualizada);
+  });
+
   it("o servidor respondeu sem concluir: a lista foi relida, e o cancelar continua", async () => {
     const aberta = await abrir(membros, dados, [semConclusao]);
     await aberta.mandar(cancelar());
