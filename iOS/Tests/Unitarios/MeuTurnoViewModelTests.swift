@@ -776,6 +776,27 @@ struct AtualizarMeuTurnoTests {
         #expect(try await fila.recusadas().isEmpty == servidorTemASaida)
     }
 
+    @Test("A hora em que a avaliação libera espera a saída aceita pelo servidor")
+    func liberacaoEsperaASaidaAceita() async throws {
+        let aberto = try turno(verificacao: .verificado)
+        let lido = try turno(verificacao: .verificado, comCheckout: true, base: aberto)
+        let api = ApiClienteDuble()
+        api.onMeusTurnos = { [lido] in [lido] }
+        let (fila, acao) = try await naFila(.checkout, de: aberto)
+        let (vm, presenca) = comFila(aberto, api: api, fila: fila)
+        await vm.carregarRecusasDaFila()
+        guard case .naFila = presenca.checkout else {
+            Issue.record("a saída devia estar na fila")
+            return
+        }
+        #expect(vm.liberacaoDaAvaliacao == nil)
+
+        try await fila.remover(id: acao.id)
+        await vm.carregarRecusasDaFila()
+
+        #expect(vm.liberacaoDaAvaliacao == aberto.vaga.periodo.fim)
+    }
+
     private func meuTurno(_ aberto: Turno, api: any ApiCliente, presenca: PresencaDoTurnoViewModel) -> MeuTurnoViewModel {
         MeuTurnoViewModel(
             turno: aberto, api: api, contaID: UUID(), armazenamentoAvaliacoes: ArmazenamentoAvaliacoesEmMemoria(),
