@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,6 +28,7 @@ import br.com.frila.core.rede.EstabelecimentoDaContaDto
 import br.com.frila.core.rede.ExclusaoDeContaDto
 import br.com.frila.core.rede.MonitorDeConectividadeFalso
 import br.com.frila.core.rede.ProtocoloDto
+import br.com.frila.core.rede.ServicoConta
 import br.com.frila.core.rede.ServicoMembros
 import br.com.frila.core.rede.ServicoTurnos
 import br.com.frila.core.seguranca.ArmazenamentoDeSessao
@@ -46,6 +48,7 @@ import br.com.frila.feature.turnos.OcorrenciaTurnoViewModel
 import br.com.frila.feature.turnos.TextosOcorrencia
 import br.com.frila.core.dominio.modelo.MotivoOcorrencia
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -104,6 +107,7 @@ class AppNavegacaoContaSuporteEquipeTest {
         coEvery { listarMeusEstabelecimentos() } throws ErroDaApi(CodigoErroAPI.PERFIL_INCOMPATIVEL, "perfil_incompativel", null, "x")
     }
 
+    private val servicoConta = mockk<ServicoConta>()
     private var situacaoDaConta = SituacaoDaContaDto(estado = "suspensa")
 
     private fun montar(servicoMembros: ServicoMembros? = null, inicio: String? = null) {
@@ -125,6 +129,7 @@ class AppNavegacaoContaSuporteEquipeTest {
             KoinApplication(application = {
                 modules(
                     module {
+                        single { servicoConta }
                         viewModel { entrada }
                         viewModel { perfil }
                         // L2-5: a tela da suspensão lê o motivo e a data do servidor (antes vinham da rota).
@@ -433,6 +438,21 @@ class AppNavegacaoContaSuporteEquipeTest {
             val discagem = intents.single { it.action == Intent.ACTION_DIAL }
             assertEquals("tel:190", discagem.data.toString())
         }
+    }
+
+    @Test
+    fun contaSuspensaPermiteExportarMeusDadosSemSairDaTela() {
+        coEvery { servicoConta.exportarMeusDados() } throws ErroDaApi(CodigoErroAPI.SEM_REDE, "sem_rede", null, "x")
+        montar(inicio = Rotas.contaSuspensa())
+
+        val exportar = rule.onNodeWithText("Exportar meus dados").performScrollTo()
+        exportar.assertIsEnabled()
+        coVerify(exactly = 0) { servicoConta.exportarMeusDados() }
+        exportar.performClick()
+
+        rule.onNodeWithText("Sem conexão. Verifique sua internet e tente novamente.").assertExists()
+        coVerify(exactly = 1) { servicoConta.exportarMeusDados() }
+        rule.onNodeWithText(TextosContaSuspensa.TITULO).assertExists()
     }
 
     @Test

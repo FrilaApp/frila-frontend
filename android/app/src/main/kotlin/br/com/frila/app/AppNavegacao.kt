@@ -63,6 +63,7 @@ import br.com.frila.core.dominio.modelo.TipoDeAlvo
 import br.com.frila.core.dominio.regra.instanteDoServidor
 import br.com.frila.core.rede.ClienteSupabase
 import br.com.frila.core.rede.MonitorDeConectividade
+import br.com.frila.core.rede.ServicoConta
 import br.com.frila.core.rede.ServicoMembros
 import br.com.frila.core.rede.ServicoVagas
 import br.com.frila.core.rede.StatusConectividade
@@ -146,11 +147,13 @@ import br.com.frila.feature.estabelecimento.TipoEstabelecimento
 import br.com.frila.feature.perfil.AtalhoDaConta
 import br.com.frila.feature.perfil.ResumoDaCasa
 import br.com.frila.feature.perfil.EnderecosOficiais
+import br.com.frila.feature.perfil.ExportarDadosViewModel
 import br.com.frila.feature.perfil.ApresentacaoERegioesViewModel
 import br.com.frila.feature.perfil.PontoBaseViewModel
 import br.com.frila.feature.perfil.StatusPerfil
 import br.com.frila.feature.perfil.FuncoesEHorariosViewModel
 import br.com.frila.feature.perfil.HistoricoDeTurnosViewModel
+import br.com.frila.feature.perfil.ItemExportarDados
 import br.com.frila.feature.perfil.PorQueReceboVagasViewModel
 import br.com.frila.feature.perfil.FotoDePerfilViewModel
 import br.com.frila.feature.perfil.PerfilViewModel
@@ -1913,7 +1916,12 @@ fun AppNavegacao(
                     }
                 }
                 val viewModel: ContaSuspensaViewModel = koinViewModel(parameters = { parametersOf(aoReativar) })
+                val koin = getKoin()
+                val exportacao = androidx.lifecycle.viewmodel.compose.viewModel {
+                    ExportarDadosViewModel(exportarMeusDados = { koin.get<ServicoConta>().exportarMeusDados() })
+                }
                 TelaContaSuspensaComContestacao(
+                    itemExportarDados = { ItemExportarDados(exportacao) },
                     viewModel = viewModel,
                     emailSuporte = EnderecosOficiais.padrao.emailSuporte,
                     aoContatarSuporte = { email ->
