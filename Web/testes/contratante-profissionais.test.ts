@@ -374,6 +374,7 @@ describe("profissionais da casa: quem abre e a chave", () => {
       "IP_VISITANTE_HMAC_ID",
       "PARAR_DE_PROCURAR",
       "PROFISSIONAIS_DA_CASA",
+      "VAGA_ID_NA_DENUNCIA",
       "VAGA_PUBLICA_NO_INDICE",
       "VALOR_PARA_COMPARAR",
       "WEB_LIGADA",
