@@ -94,7 +94,9 @@ public actor SincronizadorAcoes {
                 if await recusaDefinitiva(erro, acao: acao) {
                     do {
                         try await fila.recusar(acao, codigo: erro.codigo)
-                        if acao.tipo == .cancelamentoPosicao || acao.tipo == .cancelamentoVaga {
+                        // A tela aberta relê a fila: sem isso a recusa só aparecia ao sair da tela e voltar.
+                        if acao.tipo == .cancelamentoPosicao || acao.tipo == .cancelamentoVaga
+                            || acao.tipo == .checkin || acao.tipo == .checkout {
                             NotificationCenter.default.post(name: .filaDeAcoesAtualizada, object: nil)
                         }
                         if acao.tipo == .avaliacao, try await fila.recusadas(incluirReconhecidas: true).contains(where: { $0.id == acao.id }) {
