@@ -4,6 +4,13 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -684,13 +691,11 @@ fun AppNavegacao(
     val documentoLiberado = conferirDocumentoDaRota(loginDocumentoAtivo, guardaDocumento, navController,
         armazenamentoDeSessao, statusConectividade)
     androidx.compose.runtime.CompositionLocalProvider(LocalDocumentoLiberado provides documentoLiberado) {
-    Column(modifier = Modifier.fillMaxSize()) {
-    Box(
-        modifier = Modifier
-            .weight(1f)
-            .fillMaxWidth()
-            // Com a barra de abas embaixo, é ela que recua para a barra de navegação do sistema: a tela não recua de novo.
-            .then(if (comBarraDaRaiz) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier),
+    Column(modifier = Modifier.fillMaxSize().background(br.com.frila.core.designsystem.tema.FrilaTema.cores.fundo)) {
+    FaixaEConteudo(
+        status = statusConectividade,
+        // Com a barra de abas embaixo, é ela que recua para a barra de navegação do sistema: a tela não recua de novo.
+        modifier = if (comBarraDaRaiz) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier,
     ) {
         if (!documentoLiberado) androidx.compose.material3.Text("Conferindo sua conta…", modifier = Modifier.align(Alignment.Center))
         NavHost(navController = navController, startDestination = destinoInicial) {
@@ -2437,12 +2442,6 @@ fun AppNavegacao(
             }
         }
 
-        // RNF01 (cartão 9Q0sJIzW): banner flutuante centralizado sobre o NavHost — nunca dentro
-        // de uma tela de feature individual (escopo explícito do cartão).
-        BannerDeConectividade(
-            status = statusConectividade,
-            modifier = Modifier.align(Alignment.TopCenter).padding(16.dp),
-        )
         if (abrindoPeloAviso) SinalDeAbrindoPeloAviso(Modifier.align(Alignment.BottomCenter))
         if (avisoNaoAbriu) {
             DialogoDeAberturaExterna(aviso = AvisoDeAberturaExterna.semRespostaAoAviso, aoFechar = { avisoNaoAbriu = false })
@@ -2556,12 +2555,31 @@ private fun vagaDaPilha(
         ?.let { feedNaPilha.encontrarVagaPorId(vagaId) }
 }
 
+/**
+ * A faixa "Sem conexão" em cima e as telas embaixo dela, sem cobrir nada. RNF01 (cartão 9Q0sJIzW): uma faixa só, do app, nunca
+ * dentro de uma tela de feature. Com a faixa à vista, é ela que recua para a barra do sistema: a tela não recua de novo.
+ */
+@Composable
+internal fun ColumnScope.FaixaEConteudo(status: StatusConectividade, modifier: Modifier = Modifier, conteudo: @Composable BoxScope.() -> Unit) {
+    BannerDeConectividade(status = status, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+    val alto = WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
+    Box(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .then(if (status == StatusConectividade.SEM_CONEXAO) Modifier.consumeWindowInsets(alto) else Modifier)
+            .then(modifier),
+        content = conteudo,
+    )
+}
+
 /** Extraído para ser testável sozinho, sem montar o grafo Koin/NavHost completo. */
 @Composable
 fun BannerDeConectividade(status: StatusConectividade, modifier: Modifier = Modifier) {
     AnimatedVisibility(
         visible = status == StatusConectividade.SEM_CONEXAO,
-        modifier = modifier,
+        // O app desenha de borda a borda: a faixa fica abaixo da barra do sistema e fora do recorte da tela.
+        modifier = modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
     ) {
         AvisoFrila(
             tom = TomAviso.ALERTA,
