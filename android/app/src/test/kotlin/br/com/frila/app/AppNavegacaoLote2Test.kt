@@ -1,6 +1,7 @@
 package br.com.frila.app
 
 import android.app.Application
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -51,6 +52,7 @@ import br.com.frila.feature.turnos.TextosACaminho
 import br.com.frila.feature.turnos.CheckinViewModel
 import br.com.frila.feature.turnos.contratante.AcompanhamentoContratanteViewModel
 import br.com.frila.feature.turnos.contratante.ContextoDoTurnoContratante
+import br.com.frila.feature.vagas.publicacao.formatarReais
 import br.com.frila.feature.vagas.candidaturas.MinhasCandidaturasViewModel
 import br.com.frila.feature.vagas.candidaturas.RetirarCandidaturaViewModel
 import br.com.frila.feature.vagas.candidaturas.TextosCandidaturas
@@ -395,6 +397,11 @@ class AppNavegacaoLote2Test {
             assertEquals(Rotas.REPUBLICAR_VAGA, rotaAtual())
             assertEquals(Triple("v1", true, Duration.ofHours(6)), republicadas.single())
         }
+        // O que a lista sabe da vaga chega à tela pela rota.
+        val item = itensDeMinhasVagas.single()
+        rule.onNodeWithText(item.funcao).assertIsDisplayed()
+        rule.onNodeWithText(formatarReais(item.valorCentavos)).assertIsDisplayed()
+        rule.onNodeWithText(item.local, substring = true).assertIsDisplayed()
     }
 
     @Test

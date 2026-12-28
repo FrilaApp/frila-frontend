@@ -13,6 +13,8 @@ import androidx.compose.ui.test.performClick
 import br.com.frila.core.designsystem.componentes.AuditoriaSemanticaAcessibilidade
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTheme
+import br.com.frila.core.dominio.regra.TextosDadoRemovido
+import br.com.frila.feature.vagas.publicacao.formatarReais
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -76,8 +78,48 @@ class TelasRepublicarVagaTest {
         assertEquals(0, contar(TextosRepublicarPosicoesRestantes.BOTAO_UMA))
     }
 
-    private fun republicar(estado: EstadoRepublicarVaga, aoConfirmar: () -> Unit = {}, aoFechar: () -> Unit = {}) = rule.setContent {
-        FrilaTheme { ConteudoRepublicarVaga(estado, {}, {}, aoConfirmar, aoFechar) }
+    private val copiados = DadosCopiadosDaVaga(selecao = true, funcao = "Garçom", valorCentavos = 16_000, local = "SQN 108", regiao = "Asa Norte")
+
+    private fun republicar(
+        estado: EstadoRepublicarVaga,
+        aoConfirmar: () -> Unit = {},
+        aoFechar: () -> Unit = {},
+        dados: DadosCopiadosDaVaga = copiados,
+    ) = rule.setContent {
+        FrilaTheme { ConteudoRepublicarVaga(estado, dados, {}, {}, aoConfirmar, aoFechar) }
+    }
+
+    private fun conta(texto: String) = rule.onAllNodesWithText(texto, substring = true).fetchSemanticsNodes().size
+
+    @Test
+    fun `republicar mostra o modo, a funcao, o valor e o endereco copiados`() {
+        republicar(EstadoRepublicarVaga(inicio, fim))
+
+        rule.onNodeWithText(TextosRepublicarVaga.MODO_SELECAO).assertIsDisplayed()
+        rule.onNodeWithText("Garçom").assertIsDisplayed()
+        rule.onNodeWithText(formatarReais(16_000)).assertIsDisplayed()
+        rule.onNodeWithText("SQN 108, Asa Norte").assertIsDisplayed()
+        AuditoriaSemanticaAcessibilidade.assertSemanticaValida(rule.onRoot().fetchSemanticsNode())
+    }
+
+    @Test
+    fun `republicar em urgencia com o endereco removido diz que foi removido, sem a marca interna`() {
+        republicar(
+            EstadoRepublicarVaga(inicio, fim),
+            dados = copiados.copy(selecao = false, local = "[removido por exclusão de conta]"),
+        )
+
+        rule.onNodeWithText(TextosRepublicarVaga.MODO_URGENCIA).assertIsDisplayed()
+        rule.onNodeWithText("${TextosDadoRemovido.ENDERECO} · Asa Norte").assertIsDisplayed()
+        assertEquals(0, conta("[removido"))
+    }
+
+    @Test
+    fun `republicar sem a regiao mostra so o endereco, sem virgula sobrando`() {
+        republicar(EstadoRepublicarVaga(inicio, fim), dados = copiados.copy(regiao = ""))
+
+        rule.onNodeWithText("SQN 108").assertIsDisplayed()
+        assertEquals(0, conta("SQN 108,"))
     }
 
     @Test

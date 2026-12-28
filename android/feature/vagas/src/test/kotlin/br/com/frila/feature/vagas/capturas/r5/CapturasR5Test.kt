@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import br.com.frila.core.designsystem.tema.FrilaTheme
+import br.com.frila.feature.vagas.painel.DadosCopiadosDaVaga
 import br.com.frila.feature.vagas.candidatos.AcoesCandidatosDaVaga
 import br.com.frila.feature.vagas.candidatos.ConteudoCandidatosDaVaga
 import br.com.frila.feature.vagas.candidatos.EstadoCandidatosDaVaga
@@ -376,8 +377,16 @@ class CapturasR5Test {
 
     private fun montarRepublicar(estado: EstadoRepublicarVaga) {
         compose.setContent {
-            FrilaTheme(temaEscuro = false) { ConteudoRepublicarVaga(estado, {}, {}, {}, {}) }
+            val copiados = DadosCopiadosDaVaga(selecao = true, funcao = "Garçom", valorCentavos = 16_000, local = "SQN 108, Bloco A", regiao = "Asa Norte")
+            FrilaTheme(temaEscuro = false) { ConteudoRepublicarVaga(estado, copiados, {}, {}, {}, {}) }
         }
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h1600dp-xhdpi", fontScale = 2f)
+    fun `republicar vaga em tela estreita com fonte em 200 por cento`() {
+        montarRepublicar(EstadoRepublicarVaga(inicioRepublicar, fimRepublicar))
+        compose.capturar("republicar-dados-copiados-fonte-200-claro")
     }
 
     @Test
