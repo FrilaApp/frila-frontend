@@ -4,8 +4,8 @@ import Observation
 
 /// Vive no fluxo da conta, nunca em singleton ou armazenamento persistente. Também filtra
 /// respostas que estavam em voo quando o bloqueio foi confirmado.
-/// A vaga na denúncia. Desligada na versão da loja: um servidor que ainda não aceita `vaga_id` recusaria a denúncia
-/// inteira. Para ligar: `VAGA_ID_NA_DENUNCIA` nas condições de compilação do Prod.xcconfig.
+/// A vaga na denúncia, ligada por `VAGA_ID_NA_DENUNCIA` nas condições de compilação de cada xcconfig. Se o servidor
+/// recusar só o `vaga_id`, a mesma denúncia vai de novo sem ele (`SegurancaViewModel`).
 public enum VagaNaDenuncia {
     public static var ligada: Bool {
         #if VAGA_ID_NA_DENUNCIA

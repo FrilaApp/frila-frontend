@@ -254,6 +254,8 @@ struct FrilaStudioHostHooks {
     var onDraftChange: ((FrilaJobCreationDraft) -> Void)?
     /// O texto de apoio embaixo do valor por turno; `nil` não deixa espaço.
     var apoioDoValor: ((FrilaJobCreationDraft) -> AnyView?)?
+    /// O app sabe que a casa foi cadastrada com CNPJ (a prévia deixa de avisar sobre o endereço).
+    var casaComCNPJ: Bool
 
     init(
         banner: (() -> AnyView?)? = nil,
@@ -264,7 +266,8 @@ struct FrilaStudioHostHooks {
         showsClose: Bool = true,
         trailingToolbar: (() -> AnyView?)? = nil,
         onDraftChange: ((FrilaJobCreationDraft) -> Void)? = nil,
-        apoioDoValor: ((FrilaJobCreationDraft) -> AnyView?)? = nil
+        apoioDoValor: ((FrilaJobCreationDraft) -> AnyView?)? = nil,
+        casaComCNPJ: Bool = false
     ) {
         self.banner = banner
         self.sectionFooter = sectionFooter
@@ -275,6 +278,7 @@ struct FrilaStudioHostHooks {
         self.trailingToolbar = trailingToolbar
         self.onDraftChange = onDraftChange
         self.apoioDoValor = apoioDoValor
+        self.casaComCNPJ = casaComCNPJ
     }
 }
 
@@ -529,6 +533,7 @@ public struct FrilaJobCreationStudioView: View {
                     isDark: isDark,
                     showsNavigationTitle: true,
                     isPublisherPreview: true,
+                    casaComCNPJ: hooks.casaComCNPJ,
                     onApply: {
                         showingPreviewSheet = false
                         publishOpportunity()

@@ -56,6 +56,14 @@ struct ConformidadeReleaseTests {
         #expect(conteudo.contains("Release-Prod: Configurations/Prod.xcconfig"), "Release-Prod deve usar Prod.xcconfig")
     }
 
+    @Test("A loja, a Beta e os ambientes de desenvolvimento mandam a vaga na denúncia aberta de uma vaga")
+    func vagaNaDenunciaLigada() throws {
+        for nome in ["Prod", "Beta", "Dev", "Local"] {
+            let condicoes = try Self.valores(de: "SWIFT_ACTIVE_COMPILATION_CONDITIONS", em: "Configurations/\(nome).xcconfig")
+            #expect(condicoes.contains { $0.split(separator: " ").contains("VAGA_ID_NA_DENUNCIA") }, "\(nome) deve ligar a vaga na denúncia")
+        }
+    }
+
     /// Todas as atribuições da chave no arquivo, inclusive as condicionais ([sdk=...]).
     private static func valores(de chave: String, em caminho: String) throws -> [String] {
         let texto = try String(contentsOf: raiz.appending(path: caminho), encoding: .utf8)

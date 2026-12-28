@@ -203,6 +203,34 @@ final class CapturasR5UITests: XCTestCase {
         capturar("previa", ax5: ax5)
     }
 
+    /// A prévia mostra o que o profissional vê antes da confirmação: quem recebe nunca aparece, e o endereço de casa
+    /// cadastrada com CPF vira região.
+    private func previaAntesDaConfirmacao(ax5: Bool) {
+        let app = abrirEstudio(ax5: ax5)
+        let responsavel = app.textFields["responsavel-local-campo"]
+        rolarAte(responsavel, em: app)
+        responsavel.tap()
+        responsavel.typeText("Marina")
+        fecharTeclado(app)
+        let botao = app.buttons["previa-vaga-botao"]
+        XCTAssertTrue(botao.waitForExistence(timeout: Espera.aparecer))
+        botao.tap()
+        XCTAssertTrue(app.buttons["Fechar"].waitForExistence(timeout: Espera.aparecer))
+
+        let aviso = app.staticTexts["previa-endereco-de-casa-cpf"]
+        XCTAssertTrue(aviso.waitForExistence(timeout: Espera.aparecer), "o aviso do endereço fica junto dele")
+        capturar("previa-antes-endereco", ax5: ax5)
+        let quemRecebe = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Informado após a confirmação'")).firstMatch
+        rolarAte(quemRecebe, em: app)
+        XCTAssertTrue(quemRecebe.exists, "quem recebe só depois de confirmar")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Marina'")).firstMatch.exists,
+                       "o nome digitado não aparece na prévia")
+        capturar("previa-antes-quem-recebe", ax5: ax5)
+    }
+
+    func testPreviaNaoMostraOQueSoOConfirmadoVe() { previaAntesDaConfirmacao(ax5: false) }
+    func testPreviaNaoMostraOQueSoOConfirmadoVeEmAX5() { previaAntesDaConfirmacao(ax5: true) }
+
     private func vagaPublicada(ax5: Bool) {
         let app = abrirEstudio(ax5: ax5)
         let responsavel = app.textFields["responsavel-local-campo"]
