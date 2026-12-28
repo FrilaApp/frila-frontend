@@ -1,8 +1,10 @@
 package br.com.frila.app.ui
 
 import android.os.ParcelFileDescriptor
+import android.view.ViewTreeObserver
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.getBoundsInRoot
@@ -46,8 +48,12 @@ class AceiteDoBloqueioAVistaInstrumentedTest {
     private val aparelho = TestRule { base, descricao ->
         object : Statement() {
             override fun evaluate() {
-                val letra = descricao.methodName.substringAfter("letra").take(2).let { "${it[0]}.${it[1]}" }
-                val altura = if (descricao.methodName.startsWith("telaBaixa")) 720 else 1560
+                val letra = descricao.methodName.substringAfter("etra").take(2).let { "${it[0]}.${it[1]}" }
+                val altura = when {
+                    descricao.methodName.startsWith("telaBaixa") -> 720
+                    descricao.methodName.startsWith("noLimite") -> 1280
+                    else -> 1560
+                }
                 try {
                     executar("wm size 720x$altura")
                     executar("wm density 320")
@@ -87,6 +93,29 @@ class AceiteDoBloqueioAVistaInstrumentedTest {
         // Sem isto, um aparelho que ignorasse a troca deixaria o teste passar sem provar nada.
         assertEquals(letra, letraEmUso, 0.01f)
         assertEquals(360, larguraEmUso)
+        assertQueODesenhoPara()
+    }
+
+    /** Com a confirmação parada, ninguém pode pedir outra medida nem outro desenho: seria laço, gastando bateria. */
+    private fun assertQueODesenhoPara() {
+        val janela = (compose.onNodeWithTag("dialogo-destaque").fetchSemanticsNode().root as ViewRootForTest).view
+        var medidas = 0
+        var desenhos = 0
+        val aoMedir = ViewTreeObserver.OnGlobalLayoutListener { medidas++ }
+        val aoDesenhar = ViewTreeObserver.OnDrawListener { desenhos++ }
+        val instrumentacao = InstrumentationRegistry.getInstrumentation()
+        // Deixa a animação de entrada do diálogo terminar antes de contar.
+        Thread.sleep(1_000)
+        instrumentacao.runOnMainSync {
+            janela.viewTreeObserver.addOnGlobalLayoutListener(aoMedir)
+            janela.viewTreeObserver.addOnDrawListener(aoDesenhar)
+        }
+        Thread.sleep(2_000)
+        instrumentacao.runOnMainSync {
+            janela.viewTreeObserver.removeOnGlobalLayoutListener(aoMedir)
+            janela.viewTreeObserver.removeOnDrawListener(aoDesenhar)
+        }
+        assertTrue("A confirmação não parou de se desenhar: $medidas medidas e $desenhos desenhos em 2 s", medidas <= 2 && desenhos <= 2)
     }
 
     private fun SemanticsNodeInteraction.assertInteiroNaTela() {
@@ -111,6 +140,10 @@ class AceiteDoBloqueioAVistaInstrumentedTest {
 
     @Test
     fun letra20() = fraseInteiraJuntoDoBotao(2.0f)
+
+    /** Pouco acima da altura em que a confirmação troca de "frase fixa" para "rola tudo". */
+    @Test
+    fun noLimiteComLetra20AFraseSegueFixaEODesenhoPara() = fraseInteiraJuntoDoBotao(2.0f)
 
     @Test
     fun telaBaixaComLetra20RolaTudoEOBotaoVemDepoisDaFrase() {
