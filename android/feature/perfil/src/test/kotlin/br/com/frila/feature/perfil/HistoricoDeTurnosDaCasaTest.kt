@@ -167,7 +167,7 @@ class HistoricoDeTurnosDaCasaTest {
         coEvery {
             servicoTurnos.exportarTurnos(
                 de = "2026-10-01T03:00:00Z",
-                ate = "2026-10-04T02:59:59Z",
+                ate = "2026-10-04T02:59:59.999Z",
                 formato = "pdf",
                 estabelecimentoId = casa,
             )

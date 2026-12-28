@@ -201,7 +201,7 @@ class HistoricoDeTurnosViewModel(
                 val formato = _estado.value.formato
                 if (estabelecimentoId != null && formato == FormatoExportacao.PDF) {
                     val deIso = periodo.de.atStartOfDay(FUSO_SAO_PAULO).toInstant().toString()
-                    val ateIso = periodo.ate.atTime(23, 59, 59).atZone(FUSO_SAO_PAULO).toInstant().toString()
+                    val ateIso = periodo.ate.atTime(23, 59, 59, 999_000_000).atZone(FUSO_SAO_PAULO).toInstant().toString()
                     val resultado = servicoTurnos.exportarTurnos(
                         de = deIso,
                         ate = ateIso,
