@@ -312,6 +312,35 @@ Em **Actions > App Store Connect > Run workflow**, no `main`:
    Só um `appInfo` em `PREPARE_FOR_SUBMISSION` pode ser alterado. Se não existir, o script para;
    não cria nem envia uma versão. Após o PATCH, relê e confere as respostas, mostrando antes e depois.
 
+#### Página da versão na loja (ações `versao-*`)
+
+Para preencher e enviar uma versão sem o portal. Rodam em Linux, no mesmo workflow. Textos, notas da revisão,
+fotos e anexo **não ficam no repositório**: vão num release em **rascunho** chamado `loja-ios-<versão>` (só quem
+escreve no repositório o lê), com `pacote.json` e os arquivos soltos. Nunca publique esse rascunho.
+O `pacote.json` tem `versao`, `description`, `whatsNew`, `keywords`, `promotionalText`, `supportUrl`,
+`marketingUrl`, `subtitle`, `notas`, `copyright`, `demoUsuario`, `fotos` (6,9", nomes na ordem), `fotos61` (6,1",
+1179x2556 ou 1206x2622) e `anexo`.
+
+Com `aplicar` desmarcado, cada ação só lê e mostra o plano; o log traz tamanhos e o começo do SHA-256, nunca o
+conteúdo. Com `aplicar`, grava, relê e confere. Repetir uma ação já feita não grava nada.
+
+| Ação | O que faz |
+|---|---|
+| `versao-conferir` | Só leitura: o que não bate com o pacote |
+| `versao-textos` | Cria a versão se faltar; textos, subtítulo, copyright, lançamento automático e fases de 7 dias |
+| `versao-build` | Liga o build `numero_build`, só se for VALID e da loja (`Frila-Prod`) |
+| `versao-fotos` | Troca as fotos de 6,9" e 6,1" e tira outros tamanhos de iPhone, com as novas já inteiras; a versão à venda é conferida antes e depois |
+| `versao-revisao` | Notas, conta de demonstração e anexo. Contato e senha nunca vêm do pacote: já estão na versão ou são copiados da anterior |
+| `versao-idade` | Classificação de idade (exige `sem_referencias_alcool`). Use esta, não a `classificacao` |
+| `versao-enviar` | Confere tudo e pede a revisão; exige `confirmacao` = `ENVIAR <versão> <build>`. Se o último passo falhar, rodar de novo retoma |
+
+Antes de escrever a confirmação, rode `versao-enviar` sem `aplicar` e confira as linhas `CONFIRA VOCÊ`: o que o
+script não enxerga. Foto de outro tamanho de iPhone impede o envio; `versao-fotos` a tira. Com a versão já em
+"Ready for Review" (no rascunho de envio), as outras ações não gravam: para mudar algo, tire-a do envio no portal.
+
+Ordem: `textos`, `build`, `fotos`, `revisao`, `idade`, `conferir`, `enviar`. A privacidade do app (App Privacy)
+não tem API: se mudar, é no portal.
+
 E-mails não entram no repositório nem no log do script. Cada resultado usa **Testador 1, 2, …**, na
 ordem da lista do disparo, inclusive quando há repetição. Guarde essa ordem para identificar quem
 ficou de fora. Pendência de convite, papel ou acesso inadequado e recusas individuais da Apple são
