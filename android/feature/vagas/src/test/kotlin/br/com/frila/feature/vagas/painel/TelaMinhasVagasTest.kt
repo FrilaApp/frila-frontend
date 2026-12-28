@@ -1,5 +1,6 @@
 package br.com.frila.feature.vagas.painel
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -10,14 +11,22 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTheme
+import br.com.frila.feature.vagas.feed.PermissaoDeNotificacao
+import br.com.frila.feature.vagas.feed.TextosAvisoDeNotificacoes
 import java.time.Duration
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -359,5 +368,104 @@ class TelaMinhasVagasTest {
 
         rule.onNodeWithText("Vaga cancelada", substring = true).performScrollTo().assertIsDisplayed()
         rule.onAllNodesWithText("posiç", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `notificacoes negadas em Minhas vagas mostram aviso fixo da casa e Abrir Ajustes`() {
+        var abriuAjustes = 0
+        rule.setContent {
+            FrilaTheme {
+                ConteudoMinhasVagas(
+                    estado = EstadoMinhasVagas(lista = ListaMinhasVagas.Vazio),
+                    nomeEstabelecimento = "Bar da Lia",
+                    acoes = AcoesMinhasVagas(
+                        aoAbrirAjustesDeNotificacao = { abriuAjustes++ },
+                        lerPermissaoDeNotificacao = { PermissaoDeNotificacao.NEGADA },
+                    ),
+                )
+            }
+        }
+        rule.waitForIdle()
+
+        rule.onNodeWithTag(TextosAvisoDeNotificacoes.TAG_NEGADA).assertIsDisplayed()
+        rule.onNodeWithText(TextosAvisoDeNotificacoes.NEGADA_CASA).assertIsDisplayed()
+        rule.onNodeWithText(TextosAvisoDeNotificacoes.ABRIR_AJUSTES).performClick()
+        assertEquals(1, abriuAjustes)
+    }
+
+    @Test
+    fun `notificacoes nao pedidas em Minhas vagas mostram aviso da casa e Ativar notificacoes`() {
+        rule.setContent {
+            FrilaTheme {
+                ConteudoMinhasVagas(
+                    estado = EstadoMinhasVagas(lista = ListaMinhasVagas.Vazio),
+                    nomeEstabelecimento = "Bar da Lia",
+                    acoes = AcoesMinhasVagas(
+                        aoAbrirAjustesDeNotificacao = {},
+                        lerPermissaoDeNotificacao = { PermissaoDeNotificacao.NAO_PEDIDA },
+                    ),
+                )
+            }
+        }
+        rule.waitForIdle()
+
+        rule.onNodeWithTag(TextosAvisoDeNotificacoes.TAG_NAO_PEDIDA).assertIsDisplayed()
+        rule.onNodeWithText(TextosAvisoDeNotificacoes.NAO_PEDIDA_CASA).assertIsDisplayed()
+        rule.onNodeWithText(TextosAvisoDeNotificacoes.ATIVAR).assertIsDisplayed()
+    }
+
+    @Test
+    fun `notificacoes concedidas nao exibem aviso em Minhas vagas`() {
+        rule.setContent {
+            FrilaTheme {
+                ConteudoMinhasVagas(
+                    estado = EstadoMinhasVagas(lista = ListaMinhasVagas.Vazio),
+                    nomeEstabelecimento = "Bar da Lia",
+                    acoes = AcoesMinhasVagas(
+                        aoAbrirAjustesDeNotificacao = {},
+                        lerPermissaoDeNotificacao = { PermissaoDeNotificacao.CONCEDIDA },
+                    ),
+                )
+            }
+        }
+        rule.waitForIdle()
+
+        rule.onAllNodesWithTag(TextosAvisoDeNotificacoes.TAG_NEGADA).assertCountEquals(0)
+        rule.onAllNodesWithTag(TextosAvisoDeNotificacoes.TAG_NAO_PEDIDA).assertCountEquals(0)
+    }
+
+    @Test
+    fun `aviso de notificacoes em Minhas vagas some ao retomar com permissao concedida`() {
+        var permissao = PermissaoDeNotificacao.NEGADA
+        val ciclo = object : LifecycleOwner {
+            val registro = LifecycleRegistry(this).apply { currentState = Lifecycle.State.RESUMED }
+            override val lifecycle: Lifecycle get() = registro
+        }
+        rule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides ciclo) {
+                FrilaTheme {
+                    ConteudoMinhasVagas(
+                        estado = EstadoMinhasVagas(lista = ListaMinhasVagas.Vazio),
+                        nomeEstabelecimento = "Bar da Lia",
+                        acoes = AcoesMinhasVagas(
+                            aoAbrirAjustesDeNotificacao = {},
+                            lerPermissaoDeNotificacao = { permissao },
+                        ),
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.onAllNodesWithTag(TextosAvisoDeNotificacoes.TAG_NEGADA).assertCountEquals(1)
+
+        rule.runOnIdle {
+            ciclo.registro.currentState = Lifecycle.State.STARTED
+            permissao = PermissaoDeNotificacao.CONCEDIDA
+            ciclo.registro.currentState = Lifecycle.State.RESUMED
+        }
+        rule.waitForIdle()
+
+        rule.onAllNodesWithTag(TextosAvisoDeNotificacoes.TAG_NEGADA).assertCountEquals(0)
+        rule.onAllNodesWithTag(TextosAvisoDeNotificacoes.TAG_NAO_PEDIDA).assertCountEquals(0)
     }
 }

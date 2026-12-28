@@ -38,6 +38,9 @@ object TextosAvisoDeNotificacoes {
     const val NEGADA =
         "As notificações estão desativadas. Você não recebe o aviso de vaga nova nem os lembretes dos seus turnos."
     const val NAO_PEDIDA = "Ative as notificações para saber de uma vaga nova na hora."
+    const val NEGADA_CASA =
+        "As notificações estão desativadas. Você não recebe o aviso de quem aceitou a vaga, de check-in nem de atraso."
+    const val NAO_PEDIDA_CASA = "Ative as notificações para saber quando alguém aceita a sua vaga."
     const val ABRIR_AJUSTES = "Abrir Ajustes"
     const val ATIVAR = "Ativar notificações"
 
@@ -68,6 +71,8 @@ fun AvisoDeNotificacoesDesligadas(
     aoAbrirAjustes: () -> Unit,
     modifier: Modifier = Modifier,
     lerPermissao: (Context) -> PermissaoDeNotificacao = ::lerPermissaoDeNotificacao,
+    mensagemNegada: String = TextosAvisoDeNotificacoes.NEGADA,
+    mensagemNaoPedida: String = TextosAvisoDeNotificacoes.NAO_PEDIDA,
 ) {
     val contexto = LocalContext.current
     var leitura by remember { mutableIntStateOf(0) }
@@ -86,14 +91,14 @@ fun AvisoDeNotificacoesDesligadas(
     when (permissao) {
         PermissaoDeNotificacao.CONCEDIDA -> Unit
         PermissaoDeNotificacao.NEGADA -> Aviso(
-            mensagem = TextosAvisoDeNotificacoes.NEGADA,
+            mensagem = mensagemNegada,
             tom = TomAviso.ALERTA,
             botao = TextosAvisoDeNotificacoes.ABRIR_AJUSTES,
             aoTocar = aoAbrirAjustes,
             modifier = modifier.testTag(TextosAvisoDeNotificacoes.TAG_NEGADA),
         )
         PermissaoDeNotificacao.NAO_PEDIDA -> Aviso(
-            mensagem = TextosAvisoDeNotificacoes.NAO_PEDIDA,
+            mensagem = mensagemNaoPedida,
             tom = TomAviso.INFORMATIVO,
             botao = TextosAvisoDeNotificacoes.ATIVAR,
             aoTocar = { pedir.launch(Manifest.permission.POST_NOTIFICATIONS) },
