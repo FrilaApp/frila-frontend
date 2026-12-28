@@ -213,6 +213,76 @@ final class ContaSuspensaUITests: XCTestCase {
         XCTAssertNotEqual(relato.value as? String, relatoDeTeste, "o texto da entrada anterior não volta")
     }
 
+    // MARK: O que mudou no servidor enquanto a pessoa estava fora
+
+    /// A pessoa já está no app quando a conta é suspensa: quem mostra a suspensão é a guarda, por cima do app.
+    private func suspensaDentroDoApp(depois: [String]) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FRILA_SCENARIO", "success", "-FRILA_CONTA_AO_SAIR", (["suspensa"] + depois).joined(separator: ",")]
+        AjudanteDeLancamentoUITests.preparar(app)
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Vagas no DF"].waitForExistence(timeout: Espera.aparecer), "a pessoa entra no app")
+        sairEVoltar(app)
+        XCTAssertTrue(app.buttons["botao-contestar-suspensao"].waitForExistence(timeout: Espera.aparecer),
+                      "a volta mostra a suspensão")
+        return app
+    }
+
+    private func escreverRelato(_ app: XCUIApplication) -> XCUIElement {
+        app.buttons["botao-contestar-suspensao"].tap()
+        let relato = app.descendants(matching: .any)["campo-relato-contestacao"].firstMatch
+        XCTAssertTrue(relato.waitForExistence(timeout: Espera.aparecer), "o formulário abre")
+        relato.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(relato, timeout: 5))
+        relato.typeText(relatoDeTeste)
+        return relato
+    }
+
+    private func conferirDeVoltaAoApp(_ app: XCUIApplication) {
+        XCTAssertTrue(app.buttons["botao-contestar-suspensao"].waitForNonExistence(timeout: Espera.aparecer),
+                      "a suspensão sai da tela")
+        XCTAssertFalse(app.descendants(matching: .any)["campo-relato-contestacao"].exists)
+        XCTAssertTrue(app.tabBars.buttons["Conta"].waitForExistence(timeout: Espera.aparecer), "a pessoa volta ao app")
+    }
+
+    func testContaReativadaForaDoAppLevaAoApp() {
+        let (app, _) = abrirContestacaoEEscrever(["-FRILA_CONTA_AO_SAIR", "reativada"])
+        sairEVoltar(app)
+        conferirDeVoltaAoApp(app)
+    }
+
+    func testContaReativadaForaDoAppLevaAoAppPelaGuarda() {
+        let app = suspensaDentroDoApp(depois: ["reativada"])
+        _ = escreverRelato(app)
+        sairEVoltar(app)
+        conferirDeVoltaAoApp(app)
+    }
+
+    func testAMesmaSuspensaoMantemOTextoPelaGuarda() {
+        let app = suspensaDentroDoApp(depois: [])
+        let relato = escreverRelato(app)
+        sairEVoltar(app)
+        conferirRelatoGuardado(relato)
+    }
+
+    func testOutraSuspensaoDescartaOTextoDaAnterior() {
+        let (app, relato) = abrirContestacaoEEscrever(["-FRILA_CONTA_AO_SAIR", "outra"])
+        sairEVoltar(app)
+        XCTAssertTrue(relato.waitForNonExistence(timeout: Espera.aparecer), "o formulário da suspensão anterior fecha")
+        let motivo = app.descendants(matching: .any)["texto-motivo-suspensao"].firstMatch
+        XCTAssertTrue(motivo.label.contains("Outra denúncia"), "a tela mostra a suspensão nova: \(motivo.label)")
+        app.buttons["botao-contestar-suspensao"].tap()
+        XCTAssertTrue(relato.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertNotEqual(relato.value as? String, relatoDeTeste, "o texto era da outra suspensão")
+    }
+
+    func testSemRedeNaVoltaNaoApagaOTextoNemMudaATela() {
+        let (app, relato) = abrirContestacaoEEscrever(["-FRILA_CONTA_AO_SAIR", "sem-rede"])
+        sairEVoltar(app)
+        conferirRelatoGuardado(relato)
+        XCTAssertFalse(app.descendants(matching: .any)["aviso-erro-contestacao"].exists, "a conferência falha calada")
+    }
+
     func testContestacaoDigitadaNaoFicaSobOsBotoes() {
         let app = XCUIApplication()
         app.launchArguments = ["-FRILA_SCENARIO", "conta-suspensa"]

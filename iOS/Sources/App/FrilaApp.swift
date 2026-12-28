@@ -6,6 +6,7 @@ import FrilaInfraestrutura
 import MapKit
 import UserNotifications
 #endif
+import os
 import OSLog
 import SwiftData
 import SwiftUI
@@ -137,11 +138,31 @@ struct FrilaApp: App {
     private static var esquemaDeCorDosArgumentos: ColorScheme? { nil }
     #endif
 
+    #if DEBUG
+    /// `-FRILA_CONTA_AO_SAIR suspensa,reativada`: o que muda no servidor enquanto a pessoa está fora do app, um item a
+    /// cada ida para o segundo plano. Só contra o dublê.
+    private static func mudarContaAoSair(_ duble: ApiClienteEmMemoria) {
+        let argumentos = ProcessInfo.processInfo.arguments
+        guard let indice = argumentos.firstIndex(of: "-FRILA_CONTA_AO_SAIR"), argumentos.indices.contains(indice + 1) else { return }
+        let mudancas = argumentos[indice + 1].split(separator: ",")
+            .compactMap { ApiClienteEmMemoria.MudancaForaDoApp(rawValue: String($0)) }
+        let fila = OSAllocatedUnfairLock(initialState: mudancas)
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+        ) { _ in
+            guard let mudanca = fila.withLock({ $0.isEmpty ? nil : $0.removeFirst() }) else { return }
+            Task { await duble.mudarForaDoApp(mudanca) }
+        }
+    }
+    #endif
+
     private static func cliente(para ambiente: ConfiguracaoAmbiente) throws(ErroDeConfiguracao) -> any ApiCliente {
         switch ambiente.selecao {
         case .emMemoria:
             #if DEBUG
-            return ApiClienteEmMemoria.pelosArgumentos()
+            let duble = ApiClienteEmMemoria.pelosArgumentos()
+            mudarContaAoSair(duble)
+            return duble
             #else
             // O dublê e os argumentos de lançamento ficam fora do Release (#96), que nunca abre com
             // dados simulados.
