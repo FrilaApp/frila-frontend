@@ -373,6 +373,10 @@ private struct EntradaDoApp: View {
             .onChange(of: contaID) { _, conta in
                 if conta != nil { avisoDeContaExcluida.texto = nil }
             }
+            // Sem destino é sessão terminada: o que foi pedido nela não age na próxima.
+            .onChange(of: destinoAtual == nil) { _, saiu in
+                if saiu { SessaoDaConta.compartilhada.encerrar() }
+            }
             // A atualização automática só relê com uma conta dentro de um dos dois fluxos: na entrada,
             // no cadastro e na conta suspensa nada é pedido. Saída, encerramento e troca de conta
             // passam por `destinoAtual = nil`, e isso zera os intervalos da conta anterior.
@@ -669,6 +673,7 @@ private struct EntradaDoApp: View {
                     viewModel: ContaSuspensaViewModel(
                         situacao: situacao,
                         api: api,
+                        contaAindaVale: SessaoDaConta.compartilhada.conferencia(),
                         aoReativar: {
                             Task { await avaliarSessao() }
                         },

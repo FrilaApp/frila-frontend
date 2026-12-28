@@ -276,6 +276,7 @@ public struct TelaResultadoDaCandidatura: View {
                 BotaoSecundario(verbatim: Textos.contestar) {
                     contestacaoModel = ContaSuspensaViewModel(
                         api: api,
+                        contaAindaVale: SessaoDaConta.compartilhada.conferencia(),
                         aoReativar: {
                             contestacaoModel = nil
                             voltarParaLista()

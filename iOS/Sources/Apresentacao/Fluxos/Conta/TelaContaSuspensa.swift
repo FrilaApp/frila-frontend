@@ -280,6 +280,14 @@ public struct TelaContaSuspensa: View {
             }
             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             .accessibilityIdentifier("botao-cancelar-contestacao")
+        } else if viewModel.faltaASituacao {
+            // Sem saber se já há protocolo, não se oferece contestar: a falha aparece acima, e aqui se tenta de novo.
+            BotaoPrimario(verbatim: String(localized: "Tentar novamente", bundle: bundleApresentacao),
+                          carregando: viewModel.carregando) {
+                Task { await viewModel.carregar() }
+            }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+            .accessibilityIdentifier("botao-tentar-situacao")
         } else {
             BotaoPrimario(verbatim: TextosContaSuspensa.botaoContestar) {
                 viewModel.abrirFormularioContestacao()

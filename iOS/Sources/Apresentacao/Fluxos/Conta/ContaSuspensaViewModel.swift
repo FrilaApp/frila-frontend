@@ -23,8 +23,10 @@ public final class ContaSuspensaViewModel: Identifiable {
     private let sair: () -> Void
     /// Se a conta desta tela ainda é a que está no aparelho: a resposta de quem saiu não reativa a de quem entrou.
     private let contaAindaVale: @MainActor () -> Bool
-    /// Sobe a cada consulta da situação e ao começar um envio. Só a resposta do pedido mais novo vale.
-    private var geracao = 0
+    /// Cada consulta da situação recebe um número. `aplicado` é o da última resposta boa: as de número menor já são
+    /// velhas. O começo do envio sobe esse piso.
+    private var pedidos = 0
+    private var aplicado = 0
 
     public var motivo: String {
         situacao?.suspensao?.motivo ?? ""
@@ -44,8 +46,11 @@ public final class ContaSuspensaViewModel: Identifiable {
     }
 
     public var podeContestar: Bool {
-        protocolo == nil && !bloqueadoPor409 && !enviandoContestacao && !contaReativada
+        !faltaASituacao && protocolo == nil && !bloqueadoPor409 && !enviandoContestacao && !contaReativada
     }
+
+    /// Ainda não se sabe a situação completa, e sem ela não se sabe se já há protocolo.
+    public var faltaASituacao: Bool { protocolo == nil && !bloqueadoPor409 && situacao?.suspensao == nil }
 
     public var relatoValido: Bool {
         relato.trimmingCharacters(in: .whitespacesAndNewlines).count >= 10
@@ -57,7 +62,7 @@ public final class ContaSuspensaViewModel: Identifiable {
         enderecos: EnderecosOficiais = .padrao,
         obterSituacao: @escaping @Sendable () async throws -> SituacaoDaConta,
         enviarContestacaoAcao: @escaping @Sendable (String) async throws -> Protocolo,
-        contaAindaVale: @escaping @MainActor () -> Bool = { true },
+        contaAindaVale: @escaping @MainActor () -> Bool,
         aoReativar: @escaping () -> Void = {},
         sair: @escaping () -> Void = {}
     ) {
@@ -77,7 +82,7 @@ public final class ContaSuspensaViewModel: Identifiable {
         api: any ApiCliente,
         relogio: any Relogio = RelogioDoSistema(),
         enderecos: EnderecosOficiais = .padrao,
-        contaAindaVale: @escaping @MainActor () -> Bool = { true },
+        contaAindaVale: @escaping @MainActor () -> Bool,
         aoReativar: @escaping () -> Void = {},
         sair: @escaping () -> Void = {}
     ) {
@@ -93,8 +98,13 @@ public final class ContaSuspensaViewModel: Identifiable {
         )
     }
 
-    /// Verdadeiro se nenhum pedido mais novo começou e a tela que pediu continua de pé.
-    private func aindaVale(_ pedido: Int) -> Bool { pedido == geracao && !Task.isCancelled }
+    private func novoPedido() -> Int {
+        pedidos += 1
+        return pedidos
+    }
+
+    /// Verdadeiro se a tela que pediu continua de pé e nenhuma resposta mais nova já foi aplicada.
+    private func aindaVale(_ pedido: Int) -> Bool { pedido > aplicado && !Task.isCancelled }
 
     private func reativar() {
         guard !contaReativada, contaAindaVale() else { return }
@@ -102,54 +112,32 @@ public final class ContaSuspensaViewModel: Identifiable {
         aoReativar()
     }
 
-    public func carregar() async {
-        geracao += 1
-        let pedido = geracao
-        carregando = true
-        defer { carregando = false }
-        do {
-            let novaSituacao = try await obterSituacao()
-            guard aindaVale(pedido) else { return }
-            self.situacao = novaSituacao
-            if novaSituacao.estado == .ativa {
-                reativar()
-                return
-            }
-            if let contestacao = novaSituacao.suspensao?.contestacao {
-                self.protocolo = contestacao
-                mostrarFormularioContestacao = false
-            }
-        } catch let erroApi as ErroDaApi {
-            guard aindaVale(pedido) else { return }
-            if erroApi.codigo == .semRede {
-                mensagemErro = TextosContaSuspensa.erroSemRede
-            } else {
-                mensagemErro = TextosContaSuspensa.erroGenerico
-            }
-        } catch {
-            guard aindaVale(pedido) else { return }
-            mensagemErro = TextosContaSuspensa.erroGenerico
-        }
-    }
-
-    /// Na volta ao app: a conta pode ter sido reativada, ou a suspensão ser outra. A mesma suspensão mantém o
-    /// formulário e o que a pessoa escreveu; outra descarta. Sem resposta, nada muda na tela.
-    public func conferirNaVolta() async {
-        guard !enviandoContestacao, !contaReativada else { return }
-        geracao += 1
-        let pedido = geracao
-        guard let nova = try? await obterSituacao(), aindaVale(pedido), !contaReativada else { return }
+    /// Aplica uma resposta boa: conta ativa, ou suspensão com os detalhes. A que vem sem detalhes não apaga o que se sabe.
+    /// A mesma suspensão mantém o formulário e o que a pessoa escreveu; outra descarta.
+    private func aplicar(_ nova: SituacaoDaConta, do pedido: Int) {
+        guard aindaVale(pedido) else { return }
         if nova.estado == .ativa {
+            aplicado = pedido
             reativar()
             return
         }
-        guard let suspensao = nova.suspensao else { return }
-        if let anterior = situacao?.suspensao, anterior.motivo != suspensao.motivo || anterior.desde != suspensao.desde {
-            relato = ""
-            mostrarFormularioContestacao = false
-            protocolo = nil
-            bloqueadoPor409 = false
-            avisoExplicacao409 = nil
+        guard let suspensao = nova.suspensao else {
+            // Sem os detalhes não há o que trocar: só é falha para quem ainda não tem a situação.
+            falhar(TextosContaSuspensa.erroGenerico, do: pedido, soSeFaltaASituacao: true)
+            return
+        }
+        aplicado = pedido
+        if let anterior = situacao?.suspensao {
+            if anterior.motivo != suspensao.motivo || anterior.desde != suspensao.desde {
+                relato = ""
+                mostrarFormularioContestacao = false
+                protocolo = nil
+                bloqueadoPor409 = false
+                avisoExplicacao409 = nil
+                mensagemErro = nil
+            }
+        } else {
+            // A falha de uma leitura que ficou para trás não continua na tela.
             mensagemErro = nil
         }
         situacao = nova
@@ -157,6 +145,36 @@ public final class ContaSuspensaViewModel: Identifiable {
             protocolo = contestacao
             mostrarFormularioContestacao = false
         }
+    }
+
+    /// Os dados ficam como estão: a falha só diz o que houve.
+    private func falhar(_ mensagem: String, do pedido: Int, soSeFaltaASituacao: Bool) {
+        guard aindaVale(pedido), faltaASituacao || !soSeFaltaASituacao else { return }
+        mensagemErro = mensagem
+    }
+
+    private func consultar(soAvisaSeFaltaASituacao: Bool) async {
+        let pedido = novoPedido()
+        do {
+            aplicar(try await obterSituacao(), do: pedido)
+        } catch let erroApi as ErroDaApi where erroApi.codigo == .semRede {
+            falhar(TextosContaSuspensa.erroSemRede, do: pedido, soSeFaltaASituacao: soAvisaSeFaltaASituacao)
+        } catch {
+            falhar(TextosContaSuspensa.erroGenerico, do: pedido, soSeFaltaASituacao: soAvisaSeFaltaASituacao)
+        }
+    }
+
+    public func carregar() async {
+        carregando = true
+        defer { carregando = false }
+        await consultar(soAvisaSeFaltaASituacao: false)
+    }
+
+    /// Na volta ao app: a conta pode ter sido reativada, ou a suspensão ser outra. Sem resposta, só avisa se a tela
+    /// ainda não sabe a situação.
+    public func conferirNaVolta() async {
+        guard !enviandoContestacao, !contaReativada else { return }
+        await consultar(soAvisaSeFaltaASituacao: true)
     }
 
     public func abrirFormularioContestacao() {
@@ -183,7 +201,7 @@ public final class ContaSuspensaViewModel: Identifiable {
         guard podeContestar else { return }
 
         // Uma consulta pedida antes do envio não pode passar por cima do que ele trouxer.
-        geracao += 1
+        aplicado = novoPedido()
         enviandoContestacao = true
         mensagemErro = nil
         do {
