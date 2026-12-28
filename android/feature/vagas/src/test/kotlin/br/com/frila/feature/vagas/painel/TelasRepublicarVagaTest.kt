@@ -115,6 +115,15 @@ class TelasRepublicarVagaTest {
     }
 
     @Test
+    fun `republicar sem funcao ou sem valor nao mostra linha em branco nem zero reais`() {
+        republicar(EstadoRepublicarVaga(inicio, fim), dados = copiados.copy(funcao = " ", valorCentavos = 0))
+
+        rule.onNodeWithText("SQN 108, Asa Norte").assertIsDisplayed()
+        assertEquals(0, conta("R$"))
+        assertEquals(0, rule.onAllNodesWithText(" ").fetchSemanticsNodes().size)
+    }
+
+    @Test
     fun `republicar sem a regiao mostra so o endereco, sem virgula sobrando`() {
         republicar(EstadoRepublicarVaga(inicio, fim), dados = copiados.copy(regiao = ""))
 

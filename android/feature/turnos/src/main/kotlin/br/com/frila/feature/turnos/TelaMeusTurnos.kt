@@ -500,7 +500,9 @@ private fun CartaoDoTurno(
     val confirmado = turno.estado == ESTADO_CHECKIN_DISPONIVEL
     val contagem = if (confirmado) lembrarContagem(turno, relogio) else null
     // O check-in só nasce quando a janela abre (como antes): a contagem não cria o ViewModel do turno.
-    val viewModel = if (contagem != null && contagem !is EstadoContagemRegressiva.AguardandoJanela) {
+    // Turno encerrado sem saída gravada: o ViewModel relê a fila, para dizer se o check-out guardado foi recusado.
+    val encerradoSemSaida = turno.estado == "cumprida" && turno.checkoutEm == null
+    val viewModel = if (encerradoSemSaida || (contagem != null && contagem !is EstadoContagemRegressiva.AguardandoJanela)) {
         criarCheckinViewModel(turno)
     } else {
         null
@@ -563,7 +565,7 @@ private fun CartaoDoTurno(
             is EstadoContagemRegressiva.TurnoFinalizado -> if (viewModel != null) {
                 SecaoDeCheckout(turno = turno, viewModel = viewModel, relogio = relogio, esperar = esperar, destaque = !presencaPendente)
             }
-            null -> Unit
+            null -> if (encerradoSemSaida) estadoCheckin?.avisoCheckout?.let { MensagemDeAcao(texto = it) }
         }
         // Agendamento pontual (sem polling): espera o `fim` previsto com a tela aberta, esconde o aviso e relê os turnos para o
         // servidor confirmar `pode_avaliar`. O aviso some mesmo se a releitura falhar, para não ficar uma hora que já passou.

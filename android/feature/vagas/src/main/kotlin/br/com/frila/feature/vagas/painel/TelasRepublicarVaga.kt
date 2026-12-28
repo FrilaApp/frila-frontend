@@ -165,8 +165,8 @@ private fun CartaoDosDadosCopiados(copiados: DadosCopiadosDaVaga) {
             } else {
                 SeloDeStatus(texto = TextosRepublicarVaga.MODO_URGENCIA, estilo = EstiloDoSelo.URGENCIA)
             }
-            Text(text = copiados.funcao, style = FrilaTipo.nome, color = cores.tinta)
-            Text(text = formatarReais(copiados.valorCentavos), style = FrilaTipo.corpo, color = cores.tinta)
+            if (copiados.funcao.isNotBlank()) Text(text = copiados.funcao, style = FrilaTipo.nome, color = cores.tinta)
+            if (copiados.valorCentavos > 0) Text(text = formatarReais(copiados.valorCentavos), style = FrilaTipo.corpo, color = cores.tinta)
             if (endereco.isNotBlank()) FrilaLinhaDeDado(icone = Icons.Default.Place, valor = endereco)
         }
     }

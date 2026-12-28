@@ -127,6 +127,13 @@ internal fun SecaoDeCheckout(
                     )
                 }
             }
+            // Fora do prazo do botão não dá para repetir, mas a pessoa precisa saber que a saída foi recusada.
+            else -> {
+                if (estado.checkout == StatusCheckout.ERRO) {
+                    MensagemDeAcao(texto = estado.mensagemErroCheckout ?: TextosCheckoutECodigo.CHECKOUT_ERRO_PADRAO)
+                }
+                estado.avisoCheckout?.let { MensagemDeAcao(texto = it) }
+            }
         }
     }
 }

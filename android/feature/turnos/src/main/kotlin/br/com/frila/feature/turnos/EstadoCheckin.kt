@@ -73,13 +73,10 @@ data class EstadoCheckin(
 }
 
 /**
- * A hora da saída registrada neste turno: a do servidor, a do check-out aceito há pouco ou a do que ainda está na fila.
- * `null` enquanto não há saída registrada (recusada ou com erro não conta).
+ * A hora da saída registrada neste turno: a do servidor ou a do check-out que ele acabou de aceitar. `null` enquanto não há
+ * saída registrada: a que está na fila, a recusada e a com erro não contam.
  */
-internal fun horaDaSaida(turno: ItemTurno, estado: EstadoCheckin?): Instant? = turno.checkoutEm ?: when (estado?.checkout) {
-    StatusCheckout.FEITO -> estado.checkoutEm
-    StatusCheckout.NA_FILA -> estado.checkoutNaFila?.instante
-    else -> null
-}
+internal fun horaDaSaida(turno: ItemTurno, estado: EstadoCheckin?): Instant? =
+    turno.checkoutEm ?: estado?.takeIf { it.checkout == StatusCheckout.FEITO }?.checkoutEm
 
 data class AvisoDaNovaChegada(val texto: String, val ehErro: Boolean)
