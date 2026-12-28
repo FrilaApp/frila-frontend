@@ -152,7 +152,7 @@ class AppNavegacaoEscalaDeEventoTest {
 
         rule.runOnIdle {
             assertEquals(
-                listOf(EstabelecimentoDaVaga("casa-1", "CLS 408, Bloco B, Loja 12", "Plano Piloto", CoordenadaDto(-15.7942, -47.8822))),
+                listOf(EstabelecimentoDaVaga("casa-1", "CLS 408, Bloco B, Loja 12", "Plano Piloto", CoordenadaDto(-15.7942, -47.8822), nome = "Bar da Lia")),
                 casasRecebidas,
             )
         }

@@ -458,7 +458,7 @@ private fun LinhaDeTexto(rotulo: String, valor: String) {
  * outro (paridade com `LinhaDeItemIncluso` do iOS). Os dois são lidos juntos ("Refeição: Sim").
  */
 @Composable
-private fun LinhaDeItemIncluso(rotulo: String, valor: String) {
+internal fun LinhaDeItemIncluso(rotulo: String, valor: String) {
     val empilhada = LocalDensity.current.fontScale >= 1.3f
     val modificadorDaLinha = Modifier
         .fillMaxWidth()
@@ -516,7 +516,7 @@ internal fun itensInclusos(inclusos: InclusosDto, detalhe: VagaDto?): List<ItemI
 private fun simNao(valor: Boolean) = if (valor) TextosAberturaDeVaga.SIM else TextosAberturaDeVaga.NAO
 
 /** "Sábado, 21 de novembro de 2026". */
-private fun dataPorExtenso(data: java.time.LocalDate): String =
+internal fun dataPorExtenso(data: java.time.LocalDate): String =
     FORMATO_DATA_POR_EXTENSO.format(data).replaceFirstChar { it.titlecase(PT_BR) }
 
 /** "6 h" ou "6 h 30 min". */
