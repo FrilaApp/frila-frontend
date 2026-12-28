@@ -178,4 +178,26 @@ struct ContaSuspensaRespostaVelhaTests {
         #expect(vm.podeContestar)
         #expect(vm.mensagemErro == nil)
     }
+
+    @Test("O protocolo que chega na volta tira o erro do envio que ficou sem resposta")
+    func protocoloTiraOErroDoEnvio() async {
+        let consultas = Consultas()
+        let vm = ContaSuspensaViewModel(
+            situacao: Self.suspensa("A"),
+            obterSituacao: { try await consultas.consultar() },
+            enviarContestacaoAcao: { _ in throw ErroDaApi(codigo: .semRede) })
+        vm.abrirFormularioContestacao()
+        vm.relato = "Peço a revisão da suspensão"
+        await vm.enviarContestacao()
+        #expect(vm.mensagemErro == TextosContaSuspensa.erroSemRede)
+
+        let volta = Task { await vm.conferirNaVolta() }
+        await consultas.esperar(1)
+        consultas.responder(0, SituacaoDaConta(estado: .suspensa, suspensao: Suspensao(
+            motivo: "A", desde: Date(timeIntervalSince1970: 1_799_000_000), contestacao: Self.protocolo)))
+        await volta.value
+
+        #expect(vm.protocolo == Self.protocolo)
+        #expect(vm.mensagemErro == nil)
+    }
 }

@@ -144,6 +144,8 @@ public final class ContaSuspensaViewModel: Identifiable {
         if let contestacao = suspensao.contestacao {
             protocolo = contestacao
             mostrarFormularioContestacao = false
+            // O erro de um envio que ficou sem resposta não vale mais: a contestação chegou.
+            mensagemErro = nil
         }
     }
 
