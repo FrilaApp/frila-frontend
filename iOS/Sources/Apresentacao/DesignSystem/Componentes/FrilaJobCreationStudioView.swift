@@ -690,6 +690,11 @@ public struct FrilaJobCreationStudioView: View {
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
                 if voltaAoValor.tecladoSaiu() { scrollProxy.scrollTo(FrilaJobFormSection.valor, anchor: .top) }
             }
+            .modifier(FrilaRepeteAVoltaAoAssentar(volta: $voltaAoValor) {
+                withAnimation(FrilaMovimento.animacao(.easeOut(duration: 0.25), reduzir: reduceMotion)) {
+                    scrollProxy.scrollTo(FrilaJobFormSection.valor, anchor: .top)
+                }
+            })
             // Os campos de uma linha são UITextField; os de várias, UITextView.
             .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { _ in
                 voltaAoValor.comecouAEditar()
@@ -870,6 +875,7 @@ public struct FrilaJobCreationStudioView: View {
     /// Rola até a seção com mola e trava a detecção para o cabeçalho não piscar pelas seções intermediárias.
     private func jump(to section: FrilaJobFormSection, scrollProxy: ScrollViewProxy) {
         isJumpingToSection = true
+        voltaAoValor.seguiuAdiante()
         activeSection = section.rawValue + 1
         withAnimation(FrilaMovimento.animacao(.interpolatingSpring(stiffness: 350, damping: 25), reduzir: reduceMotion)) {
             scrollProxy.scrollTo(section, anchor: .top)

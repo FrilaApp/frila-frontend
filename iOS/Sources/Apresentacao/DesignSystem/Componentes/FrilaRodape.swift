@@ -67,6 +67,9 @@ struct RodapeAcimaDoTeclado: ViewModifier {
     #if canImport(UIKit) && os(iOS)
     /// O topo do teclado encostado no pé da tela, com a barra dele; `nil` sem teclado.
     @State private var topoDoTeclado: CGFloat?
+    /// Entre o aviso de que o teclado vai sumir e o de que vai aparecer. Fechando, o sistema ainda informa um quadro só
+    /// com a barra do "OK" no pé, e o rodapé ficava essa altura acima do lugar até o teclado seguinte.
+    @State private var escondendo = false
     /// O pé do rodapé na tela. A sobra entra por dentro dele, então este valor não muda por causa dela.
     @State private var fim: CGFloat = 0
 
@@ -84,9 +87,14 @@ struct RodapeAcimaDoTeclado: ViewModifier {
                 guard let tela = (aviso.object as? UIScreen)?.bounds,
                       let quadro = aviso.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
                 // O teclado flutuante do iPad e o que está fora da tela não contam.
-                topoDoTeclado = quadro.minY < tela.maxY && quadro.maxY >= tela.maxY ? quadro.minY : nil
+                let encostado = quadro.minY < tela.maxY && quadro.maxY >= tela.maxY
+                topoDoTeclado = encostado && !escondendo ? quadro.minY : nil
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                escondendo = false
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                escondendo = true
                 topoDoTeclado = nil
             }
     }

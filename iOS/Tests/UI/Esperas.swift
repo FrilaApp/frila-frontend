@@ -274,7 +274,12 @@ func tocarNoVisivel(_ elemento: XCUIElement, em app: XCUIApplication, acimaDe ro
         let quadro = elemento.exists ? elemento.frame : nil
         // 22 pt de folga de cada lado: metade do alvo de toque mínimo.
         if let quadro, quadro.midY >= topo + 22, quadro.midY <= base - 22 {
-            origem.withOffset(CGVector(dx: quadro.minX + quadro.width * dx, dy: quadro.midY)).tap()
+            // A tela pode ainda estar voltando do arrasto, e o toque num elemento em movimento se perde: espera parar e
+            // confere de novo o lugar antes do único toque.
+            esperarQuadroQuieto(elemento)
+            let parado = elemento.frame
+            guard parado.midY >= topo + 22, parado.midY <= base - 22 else { continue }
+            origem.withOffset(CGVector(dx: parado.minX + parado.width * dx, dy: parado.midY)).tap()
             return
         }
         // Arrasto curto e lento pela margem: a rolagem rápida passa do elemento na letra máxima.
