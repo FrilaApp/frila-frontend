@@ -194,6 +194,7 @@ public struct TelaMeuTurno: View {
     private var cartaoTurno: some View {
         VStack(alignment: .leading, spacing: FrilaEspaco.bloco) {
             seloDoTurno
+                .accessibilityIdentifier("selo-do-turno")
             VStack(alignment: .leading, spacing: FrilaEspaco.junto) {
                 Text(verbatim: viewModel.turno.contraparte.nome)
                     .font(FrilaTipo.nome)

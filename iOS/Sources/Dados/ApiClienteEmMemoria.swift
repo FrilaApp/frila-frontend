@@ -291,6 +291,10 @@ public actor ApiClienteEmMemoria: ApiCliente {
 
     private let cenario: Cenario
     private var redeCaida = false
+    /// `-FRILA_SAIDA_NA_FILA recusa|aceita`: o primeiro check-out fica sem rede; no reenvio o servidor recusa (`true`) ou
+    /// aceita (`false`).
+    private let saidaNaFilaRecusada: Bool?
+    private var saidaJaFicouSemRede = false
     private let relogio: any Relogio
     private let envelopes: [String: EnvelopeErroAPI]
     private let catalogo: [Funcao]
@@ -488,8 +492,10 @@ public actor ApiClienteEmMemoria: ApiCliente {
         chamadaDiretaDesligada: Bool = false,
         denunciaUrgente: Bool = false,
         aceiteDoBloqueio: Bool = false,
-        atrasoDaResposta: Duration? = nil
+        atrasoDaResposta: Duration? = nil,
+        saidaNaFilaRecusada: Bool? = nil
     ) {
+        self.saidaNaFilaRecusada = saidaNaFilaRecusada
         self.atrasoDaResposta = atrasoDaResposta
         self.cenario = cenario
         self.relogio = relogio
@@ -983,6 +989,9 @@ public actor ApiClienteEmMemoria: ApiCliente {
     #if DEBUG
     /// Só em Debug (#96): o Release não lê argumentos de lançamento.
     public static func pelosArgumentos(_ argumentos: [String] = ProcessInfo.processInfo.arguments, agora: Date = Date()) -> ApiClienteEmMemoria {
+        let saidaNaFila = argumentos.firstIndex(of: "-FRILA_SAIDA_NA_FILA").flatMap { indice in
+            argumentos.indices.contains(indice + 1) ? argumentos[indice + 1] == "recusa" : nil
+        }
         var erroRepublicar: ErroDaApi?
         if let indiceErro = argumentos.firstIndex(of: "-FRILA_REPUBLICAR_RECUSA"), argumentos.indices.contains(indiceErro + 1) {
             erroRepublicar = ErroDaApi(
@@ -1030,7 +1039,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 erroSimuladoRepublicarPosicoesRestantes: erroRepublicar,
                 simularFalhaTransitoriaRepublicar: falhaTransitoria,
                 denunciaUrgente: argumentos.contains("-FRILA_DENUNCIA_URGENTE"),
-                aceiteDoBloqueio: argumentos.contains("-FRILA_ACEITE_DO_BLOQUEIO")
+                aceiteDoBloqueio: argumentos.contains("-FRILA_ACEITE_DO_BLOQUEIO"),
+                saidaNaFilaRecusada: saidaNaFila
             )
         }
         let cenariosSemSessao: Set<Cenario> = [.primeiroAcesso, .entrada, .menorDeIdade, .codigoErrado, .codigoExpirado]
@@ -1053,7 +1063,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
             denunciaUrgente: argumentos.contains("-FRILA_DENUNCIA_URGENTE"),
             aceiteDoBloqueio: argumentos.contains("-FRILA_ACEITE_DO_BLOQUEIO"),
             atrasoDaResposta: argumentos.contains("-FRILA_RESPOSTA_DE_CHAMADA_MUITO_LENTA") ? .seconds(15)
-                : argumentos.contains("-FRILA_RESPOSTA_DE_CHAMADA_LENTA") ? .seconds(5) : nil
+                : argumentos.contains("-FRILA_RESPOSTA_DE_CHAMADA_LENTA") ? .seconds(5) : nil,
+            saidaNaFilaRecusada: saidaNaFila
         )
     }
     #endif
@@ -2767,6 +2778,13 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// registro gravado. Tipo e verificação vêm do check-in gravado no dublê, que o
     /// `confirmarCheckinManual` atualiza, como a verificação atual do turno no backend.
     public func fazerCheckout(turnoID: UUID, distanciaMetros: Int?, registradoEm: Date) async throws -> ResultadoRegistro {
+        if let recusada = saidaNaFilaRecusada {
+            guard saidaJaFicouSemRede else {
+                saidaJaFicouSemRede = true
+                throw ErroDaApi(codigo: .semRede)
+            }
+            if recusada { throw ErroDaApi(codigo: .foraDaJanela) }
+        }
         try verificarFalhaGeral()
         if turnosCancelados.contains(where: { $0.id == turnoID }) {
             throw erro("vaga_encerrada", detalhes: "posicao_cancelada")

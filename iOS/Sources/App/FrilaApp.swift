@@ -545,6 +545,16 @@ private struct EntradaDoApp: View {
         .task { await acompanharOffline() }
     }
 
+    /// Quem diz à fila que há conexão. Nos testes de tela da saída na fila, ela "cai e volta" quando o app volta à frente.
+    private var monitorDaFila: any MonitorDeConexao {
+        #if DEBUG
+        if api is ApiClienteEmMemoria, ProcessInfo.processInfo.arguments.contains("-FRILA_SAIDA_NA_FILA") {
+            return ConexaoQueVoltaComOApp()
+        }
+        #endif
+        return MonitorDeConexaoDoSistema()
+    }
+
     /// Cache e fila offline (#111): a fila sai quando a conexão volta, e a sessão encerrada apaga o
     /// que este aparelho guardou da conta. Sem o banco local, o app funciona só com rede.
     private func acompanharOffline() async {
@@ -569,7 +579,7 @@ private struct EntradaDoApp: View {
         })
         let telemetria = telemetria
         // Ao reconectar e na abertura com rede: primeiro as ações (que podem gerar eventos), depois a telemetria.
-        let reenvio = ReenvioAoReconectar(monitor: MonitorDeConexaoDoSistema()) { [api] in
+        let reenvio = ReenvioAoReconectar(monitor: monitorDaFila) { [api] in
             // Abertura sem internet: os recursos são lidos quando a conexão voltar.
             if await api.recursosDaSessao() == nil { _ = try? await api.configuracaoDoApp() }
             await sincronizador.sincronizar()
@@ -1478,6 +1488,24 @@ private struct TelaDetalheLicencaParaTeste: View {
                     aviso: "Copyright 2026 Frila"
                 )
             }
+        }
+    }
+}
+#endif
+
+#if DEBUG
+private struct ConexaoQueVoltaComOApp: MonitorDeConexao {
+    func estados() -> AsyncStream<Bool> {
+        AsyncStream { continuacao in
+            continuacao.yield(true)
+            let tarefa = Task {
+                let voltas = NotificationCenter.default.notifications(named: UIApplication.willEnterForegroundNotification)
+                for await _ in voltas.map({ _ in true }) {
+                    continuacao.yield(false)
+                    continuacao.yield(true)
+                }
+            }
+            continuacao.onTermination = { _ in tarefa.cancel() }
         }
     }
 }
