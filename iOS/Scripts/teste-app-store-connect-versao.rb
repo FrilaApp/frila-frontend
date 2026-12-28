@@ -87,6 +87,10 @@ class LojaDeMentira
         atributos = atributos.merge('state'=>'READY_FOR_REVIEW')
       end
       por(tipo, novo, atributos, rel)
+      if tipo == 'reviewSubmissionItems'
+        @bd['appStoreVersions'][rel['v']]['attributes']['appStoreState'] = 'READY_FOR_REVIEW'
+        @bd['appInfos']['info-1']['attributes']['appStoreState'] = 'READY_FOR_REVIEW'
+      end
       responder(201, @bd[tipo][novo])
     when 'PATCH'
       if resto == 'relationships'
@@ -312,6 +316,82 @@ class AcoesDaVersaoTest < Minitest::Test
     rodar('enviar', confirmacao: 'ENVIAR 1.4.0 20270101.1')
     assert_equal 1, @loja.bd['reviewSubmissions'].size
     assert_equal 1, @loja.bd['reviewSubmissionItems'].size
+  end
+
+  CONFIRMA = 'ENVIAR 1.4.0 20270101.1'.freeze
+
+  def parar_no_ultimo_passo
+    montar
+    @loja.falhar = ->(metodo, caminho, _corpo = nil) { metodo == 'PATCH' && caminho.include?('reviewSubmissions') }
+    assert_raises(AppStoreConnect::Erro) { rodar('enviar', confirmacao: CONFIRMA) }
+    @loja.falhar = nil
+    assert_equal 'READY_FOR_REVIEW', versao_nova['attributes']['appStoreState']
+  end
+
+  def test_retomada_para_com_outra_coisa_no_rascunho_ou_outro_build
+    parar_no_ultimo_passo
+    n = @loja.escritas.size
+    assert_raises(AppStoreConnect::Erro) { rodar('enviar', confirmacao: CONFIRMA, numero: '20270101.2') }
+    sub = @loja.bd['reviewSubmissions'].keys.first
+    @loja.por('reviewSubmissionItems', 'intruso', {}, {'sub'=>sub, 'v'=>'v-ant'})
+    erro = assert_raises(AppStoreConnect::Erro) { rodar('enviar', confirmacao: CONFIRMA) }
+    assert_match(/rascunho/, erro.message)
+    @loja.bd['reviewSubmissionItems'].clear
+    assert_raises(AppStoreConnect::Erro) { rodar('enviar', confirmacao: CONFIRMA) }
+    assert_equal n, @loja.escritas.size
+  end
+
+  def test_no_rascunho_as_outras_acoes_nao_escrevem_e_conferir_ainda_confere
+    parar_no_ultimo_passo
+    n = @loja.escritas.size
+    %w[textos fotos revisao idade build].each { |a| assert_raises(AppStoreConnect::Erro, a) { rodar(a) } }
+    rodar('conferir', aplicar: false)
+    assert_includes @saida.string, 'Tudo bate com o pacote.'
+    assert_equal n, @loja.escritas.size
+  end
+
+  def test_foto_antiga_de_outro_tamanho_impede_o_envio_e_o_plano_mostra
+    montar
+    loc = @loja.bd['appStoreVersionLocalizations'].keys.first
+    @loja.por('appScreenshotSets', 'set-65', {'screenshotDisplayType'=>'APP_IPHONE_65'}, 'loc'=>loc)
+    @loja.por('appScreenshots', 'velha-65', {'fileName'=>'antiga65.png', 'assetDeliveryState'=>{'state'=>'COMPLETE'}}, 'set'=>'set-65')
+    rodar('fotos', aplicar: false)
+    assert_includes @saida.string, 'APP_IPHONE_65: antiga65.png'
+    n = @loja.escritas.size
+    assert_raises(AppStoreConnect::Erro) { rodar('enviar', confirmacao: CONFIRMA) }
+    assert_equal n, @loja.escritas.size
+  end
+
+  def test_anexo_antigo_que_nao_saiu_e_percebido_e_repetir_conserta
+    rodar('textos')
+    @loja.por('appStoreReviewDetails', 'det-novo', {'contactFirstName'=>'N', 'contactLastName'=>'S', 'contactPhone'=>'1', 'contactEmail'=>'c@example.invalid',
+      'demoAccountPassword'=>'424242'}, 'v'=>versao_nova['id'])
+    @loja.por('appStoreReviewAttachments', 'velho', {'fileName'=>'velho.pdf', 'sourceFileChecksum'=>'v', 'assetDeliveryState'=>{'state'=>'COMPLETE'}}, 'det'=>'det-novo')
+    @loja.falhar = ->(metodo, caminho, _corpo = nil) { metodo == 'DELETE' && caminho.include?('Attachments') }
+    assert_raises(AppStoreConnect::Erro) { rodar('revisao') }
+    @loja.falhar = nil
+    %w[build fotos idade].each { |a| rodar(a) }
+    assert_equal 2, @loja.bd['appStoreReviewAttachments'].size
+    assert_raises(AppStoreConnect::Erro) { rodar('enviar', confirmacao: CONFIRMA) }
+    rodar('revisao')
+    assert_equal ['anexo.pdf'], @loja.bd['appStoreReviewAttachments'].values.map { |a| a['attributes']['fileName'] }
+    rodar('enviar', confirmacao: CONFIRMA)
+  end
+
+  def test_enviar_mostra_a_conferencia_de_gente_no_plano
+    montar
+    rodar('enviar', aplicar: false)
+    assert_equal 3, @saida.string.scan('CONFIRA VOCÊ').size
+  end
+
+  def test_pacote_sem_anexo_ou_com_arquivo_faltando_e_recusado
+    escrever_pacote('anexo'=>nil)
+    assert_raises(AppStoreConnect::Erro) { AppStoreConnect::Pacote.new(@pasta, '1.4.0') }
+    %w[anexo.pdf 03.png].each do |nome|
+      escrever_pacote
+      File.delete(File.join(@pasta, nome))
+      assert_raises(AppStoreConnect::Erro, nome) { AppStoreConnect::Pacote.new(@pasta, '1.4.0') }
+    end
   end
 
   def test_idade_exige_confirmacao_e_grava_as_respostas_da_versao

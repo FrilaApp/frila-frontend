@@ -331,7 +331,11 @@ conteúdo. Com `aplicar`, grava, relê e confere. Repetir uma ação já feita n
 | `versao-fotos` | Troca as fotos de 6,9"; uma antiga só sai com uma nova já inteira |
 | `versao-revisao` | Notas, conta de demonstração e anexo. Contato e senha nunca vêm do pacote: já estão na versão ou são copiados da anterior |
 | `versao-idade` | Classificação de idade (exige `sem_referencias_alcool`). Use esta, não a `classificacao` |
-| `versao-enviar` | Confere tudo e pede a revisão; exige `confirmacao` = `ENVIAR <versão> <build>` |
+| `versao-enviar` | Confere tudo e pede a revisão; exige `confirmacao` = `ENVIAR <versão> <build>`. Se o último passo falhar, rodar de novo retoma |
+
+Antes de escrever a confirmação, rode `versao-enviar` sem `aplicar` e confira as linhas `CONFIRA VOCÊ`: o que o
+script não enxerga. Foto de outro tamanho de iPhone impede o envio; tire-a no portal. Com a versão já em
+"Ready for Review" (no rascunho de envio), as outras ações não gravam: para mudar algo, tire-a do envio no portal.
 
 Ordem: `textos`, `build`, `fotos`, `revisao`, `idade`, `conferir`, `enviar`. A privacidade do app (App Privacy)
 não tem API: se mudar, é no portal.

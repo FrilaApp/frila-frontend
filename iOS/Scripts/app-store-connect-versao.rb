@@ -28,10 +28,8 @@ module AppStoreConnect
       @fotos = nomes.map { |n| arquivo(n) }
       raise Erro, 'pacote.json: há fotos com conteúdo idêntico.' unless @fotos.map { |f| f[:md5] }.uniq.size == @fotos.size
       nome = @dados['anexo']
-      if nome
-        raise Erro, 'pacote.json: nome de anexo inválido.' unless nome.to_s.match?(/\A[A-Za-z0-9._-]+\.pdf\z/)
-        @anexo = arquivo(nome)
-      end
+      raise Erro, 'pacote.json: falta anexo (nome de um arquivo PDF do pacote).' unless nome.to_s.match?(/\A[A-Za-z0-9._-]+\.pdf\z/)
+      @anexo = arquivo(nome)
     rescue JSON::ParserError
       raise Erro, 'pacote.json não é JSON válido.'
     end
@@ -56,6 +54,14 @@ module AppStoreConnect
   class Job
     ACOES_DA_VERSAO = %w[versao-conferir versao-textos versao-build versao-fotos versao-revisao versao-idade versao-enviar].freeze
     ESTADOS_EDITAVEIS = %w[PREPARE_FOR_SUBMISSION DEVELOPER_REJECTED REJECTED METADATA_REJECTED].freeze
+    # "Ready for Review": a versão já está num envio em rascunho, ainda não enviado. Só conferir e pedir a revisão.
+    NO_RASCUNHO = 'READY_FOR_REVIEW'.freeze
+    # O que o script não enxerga. Aparece no plano do envio, antes de alguém escrever a confirmação.
+    CONFERENCIA_DE_GENTE = [
+      'o que as notas da revisão prometem está ligado no servidor para esta versão',
+      'Termos de Uso e Política publicados com o que a versão mostra',
+      'a frase das notas sobre as contas de demonstração continua verdadeira'
+    ].freeze
     IDIOMA = 'pt-BR'.freeze
     TELA = 'APP_IPHONE_67'.freeze
     CAMPOS_DA_VERSAO = %w[description whatsNew keywords promotionalText supportUrl marketingUrl].freeze
@@ -139,8 +145,8 @@ module AppStoreConnect
       todas.find { |l| l.dig('attributes', 'locale') == IDIOMA }
     end
 
-    def app_info_editavel
-      editaveis = infos.select { |i| ESTADOS_EDITAVEIS.include?(i.dig('attributes', 'appStoreState')) }
+    def app_info_editavel(estados = ESTADOS_EDITAVEIS)
+      editaveis = infos.select { |i| estados.include?(i.dig('attributes', 'appStoreState')) }
       raise Erro, "É preciso um único appInfo editável (há #{editaveis.size})." unless editaveis.size == 1
       editaveis.first
     end
@@ -221,11 +227,22 @@ module AppStoreConnect
       @log.info('Conferido pela API: build ligado.')
     end
 
+    def conjuntos(local) = @client.list("/v1/appStoreVersionLocalizations/#{id(local)}/appScreenshotSets")
+
     def conjunto_de_fotos(local)
-      todos = @client.list("/v1/appStoreVersionLocalizations/#{id(local)}/appScreenshotSets")
-      outros = todos.map { |s| s.dig('attributes', 'screenshotDisplayType') }.select { |t| t.to_s.start_with?('APP_IPHONE') && t != TELA }
-      @log.info("ATENÇÃO: há fotos de iPhone em outro tamanho (#{outros.join(', ')}); confira no portal.") unless outros.empty?
-      todos.find { |s| s.dig('attributes', 'screenshotDisplayType') == TELA }
+      conjuntos(local).find { |s| s.dig('attributes', 'screenshotDisplayType') == TELA }
+    end
+
+    # Foto de iPhone em outro tamanho é sempre antiga: o pacote só tem as de 6,9". O script não apaga.
+    def outros_tamanhos(local)
+      conjuntos(local).filter_map do |conjunto|
+        tipo = conjunto.dig('attributes', 'screenshotDisplayType').to_s
+        next unless tipo.start_with?('APP_IPHONE') && tipo != TELA
+        nomes = fotos_do_conjunto(conjunto).map { |f| f.dig('attributes', 'fileName') }
+        next if nomes.empty?
+        @log.info("DIFERE: fotos antigas em outro tamanho, tire no portal. #{tipo}: #{nomes.join(', ')}")
+        tipo
+      end
     end
 
     def fotos_do_conjunto(conjunto)
@@ -247,6 +264,7 @@ module AppStoreConnect
       local = localizacao(versao)
       raise Erro, 'A versão ainda não tem textos; rode versao-textos primeiro.' unless local
       conjunto = conjunto_de_fotos(local)
+      outros_tamanhos(local)
       atuais = fotos_do_conjunto(conjunto)
       atuais.each { |f| @log.info("Na loja: #{f.dig('attributes', 'fileName')}; #{f.dig('attributes', 'assetDeliveryState', 'state')}; md5 #{f.dig('attributes', 'sourceFileChecksum').to_s[0, 8]}") }
       return @log.info('OK: as fotos já são as do pacote, na ordem.') if fotos_certas?(atuais)
@@ -321,6 +339,14 @@ module AppStoreConnect
       det
     end
 
+    def nosso_anexo?(anexo) = anexo.dig('attributes', 'sourceFileChecksum') == @pacote.anexo[:md5] && inteira?(anexo)
+
+    # Tudo o que não é o anexo do pacote (um só) sobra.
+    def anexos_sobrando(lista)
+      nosso = lista.find { |a| nosso_anexo?(a) }
+      lista.reject { |a| a.equal?(nosso) }
+    end
+
     def versao_revisao
       versao = versao_editavel
       det = detalhe(versao)
@@ -340,8 +366,9 @@ module AppStoreConnect
       end
       lista = anexos(det)
       anexo = @pacote.anexo
-      tem_anexo = anexo && lista.any? { |a| a.dig('attributes', 'sourceFileChecksum') == anexo[:md5] && inteira?(a) }
-      @log.info("Anexos na loja: #{lista.size}; o do pacote #{tem_anexo ? 'já está' : anexo ? 'será enviado' : 'não existe'}")
+      tem_anexo = lista.any? { |a| nosso_anexo?(a) }
+      sobra = anexos_sobrando(lista).size
+      @log.info("Anexos na loja: #{lista.size}; o do pacote #{tem_anexo ? 'já está' : 'será enviado'}; a tirar depois: #{sobra}")
       return unless @aplicar
       # A senha nunca vem do pacote nem do disparo: ou já está na versão, ou é copiada da anterior.
       sem = (CAMPOS_DE_CONTATO + ['demoAccountPassword']).select { |c| atual[c].to_s.empty? && desejado[c].to_s.empty? }
@@ -352,17 +379,18 @@ module AppStoreConnect
       elsif !mudancas.empty?
         mudar('appStoreReviewDetails', id(det), mudancas)
       end
-      if anexo && !tem_anexo
-        lista.reject { |a| inteira?(a) }.select { |a| a.dig('attributes', 'fileName') == anexo[:nome] }.each { |a| apagar('appStoreReviewAttachments', a) }
+      unless tem_anexo
+        # Restos do nosso envio interrompido saem antes; o anexo antigo só depois de o novo estar inteiro.
+        restos, lista = lista.partition { |a| !inteira?(a) && a.dig('attributes', 'fileName') == anexo[:nome] }
+        restos.each { |a| apagar('appStoreReviewAttachments', a) }
         subir('appStoreReviewAttachments', anexo, 'appStoreReviewDetail'=>['appStoreReviewDetails', id(det)])
-        # O anexo antigo só sai depois de o novo estar inteiro.
-        lista.select { |a| inteira?(a) }.each { |a| apagar('appStoreReviewAttachments', a) }
       end
+      anexos_sobrando(anexos(det)).each { |a| apagar('appStoreReviewAttachments', a) }
       depois = detalhe(versao)
       segredar(depois)
       certo = depois && normal(depois.dig('attributes', 'notes')) == normal(@pacote['notas']) &&
         depois.dig('attributes', 'demoAccountRequired') == true && depois.dig('attributes', 'demoAccountName') == @pacote['demoUsuario'] &&
-        (!anexo || anexos(depois).any? { |a| a.dig('attributes', 'sourceFileChecksum') == anexo[:md5] && inteira?(a) })
+        anexos(depois).size == 1 && nosso_anexo?(anexos(depois).first)
       raise Erro, 'A releitura não confirmou as informações da revisão.' unless certo
       @log.info('Conferido pela API: notas, conta de demonstração e anexo.')
     end
@@ -396,18 +424,20 @@ module AppStoreConnect
       lista << 'copyright' unless versao.dig('attributes', 'copyright') == @pacote['copyright']
       local = localizacao(versao)
       CAMPOS_DA_VERSAO.each { |c| lista << c unless comparar(c, local&.dig('attributes', c), @pacote[c]) }
-      info = app_info_editavel
+      info = app_info_editavel(ESTADOS_EDITAVEIS + [NO_RASCUNHO])
       lista << 'subtitle' unless comparar('subtitle', info_localizacao(info)&.dig('attributes', 'subtitle'), @pacote['subtitle'])
       lista << 'fases de 7 dias' unless fases(versao)
       lista << 'fotos' unless local && fotos_certas?(fotos_do_conjunto(conjunto_de_fotos(local)))
+      lista << 'fotos de outro tamanho de iPhone' unless local.nil? || outros_tamanhos(local).empty?
       det = detalhe(versao)
       segredar(det)
       atual = det ? det.fetch('attributes') : {}
       lista << 'notas da revisão' unless comparar('notas da revisão', atual['notes'], @pacote['notas'])
       lista << 'conta de demonstração' unless atual['demoAccountRequired'] == true && atual['demoAccountName'] == @pacote['demoUsuario'] && !atual['demoAccountPassword'].to_s.empty?
       lista << 'contato da revisão' if CAMPOS_DE_CONTATO.any? { |c| atual[c].to_s.empty? }
-      anexo = @pacote.anexo
-      lista << 'anexo' if anexo && anexos(det).none? { |a| a.dig('attributes', 'sourceFileChecksum') == anexo[:md5] && inteira?(a) }
+      presentes = anexos(det)
+      lista << 'anexo' if presentes.none? { |a| nosso_anexo?(a) }
+      lista << 'anexo sobrando' unless anexos_sobrando(presentes).empty? || presentes.none? { |a| nosso_anexo?(a) }
       lista << 'classificação de idade' unless idade_difere(info).last.empty?
       lista << 'build' unless @numero_build.to_s != '' && build_da_versao(versao)&.dig('attributes', 'version') == @numero_build
       lista
@@ -417,7 +447,7 @@ module AppStoreConnect
       versao = versao_da_loja
       return @log.info("A versão #{@versao} ainda não existe na loja.") unless versao
       @log.info("Versão #{@versao}: estado=#{estado(versao)}; build=#{build_da_versao(versao)&.dig('attributes', 'version') || 'nenhum'}")
-      return unless ESTADOS_EDITAVEIS.include?(estado(versao))
+      return unless (ESTADOS_EDITAVEIS + [NO_RASCUNHO]).include?(estado(versao))
       falta = pendencias(versao)
       @log.info(falta.empty? ? 'Tudo bate com o pacote.' : "Não bate: #{falta.uniq.join(', ')}")
     end
@@ -436,18 +466,22 @@ module AppStoreConnect
       if %w[WAITING_FOR_REVIEW IN_REVIEW].include?(estado(versao))
         return @log.info("A versão #{@versao} já está em #{estado(versao)}; nada a enviar.")
       end
-      versao = versao_editavel
+      versao = versao_editavel unless estado(versao) == NO_RASCUNHO
+      retomada = estado(versao) == NO_RASCUNHO
       build_para_a_loja
       falta = pendencias(versao)
       raise Erro, "Não envio: não bate com o pacote: #{falta.uniq.join(', ')}." unless falta.empty?
       abertas = submissoes.reject { |s| %w[COMPLETE CANCELING].include?(s.dig('attributes', 'state')) }
-      ocupada = abertas.reject { |s| s.dig('attributes', 'state') == 'READY_FOR_REVIEW' }
+      ocupada = abertas.reject { |s| s.dig('attributes', 'state') == NO_RASCUNHO }
       raise Erro, "Há um envio em #{ocupada.map { |s| s.dig('attributes', 'state') }.join(', ')}; resolva antes." unless ocupada.empty?
       raise Erro, 'Há mais de um envio em rascunho; resolva no portal.' if abertas.size > 1
       submissao = abertas.first
       presentes = submissao ? itens(submissao) : []
       nossa = presentes.any? { |i| i.dig('relationships', 'appStoreVersion', 'data', 'id') == id(versao) }
       raise Erro, 'O envio em rascunho tem outros itens; resolva no portal.' if presentes.size > (nossa ? 1 : 0)
+      raise Erro, 'A versão está em "Ready for Review", mas não no rascunho de envio; resolva no portal.' if retomada && !nossa
+      CONFERENCIA_DE_GENTE.each { |item| @log.info("CONFIRA VOCÊ (o script não vê): #{item}") }
+      @log.info('Retomada: a versão já está no rascunho; só falta pedir a revisão.') if retomada
       @log.info("Plano: pedir a revisão da #{@versao}, build #{@numero_build}")
       return unless @aplicar
       esperado = "ENVIAR #{@versao} #{@numero_build}"
