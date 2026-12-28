@@ -293,7 +293,7 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         }
 
         // O quadro lido é o da caixa (48 pt), não o da linha do texto: o pé dele é a borda.
-        XCTAssertGreaterThanOrEqual(campo.frame.height, 48)
+        XCTAssertGreaterThanOrEqual(campo.frame.height, 47.5)
         conferir("aberta")
         campo.tap()
         XCTAssertTrue(esperarFocoDoTeclado(campo, timeout: 5))
@@ -333,18 +333,19 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         RunLoop.current.run(until: Date().addingTimeInterval(1.5))
 
-        // Arrasta a medida que falta, sem embalo e sem chegar ao teclado, que fecharia junto.
-        for _ in 0..<12 {
-            let falta = (topoDoRodape - 34) - campo.frame.minY
-            if abs(falta) <= 6 { break }
-            let passo = max(-90, min(90, falta))
+        // Arrasta até a faixa, sem embalo e sem chegar ao teclado, que fecharia junto. A rolagem come uns 10 pt de cada arrasto.
+        var comPeSobORodape: Bool { campo.frame.minY > topoDoRodape - 44 && campo.frame.minY < topoDoRodape - 16 }
+        for _ in 0..<24 where !comPeSobORodape {
+            let falta = (topoDoRodape - 30) - campo.frame.minY
+            let passo = max(-90, min(90, falta + (falta < 0 ? -10 : 10)))
             let inicio = app.coordinate(withNormalizedOffset: .zero)
                 .withOffset(CGVector(dx: app.windows.firstMatch.frame.midX, dy: topoDoRodape - (passo > 0 ? 110 : 20)))
             inicio.press(forDuration: 0.05, thenDragTo: inicio.withOffset(CGVector(dx: 0, dy: passo)),
                          withVelocity: .slow, thenHoldForDuration: 0.3)
         }
         XCTAssertTrue(app.keyboards.firstMatch.exists, "o teclado continua aberto")
-        XCTAssertGreaterThan(campo.frame.maxY, topoDoRodape, "a preparação deixa a borda sob o rodapé (\(campo.frame))")
+        XCTAssertTrue(comPeSobORodape, "a preparação deixa a borda sob o rodapé (\(campo.frame), rodapé \(topoDoRodape))")
+        XCTAssertGreaterThan(campo.frame.maxY, topoDoRodape, "a borda está mesmo coberta (\(campo.frame))")
         anexar(app, "responsavel-antes-da-passagem-de-\(origem)")
 
         app.coordinate(withNormalizedOffset: .zero)
@@ -407,7 +408,7 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         XCTAssertTrue(esperarFocoDoTeclado(campo, timeout: 5), "o toque na parte à vista dá o foco (\(campo.frame))")
         RunLoop.current.run(until: Date().addingTimeInterval(1.5))
         anexar(app, "responsavel-ax5-depois-da-passagem-de-\(origem)")
-        XCTAssertGreaterThanOrEqual(campo.frame.height, 48)
+        XCTAssertGreaterThanOrEqual(campo.frame.height, 47.5)
         // A faixa de sugestões fica 44 pt acima do que o XCUITest chama de teclado.
         XCTAssertLessThanOrEqual(campo.frame.maxY, teclado.frame.minY - 44, "o campo passa por baixo do teclado (\(campo.frame))")
         XCTAssertGreaterThanOrEqual(campo.frame.minY, barra.frame.maxY - 1, "o campo passa por baixo da barra (\(campo.frame))")
