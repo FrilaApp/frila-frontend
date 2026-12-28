@@ -15548,17 +15548,6 @@
         }
       }
     },
-    "Ver no Mapas": {
-      "extractionState": "stale",
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ver no Mapas"
-          }
-        }
-      }
-    },
     "Ver outras vagas perto de você": {
       "extractionState": "stale",
       "localizations": {

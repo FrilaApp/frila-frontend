@@ -250,6 +250,47 @@ final class PresencaUITests: XCTestCase {
         }
     }
 
+    /// Num aparelho pequeno a confirmação e o botão não cabem juntos com a letra no máximo: o botão inteiro vem primeiro.
+    func testEmAX5DepoisDoCheckinOBotaoDeCheckoutApareceInteiroSemRolar() {
+        let app = abrirMeuTurno(localizacao: "perto", argumentos: [Self.jaComecou, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        fazerCheckinComPermissao(app)
+
+        let checkout = app.buttons["fazer-checkout"]
+        XCTAssertTrue(checkout.waitForExistence(timeout: Espera.aparecer))
+        // Folga para a rolagem que acompanha o fim da explicação terminar.
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+
+        let topo = app.navigationBars.firstMatch.frame.maxY
+        let base = app.tabBars.firstMatch.frame.minY
+        let quadro = checkout.frame
+        XCTAssertTrue(checkout.isHittable)
+        XCTAssertGreaterThanOrEqual(quadro.minY, topo - 1, "o botão não pode ficar acima da barra de navegação (\(quadro))")
+        XCTAssertLessThanOrEqual(quadro.maxY, base + 1, "o botão não pode ficar sob a barra de abas (\(quadro))")
+        let confirmacao = app.descendants(matching: .any)["checkin-situacao"]
+        print("MEDIDA checkout: area=\(topo)..\(base) confirmacao=\(confirmacao.frame.minY)..\(confirmacao.frame.maxY) botao=\(quadro.minY)..\(quadro.maxY)")
+        salvarAnexo(app, "checkout-depois-do-checkin-ax5")
+    }
+
+    func testAbrirNoMapaDoTurnoConfirmadoAbreOMapas() {
+        let app = abrirMeuTurno(localizacao: "perto")
+        let botao = app.buttons["botao-abrir-no-mapa"]
+        XCTAssertTrue(botao.waitForExistence(timeout: Espera.aparecer))
+        for _ in 0..<8 where !(botao.isHittable && botao.frame.maxY <= app.tabBars.firstMatch.frame.minY) { app.swipeUp(velocity: .slow) }
+        salvarAnexo(app, "abrir-no-mapa-turno-confirmado")
+        let mapas = XCUIApplication(bundleIdentifier: "com.apple.Maps")
+        mapas.terminate()
+        botao.tap()
+        XCTAssertTrue(mapas.wait(for: .runningForeground, timeout: 15), "o toque abre o Mapas")
+        mapas.terminate()
+    }
+
+    private func salvarAnexo(_ app: XCUIApplication, _ nome: String) {
+        let anexo = XCTAttachment(screenshot: app.screenshot())
+        anexo.name = nome
+        anexo.lifetime = .keepAlways
+        add(anexo)
+    }
+
     private func salvarCaptura(_ screenshot: XCUIScreenshot, nome: String) {
         let anexo = XCTAttachment(screenshot: screenshot)
         anexo.name = nome
