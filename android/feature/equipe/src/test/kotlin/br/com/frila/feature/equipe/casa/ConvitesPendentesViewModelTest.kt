@@ -8,6 +8,7 @@ import br.com.frila.core.rede.ConviteMembroDto
 import br.com.frila.core.rede.ConvitePendenteDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.MembroRemovidoDto
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -37,7 +38,11 @@ class ConvitesPendentesViewModelTest {
         var leiturasDeMembros = 0
         val cancelados = mutableListOf<String>()
 
-        fun viewModel(ligado: Boolean = true, papel: PapelMembro = PapelMembro.ADMINISTRADOR) = EquipeDaCasaViewModel(
+        fun viewModel(
+            ligado: Boolean = true,
+            papel: PapelMembro = PapelMembro.ADMINISTRADOR,
+            listar: (suspend () -> List<ConvitePendenteDto>)? = null,
+        ) = EquipeDaCasaViewModel(
             estabelecimentoId = casa,
             papel = papel,
             listar = { leiturasDeMembros++; emptyList() },
@@ -53,7 +58,7 @@ class ConvitesPendentesViewModelTest {
             listarConvites = {
                 leituras++
                 falhaDaLista?.let { throw it }
-                pendentes
+                listar?.invoke() ?: pendentes
             },
             cancelarConvite = { id ->
                 cancelados += id
@@ -113,7 +118,7 @@ class ConvitesPendentesViewModelTest {
     }
 
     @Test
-    fun `a releitura que falha nao apaga a lista`() = runBlocking {
+    fun `a releitura que falha nao apaga a lista, mas a da como desatualizada`() = runBlocking {
         val servidor = Servidor()
         val vm = pronto(servidor)
         servidor.falhaDaLista = semResposta
@@ -121,6 +126,36 @@ class ConvitesPendentesViewModelTest {
         vm.carregarConvites().join()
 
         assertEquals(listOf("conv-a", "conv-b"), vm.pendentes())
+        assertEquals(true, vm.lista().desatualizada)
+    }
+
+    @Test
+    fun `primeiro convite com a releitura falhando nao passa por lista vazia atual`() = runBlocking {
+        val servidor = Servidor().apply { pendentes = emptyList() }
+        val vm = pronto(servidor)
+        servidor.falhaDaLista = semResposta
+
+        vm.convidarAlguem()
+
+        assertNotNull(vm.estado.value.convite)
+        assertEquals(true, vm.lista().desatualizada)
+    }
+
+    @Test
+    fun `a resposta velha que chega depois da nova nao vale, com sucesso ou com falha`() = runBlocking {
+        listOf(Result.success(listOf(a)), Result.failure(semResposta)).forEach { velha ->
+            val presa = CompletableDeferred<List<ConvitePendenteDto>>()
+            var pedidos = 0
+            val vm = Servidor().viewModel(listar = { if (pedidos++ == 0) presa.await() else listOf(b) })
+            val primeira = vm.carregarConvites()
+            vm.carregarConvites().join()
+
+            velha.fold(presa::complete, presa::completeExceptionally)
+            primeira.join()
+
+            assertEquals(listOf("conv-b"), vm.pendentes(), "resposta velha: $velha")
+            assertEquals(false, vm.lista().desatualizada, "resposta velha: $velha")
+        }
     }
 
     @Test

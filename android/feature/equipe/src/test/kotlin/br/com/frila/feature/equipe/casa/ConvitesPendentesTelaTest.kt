@@ -89,6 +89,14 @@ class ConvitesPendentesTelaTest {
     }
 
     @Test
+    fun `lista vazia e desatualizada nao afirma que nao ha convites`() {
+        montar(estado(ConvitesDaEquipe.Conteudo(emptyList(), desatualizada = true)))
+
+        rule.onNodeWithText(TextosEquipeDaCasa.CONVITES_DESATUALIZADOS).performScrollTo().assertIsDisplayed()
+        assertEquals(0, conta(TextosEquipeDaCasa.SEM_CONVITES))
+    }
+
+    @Test
     fun `sem convites, diz que nao ha`() {
         montar(estado(ConvitesDaEquipe.Conteudo(emptyList())))
 

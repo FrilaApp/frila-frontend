@@ -67,7 +67,7 @@ data class ConvitePendente(val conviteId: String, val email: String, val papel: 
 /** Os convites pendentes na tela. [Oculto]: a tela não muda (recurso desligado, servidor sem a função, quem não administra). */
 sealed interface ConvitesDaEquipe {
     data object Oculto : ConvitesDaEquipe
-    /** [desatualizada]: saiu um cancelamento sem sucesso confirmado e a lista não foi relida depois; ela pode não valer mais. */
+    /** [desatualizada]: a última releitura falhou, ou saiu um cancelamento sem sucesso confirmado; a lista pode não valer mais. */
     data class Conteudo(val convites: List<ConvitePendente>, val desatualizada: Boolean = false) : ConvitesDaEquipe
     data class Erro(val mensagem: String) : ConvitesDaEquipe
 }
@@ -168,8 +168,8 @@ class EquipeDaCasaViewModel(
                         minha != geracaoDosConvites || !atual.podeGerenciar -> atual
                         daApi?.ehRecusaDeAdministrador == true -> atual.semAcessoDeAdministrador()
                         daApi?.semAFuncaoDeConvites == true -> atual.copy(convites = ConvitesDaEquipe.Oculto)
-                        // Com a lista na tela, a falha da releitura não a apaga.
-                        atual.convites is ConvitesDaEquipe.Conteudo -> atual
+                        // Com a lista na tela, a falha da releitura não a apaga, mas ela deixa de valer como atual.
+                        atual.convites is ConvitesDaEquipe.Conteudo -> atual.copy(convites = atual.convites.copy(desatualizada = true))
                         else -> atual.copy(convites = ConvitesDaEquipe.Erro(TextosEquipeDaCasa.ERRO_DOS_CONVITES))
                     }
                 }

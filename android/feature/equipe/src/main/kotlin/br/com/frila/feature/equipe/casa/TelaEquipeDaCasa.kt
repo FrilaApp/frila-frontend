@@ -250,7 +250,7 @@ private fun BlocoDosPendentes(estado: EstadoEquipeDaCasa, acoes: AcoesEquipeDaCa
                     AvisoFrila(tom = TomAviso.ALERTA, mensagem = TextosEquipeDaCasa.CONVITES_DESATUALIZADOS)
                     BotaoSecundario(TextosEquipeDaCasa.TENTAR_NOVAMENTE, acoes.aoRelerConvites, Modifier.fillMaxWidth())
                 }
-                if (convites.convites.isEmpty()) {
+                if (convites.convites.isEmpty() && !convites.desatualizada) {
                 Text(text = TextosEquipeDaCasa.SEM_CONVITES, style = FrilaTipo.corpo, color = cores.tintaSuave)
             } else {
                 convites.convites.forEach { convite ->
