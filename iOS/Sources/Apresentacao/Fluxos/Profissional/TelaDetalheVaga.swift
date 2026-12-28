@@ -334,7 +334,8 @@ public struct TelaDetalheVaga<Acao: View>: View {
                 FrilaContagemTurno(inicio: vaga.periodo.inicio, fim: vaga.periodo.fim)
             }
             VStack(alignment: .leading, spacing: FrilaEspaco.item) {
-                if !DadoRemovido.foiRemovido(vaga.local) {
+                // Com o endereço escondido o ponto é o centro da região: nem pino, nem rota.
+                if !DadoRemovido.foiRemovido(vaga.local), !vaga.enderecoEscondido {
                     FrilaMapaComAcao(
                         ponto: CLLocationCoordinate2D(latitude: vaga.ponto.latitude, longitude: vaga.ponto.longitude),
                         abrirMapa: { abrirNoMapa(vaga) }
@@ -348,7 +349,9 @@ public struct TelaDetalheVaga<Acao: View>: View {
                                 .foregroundStyle(FrilaCor.textoSecundario)
                         }
                         if let km = vaga.distanciaKm {
-                            Text(verbatim: TextosDoProfissional.Detalhe.distanciaPontoBase(formatador.distancia(km)))
+                            Text(verbatim: vaga.enderecoEscondido
+                                 ? TextosDoProfissional.Detalhe.ateOCentroDaRegiao(formatador.distancia(km))
+                                 : TextosDoProfissional.Detalhe.distanciaPontoBase(formatador.distancia(km)))
                                 .foregroundStyle(FrilaCor.textoSecundario)
                         }
                     }

@@ -516,11 +516,9 @@ def conferir_dtos(
     EXCECOES_OPCIONAIS_DOCUMENTADAS = {
         "Vaga": {
             "distancia_faixa": "Distância em faixa (até 0.2.142); pendente de adoção no app iOS.",
-            "endereco_liberado": "Endereço liberado só a quem pode ver (até 0.2.142); pendente de adoção no app iOS.",
         },
         "VagaNaLista": {
             "distancia_faixa": "Distância em faixa (até 0.2.142); pendente de adoção no app iOS.",
-            "endereco_liberado": "Endereço liberado só a quem pode ver (até 0.2.142); pendente de adoção no app iOS.",
         },
         "VagaNoPainel": {
             "busca_encerrada_em": "Parar de procurar (0.2.138); pendente de adoção no app iOS.",

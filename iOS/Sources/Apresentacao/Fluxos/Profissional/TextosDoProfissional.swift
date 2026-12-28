@@ -111,6 +111,10 @@ enum TextosDoProfissional {
         static func distanciaPontoBase(_ distancia: String) -> String {
             String(localized: "a \(distancia) do seu ponto base", bundle: bundleApresentacao)
         }
+        /// A mesma frase do Android e da web: com o endereço escondido, a casa pode estar mais longe que isso.
+        static func ateOCentroDaRegiao(_ distancia: String) -> String {
+            String(localized: "até \(distancia) do centro da região", bundle: bundleApresentacao)
+        }
         static let abrirNoMapa = String(localized: "Abrir no mapa", bundle: bundleApresentacao)
         static let incluso = String(localized: "O que está incluso", bundle: bundleApresentacao)
         static let refeicao = String(localized: "Refeição", bundle: bundleApresentacao)

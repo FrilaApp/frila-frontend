@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "até %@ do centro da região" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "até %@ do centro da região"
+          }
+        }
+      }
+    },
     "Informado após a confirmação" : {
       "extractionState" : "manual",
       "localizations" : {

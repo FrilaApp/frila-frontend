@@ -295,6 +295,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// (`true`) ou aceita (`false`). Em `perdida`, o primeiro já foi aceito e a resposta se perdeu; o reenvio é recusado.
     private let saidaNaFilaRecusada: Bool?
     private let respostaDaSaidaPerdida: Bool
+    /// `-FRILA_ENDERECO_ESCONDIDO`: as casas são sem CNPJ, e quem não tem o turno vê como o contrato 0.2.131 manda.
+    private let enderecoEscondido: Bool
     private var saidaJaFicouSemRede = false
     private let relogio: any Relogio
     private let envelopes: [String: EnvelopeErroAPI]
@@ -503,8 +505,10 @@ public actor ApiClienteEmMemoria: ApiCliente {
         cancelamentoSemResposta: Bool = false,
         atrasoDaResposta: Duration? = nil,
         saidaNaFilaRecusada: Bool? = nil,
-        respostaDaSaidaPerdida: Bool = false
+        respostaDaSaidaPerdida: Bool = false,
+        enderecoEscondido: Bool = false
     ) {
+        self.enderecoEscondido = enderecoEscondido
         self.saidaNaFilaRecusada = saidaNaFilaRecusada
         self.respostaDaSaidaPerdida = respostaDaSaidaPerdida
         self.atrasoDaResposta = atrasoDaResposta
@@ -1065,7 +1069,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 cancelarConvite: argumentos.contains("-FRILA_CANCELAR_CONVITE"),
                 cancelamentoSemResposta: argumentos.contains("-FRILA_CANCELAMENTO_SEM_RESPOSTA"),
                 saidaNaFilaRecusada: saidaNaFila,
-                respostaDaSaidaPerdida: pedidoDaSaida == "perdida"
+                respostaDaSaidaPerdida: pedidoDaSaida == "perdida",
+                enderecoEscondido: argumentos.contains("-FRILA_ENDERECO_ESCONDIDO")
             )
         }
         let cenariosSemSessao: Set<Cenario> = [.primeiroAcesso, .entrada, .menorDeIdade, .codigoErrado, .codigoExpirado]
@@ -1092,7 +1097,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
             atrasoDaResposta: argumentos.contains("-FRILA_RESPOSTA_DE_CHAMADA_MUITO_LENTA") ? .seconds(15)
                 : argumentos.contains("-FRILA_RESPOSTA_DE_CHAMADA_LENTA") ? .seconds(5) : nil,
             saidaNaFilaRecusada: saidaNaFila,
-            respostaDaSaidaPerdida: pedidoDaSaida == "perdida"
+            respostaDaSaidaPerdida: pedidoDaSaida == "perdida",
+            enderecoEscondido: argumentos.contains("-FRILA_ENDERECO_ESCONDIDO")
         )
     }
     #endif
@@ -2490,11 +2496,14 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 return true
             }
             .map { vaga in
-                let distancia = referencia.map { vaga.ponto.distancia(emMetrosDe: $0) / 1_000 } ?? 0
+                let vista = comoQuemNaoConfirmou(vaga)
+                let distancia = vista.enderecoEscondido ? vista.distanciaKm ?? 0
+                    : referencia.map { vaga.ponto.distancia(emMetrosDe: $0) / 1_000 } ?? 0
                 return VagaNaLista(
                     id: vaga.id, funcao: vaga.funcao, estabelecimento: vaga.estabelecimento, periodo: vaga.periodo,
-                    local: vaga.local, regiaoAdministrativa: vaga.regiaoAdministrativa, distanciaKm: distancia,
-                    valor: vaga.valor, posicoesAbertas: vaga.posicoesAbertas, inclusos: vaga.inclusos, modo: vaga.modo
+                    local: vista.local, regiaoAdministrativa: vaga.regiaoAdministrativa, distanciaKm: distancia,
+                    valor: vaga.valor, posicoesAbertas: vaga.posicoesAbertas, inclusos: vaga.inclusos, modo: vaga.modo,
+                    enderecoLiberado: vista.enderecoLiberado
                 )
             }
             .filter { vaga in filtro.distanciaMaximaKm.map { vaga.distanciaKm <= $0 } ?? true }
@@ -2521,8 +2530,22 @@ public actor ApiClienteEmMemoria: ApiCliente {
         if cenario == .vagaFechouDepoisDaLista { return Self.copia(vaga, posicoesAbertas: 0, estado: .encerrada) }
         // Contrato 0.2.19: depois do início o detalhe continua respondendo, com o estado real e sem
         // nada para pegar. Não vira 404, para o toque numa notificação antiga abrir a vaga.
-        guard vaga.periodo.inicio > relogio.agora else { return Self.copia(vaga, posicoesAbertas: 0) }
-        return vaga
+        guard vaga.periodo.inicio > relogio.agora else { return Self.copia(comoQuemNaoConfirmou(vaga), posicoesAbertas: 0) }
+        return comoQuemNaoConfirmou(vaga)
+    }
+
+    private func comoQuemNaoConfirmou(_ vaga: Vaga) -> Vaga {
+        guard enderecoEscondido, !turnos.contains(where: { $0.vaga.id == vaga.id && $0.estado != .cancelada }),
+              let centro = try? Coordenada(latitude: -15.7942, longitude: -47.8822) else { return vaga }
+        return Vaga(
+            id: vaga.id, estabelecimento: vaga.estabelecimento, funcao: vaga.funcao, periodo: vaga.periodo,
+            local: "Endereço após a confirmação", regiaoAdministrativa: vaga.regiaoAdministrativa, ponto: centro,
+            distanciaKm: 10, valor: vaga.valor, posicoes: vaga.posicoes, posicoesAbertas: vaga.posicoesAbertas,
+            inclusos: vaga.inclusos, responsavelLocal: "Informado após a confirmação", traje: vaga.traje,
+            participaRateio: vaga.participaRateio, observacoes: vaga.observacoes, modo: vaga.modo, estado: vaga.estado,
+            oculta: vaga.oculta, publicadoEm: vaga.publicadoEm, origem: vaga.origem, vagaOrigemId: vaga.vagaOrigemId,
+            enderecoLiberado: false
+        )
     }
 
     public func candidatar(vagaID: UUID) async throws -> ResultadoCandidatura {
@@ -4084,7 +4107,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
             valor: vaga.valor, posicoes: posicoes ?? vaga.posicoes, posicoesAbertas: posicoesAbertas ?? vaga.posicoesAbertas,
             inclusos: vaga.inclusos, responsavelLocal: vaga.responsavelLocal, traje: vaga.traje,
             participaRateio: vaga.participaRateio, observacoes: vaga.observacoes, modo: modo ?? vaga.modo,
-            estado: estado ?? vaga.estado, oculta: oculta ?? vaga.oculta, publicadoEm: publicadoEm ?? vaga.publicadoEm, origem: vaga.origem, vagaOrigemId: vaga.vagaOrigemId
+            estado: estado ?? vaga.estado, oculta: oculta ?? vaga.oculta, publicadoEm: publicadoEm ?? vaga.publicadoEm, origem: vaga.origem, vagaOrigemId: vaga.vagaOrigemId,
+            enderecoLiberado: vaga.enderecoLiberado
         )
     }
 

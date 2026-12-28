@@ -903,6 +903,7 @@ enum ContratoAPI {
         let estado: EstadoVaga
         let oculta: Bool
         let publicadoEm: Date
+        let enderecoLiberado: Bool?
 
         enum CodingKeys: String, CodingKey {
             case origem
@@ -917,6 +918,7 @@ enum ContratoAPI {
             case responsavelLocal = "responsavel_local"
             case participaRateio = "participa_rateio"
             case publicadoEm = "publicado_em"
+            case enderecoLiberado = "endereco_liberado"
         }
 
         func dominio() throws -> Vaga {
@@ -940,7 +942,7 @@ enum ContratoAPI {
                 modo: modo,
                 estado: estado,
                 oculta: oculta,
-                publicadoEm: publicadoEm, origem: origem, vagaOrigemId: vagaOrigemId
+                publicadoEm: publicadoEm, origem: origem, vagaOrigemId: vagaOrigemId, enderecoLiberado: enderecoLiberado
             )
         }
     }
@@ -958,6 +960,7 @@ enum ContratoAPI {
         let posicoesAbertas: Int
         let inclusos: InclusosDTO
         let modo: ModoPreenchimento
+        let enderecoLiberado: Bool?
 
         enum CodingKeys: String, CodingKey {
             case id, funcao, estabelecimento, local, inclusos, modo
@@ -967,6 +970,7 @@ enum ContratoAPI {
             case distanciaKm = "distancia_km"
             case valorCentavos = "valor_centavos"
             case posicoesAbertas = "posicoes_abertas"
+            case enderecoLiberado = "endereco_liberado"
         }
 
         func dominio() throws -> VagaNaLista {
@@ -981,7 +985,8 @@ enum ContratoAPI {
                 valor: ContratoAPI.dinheiro(valorCentavos, campo: "valor_centavos"),
                 posicoesAbertas: posicoesAbertas,
                 inclusos: inclusos.dominio(),
-                modo: modo
+                modo: modo,
+                enderecoLiberado: enderecoLiberado
             )
         }
     }

@@ -649,6 +649,10 @@ public struct Vaga: Codable, Hashable, Identifiable, Sendable {
     /// A moderação da Equipe Frila ocultou a vaga (contrato 0.2.23). Só chega verdadeiro a quem ocupa
     /// posição ou tem candidatura nela; o `estado` continua o do ciclo de vida.
     public let oculta: Bool
+    /// Contrato 0.2.131: `false` quando a casa não tem CNPJ e quem lê não tem o turno confirmado. Aí `local` é um
+    /// texto no lugar do endereço, `ponto` é o centro da região e a distância é até o centro da região. Ausente vale liberado.
+    public let enderecoLiberado: Bool?
+    public var enderecoEscondido: Bool { enderecoLiberado == false }
     public let publicadoEm: Date
 
     public init(
@@ -672,8 +676,9 @@ public struct Vaga: Codable, Hashable, Identifiable, Sendable {
         estado: EstadoVaga,
         oculta: Bool = false,
         publicadoEm: Date,
-        origem: OrigemVaga? = nil, vagaOrigemId: UUID? = nil
+        origem: OrigemVaga? = nil, vagaOrigemId: UUID? = nil, enderecoLiberado: Bool? = nil
     ) {
+        self.enderecoLiberado = enderecoLiberado
         self.origem = origem
         self.vagaOrigemId = vagaOrigemId
         self.id = id
@@ -741,6 +746,10 @@ public struct VagaNaLista: Codable, Hashable, Identifiable, Sendable {
     public let valor: Dinheiro
     public let posicoesAbertas: Int
     public let inclusos: Inclusos
+    /// Contrato 0.2.131: `false` quando a casa não tem CNPJ e quem lê não tem o turno confirmado. Aí `local` é um
+    /// texto no lugar do endereço, e a distância é até o centro da região. Ausente vale liberado.
+    public let enderecoLiberado: Bool?
+    public var enderecoEscondido: Bool { enderecoLiberado == false }
     public let modo: ModoPreenchimento
 
     public init(
@@ -754,8 +763,10 @@ public struct VagaNaLista: Codable, Hashable, Identifiable, Sendable {
         valor: Dinheiro,
         posicoesAbertas: Int,
         inclusos: Inclusos,
-        modo: ModoPreenchimento
+        modo: ModoPreenchimento,
+        enderecoLiberado: Bool? = nil
     ) {
+        self.enderecoLiberado = enderecoLiberado
         self.id = id
         self.funcao = funcao
         self.estabelecimento = estabelecimento

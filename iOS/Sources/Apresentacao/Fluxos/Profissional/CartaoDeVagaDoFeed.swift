@@ -110,7 +110,9 @@ struct CartaoDeVagaDoFeed: View {
     private var localizacao: String {
         let regiao = vaga.regiaoAdministrativa.trimmingCharacters(in: .whitespacesAndNewlines)
         let lugar = regiao.isEmpty ? DadoRemovido.endereco(vaga.local) : regiao
-        return "\(formatador.distancia(vaga.distanciaKm)), \(lugar)"
+        let km = formatador.distancia(vaga.distanciaKm)
+        let distancia = vaga.enderecoEscondido ? TextosDoProfissional.Detalhe.ateOCentroDaRegiao(km) : km
+        return "\(distancia), \(lugar)"
     }
 
     // MARK: Compensa?
