@@ -260,4 +260,79 @@ final class PresencaUITests: XCTestCase {
         try? FileManager.default.createDirectory(atPath: pasta, withIntermediateDirectories: true)
         try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: "\(pasta)/\(nome)"))
     }
+
+    // MARK: Saída na fila (sem internet)
+
+    func testSaidaNaFilaNaoConcluiOTurnoEARecusaTardiaEExplicada() { conferirSaidaRecusada([]) }
+
+    func testSaidaNaFilaNaoConcluiOTurnoEARecusaTardiaEExplicadaEmAX5() {
+        conferirSaidaRecusada(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+    }
+
+    func testSaidaNaFilaSoConcluiOTurnoQuandoOServidorAceita() { conferirSaidaAceita([]) }
+
+    func testSaidaNaFilaSoConcluiOTurnoQuandoOServidorAceitaEmAX5() {
+        conferirSaidaAceita(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+    }
+
+    /// Aceita com a resposta perdida e reenviada tarde: o turno lido já traz a saída, e a recusa não aparece.
+    func testSaidaAceitaComRespostaPerdidaNaoMostraRecusa() {
+        let app = sairSemRede("perdida", [])
+        sairEVoltar(app)
+
+        let concluido = expectation(for: NSPredicate(format: "label == 'Concluído'"), evaluatedWith: selo(app))
+        wait(for: [concluido], timeout: Espera.aparecer)
+        XCTAssertFalse(app.descendants(matching: .any)["aviso-acao-recusada-checkout"].firstMatch
+            .waitForExistence(timeout: 3), "a tela não diz que o check-out não foi registrado")
+    }
+
+    /// Faz o check-in, marca a saída sem rede e confere que o turno ainda não é "Concluído".
+    private func sairSemRede(_ destino: String, _ argumentos: [String]) -> XCUIApplication {
+        let app = abrirMeuTurno(localizacao: "perto", argumentos: [Self.jaComecou, "-FRILA_CACHE_VAZIO_UI_TEST",
+                                                                  "-FRILA_SAIDA_NA_FILA", destino] + argumentos)
+        fazerCheckinComPermissao(app)
+        confirmarCheckout(app)
+        let saida = app.descendants(matching: .any)["checkout-situacao"]
+        XCTAssertTrue(saida.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertTrue(saida.label.contains("guardado neste aparelho"), saida.label)
+        XCTAssertNotEqual(selo(app).label, "Concluído", "a saída ainda não chegou ao servidor")
+        return app
+    }
+
+    private func selo(_ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)["selo-do-turno"].firstMatch
+    }
+
+    /// Sai para a tela de início e volta: é quando a conexão volta e a fila sai.
+    private func sairEVoltar(_ app: XCUIApplication) {
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 1.5)
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15))
+    }
+
+    private func conferirSaidaRecusada(_ argumentos: [String]) {
+        let app = sairSemRede("recusa", argumentos)
+        sairEVoltar(app)
+
+        let recusa = app.descendants(matching: .any)["aviso-acao-recusada-checkout"].firstMatch
+        XCTAssertTrue(recusa.waitForExistence(timeout: Espera.aparecer), "a recusa aparece com a tela aberta")
+        XCTAssertNotEqual(selo(app).label, "Concluído")
+
+        // Ao reabrir o turno, a explicação continua lá.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        tocar(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'meu-turno-'")).firstMatch)
+        XCTAssertTrue(recusa.waitForExistence(timeout: Espera.aparecer), "a recusa continua ao reabrir")
+        XCTAssertNotEqual(selo(app).label, "Concluído")
+    }
+
+    private func conferirSaidaAceita(_ argumentos: [String]) {
+        let app = sairSemRede("aceita", argumentos)
+        sairEVoltar(app)
+
+        let concluido = expectation(for: NSPredicate(format: "label == 'Concluído'"), evaluatedWith: selo(app))
+        wait(for: [concluido], timeout: Espera.aparecer)
+        let saida = app.descendants(matching: .any)["checkout-situacao"]
+        XCTAssertTrue(saida.label.contains("Check-out registrado"), saida.label)
+    }
 }

@@ -723,6 +723,80 @@ struct AtualizarMeuTurnoTests {
         }
     }
 
+    /// O turno com a fila de verdade, como a tela o monta.
+    private func comFila(_ aberto: Turno, api: any ApiCliente, fila: ArmazenamentoSwiftData) -> (MeuTurnoViewModel, PresencaDoTurnoViewModel) {
+        let presenca = presenca(aberto, api: api, fila: fila)
+        let vm = MeuTurnoViewModel(
+            turno: aberto, api: api, contaID: UUID(), fila: fila, armazenamentoAvaliacoes: ArmazenamentoAvaliacoesEmMemoria(),
+            relogio: RelogioSimulado(agora), presenca: presenca
+        )
+        return (vm, presenca)
+    }
+
+    private func naFila(_ tipo: TipoAcaoPendente, de turno: Turno) async throws -> (ArmazenamentoSwiftData, AcaoPendente) {
+        let fila = ArmazenamentoSwiftData(modelContainer: try PersistenciaFrila.criarContainer(emMemoria: true))
+        let acao = AcaoPendente(tipo: tipo, turnoID: turno.id, instanteDoToque: agora.addingTimeInterval(-30), chave: UUID(), distanciaMetros: 20)
+        try await fila.enfileirar(acao)
+        return (fila, acao)
+    }
+
+    @Test("Aceito com a resposta perdida: a recusa do reenvio não aparece quando o turno lido já traz o registro",
+          arguments: [TipoAcaoPendente.checkin, .checkout])
+    func recusaDoQueOTurnoJaTraz(tipo: TipoAcaoPendente) async throws {
+        let lido = try turno(verificacao: .verificado, comCheckout: true)
+        let (fila, acao) = try await naFila(tipo, de: lido)
+        try await fila.recusar(acao, codigo: .foraDaJanela)
+        let (vm, _) = comFila(lido, api: ApiClienteDuble(), fila: fila)
+
+        await vm.carregarRecusasDaFila()
+
+        #expect(vm.recusasDaFila.isEmpty)
+        #expect(try await fila.recusadas().isEmpty)
+    }
+
+    @Test("Com a tela aberta, a leitura que traz a saída também apaga a recusa; sem a saída, a recusa fica",
+          arguments: [true, false])
+    func recusaComATelaAberta(servidorTemASaida: Bool) async throws {
+        let aberto = try turno(verificacao: .verificado)
+        let lido = try turno(verificacao: .verificado, comCheckout: servidorTemASaida, base: aberto)
+        let api = ApiClienteDuble()
+        api.onMeusTurnos = { [lido] in [lido] }
+        let (fila, acao) = try await naFila(.checkout, de: aberto)
+        let (vm, presenca) = comFila(aberto, api: api, fila: fila)
+        await vm.carregarRecusasDaFila()
+        guard case .naFila = presenca.checkout else {
+            Issue.record("a saída devia estar na fila")
+            return
+        }
+
+        try await fila.recusar(acao, codigo: .foraDaJanela)
+        await vm.carregarRecusasDaFila()
+
+        #expect(vm.recusasDaFila.isEmpty == servidorTemASaida)
+        #expect(try await fila.recusadas().isEmpty == servidorTemASaida)
+    }
+
+    @Test("A hora em que a avaliação libera espera a saída aceita pelo servidor")
+    func liberacaoEsperaASaidaAceita() async throws {
+        let aberto = try turno(verificacao: .verificado)
+        let lido = try turno(verificacao: .verificado, comCheckout: true, base: aberto)
+        let api = ApiClienteDuble()
+        api.onMeusTurnos = { [lido] in [lido] }
+        let (fila, acao) = try await naFila(.checkout, de: aberto)
+        let (vm, presenca) = comFila(aberto, api: api, fila: fila)
+        await vm.carregarRecusasDaFila()
+        guard case .naFila = presenca.checkout else {
+            Issue.record("a saída devia estar na fila")
+            return
+        }
+        #expect(vm.liberacaoDaAvaliacao == nil)
+
+        try await fila.remover(id: acao.id)
+        await vm.carregarRecusasDaFila()
+
+        #expect(vm.liberacaoDaAvaliacao == aberto.vaga.periodo.fim)
+    }
+
     private func meuTurno(_ aberto: Turno, api: any ApiCliente, presenca: PresencaDoTurnoViewModel) -> MeuTurnoViewModel {
         MeuTurnoViewModel(
             turno: aberto, api: api, contaID: UUID(), armazenamentoAvaliacoes: ArmazenamentoAvaliacoesEmMemoria(),

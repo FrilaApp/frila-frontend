@@ -107,12 +107,9 @@ public struct TelaMeuTurno: View {
 
     private var houveACaminho: Bool { viewModel.aCaminhoEm != nil }
     private var houvePresenca: Bool { viewModel.temCheckin }
-    private var houveSaida: Bool {
-        if let presenca = viewModel.presenca {
-            return presenca.checkout != .naoFeito || viewModel.turno.checkout != nil
-        }
-        return viewModel.turno.checkout != nil
-    }
+    /// "Concluído" é a saída aceita pelo servidor. A que está na fila deste aparelho ainda pode ser recusada: até lá o
+    /// turno fica com o selo de antes, e a presença diz que falta enviar.
+    private var houveSaida: Bool { viewModel.saidaRegistrada }
 
     private var etapaAtual: EtapaDoTurno {
         EtapaDoTurno.atual(aCaminho: houveACaminho, presenca: houvePresenca, concluido: houveSaida)
@@ -194,6 +191,7 @@ public struct TelaMeuTurno: View {
     private var cartaoTurno: some View {
         VStack(alignment: .leading, spacing: FrilaEspaco.bloco) {
             seloDoTurno
+                .accessibilityIdentifier("selo-do-turno")
             VStack(alignment: .leading, spacing: FrilaEspaco.junto) {
                 Text(verbatim: viewModel.turno.contraparte.nome)
                     .font(FrilaTipo.nome)
