@@ -232,13 +232,19 @@ final class EscalaDeEventoUITests: XCTestCase {
         // Entre a barra e o botão de publicar, onde quer que fiquem no aparelho: no telefone sem ilha a barra acaba
         // mais alto, e uma margem fixa reprovava o aviso inteiro à vista.
         let publicar = app.buttons["escala-publicar"]
-        let visivel = NSPredicate { _, _ in
+        func cabe() -> Bool {
             guard mensagem.exists, let topo = app.navigationBars.allElementsBoundByIndex.map({ $0.frame.maxY }).max() else { return false }
             let quadro = mensagem.frame
             return quadro.minY >= topo && quadro.maxY <= publicar.frame.minY
         }
-        expectation(for: visivel, evaluatedWith: nil)
-        waitForExpectations(timeout: 5)
+        // Por tentativas, e não por prazo: numa máquina lenta cada consulta leva vários segundos, e um prazo curto acaba
+        // antes de a condição ser avaliada uma vez.
+        var coube = cabe()
+        for _ in 0..<4 where !coube {
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+            coube = cabe()
+        }
+        XCTAssertTrue(coube, "o aviso fica inteiro entre a barra e o botão de publicar (\(mensagem.frame))")
         capturar("2-erros-de-campo", ax5: true)
     }
 
