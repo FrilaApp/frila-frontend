@@ -116,7 +116,7 @@ final class EscalaDeEventoUITests: XCTestCase {
             campo.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: atual.count))
         }
         campo.typeText(texto)
-        XCTAssertTrue(((campo.value as? String) ?? "").hasPrefix(texto), "o campo deveria mostrar \"\(texto)\" depois da digitação", file: file, line: line)
+        conferirComeco(campo, texto, "o campo deveria mostrar \"\(texto)\" depois da digitação", file: file, line: line)
     }
 
     private func preencherResponsavel(_ app: XCUIApplication, vaga: Int, nome: String) {
@@ -133,27 +133,15 @@ final class EscalaDeEventoUITests: XCTestCase {
         return "R$ \(reais),\(String(format: "%02d", n % 100))"
     }
 
-    private func normalizado(_ texto: String?) -> String {
-        (texto ?? "").replacingOccurrences(of: "\u{00A0}", with: " ")
-    }
-
-    /// Digita o valor, confere o foco e o valor final ("R$ 180,00") e refaz uma vez se não bater.
+    /// Digita o valor uma vez, confere o foco e o valor final ("R$ 180,00"). Sem segunda tentativa: um dígito perdido
+    /// reprova, em vez de passar calado.
     private func digitarValor(_ app: XCUIApplication, vaga: Int, centavos: String) {
         let campo = app.textFields.matching(identifier: "valor-vaga-campo").element(boundBy: vaga)
-        let esperado = textoDoValor(centavos)
         trazer(campo, em: app)
-        for tentativa in 0..<2 {
-            tocar(campo)
-            XCTAssertTrue(esperarFocoDoTeclado(campo, timeout: 5), "o campo de valor deveria receber o foco")
-            if tentativa > 0 { campo.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12)) }
-            campo.typeText(centavos)
-            // Espera o campo receber todas as teclas antes de concluir que não bateu e digitar de novo.
-            let chegou = XCTNSPredicateExpectation(predicate: NSPredicate { elemento, _ in
-                (elemento as? XCUIElement).map { valorMostrado($0) == esperado } ?? false
-            }, object: campo)
-            if XCTWaiter.wait(for: [chegou], timeout: 5) == .completed { break }
-        }
-        XCTAssertEqual(normalizado(campo.value as? String), esperado, "o valor final do campo")
+        tocar(campo)
+        XCTAssertTrue(esperarFocoDoTeclado(campo, timeout: 5), "o campo de valor deveria receber o foco")
+        campo.typeText(centavos)
+        conferirValor(campo, textoDoValor(centavos), "o valor final do campo")
         fecharTecladoEscala(app)
     }
 
@@ -268,7 +256,7 @@ final class EscalaDeEventoUITests: XCTestCase {
 
         digitarNoCampo(campo, por: "Marina")
 
-        XCTAssertTrue((campo.value as? String ?? "").hasPrefix("Marina"), "o campo mostra o que foi digitado: \(campo.value as? String ?? "")")
+        conferirComeco(campo, "Marina", "o campo mostra o que foi digitado")
         XCTAssertTrue(app.keyboards.firstMatch.exists, "o teclado segue aberto depois de digitar no campo marcado")
     }
 
