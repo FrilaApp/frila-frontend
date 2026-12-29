@@ -444,6 +444,7 @@ final class PresencaUITests: XCTestCase {
         let venceu = expectation(for: NSPredicate(format: "label BEGINSWITH 'O prazo para enviar o check-in'"), evaluatedWith: entrada)
         wait(for: [venceu], timeout: 75)
         anexar(app, "saida-entrada-prazo-encerrado", entrada)
+        let titulosAntes = textosPresenca(app)
 
         sairEVoltar(app)
         let recusa = app.descendants(matching: .any)["aviso-acao-recusada-checkin"].firstMatch
@@ -452,6 +453,7 @@ final class PresencaUITests: XCTestCase {
         XCTAssertTrue(entrada.waitForNonExistence(timeout: Espera.aparecer))
         XCTAssertFalse(app.buttons["fazer-checkin"].exists, "passado o fim do turno não há como refazer")
         anexar(app, "saida-entrada-recusada", recusa)
+        conferirSemPresenca(app, "saida-entrada-sem-presenca", titulosAntes: titulosAntes)
     }
 
     private func conferirEntradaAceita(_ argumentos: [String]) {
@@ -477,6 +479,7 @@ final class PresencaUITests: XCTestCase {
         wait(for: [venceu], timeout: 90)
         XCTAssertTrue(entrada.label.hasPrefix("O prazo para enviar o check-in"), entrada.label)
         anexar(app, "saida-dois-encerrados", saida)
+        let titulosAntes = textosPresenca(app)
 
         sairEVoltar(app)
         let recusaDaEntrada = app.descendants(matching: .any)["aviso-acao-recusada-checkin"].firstMatch
@@ -485,8 +488,22 @@ final class PresencaUITests: XCTestCase {
         XCTAssertTrue(recusaDaSaida.waitForExistence(timeout: Espera.aparecer))
         XCTAssertTrue(entrada.waitForNonExistence(timeout: Espera.aparecer))
         XCTAssertFalse(saida.exists, "nenhum segue como guardado")
+        XCTAssertTrue(recusaDaSaida.label.contains("porque o check-in não chegou a tempo"), recusaDaSaida.label)
         anexar(app, "saida-dois-recusados-entrada", recusaDaEntrada)
         anexar(app, "saida-dois-recusados-saida", recusaDaSaida)
+        conferirSemPresenca(app, "saida-dois-sem-presenca", titulosAntes: titulosAntes)
+    }
+
+    /// Sem registro nem botão, a seção de presença some inteira, com o título.
+    private func conferirSemPresenca(_ app: XCUIApplication, _ nome: String, titulosAntes: Int) {
+        XCTAssertTrue(app.descendants(matching: .any)["presenca-do-turno"].waitForNonExistence(timeout: Espera.aparecer))
+        // "Presença" também é um passo da linha de etapas do cartão: some exatamente o do título da seção.
+        XCTAssertEqual(textosPresenca(app), titulosAntes - 1, "o título some junto")
+        anexar(app, nome, app.staticTexts["Como chegar"].firstMatch)
+    }
+
+    private func textosPresenca(_ app: XCUIApplication) -> Int {
+        app.staticTexts.matching(NSPredicate(format: "label == 'Presença'")).count
     }
 
     /// O horário depois de "até as", no texto do registro guardado.

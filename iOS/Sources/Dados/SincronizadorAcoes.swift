@@ -93,7 +93,7 @@ public actor SincronizadorAcoes {
                 // Sem o registro persistido, a ação continua para não perder o aviso da recusa.
                 if await recusaDefinitiva(erro, acao: acao) {
                     do {
-                        try await fila.recusar(acao, codigo: erro.codigo, motivo: MotivoDaRecusa(acao: acao, erro: erro))
+                        try await fila.recusar(acao, codigo: erro.codigo, motivo: await motivoDaRecusa(erro, acao: acao))
                         if acao.tipo == .cancelamentoPosicao || acao.tipo == .cancelamentoVaga {
                             NotificationCenter.default.post(name: .filaDeAcoesAtualizada, object: nil)
                         }
@@ -109,6 +109,17 @@ public actor SincronizadorAcoes {
                 continue
             }
         }
+    }
+
+    /// O motivo que se pode afirmar na hora da resposta. O check-out que o servidor recusa por falta do check-in só leva o
+    /// do check-in quando o check-in guardado deste turno foi recusado pelo prazo.
+    private func motivoDaRecusa(_ erro: ErroDaApi, acao: AcaoPendente) async -> MotivoDaRecusa? {
+        guard acao.tipo == .checkout, erro.codigo == .checkinPendente else { return MotivoDaRecusa(acao: acao, erro: erro) }
+        let recusadas = (try? await fila.recusadas(incluirReconhecidas: true)) ?? []
+        let chegadaForaDoPrazo = recusadas.contains {
+            $0.tipo == .checkin && $0.turnoID == acao.turnoID && $0.motivo == .prazo && ($0.contaID == nil || $0.contaID == acao.contaID)
+        }
+        return chegadaForaDoPrazo ? .chegadaForaDoPrazo : nil
     }
 
     private func recusaDefinitiva(_ erro: ErroDaApi, acao: AcaoPendente) async -> Bool {

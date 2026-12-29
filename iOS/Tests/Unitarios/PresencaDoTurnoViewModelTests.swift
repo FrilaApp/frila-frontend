@@ -1341,7 +1341,7 @@ struct PrazoDoRegistroGuardadoTests {
         #expect(vm.limiteGuardado(.checkout) == RegraDePresenca.limiteDoCheckout(fimPrevisto: fim))
     }
 
-    @Test("Check-in recusado pelo prazo: ele diz o prazo, o check-out diz que não foi registrado, e nenhum promete outro limite")
+    @Test("Check-in recusado pelo prazo: ele diz o prazo, o check-out diz que o check-in não chegou a tempo, e nenhum promete outro limite")
     func chegadaRecusada() async throws {
         let (cena, vm) = try await comChegadaNaFila()
         let tela = MeuTurnoViewModel(turno: cena.turno, api: cena.api, fila: cena.fila, relogio: cena.relogio, presenca: vm)
@@ -1356,11 +1356,71 @@ struct PrazoDoRegistroGuardadoTests {
 
         #expect(tela.recusasDaFila.map { tela.textoDaRecusa($0) }.sorted() == [
             "O check-in guardado neste aparelho não foi registrado porque o prazo para enviar terminou. Se precisar, fale com o Frila em Ajuda no turno.",
-            "O check-out guardado neste aparelho não foi registrado. Esse envio não será repetido.",
+            "O check-out guardado neste aparelho não foi registrado porque o check-in não chegou a tempo. Se precisar, fale com o Frila em Ajuda no turno.",
         ])
         #expect(vm.checkin == .naoFeito)
         #expect(vm.checkout == .naoFeito)
         #expect(vm.limitesGuardados.isEmpty)
+    }
+
+    /// Os dois guardados, recusados com os erros dados. Devolve o aviso do check-out.
+    private func avisoDaSaida(chegada: ErroDaApi, saida: ErroDaApi) async throws -> (String, MotivoDaRecusa?) {
+        let (cena, vm) = try await comChegadaNaFila()
+        let tela = MeuTurnoViewModel(turno: cena.turno, api: cena.api, fila: cena.fila, relogio: cena.relogio, presenca: vm)
+        cena.relogio.avancar(14 * 60)
+        await vm.iniciar(.checkout)
+
+        cena.api.semRede = false
+        cena.api.erro = chegada
+        cena.api.erroNaSaida = saida
+        await SincronizadorAcoes(fila: cena.fila, api: cena.api).sincronizar()
+        await tela.carregarRecusasDaFila()
+
+        let recusa = try #require(tela.recusasDaFila.first { $0.tipo == .checkout })
+        return (tela.textoDaRecusa(recusa), recusa.motivo)
+    }
+
+    @Test("Sem as duas condições, o check-out recusado mostra o aviso genérico", arguments: [
+        // O check-in não foi recusado pelo prazo (detalhe que o app não conhece).
+        (ErroDaApi(codigo: .foraDaJanela, detalhes: "outro_detalhe"), ErroDaApi(codigo: .checkinPendente)),
+        // O check-in foi recusado por outra razão.
+        (ErroDaApi(codigo: .vagaEncerrada), ErroDaApi(codigo: .checkinPendente)),
+        // A resposta do check-out não diz que falta o check-in.
+        (ErroDaApi(codigo: .foraDaJanela), ErroDaApi(codigo: .semPermissao)),
+    ])
+    func saidaRecusadaGenerica(chegada: ErroDaApi, saida: ErroDaApi) async throws {
+        let (aviso, motivo) = try await avisoDaSaida(chegada: chegada, saida: saida)
+
+        #expect(motivo == nil)
+        #expect(aviso == "O check-out guardado neste aparelho não foi registrado. Esse envio não será repetido.")
+    }
+
+    @Test("A seção de presença só aparece com algo para mostrar ou um botão")
+    func secaoVazia() async throws {
+        let cena = try await Cena.montar()
+        let vm = cena.viewModel(cena.leitor(a: 150))
+        func aparece() -> Bool { RegrasDeTelaDaPresenca.temOQueMostrar(vm, turno: nil) }
+        let inicio = cena.turno.vaga.periodo.inicio
+
+        #expect(aparece(), "com a janela aberta há o botão de check-in")
+        cena.relogio.avancar(inicio.addingTimeInterval(-2 * 60 * 60).timeIntervalSince(cena.relogio.agora))
+        #expect(aparece(), "antes da janela há o aviso")
+        cena.relogio.avancar(cena.turno.vaga.periodo.fim.addingTimeInterval(60).timeIntervalSince(cena.relogio.agora))
+        #expect(!aparece(), "passado o fim sem registro, nada")
+    }
+
+    @Test("Passado o fim, o check-in guardado mantém a seção; recusado, ela some")
+    func secaoDepoisDaRecusa() async throws {
+        let (cena, vm) = try await comChegadaNaFila()
+        cena.relogio.avancar(cena.turno.vaga.periodo.fim.addingTimeInterval(60).timeIntervalSince(cena.relogio.agora))
+        #expect(RegrasDeTelaDaPresenca.temOQueMostrar(vm, turno: nil))
+
+        cena.api.semRede = false
+        cena.api.erro = ErroDaApi(codigo: .foraDaJanela)
+        await SincronizadorAcoes(fila: cena.fila, api: cena.api).sincronizar()
+        await vm.restaurarPendentes()
+
+        #expect(!RegrasDeTelaDaPresenca.temOQueMostrar(vm, turno: nil))
     }
 
     @Test("Renovar a proximidade sem internet não põe prazo: a chegada já está registrada")

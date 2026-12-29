@@ -143,6 +143,8 @@ extension TextosDoProfissional {
 
         /// O servidor recusou o registro guardado porque o limite passou.
         static let checkinRecusadoPeloPrazo = String(localized: "O check-in guardado neste aparelho não foi registrado porque o prazo para enviar terminou. Se precisar, fale com o Frila em Ajuda no turno.", bundle: bundleApresentacao)
+        /// O servidor recusou o check-out guardado porque o check-in dele não chegou a tempo.
+        static let checkoutSemChegadaNoPrazo = String(localized: "O check-out guardado neste aparelho não foi registrado porque o check-in não chegou a tempo. Se precisar, fale com o Frila em Ajuda no turno.", bundle: bundleApresentacao)
         static let checkoutRecusadoPeloPrazo = String(localized: "O check-out guardado neste aparelho não foi registrado porque o prazo para enviar terminou. Se precisar, fale com o Frila em Ajuda no turno.", bundle: bundleApresentacao)
 
         static let foraDaJanela = String(localized: "O registro só pode ser feito de 60 minutos antes do início até o fim previsto do turno.", bundle: bundleApresentacao)

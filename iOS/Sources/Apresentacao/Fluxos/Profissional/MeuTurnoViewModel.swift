@@ -333,6 +333,7 @@ public final class MeuTurnoViewModel {
         switch (recusa.tipo, recusa.motivo) {
         case (.checkin, .prazo): TextosDoProfissional.Presenca.checkinRecusadoPeloPrazo
         case (.checkout, .prazo): TextosDoProfissional.Presenca.checkoutRecusadoPeloPrazo
+        case (.checkout, .chegadaForaDoPrazo): TextosDoProfissional.Presenca.checkoutSemChegadaNoPrazo
         default: TextosDaFila.texto(recusa)
         }
     }

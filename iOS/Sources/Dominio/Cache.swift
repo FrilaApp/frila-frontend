@@ -182,6 +182,8 @@ public enum MotivoDaRecusa: String, Codable, Equatable, Sendable {
     case prazo
     /// `fora_da_janela` com `antes_do_inicio` no check-out (contrato 0.2.130).
     case antesDoInicio
+    /// O check-out recusado porque falta o check-in (`checkin_pendente`), com o check-in guardado recusado pelo prazo.
+    case chegadaForaDoPrazo
 
     public init?(acao: AcaoPendente, erro: ErroDaApi) {
         guard acao.tipo == .checkin || acao.tipo == .checkout, erro.codigo == .foraDaJanela else { return nil }

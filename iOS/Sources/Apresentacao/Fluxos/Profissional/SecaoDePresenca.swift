@@ -26,6 +26,13 @@ public struct SecaoDePresenca: View {
     }
 
     public var body: some View {
+        // Sem nada para mostrar nem botão (o turno passou sem registro), o título some junto.
+        if RegrasDeTelaDaPresenca.temOQueMostrar(viewModel, turno: turno) || confirmandoCheckout || mostrarEntradaDoCodigo {
+            secao
+        }
+    }
+
+    private var secao: some View {
         BlocoComRotuloDeGrupo(Textos.titulo) {
             VStack(alignment: .leading, spacing: FrilaEspaco.bloco) {
                 situacoes
@@ -383,6 +390,17 @@ private struct BotaoDePresenca: View {
 
 /// Condições de tela da presença que valem testar sem desenhar a view.
 enum RegrasDeTelaDaPresenca {
+    /// Há o que mostrar na seção: um registro, um aviso, uma mensagem ou um botão.
+    @MainActor
+    static func temOQueMostrar(_ presenca: PresencaDoTurnoViewModel, turno: MeuTurnoViewModel?) -> Bool {
+        let registro = presenca.checkin != .naoFeito || presenca.checkout != .naoFeito || turno?.aCaminhoEm != nil
+        let aviso = presenca.verificacao == .naoVerificado || presenca.checkinAntecipadoDemais
+            || presenca.mensagemDeErro != nil || turno?.mensagemErroACaminho != nil
+        let acao = presenca.etapa != .parada || presenca.podeFazerCheckin || presenca.podeFazerCheckout
+            || presenca.podeLerOCodigo || turno?.podeExibirBotaoACaminho == true
+        return registro || aviso || acao
+    }
+
     /// O "Tentar de novo" do aviso "a caminho": com o erro na tela e o ViewModel dizendo que dá para tentar, em qualquer
     /// etapa da presença (na main ele ficava fora do `switch` das etapas). `estado` fica na assinatura para o teste provar isso.
     static func mostraTentarDeNovoDoACaminho(estado: PresencaDoTurnoViewModel.Etapa, erro: String?, podeTentar: Bool) -> Bool {
