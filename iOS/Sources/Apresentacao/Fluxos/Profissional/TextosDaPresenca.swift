@@ -86,6 +86,28 @@ extension TextosDoProfissional {
             String(localized: "Sem conexão. O check-out das \(hora) está guardado neste aparelho e será enviado quando a internet voltar, com esse horário.", bundle: bundleApresentacao)
         }
 
+        /// O check-out guardado e o seu limite. Sem limite (conta de demonstração), o texto sem prazo. O limite vai no fuso
+        /// do turno (São Paulo), com o dia quando cai em outro que não o do toque.
+        static func checkoutGuardado(toque: Date, limite: Date?, encerrado: Bool) -> String {
+            let formatador = FormatadorFrila()
+            let hora = formatador.hora(toque)
+            guard let limite else { return checkoutNaFila(hora) }
+            let ate = formatador.hora(limite)
+            let dia = formatador.mesmoDia(toque, limite) ? nil : formatador.diaEMes(limite)
+            return switch (encerrado, dia) {
+            case (false, nil):
+                String(localized: "Sem conexão. O check-out das \(hora) está guardado neste aparelho. Abra o app com internet até as \(ate) para ele ser registrado.", bundle: bundleApresentacao)
+            case let (false, dia?):
+                String(localized: "Sem conexão. O check-out das \(hora) está guardado neste aparelho. Abra o app com internet até as \(ate) de \(dia) para ele ser registrado.", bundle: bundleApresentacao)
+            case (true, nil):
+                String(localized: "O prazo para enviar o check-out das \(hora) terminou às \(ate). Se ele não chegou ao Frila até lá, não será registrado. Se precisar, fale com o Frila em Ajuda no turno.", bundle: bundleApresentacao)
+            case let (true, dia?):
+                String(localized: "O prazo para enviar o check-out das \(hora) terminou às \(ate) de \(dia). Se ele não chegou ao Frila até lá, não será registrado. Se precisar, fale com o Frila em Ajuda no turno.", bundle: bundleApresentacao)
+            }
+        }
+        /// O servidor recusou o check-out guardado depois do limite.
+        static let checkoutRecusadoPeloPrazo = String(localized: "O check-out guardado neste aparelho não foi registrado porque o prazo para enviar terminou. Se precisar, fale com o Frila em Ajuda no turno.", bundle: bundleApresentacao)
+
         static let foraDaJanela = String(localized: "O registro só pode ser feito de 60 minutos antes do início até o fim previsto do turno.", bundle: bundleApresentacao)
         /// `fora_da_janela` com `antes_do_inicio` no check-out (0.2.130). O mesmo texto do Android.
         static let checkoutAntesDoInicio = String(localized: "O turno ainda não começou. Você pode fazer o check-out a partir do horário de início.", bundle: bundleApresentacao)

@@ -220,11 +220,6 @@ public final class PresencaDoTurnoViewModel {
         checkin == .naoFeito && !isentoDaJanela && relogio.agora < turno.vaga.periodo.inicio.addingTimeInterval(-60 * 60)
     }
 
-    /// O servidor aceita o check-out até 60 minutos depois do fim previsto (`fora_da_janela` depois disso).
-    /// Os 2 minutos de folga de relógio dele ficam de fora: o botão fecha na hora certa, sem prometer o que
-    /// o servidor pode recusar.
-    static let janelaDoCheckoutDepoisDoFim: TimeInterval = 60 * 60
-
     /// O início chegou com a tela aberta (`esperarOInicio`): a mudança é o que faz o check-out aparecer sozinho.
     private var inicioChegou = false
 
@@ -236,7 +231,43 @@ public final class PresencaDoTurnoViewModel {
     public var podeFazerCheckout: Bool {
         guard checkin != .naoFeito, checkout == .naoFeito else { return false }
         if isentoDaJanela { return true }
-        return turnoComecou && relogio.agora <= turno.vaga.periodo.fim.addingTimeInterval(Self.janelaDoCheckoutDepoisDoFim)
+        // Os 2 minutos de folga de relógio do servidor ficam de fora: o botão fecha na hora certa, sem prometer o que ele
+        // pode recusar.
+        return turnoComecou && !RegraDePresenca.prazoDoCheckoutEncerrado(fimPrevisto: turno.vaga.periodo.fim, agora: relogio.agora)
+    }
+
+    // MARK: Prazo do check-out guardado
+
+    /// O limite passou com a tela aberta (`esperarOPrazoDoCheckout`): a mudança é o que troca o texto sozinho.
+    private var prazoDoCheckoutPassou = false
+
+    /// Até quando o check-out guardado neste aparelho precisa chegar ao servidor. `nil` sem check-out na fila, e na conta
+    /// de demonstração, que o servidor não recusa.
+    public var limiteDoCheckoutGuardado: Date? {
+        guard case .naFila = checkout, !isentoDaJanela else { return nil }
+        return RegraDePresenca.limiteDoCheckout(fimPrevisto: turno.vaga.periodo.fim)
+    }
+
+    public var prazoDoCheckoutGuardadoEncerrado: Bool {
+        guard limiteDoCheckoutGuardado != nil else { return false }
+        return prazoDoCheckoutPassou || RegraDePresenca.prazoDoCheckoutEncerrado(fimPrevisto: turno.vaga.periodo.fim, agora: relogio.agora)
+    }
+
+    /// Relê o relógio. A tela chama também ao voltar do segundo plano.
+    func conferirPrazoDoCheckout() {
+        if !prazoDoCheckoutPassou, RegraDePresenca.prazoDoCheckoutEncerrado(fimPrevisto: turno.vaga.periodo.fim, agora: relogio.agora) {
+            prazoDoCheckoutPassou = true
+        }
+    }
+
+    /// Com o check-out na fila e a tela aberta, espera o limite passar, em passos curtos e relendo o relógio. Quem chama
+    /// cancela ao sair da tela.
+    func esperarOPrazoDoCheckout(dormir: @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }) async {
+        guard let limite = limiteDoCheckoutGuardado else { return }
+        while !Task.isCancelled, relogio.agora <= limite {
+            await dormir(min(max(limite.timeIntervalSince(relogio.agora), 1), 30))
+        }
+        conferirPrazoDoCheckout()
     }
 
     /// Relê o relógio. A tela chama também ao voltar do segundo plano, para o check-out aparecer na hora.

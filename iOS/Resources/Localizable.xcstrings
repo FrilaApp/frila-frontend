@@ -10871,6 +10871,16 @@
         }
       }
     },
+    "O check-out guardado neste aparelho não foi registrado porque o prazo para enviar terminou. Se precisar, fale com o Frila em Ajuda no turno.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O check-out guardado neste aparelho não foi registrado porque o prazo para enviar terminou. Se precisar, fale com o Frila em Ajuda no turno."
+          }
+        }
+      }
+    },
     "O prazo para a exclusão completa das cópias de backup é de até 15 dias.": {
       "extractionState": "stale",
       "localizations": {
@@ -10878,6 +10888,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "O prazo para a exclusão completa das cópias de backup é de até 15 dias."
+          }
+        }
+      }
+    },
+    "O prazo para enviar o check-out das %@ terminou às %@. Se ele não chegou ao Frila até lá, não será registrado. Se precisar, fale com o Frila em Ajuda no turno.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O prazo para enviar o check-out das %1$@ terminou às %2$@. Se ele não chegou ao Frila até lá, não será registrado. Se precisar, fale com o Frila em Ajuda no turno."
+          }
+        }
+      }
+    },
+    "O prazo para enviar o check-out das %@ terminou às %@ de %@. Se ele não chegou ao Frila até lá, não será registrado. Se precisar, fale com o Frila em Ajuda no turno.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O prazo para enviar o check-out das %1$@ terminou às %2$@ de %3$@. Se ele não chegou ao Frila até lá, não será registrado. Se precisar, fale com o Frila em Ajuda no turno."
           }
         }
       }
@@ -13686,6 +13716,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sem conexão. O check-in manual das %@ está guardado neste aparelho e será enviado quando a internet voltar, com esse horário. Depois ele aguarda a confirmação do contratante."
+          }
+        }
+      }
+    },
+    "Sem conexão. O check-out das %@ está guardado neste aparelho. Abra o app com internet até as %@ para ele ser registrado.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sem conexão. O check-out das %1$@ está guardado neste aparelho. Abra o app com internet até as %2$@ para ele ser registrado."
+          }
+        }
+      }
+    },
+    "Sem conexão. O check-out das %@ está guardado neste aparelho. Abra o app com internet até as %@ de %@ para ele ser registrado.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sem conexão. O check-out das %1$@ está guardado neste aparelho. Abra o app com internet até as %2$@ de %3$@ para ele ser registrado."
           }
         }
       }

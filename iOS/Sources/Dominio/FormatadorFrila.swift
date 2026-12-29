@@ -45,6 +45,16 @@ public struct FormatadorFrila: Sendable {
         return formatador.string(from: instante)
     }
 
+    /// Dia e mês (dd/MM) no fuso de São Paulo, para um horário que cai em outro dia.
+    public func diaEMes(_ instante: Date) -> String {
+        String(data(instante).prefix(5))
+    }
+
+    /// Se os dois instantes caem no mesmo dia no fuso de São Paulo, qualquer que seja o fuso do aparelho.
+    public func mesmoDia(_ um: Date, _ outro: Date) -> Bool {
+        data(um) == data(outro)
+    }
+
     /// Data e hora no fuso de São Paulo, ex.: "08/10/2026 às 15:00".
     public func dataEHora(_ instante: Date) -> String {
         let formatador = DateFormatter()

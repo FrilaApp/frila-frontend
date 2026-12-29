@@ -84,6 +84,20 @@ public enum RegraDePresenca {
     public static let prazoDoPedidoDePermissao: Duration = .seconds(30)
     public static let chaveDaPrecisaoTemporaria = "CheckIn"
 
+    /// O servidor só aceita o check-out que **chega** até 60 minutos depois do fim previsto, sem folga (contrato 0.2.83).
+    /// Ele não manda esse número: fica aqui.
+    public static let janelaDoCheckoutDepoisDoFim: TimeInterval = 60 * 60
+
+    /// Até quando o check-out precisa chegar ao servidor.
+    public static func limiteDoCheckout(fimPrevisto: Date) -> Date {
+        fimPrevisto.addingTimeInterval(janelaDoCheckoutDepoisDoFim)
+    }
+
+    /// No instante do limite o servidor ainda aceita; depois dele, recusa.
+    public static func prazoDoCheckoutEncerrado(fimPrevisto: Date, agora: Date) -> Bool {
+        agora > limiteDoCheckout(fimPrevisto: fimPrevisto)
+    }
+
     /// Decisão de envio do código semiautomático (Etapa 1, backend bedcd4c):
     /// Exige leitura de localização presente (não-nula) e dentro de 50 metros.
     /// Se a distância for nula, orienta sem localização (sem inventar 0 m) e não envia o código.

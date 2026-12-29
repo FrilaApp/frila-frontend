@@ -327,6 +327,16 @@ public final class MeuTurnoViewModel {
         } catch { /* Mantém o aviso se o reconhecimento não foi gravado. */ }
     }
 
+    /// O que dizer de um envio recusado. O check-out recusado por fora da janela, já passado o limite, diz que foi o prazo e
+    /// o que fazer.
+    func textoDaRecusa(_ recusa: AcaoRecusada) -> String {
+        if recusa.tipo == .checkout, recusa.codigo == .foraDaJanela,
+           RegraDePresenca.prazoDoCheckoutEncerrado(fimPrevisto: turno.vaga.periodo.fim, agora: relogio.agora) {
+            return TextosDoProfissional.Presenca.checkoutRecusadoPeloPrazo
+        }
+        return TextosDaFila.texto(recusa)
+    }
+
     public func carregarRecusasDaFila() async {
         recusasDaFila = (try? await filaDeAcoes?.recusadas().filter { $0.turnoID == turno.id }) ?? []
         if let contaID, turno.avaliacao == nil {
