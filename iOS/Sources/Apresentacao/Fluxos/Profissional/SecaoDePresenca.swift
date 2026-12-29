@@ -59,7 +59,11 @@ public struct SecaoDePresenca: View {
         // Aberta antes do início, a tela mostra o check-out sozinha quando o turno começa.
         .task { await viewModel.esperarOInicio() }
         // Com o check-out guardado, o texto troca sozinho quando o limite de envio passa.
-        .task(id: viewModel.limiteDoCheckoutGuardado) { await viewModel.esperarOPrazoDoCheckout() }
+        .task(id: viewModel.limiteDoCheckoutGuardado) { await viewModel.acompanharOPrazoDoCheckout() }
+        // Relógio acertado com a tela aberta: o prazo é recalculado na hora.
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemClockDidChange).receive(on: RunLoop.main)) { _ in
+            viewModel.conferirPrazoDoCheckout()
+        }
         .sheet(isPresented: $mostrarEntradaDoCodigo) { EntradaDoCodigo(presenca: viewModel) }
         // Encerrar o turno não tem volta: a mesma pergunta e os mesmos botões do Android.
         .alert(Textos.confirmarCheckoutTitulo, isPresented: $confirmandoCheckout) {

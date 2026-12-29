@@ -13720,22 +13720,22 @@
         }
       }
     },
-    "Sem conexão. O check-out das %@ está guardado neste aparelho. Abra o app com internet até as %@ para ele ser registrado.": {
+    "Sem conexão. O check-out das %@ está guardado neste aparelho e precisa chegar ao Frila até as %@. Abra o app com internet antes disso.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sem conexão. O check-out das %1$@ está guardado neste aparelho. Abra o app com internet até as %2$@ para ele ser registrado."
+            "value": "Sem conexão. O check-out das %1$@ está guardado neste aparelho e precisa chegar ao Frila até as %2$@. Abra o app com internet antes disso."
           }
         }
       }
     },
-    "Sem conexão. O check-out das %@ está guardado neste aparelho. Abra o app com internet até as %@ de %@ para ele ser registrado.": {
+    "Sem conexão. O check-out das %@ está guardado neste aparelho e precisa chegar ao Frila até as %@ de %@. Abra o app com internet antes disso.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sem conexão. O check-out das %1$@ está guardado neste aparelho. Abra o app com internet até as %2$@ de %3$@ para ele ser registrado."
+            "value": "Sem conexão. O check-out das %1$@ está guardado neste aparelho e precisa chegar ao Frila até as %2$@ de %3$@. Abra o app com internet antes disso."
           }
         }
       }

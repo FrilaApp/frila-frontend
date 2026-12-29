@@ -255,7 +255,9 @@ struct SincronizadorRecusasTests {
         await sincronizador.sincronizar()
         #expect(try await fila.pendentes().isEmpty)
         #expect(api.total == 1)
-        #expect(try await fila.recusadas() == [AcaoRecusada(acao: acao, codigo: codigo)])
+        // Fora da janela sem detalhe é o prazo: o motivo fica guardado com a recusa.
+        let motivo: MotivoDaRecusa? = codigo == .foraDaJanela ? .prazo : nil
+        #expect(try await fila.recusadas() == [AcaoRecusada(acao: acao, codigo: codigo, motivo: motivo)])
     }
 
     @Test("Avaliação recusada definitivamente sai da fila e guarda aviso", arguments: [CodigoErroAPI.semPermissao, .contaSuspensa, .avaliacaoIndisponivel, .campoObrigatorio])

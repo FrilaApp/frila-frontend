@@ -340,7 +340,7 @@ final class PresencaUITests: XCTestCase {
         let saida = app.descendants(matching: .any)["checkout-situacao"]
         XCTAssertTrue(saida.waitForExistence(timeout: Espera.aparecer))
         XCTAssertTrue(saida.label.contains("guardado neste aparelho"), saida.label)
-        XCTAssertTrue(saida.label.contains("Abra o app com internet até as "), saida.label)
+        XCTAssertTrue(saida.label.contains("precisa chegar ao Frila até as "), saida.label)
         anexar(app, "saida-guardada", saida)
         XCTAssertNotEqual(selo(app).label, "Concluído", "a saída ainda não chegou ao servidor")
         return app
@@ -422,7 +422,7 @@ final class PresencaUITests: XCTestCase {
         if app.buttons["permitir-localizacao"].waitForExistence(timeout: 3) { tocar(app.buttons["permitir-localizacao"]) }
         let saida = app.descendants(matching: .any)["checkout-situacao"]
         XCTAssertTrue(saida.waitForExistence(timeout: Espera.aparecer))
-        XCTAssertTrue(saida.label.contains("Abra o app com internet até as "), saida.label)
+        XCTAssertTrue(saida.label.contains("precisa chegar ao Frila até as "), saida.label)
 
         let venceu = expectation(for: NSPredicate(format: "label BEGINSWITH 'O prazo para enviar o check-out'"), evaluatedWith: saida)
         wait(for: [venceu], timeout: 75)
