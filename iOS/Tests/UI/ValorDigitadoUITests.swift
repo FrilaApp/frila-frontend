@@ -96,7 +96,7 @@ final class ValorDigitadoUITests: XCTestCase {
         capturar("valor-vazio", em: app)
 
         _ = digitar("4999", em: app)
-        XCTAssertEqual(valorMostrado(campo), "R$ 49,99")
+        conferirValor(campo, "R$ 49,99")
         let aviso = app.staticTexts["aviso-valor-vaga"]
         XCTAssertTrue(aviso.waitForExistence(timeout: Espera.aparecer))
         XCTAssertEqual(aviso.label, "Valor muito baixo.")
@@ -105,7 +105,7 @@ final class ValorDigitadoUITests: XCTestCase {
         conferirAVista(aviso, em: app, "o aviso")
 
         _ = digitar("17850", em: app)
-        XCTAssertEqual(valorMostrado(campo), "R$ 178,50")
+        conferirValor(campo, "R$ 178,50")
         XCTAssertTrue(aviso.waitForNonExistence(timeout: Espera.aparecer))
         fecharTecladoPeloOk(app)
 
@@ -186,7 +186,7 @@ final class ValorDigitadoUITests: XCTestCase {
     func testCampoDoValorEmAX5ComOTecladoAberto() {
         let app = abrirFormulario(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         let campo = digitar("500000", em: app)
-        XCTAssertEqual(valorMostrado(campo), "R$ 5.000,00")
+        conferirValor(campo, "R$ 5.000,00")
         XCTAssertAlvoMinimo(campo.frame.height)
         XCTAssertLessThanOrEqual(campo.frame.maxX, app.windows.firstMatch.frame.width)
         let aviso = app.staticTexts["aviso-valor-vaga"]

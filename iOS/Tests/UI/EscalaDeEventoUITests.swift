@@ -147,7 +147,11 @@ final class EscalaDeEventoUITests: XCTestCase {
             XCTAssertTrue(esperarFocoDoTeclado(campo, timeout: 5), "o campo de valor deveria receber o foco")
             if tentativa > 0 { campo.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12)) }
             campo.typeText(centavos)
-            if normalizado(campo.value as? String) == esperado { break }
+            // Espera o campo receber todas as teclas antes de concluir que não bateu e digitar de novo.
+            let chegou = XCTNSPredicateExpectation(predicate: NSPredicate { elemento, _ in
+                (elemento as? XCUIElement).map { valorMostrado($0) == esperado } ?? false
+            }, object: campo)
+            if XCTWaiter.wait(for: [chegou], timeout: 5) == .completed { break }
         }
         XCTAssertEqual(normalizado(campo.value as? String), esperado, "o valor final do campo")
         fecharTecladoEscala(app)

@@ -131,7 +131,7 @@ func ajustarValorPorTurno(_ app: XCUIApplication, para valor: Int, file: StaticS
     campo.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 9) + "\(valor)00")
     fecharTecladoPeloOk(app)
     let comMilhar = valor.formatted(.number.locale(Locale(identifier: "pt_BR")))
-    XCTAssertEqual(valorMostrado(campo), "R$ \(comMilhar),00", file: file, line: line)
+    conferirValor(campo, "R$ \(comMilhar),00", file: file, line: line)
 }
 
 /// Fecha o teclado se ele estiver aberto: Return encerra a edição do campo de texto focado; se o
@@ -292,6 +292,17 @@ func tocarNoVisivel(_ elemento: XCUIElement, em app: XCUIApplication, acimaDe ro
 }
 
 /// O que o campo do valor mostra, com o espaço inseparável do formatador trocado por um comum.
+/// Espera o campo chegar ao valor exato e só então compara. O `typeText` pode voltar antes de o app processar todas as
+/// teclas, e a leitura logo depois pegava o número no meio. Se o campo parar em outro valor, reprova.
+func conferirValor(_ campo: XCUIElement, _ esperado: String, _ mensagem: String = "", timeout: TimeInterval = Espera.aparecer,
+                   file: StaticString = #filePath, line: UInt = #line) {
+    let chegou = XCTNSPredicateExpectation(predicate: NSPredicate { elemento, _ in
+        (elemento as? XCUIElement).map { valorMostrado($0) == esperado } ?? false
+    }, object: campo)
+    _ = XCTWaiter.wait(for: [chegou], timeout: timeout)
+    XCTAssertEqual(valorMostrado(campo), esperado, mensagem, file: file, line: line)
+}
+
 func valorMostrado(_ campo: XCUIElement) -> String {
     ((campo.value as? String) ?? "").replacingOccurrences(of: "\u{00A0}", with: " ")
 }

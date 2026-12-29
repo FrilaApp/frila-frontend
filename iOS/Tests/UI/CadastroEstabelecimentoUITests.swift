@@ -441,6 +441,9 @@ final class CadastroEstabelecimentoUITests: XCTestCase {
                 return
             }
             campo.typeText(digitos)
+            // O campo pode ainda estar recebendo as teclas: espera chegar antes de comparar.
+            let chegou = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", esperado), object: campo)
+            _ = XCTWaiter.wait(for: [chegou], timeout: Espera.aparecer)
             XCTAssertEqual(campo.value as? String, esperado, "Máscara de \(nome) em \(sufixo): valor lido '\(campo.value as? String ?? "nil")' em vez de '\(esperado)'")
             salvarCaptura("mascara-\(nome)-\(sufixo)")
         }
