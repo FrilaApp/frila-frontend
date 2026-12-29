@@ -199,11 +199,21 @@ final class PlacaDaVagaUITests: XCTestCase {
         conferirSemMarcaNemMapa(app, "removido-meu-turno\(sufixo)")
     }
 
-    /// Rola devagar até a frase ficar inteira entre a barra de cima e a de baixo, para a foto mostrá-la.
+    /// Arrasta a medida que falta, para cima ou para baixo, até a frase ficar inteira entre a barra de cima e a de baixo,
+    /// para a foto mostrá-la. Só arrastando para cima, com a letra no máximo ela passava do ponto e não voltava.
     private func aVista(_ frase: XCUIElement, em app: XCUIApplication) {
         let janela = app.windows.firstMatch.frame
-        for _ in 0..<20 where !(frase.isHittable && frase.frame.maxY <= janela.maxY - 110) { app.swipeUp(velocity: .slow) }
-        XCTAssertTrue(frase.isHittable && frase.frame.maxX <= janela.maxX, "a frase aparece e cabe na largura: \(frase.frame)")
+        var topo: CGFloat { app.navigationBars.firstMatch.frame.maxY }
+        let base = janela.maxY - 110
+        var inteira: Bool { frase.isHittable && frase.frame.minY >= topo - 1 && frase.frame.maxY <= base }
+        for _ in 0..<40 where !inteira {
+            let falta = (topo + base) / 2 - frase.frame.midY
+            let passo = max(-160, min(160, falta + (falta < 0 ? -10 : 10)))
+            let inicio = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            inicio.press(forDuration: 0.05, thenDragTo: inicio.withOffset(CGVector(dx: 0, dy: passo)),
+                         withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        XCTAssertTrue(inteira && frase.frame.maxX <= janela.maxX, "a frase aparece inteira e cabe na largura: \(frase.frame)")
     }
 
     /// A moderação tira só o nome de quem recebe: a frase aparece, a marca não, e o endereço e o mapa continuam.

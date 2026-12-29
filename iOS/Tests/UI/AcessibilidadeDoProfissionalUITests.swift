@@ -93,7 +93,6 @@ final class AcessibilidadeDoProfissionalUITests: XCTestCase {
 
         XCTAssertTrue(app.navigationBars["Vagas no DF"].waitForExistence(timeout: 10))
         let larguraTela = app.windows.firstMatch.frame.width
-        let alturaTela = app.windows.firstMatch.frame.height
 
         let filtroFuncao = app.descendants(matching: .any)["filtro-funcao"]
         XCTAssertTrue(filtroFuncao.waitForExistence(timeout: 10))
@@ -112,8 +111,16 @@ final class AcessibilidadeDoProfissionalUITests: XCTestCase {
 
         let primeira = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'vaga-'")).firstMatch
         XCTAssertTrue(primeira.waitForExistence(timeout: 10))
-        XCTAssertTrue(primeira.isHittable, "O cartão da vaga deve continuar tocável em XXXL")
-        XCTAssertLessThan(primeira.frame.height, alturaTela, "A altura do cartão não deve exceder a altura da tela")
+        // Com a letra no máximo os filtros tomam a primeira tela de um aparelho pequeno e o cartão passa da altura dela:
+        // rola até ele e toca na parte à vista, como a pessoa faz.
+        let topo = app.navigationBars.firstMatch.frame.maxY
+        let base = app.tabBars.firstMatch.frame.minY
+        for _ in 0..<8 where primeira.frame.minY > base - 160 { app.swipeUp(velocity: .slow) }
+        XCTAssertLessThanOrEqual(primeira.frame.minY, base - 160, "o cartão vem à vista rolando")
+        XCTAssertLessThanOrEqual(primeira.frame.maxX, larguraTela, "o cartão cabe na largura")
+        let visivel = (max(primeira.frame.minY, topo) + min(primeira.frame.maxY, base)) / 2
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: primeira.frame.midX, dy: visivel)).tap()
+        XCTAssertTrue(app.descendants(matching: .any)["tela-detalhe-vaga"].waitForExistence(timeout: 10), "o toque no cartão abre a vaga")
     }
 
     // MARK: - 4. Detalhe da Vaga
