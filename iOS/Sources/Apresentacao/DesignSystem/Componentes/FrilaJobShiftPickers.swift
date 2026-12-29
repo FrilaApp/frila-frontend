@@ -612,6 +612,7 @@ private struct FrilaJobShiftCenteredHost<Content: View>: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
     @State private var isShown = false
     /// Trava de reentrada: duplo toque no OK, ou OK seguido do véu, encerra uma vez só.
     @State private var isClosing = false
@@ -642,7 +643,7 @@ private struct FrilaJobShiftCenteredHost<Content: View>: View {
                 .animation(FrilaMovimento.animacao(cardFadeAnimation, reduzir: reduceMotion), value: isShown)
                 .accessibilityAddTraits(.isModal)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .padding(.bottom, Self.bottomMargin)
+                .padding(.bottom, tamanhoDoTexto.isAccessibilitySize ? FrilaGeometry.space8 : Self.bottomMargin)
         }
         .accessibilityAction(.escape, close)
         .environment(\.jobShiftAnimatedDismiss, animatedDismiss)
@@ -1013,7 +1014,7 @@ struct FrilaJobShiftFlowCard: View {
     }
 
     var body: some View {
-        VStack(spacing: FrilaGeometry.space12) {
+        VStack(spacing: tamanhoDoTexto.isAccessibilitySize ? FrilaGeometry.space8 : FrilaGeometry.space12) {
             if navigation == .topPicker {
                 FrilaJobShiftStepPicker(
                     current: field,
@@ -1399,9 +1400,14 @@ struct FrilaJobShiftStepPicker: View {
 private struct FrilaJobShiftCardChrome: ViewModifier {
     let isDark: Bool
 
+    @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
+
     func body(content: Content) -> some View {
         content
-            .padding(FrilaGeometry.space16)
+            .padding(.horizontal, FrilaGeometry.space16)
+            // Em texto de acessibilidade as etapas rolam: a altura poupada aqui, no vão e na margem de baixo deixa a
+            // linha seguinte aparecer em parte, sinal de que há mais embaixo.
+            .padding(.vertical, tamanhoDoTexto.isAccessibilitySize ? FrilaGeometry.space8 : FrilaGeometry.space16)
             // No escuro, o cartão um tom acima do fundo (#2A2A27): sobre o véu denso ele se destaca. No claro,
             // branco, como o grupo do seletor de experiência: a camada #F6F6F4 com filete lê sobre ele
             .background(isDark ? FrilaColor.dynamicGroupGraphiteField(isDark: true) : FrilaPickerGroupStyle.neutral.fill(isDark: false))

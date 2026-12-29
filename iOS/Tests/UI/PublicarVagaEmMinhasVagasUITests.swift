@@ -278,6 +278,8 @@ final class PublicarVagaEmMinhasVagasUITests: XCTestCase {
         let proximo = linha("Próximo")
         XCTAssertTrue(proximo.isHittable, "o botão do cartão fica preso embaixo")
         XCTAssertLessThanOrEqual(proximo.frame.maxY, app.windows.firstMatch.frame.maxY)
+        // As etapas seguintes ficam na rolagem: um pedaço da próxima linha à vista é o sinal de que há mais embaixo.
+        XCTAssertGreaterThanOrEqual(proximo.frame.minY - linha("Início").frame.minY, 40, "o início aparece em parte acima do botão")
     }
 
     /// R8b, item 9b: em AX5, arrastar a tela do Estúdio pelo meio não pode mudar início nem término (roda dentro da rolagem
