@@ -546,11 +546,15 @@ struct FrilaJobFormLabeledField<Content: View>: View {
 
 extension View {
     /// Contorno padrão dos campos de digitação do formulário.
-    func jobFormInputChrome(isDark: Bool, horizontalPadding: CGFloat = FrilaGeometry.space14, isError: Bool = false) -> some View {
+    /// `cresceComOTexto`: a altura vira o mínimo, para o valor que quebra em linhas (letra de acessibilidade).
+    func jobFormInputChrome(isDark: Bool, horizontalPadding: CGFloat = FrilaGeometry.space14, isError: Bool = false,
+                            cresceComOTexto: Bool = false) -> some View {
         self
             .frilaType(FrilaFormType.input, dynamic: true)
             .padding(.horizontal, horizontalPadding)
-            .frame(height: FrilaGeometry.buttonHeightProminent)
+            .padding(.vertical, cresceComOTexto ? FrilaGeometry.space8 : 0)
+            .frame(minHeight: FrilaGeometry.buttonHeightProminent,
+                   maxHeight: cresceComOTexto ? nil : FrilaGeometry.buttonHeightProminent)
             .background(FrilaColor.dynamicFormFieldSurface(isDark: isDark))
             .clipShape(RoundedRectangle(cornerRadius: FrilaGeometry.radiusInput, style: .continuous))
             .overlay {

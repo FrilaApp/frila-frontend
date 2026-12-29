@@ -173,11 +173,11 @@ final class ConferenciaVisualLote1e4UITests: XCTestCase {
         rolarAte(valor, app)
         valor.tap()
         valor.typeText("-500")
-        XCTAssertEqual(valor.value as? String, "500")
+        conferirValor(valor, "500")
         XCTAssertEqual(app.state, .runningForeground)
         valor.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue)
         valor.typeText("180")
-        XCTAssertEqual(valor.value as? String, "180")
+        conferirValor(valor, "180")
         capturar("V8-valor-180-claro")
         app.buttons.matching(NSPredicate(format: "label ==[c] 'ok'")).firstMatch.tap()
 

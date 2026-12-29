@@ -101,6 +101,11 @@ public struct TelaChamadaDireta: View {
             .frilaSegueAEscrita(rolagem, escrevendo: campoEmFoco != nil, texto: textoEmEdicao, alvo: campoEmFoco ?? .recado,
                                 cursorSempreNoFim: campoEmFoco == .responsavel)
             .frilaBarraOkNoTeclado(quando: escrevendoORecado) { campoEmFoco = nil }
+            // Vindo de outro campo o teclado já está aberto, sem um "abriu" para o ajuste esperar, e com a letra no máximo
+            // o pé do responsável ficava sob o teclado. Sem âncora, só rola se a caixa não estiver inteira à vista.
+            .onChange(of: campoEmFoco) { _, novo in
+                if novo == .responsavel { rolagem.scrollTo(Campo.responsavel) }
+            }
         }
         .alert(Text(verbatim: TextosChamadaDireta.j7Titulo), isPresented: $viewModel.mostrarJ7) {
             Button(role: .cancel) { viewModel.mostrarJ7 = false } label: { Text("Cancelar", bundle: bundleApresentacao) }

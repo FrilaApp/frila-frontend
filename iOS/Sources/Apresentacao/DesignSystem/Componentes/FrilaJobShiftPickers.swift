@@ -479,6 +479,7 @@ struct FrilaJobFormPickerField: View {
     let action: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
 
     private var isEmpty: Bool { value.isEmpty }
     private var isMissing: Bool { showsMissing && isEmpty && !isActive }
@@ -509,7 +510,9 @@ struct FrilaJobFormPickerField: View {
                     ? FrilaColor.dynamicFormTextMuted(isDark: isDark)
                     : (filledTint ?? FrilaColor.dynamicTextPrimary(isDark: isDark))
             )
-            .lineLimit(1)
+            // Em texto de acessibilidade a data por extenso quebra em linhas, em vez de cortar.
+            .lineLimit(tamanhoDoTexto.isAccessibilitySize ? nil : 1)
+            .fixedSize(horizontal: false, vertical: tamanhoDoTexto.isAccessibilitySize)
             .truncationMode(.tail)
     }
 
@@ -556,7 +559,8 @@ struct FrilaJobFormPickerField: View {
                 valueText
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .jobFormInputChrome(isDark: isDark, horizontalPadding: FrilaGeometry.space12)
+            .jobFormInputChrome(isDark: isDark, horizontalPadding: FrilaGeometry.space12,
+                                cresceComOTexto: tamanhoDoTexto.isAccessibilitySize)
             .overlay {
                 // A animação fica só no contorno: aplicada ao campo inteiro, ela também animava a troca do
                 // texto (o valor gravado pelo fluxo no mesmo instante em que o campo deixava de estar ativo),
@@ -608,6 +612,7 @@ private struct FrilaJobShiftCenteredHost<Content: View>: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
     @State private var isShown = false
     /// Trava de reentrada: duplo toque no OK, ou OK seguido do véu, encerra uma vez só.
     @State private var isClosing = false
@@ -638,7 +643,7 @@ private struct FrilaJobShiftCenteredHost<Content: View>: View {
                 .animation(FrilaMovimento.animacao(cardFadeAnimation, reduzir: reduceMotion), value: isShown)
                 .accessibilityAddTraits(.isModal)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .padding(.bottom, Self.bottomMargin)
+                .padding(.bottom, tamanhoDoTexto.isAccessibilitySize ? FrilaGeometry.space8 : Self.bottomMargin)
         }
         .accessibilityAction(.escape, close)
         .environment(\.jobShiftAnimatedDismiss, animatedDismiss)
@@ -929,6 +934,7 @@ struct FrilaJobShiftFlowCard: View {
 
     @Environment(\.jobShiftAnimatedDismiss) private var animatedDismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
     @State private var date: Date
     @State private var start: FrilaShiftClock
     @State private var end: FrilaShiftClock
@@ -1008,7 +1014,7 @@ struct FrilaJobShiftFlowCard: View {
     }
 
     var body: some View {
-        VStack(spacing: FrilaGeometry.space12) {
+        VStack(spacing: tamanhoDoTexto.isAccessibilitySize ? FrilaGeometry.space8 : FrilaGeometry.space12) {
             if navigation == .topPicker {
                 FrilaJobShiftStepPicker(
                     current: field,
@@ -1019,19 +1025,38 @@ struct FrilaJobShiftFlowCard: View {
                 )
             }
 
-            core
-
-            if navigation == .overviewList {
-                FrilaJobShiftStepList(current: field, value: { overviewValue($0, compact: false) }, isDark: isDark, onSelect: jump)
-                    // A lista avança sobre o padding do cartão como no seletor de experiência: linhas a 4 pt
-                    // da borda e texto a 14 pt
-                    .padding(.horizontal, -(FrilaGeometry.space16 - FrilaGeometry.space4))
+            // Em texto de acessibilidade o miolo e as etapas passam da altura da tela e as linhas se sobrepunham: quando
+            // não cabem, rolam, com o botão preso embaixo.
+            if tamanhoDoTexto.isAccessibilitySize {
+                ViewThatFits(in: .vertical) {
+                    miolo
+                    // A rolagem vai até onde a lista vai, para não cortar a borda das linhas.
+                    ScrollView { miolo.padding(.horizontal, Self.avancoDaLista) }
+                        .padding(.horizontal, -Self.avancoDaLista)
+                }
+            } else {
+                miolo
             }
 
             FrilaJobShiftPopoverConfirm(title: step.confirmTitle, isDark: isDark, action: confirm)
         }
         .frame(maxWidth: contentWidth)
         .modifier(FrilaJobShiftCardChrome(isDark: isDark))
+    }
+
+    /// Quanto a lista de etapas avança sobre o padding do cartão: linhas a 4 pt da borda e texto a 14 pt, como no
+    /// seletor de experiência.
+    private static var avancoDaLista: CGFloat { FrilaGeometry.space16 - FrilaGeometry.space4 }
+
+    private var miolo: some View {
+        VStack(spacing: FrilaGeometry.space12) {
+            core
+
+            if navigation == .overviewList {
+                FrilaJobShiftStepList(current: field, value: { overviewValue($0, compact: false) }, isDark: isDark, onSelect: jump)
+                    .padding(.horizontal, -Self.avancoDaLista)
+            }
+        }
     }
 
     #if os(iOS)
@@ -1200,6 +1225,7 @@ struct FrilaJobShiftStepList: View {
     let onSelect: (FrilaJobShiftField) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
 
     /// Mesmo raio das linhas do seletor de experiência (cartão de 16 menos o respiro de 4). As linhas não
     /// tocam os cantos do cartão do turno, então o raio dele não as governa.
@@ -1233,7 +1259,9 @@ struct FrilaJobShiftStepList: View {
                 Text(verbatim: shown)
                     .frilaType(field == .date ? FrilaFormType.detail : FrilaFormType.detail.withDigits(.tabular), dynamic: true)
                     .foregroundColor(FrilaColor.dynamicInkSecondary(isDark: isDark))
-                    .lineLimit(1)
+                    // Em texto de acessibilidade a data por extenso quebra em linhas, em vez de cortar.
+                    .lineLimit(tamanhoDoTexto.isAccessibilitySize ? nil : 1)
+                    .fixedSize(horizontal: false, vertical: tamanhoDoTexto.isAccessibilitySize)
                     .contentTransition(reduceMotion ? .identity : .numericText())
                     .id(field == .date ? shown : "valor")
                     .transition(.frilaFieldContent)
@@ -1372,9 +1400,14 @@ struct FrilaJobShiftStepPicker: View {
 private struct FrilaJobShiftCardChrome: ViewModifier {
     let isDark: Bool
 
+    @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
+
     func body(content: Content) -> some View {
         content
-            .padding(FrilaGeometry.space16)
+            .padding(.horizontal, FrilaGeometry.space16)
+            // Em texto de acessibilidade as etapas rolam: a altura poupada aqui, no vão e na margem de baixo deixa a
+            // linha seguinte aparecer em parte, sinal de que há mais embaixo.
+            .padding(.vertical, tamanhoDoTexto.isAccessibilitySize ? FrilaGeometry.space8 : FrilaGeometry.space16)
             // No escuro, o cartão um tom acima do fundo (#2A2A27): sobre o véu denso ele se destaca. No claro,
             // branco, como o grupo do seletor de experiência: a camada #F6F6F4 com filete lê sobre ele
             .background(isDark ? FrilaColor.dynamicGroupGraphiteField(isDark: true) : FrilaPickerGroupStyle.neutral.fill(isDark: false))
