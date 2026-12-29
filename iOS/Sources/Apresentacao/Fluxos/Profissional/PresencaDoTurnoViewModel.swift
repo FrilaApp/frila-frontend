@@ -123,13 +123,18 @@ public final class PresencaDoTurnoViewModel {
         self.api = api
         self.localizacao = localizacao
         self.fila = fila
+        #if DEBUG
+        self.relogio = RelogioAdiantadoNoComeco.seOTestePedir(relogio)
+        #else
         self.relogio = relogio
+        #endif
         self.pontoDaVaga = pontoDaVaga
         self.aoRegistrar = aoRegistrar
         self.telemetria = telemetria ?? RegistradorDeTelemetria(api: api)
         checkin = turno.checkin.map { .registrado(RegistroFeito(instante: $0.instante, distanciaMetros: $0.distanciaMetros, manual: $0.tipo == .manual)) } ?? .naoFeito
         checkout = turno.checkout.map { .registrado(RegistroFeito(instante: $0.instante, distanciaMetros: $0.distanciaMetros, manual: false)) } ?? .naoFeito
         verificacao = turno.verificacao
+        chegadaConfirmada = turno.checkin != nil
         codigoDisponivel = cache?.codigoDisponivel(turnoID: turno.id)
         caminhoDoCodigoEncerrado = cache?.caminhoDoCodigoEncerrado(turnoID: turno.id) ?? false
     }
@@ -209,7 +214,7 @@ public final class PresencaDoTurnoViewModel {
     }
 
     private var dentroDaJanelaDoCheckin: Bool {
-        let agora = relogio.agora
+        let agora = agora
         return agora >= RegraDePresenca.aberturaDoCheckin(inicioPrevisto: turno.vaga.periodo.inicio)
             && agora <= turno.vaga.periodo.fim
     }
@@ -217,13 +222,10 @@ public final class PresencaDoTurnoViewModel {
     /// O check-in abre 60 minutos antes do início previsto do turno. Antes disso o botão fica
     /// desabilitado e a tela exibe aviso informativo (LOJA-M2). A conta de demonstração não espera, como no servidor.
     public var checkinAntecipadoDemais: Bool {
-        checkin == .naoFeito && !isentoDaJanela && relogio.agora < turno.vaga.periodo.inicio.addingTimeInterval(-60 * 60)
+        checkin == .naoFeito && !isentoDaJanela && agora < RegraDePresenca.aberturaDoCheckin(inicioPrevisto: turno.vaga.periodo.inicio)
     }
 
-    /// O início chegou com a tela aberta (`esperarOInicio`): a mudança é o que faz o check-out aparecer sozinho.
-    private var inicioChegou = false
-
-    private var turnoComecou: Bool { inicioChegou || relogio.agora >= turno.vaga.periodo.inicio }
+    private var turnoComecou: Bool { agora >= turno.vaga.periodo.inicio }
 
     /// O check-out vem depois do check-in, mesmo que o check-in ainda esteja na fila: a fila sai na
     /// ordem dos toques. Do início previsto (antes dele o servidor recusa) até o fim previsto + 60 min,
@@ -232,7 +234,7 @@ public final class PresencaDoTurnoViewModel {
         guard checkin != .naoFeito, checkout == .naoFeito else { return false }
         if isentoDaJanela { return true }
         // O limite não tem folga. Os 2 minutos que o servidor tolera são só para o toque de um relógio adiantado.
-        return turnoComecou && !RegraDePresenca.prazoDoCheckoutEncerrado(fimPrevisto: turno.vaga.periodo.fim, agora: relogio.agora)
+        return turnoComecou && !RegraDePresenca.prazoDoCheckoutEncerrado(fimPrevisto: turno.vaga.periodo.fim, agora: agora)
     }
 
     // MARK: Prazo dos registros guardados
@@ -240,15 +242,17 @@ public final class PresencaDoTurnoViewModel {
     /// Muda a cada releitura do relógio: é o que faz a tela recalcular o prazo, que pode passar ou voltar (relógio
     /// acertado). Nada fica marcado: o prazo é sempre o do relógio e dos registros de agora.
     private var releituraDoRelogio = 0
-    /// O check-in na fila é uma renovação da proximidade: o servidor já tem a chegada.
-    private var renovacaoNaFila = false
+    /// O relógio, para o que a tela calcula a partir dele: ler daqui faz a tela recalcular a cada releitura.
+    private var agora: Date {
+        _ = releituraDoRelogio
+        return relogio.agora
+    }
+    /// O servidor já tem a chegada, mesmo com um envio de check-in ainda na fila: a resposta se perdeu e o turno foi
+    /// relido, ou o envio guardado é a renovação da proximidade.
+    private var chegadaConfirmada = false
 
     private var chegadaNoServidor: Bool {
-        switch checkin {
-        case .registrado: true
-        case .naFila: renovacaoNaFila
-        case .naoFeito: false
-        }
+        if case .registrado = checkin { true } else { chegadaConfirmada }
     }
 
     /// Até quando o registro guardado neste aparelho precisa chegar ao servidor. `nil` sem ele na fila, na renovação de uma
@@ -259,7 +263,7 @@ public final class PresencaDoTurnoViewModel {
         let daChegada = RegraDePresenca.limiteDoCheckin(fimPrevisto: turno.vaga.periodo.fim)
         switch registro {
         case .checkin:
-            return estaNaFila(checkin) && !renovacaoNaFila ? daChegada : nil
+            return estaNaFila(checkin) && !chegadaNoServidor ? daChegada : nil
         case .checkout:
             guard estaNaFila(checkout) else { return nil }
             return chegadaNoServidor ? RegraDePresenca.limiteDoCheckout(fimPrevisto: turno.vaga.periodo.fim) : daChegada
@@ -269,9 +273,8 @@ public final class PresencaDoTurnoViewModel {
     public var limitesGuardados: [Date] { [limiteGuardado(.checkin), limiteGuardado(.checkout)].compactMap(\.self) }
 
     public func prazoGuardadoEncerrado(_ registro: Registro) -> Bool {
-        _ = releituraDoRelogio
         guard let limite = limiteGuardado(registro) else { return false }
-        return relogio.agora > limite
+        return agora > limite
     }
 
     /// Relê o relógio. A tela chama ao voltar do segundo plano e quando o relógio do aparelho é acertado.
@@ -279,30 +282,21 @@ public final class PresencaDoTurnoViewModel {
         releituraDoRelogio &+= 1
     }
 
-    /// Enquanto há registro na fila e a tela aberta, relê o relógio em passos curtos, antes e depois do limite. Quem chama
-    /// cancela ao sair da tela, e a espera cancelada não mexe em nada.
-    func acompanharOsPrazos(dormir: @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }) async {
-        while !Task.isCancelled, !limitesGuardados.isEmpty {
+    /// Enquanto a tela do turno está aberta, relê o relógio em passos curtos, e na hora certa quando a próxima mudança
+    /// está perto: o check-in abre, o turno começa, o check-in e o check-out fecham, o prazo do que está na fila passa (os
+    /// limites guardados são o fim e o fim + 60 min), ou volta, com o relógio acertado. Quem chama cancela ao sair da tela,
+    /// e a espera cancelada não mexe em nada.
+    func acompanharORelogio(dormir: @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }) async {
+        while !Task.isCancelled {
+            let periodo = turno.vaga.periodo
+            let marcos = [RegraDePresenca.aberturaDoCheckin(inicioPrevisto: periodo.inicio), periodo.inicio, periodo.fim,
+                          RegraDePresenca.limiteDoCheckout(fimPrevisto: periodo.fim)]
             let agora = relogio.agora
-            let falta = limitesGuardados.map { $0.timeIntervalSince(agora) }.filter { $0 >= 0 }.min()
+            let falta = marcos.map { $0.timeIntervalSince(agora) }.filter { $0 >= 0 }.min()
             await dormir(falta.map { min(max($0, 1), 30) } ?? 30)
             guard !Task.isCancelled else { return }
             conferirPrazos()
         }
-    }
-
-    /// Relê o relógio. A tela chama também ao voltar do segundo plano, para o check-out aparecer na hora.
-    func conferirInicio() {
-        if !inicioChegou, relogio.agora >= turno.vaga.periodo.inicio { inicioChegou = true }
-    }
-
-    /// Com a tela aberta antes do início, espera até ele. Em passos curtos, relendo o relógio: uma espera só não
-    /// acompanharia o relógio do aparelho acertado no meio. Quem chama cancela ao sair da tela.
-    func esperarOInicio(dormir: @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }) async {
-        while !Task.isCancelled, relogio.agora < turno.vaga.periodo.inicio {
-            await dormir(min(max(turno.vaga.periodo.inicio.timeIntervalSince(relogio.agora), 1), 30))
-        }
-        conferirInicio()
     }
 
     /// A tela diz à presença se a conta é a de demonstração (o app só sabe pelo e-mail da conta).
@@ -315,6 +309,7 @@ public final class PresencaDoTurnoViewModel {
     /// porque a leitura veio sem ele.
     public func aplicar(turnoLido lido: Turno) {
         verificacao = lido.verificacao
+        if lido.checkin != nil { chegadaConfirmada = true }
         if let registro = lido.checkin, !estaNaFila(checkin) {
             checkin = .registrado(RegistroFeito(instante: registro.instante, distanciaMetros: registro.distanciaMetros, manual: registro.tipo == .manual))
         }
@@ -355,6 +350,7 @@ public final class PresencaDoTurnoViewModel {
         if (entradaSaiu && estaNaFila(checkin)) || (saidaSaiu && estaNaFila(checkout)) {
             let atualizado = try? await api.meusTurnos().first { $0.id == turno.id }
             if let atualizado { verificacao = atualizado.verificacao }
+            if atualizado?.checkin != nil { chegadaConfirmada = true }
             if entradaSaiu, case .naFila = checkin {
                 if let registro = atualizado?.checkin {
                     checkin = .registrado(.init(instante: registro.instante, distanciaMetros: registro.distanciaMetros, manual: registro.tipo == .manual))
@@ -551,6 +547,8 @@ public final class PresencaDoTurnoViewModel {
             mensagemDeErro = TextosDoProfissional.Lista.semConexaoMensagem
             return
         }
+        // A saída guardada antes de a chegada entrar fica ligada a essa tentativa: a recusa dela é que explica a sua.
+        let entradaID = registro == .checkout && !chegadaNoServidor ? await entradaNaFila(fila) : nil
         let acao = AcaoPendente(
             tipo: registro == .checkin ? .checkin : .checkout,
             turnoID: turno.id,
@@ -559,7 +557,8 @@ public final class PresencaDoTurnoViewModel {
             distanciaMetros: distanciaMetros,
             janelaAbreEm: registro == .checkin
                 ? RegraDePresenca.aberturaDoCheckin(inicioPrevisto: turno.vaga.periodo.inicio)
-                : turno.vaga.periodo.inicio
+                : turno.vaga.periodo.inicio,
+            entradaID: entradaID
         )
         do {
             try await fila.enfileirar(acao)
@@ -574,10 +573,16 @@ public final class PresencaDoTurnoViewModel {
         let feito = RegistroFeito(instante: toque, distanciaMetros: distanciaMetros, manual: distanciaMetros == nil)
         switch registro {
         case .checkin:
-            renovacaoNaFila = if case .registrado = checkin { true } else { false }
+            if case .registrado = checkin { chegadaConfirmada = true }
             checkin = .naFila(feito)
         case .checkout: checkout = .naFila(feito)
         }
+    }
+
+    /// O check-in deste turno à espera de envio. Sem um só, não há como dizer de qual a saída depende.
+    private func entradaNaFila(_ fila: any FilaDeAcoes) async -> UUID? {
+        let entradas = ((try? await fila.pendentes()) ?? []).filter { $0.tipo == .checkin && $0.turnoID == turno.id }
+        return entradas.count == 1 ? entradas[0].id : nil
     }
 
     private static func mensagem(_ erro: ErroDaApi, em registro: Registro) -> String {
@@ -590,3 +595,24 @@ public final class PresencaDoTurnoViewModel {
         }
     }
 }
+
+#if DEBUG
+/// Só para teste de tela (`-FRILA_PRESENCA_ADIANTADA_POR <segundos>`): o relógio da presença começa um dia adiantado e é
+/// acertado depois desses segundos, sem toque nem aviso do sistema.
+private struct RelogioAdiantadoNoComeco: Relogio {
+    let certo: any Relogio
+    let acerto: Date
+
+    var agora: Date {
+        let agora = certo.agora
+        return agora < acerto ? agora.addingTimeInterval(24 * 60 * 60) : agora
+    }
+
+    static func seOTestePedir(_ relogio: any Relogio) -> any Relogio {
+        let argumentos = ProcessInfo.processInfo.arguments
+        guard let indice = argumentos.firstIndex(of: "-FRILA_PRESENCA_ADIANTADA_POR"), argumentos.indices.contains(indice + 1),
+              let segundos = TimeInterval(argumentos[indice + 1]) else { return relogio }
+        return RelogioAdiantadoNoComeco(certo: relogio, acerto: relogio.agora.addingTimeInterval(segundos))
+    }
+}
+#endif

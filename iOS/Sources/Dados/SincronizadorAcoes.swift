@@ -112,13 +112,11 @@ public actor SincronizadorAcoes {
     }
 
     /// O motivo que se pode afirmar na hora da resposta. O check-out que o servidor recusa por falta do check-in só leva o
-    /// do check-in quando o check-in guardado deste turno foi recusado pelo prazo.
+    /// do check-in quando a tentativa de que ele depende (`entradaID`) foi recusada pelo prazo.
     private func motivoDaRecusa(_ erro: ErroDaApi, acao: AcaoPendente) async -> MotivoDaRecusa? {
         guard acao.tipo == .checkout, erro.codigo == .checkinPendente else { return MotivoDaRecusa(acao: acao, erro: erro) }
         let recusadas = (try? await fila.recusadas(incluirReconhecidas: true)) ?? []
-        let chegadaForaDoPrazo = recusadas.contains {
-            $0.tipo == .checkin && $0.turnoID == acao.turnoID && $0.motivo == .prazo && ($0.contaID == nil || $0.contaID == acao.contaID)
-        }
+        let chegadaForaDoPrazo = recusadas.contains { $0.id == acao.entradaID && $0.motivo == .prazo }
         return chegadaForaDoPrazo ? .chegadaForaDoPrazo : nil
     }
 

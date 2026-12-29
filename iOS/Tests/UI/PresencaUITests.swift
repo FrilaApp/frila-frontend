@@ -406,6 +406,30 @@ final class PresencaUITests: XCTestCase {
         fotografar("\(nome)-fim")
     }
 
+    // MARK: A janela abre com a tela aberta
+
+    func testBotaoDeCheckinApareceSozinhoQuandoAJanelaAbre() {
+        let app = abrirMeuTurno(localizacao: "perto", argumentos: ["-FRILA_CACHE_VAZIO_UI_TEST", "-FRILA_JANELA_DO_CHECKIN_EM", "45"])
+        let aviso = app.descendants(matching: .any)["aviso-checkin-antecipado"]
+        XCTAssertTrue(aviso.waitForExistence(timeout: Espera.aparecer), "a tela abre antes da janela")
+        XCTAssertFalse(app.buttons["fazer-checkin"].exists)
+
+        // Sem toque nenhum: o botão tem de vir com a tela aberta.
+        XCTAssertTrue(app.buttons["fazer-checkin"].waitForExistence(timeout: 90), "o botão aparece quando a janela abre")
+        XCTAssertFalse(aviso.exists)
+    }
+
+    /// Com o relógio um dia adiantado a janela já fechou e não há seção; acertado, ela volta sem toque.
+    func testSecaoEscondidaPeloRelogioVoltaQuandoEleEAcertado() {
+        let app = abrirMeuTurno(localizacao: "perto", argumentos: [
+            "-FRILA_CACHE_VAZIO_UI_TEST", "-FRILA_JANELA_DO_CHECKIN_EM", "-4800", "-FRILA_PRESENCA_ADIANTADA_POR", "30",
+        ])
+        XCTAssertFalse(app.buttons["fazer-checkin"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["presenca-do-turno"].exists, "sem nada a mostrar, a seção some")
+
+        XCTAssertTrue(app.buttons["fazer-checkin"].waitForExistence(timeout: 90), "a seção volta com o relógio acertado")
+    }
+
     // MARK: Entrada na fila (sem internet)
 
     func testLimiteDaEntradaGuardadaPassaEARecusaDizPorQue() { conferirOLimiteDaEntrada([]) }

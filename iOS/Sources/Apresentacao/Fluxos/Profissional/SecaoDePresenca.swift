@@ -63,14 +63,6 @@ public struct SecaoDePresenca: View {
         // Check-in manual à espera da casa: a tela relê o turno em intervalos curtos até a casa confirmar. A tarefa
         // recomeça quando a espera começa ou acaba e para com a tela.
         .task(id: viewModel.aguardandoConfirmacao) { await turno?.acompanharConfirmacaoDaCasa() }
-        // Aberta antes do início, a tela mostra o check-out sozinha quando o turno começa.
-        .task { await viewModel.esperarOInicio() }
-        // Com um registro guardado, o texto troca sozinho quando o limite de envio passa.
-        .task(id: viewModel.limitesGuardados) { await viewModel.acompanharOsPrazos() }
-        // Relógio acertado com a tela aberta: o prazo é recalculado na hora.
-        .onReceive(NotificationCenter.default.publisher(for: .NSSystemClockDidChange).receive(on: RunLoop.main)) { _ in
-            viewModel.conferirPrazos()
-        }
         .sheet(isPresented: $mostrarEntradaDoCodigo) { EntradaDoCodigo(presenca: viewModel) }
         // Encerrar o turno não tem volta: a mesma pergunta e os mesmos botões do Android.
         .alert(Textos.confirmarCheckoutTitulo, isPresented: $confirmandoCheckout) {
@@ -82,8 +74,6 @@ public struct SecaoDePresenca: View {
         // Voltando dos Ajustes, a permissão pode ter mudado; voltando do segundo plano, a casa pode ter confirmado.
         .onChange(of: fase) { _, nova in
             guard nova == .active else { return }
-            viewModel.conferirInicio()
-            viewModel.conferirPrazos()
             Task { await viewModel.atualizarPermissaoDaLocalizacao() }
             if viewModel.aguardandoConfirmacao { Task { await turno?.atualizar() } }
         }
@@ -385,6 +375,25 @@ private struct BotaoDePresenca: View {
         }
         .buttonStyle(EstiloDoBotaoFrila(papel: .primario, emConferencia: !habilitado, alturaMinima: altura))
         .accessibilityLabel(Text(verbatim: titulo))
+    }
+}
+
+/// O relógio da presença, relido enquanto a tela do turno está aberta. Fica na tela, fora da seção: a seção some quando
+/// não tem o que mostrar, e o que está nela para junto.
+struct RelogioDaPresenca: ViewModifier {
+    let presenca: PresencaDoTurnoViewModel?
+    @Environment(\.scenePhase) private var fase
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: presenca != nil) { await presenca?.acompanharORelogio() }
+            // Relógio acertado ou volta do segundo plano: relê na hora.
+            .onReceive(NotificationCenter.default.publisher(for: .NSSystemClockDidChange).receive(on: RunLoop.main)) { _ in
+                presenca?.conferirPrazos()
+            }
+            .onChange(of: fase) { _, nova in
+                if nova == .active { presenca?.conferirPrazos() }
+            }
     }
 }
 

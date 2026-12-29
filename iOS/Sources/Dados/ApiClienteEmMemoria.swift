@@ -2664,6 +2664,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// esses segundos, que é o limite de envio do check-in.
     private static var segundosAteOLimiteDoCheckout: TimeInterval? { segundos(de: "-FRILA_LIMITE_DO_CHECKOUT_EM") }
     private static var segundosAteOFimDoTurno: TimeInterval? { segundos(de: "-FRILA_FIM_DO_TURNO_EM") }
+    /// `-FRILA_JANELA_DO_CHECKIN_EM <segundos>`: o turno começa daqui a 60 min mais esses segundos.
+    private static var segundosAteAJanelaDoCheckin: TimeInterval? { segundos(de: "-FRILA_JANELA_DO_CHECKIN_EM") }
 
     private static func segundos(de argumento: String) -> TimeInterval? {
         let argumentos = ProcessInfo.processInfo.arguments
@@ -2680,6 +2682,12 @@ public actor ApiClienteEmMemoria: ApiCliente {
             let fim = agora.addingTimeInterval(segundos)
             return VagaResumo(id: resumo.id, funcao: resumo.funcao, local: resumo.local, regiaoAdministrativa: resumo.regiaoAdministrativa,
                               periodo: try Periodo(inicio: fim.addingTimeInterval(-3 * 60 * 60), fim: fim), valor: resumo.valor)
+        }
+        if let segundos = segundosAteAJanelaDoCheckin {
+            let resumo = vaga.resumo
+            let inicio = agora.addingTimeInterval(60 * 60 + segundos)
+            return VagaResumo(id: resumo.id, funcao: resumo.funcao, local: resumo.local, regiaoAdministrativa: resumo.regiaoAdministrativa,
+                              periodo: try Periodo(inicio: inicio, fim: inicio.addingTimeInterval(3 * 60 * 60)), valor: resumo.valor)
         }
         // Só para teste de tela: quem se candidatou pega o turno já em andamento, que é quando o check-out existe.
         if ProcessInfo.processInfo.arguments.contains("-FRILA_TURNO_JA_COMECOU") {

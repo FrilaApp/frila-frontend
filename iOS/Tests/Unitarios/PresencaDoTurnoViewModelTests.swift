@@ -771,11 +771,15 @@ struct PresencaDoTurnoViewModelTests {
         withObservationTracking { _ = vm.podeFazerCheckout } onChange: { avisou.marcar() }
 
         let relogio = cena.relogio
+        let inicio = cena.turno.vaga.periodo.inicio
         let passos = Passos()
-        await vm.esperarOInicio { passo in
-            passos.anotar(passo)
-            relogio.avancar(passo)
-        }
+        await Task {
+            await vm.acompanharORelogio(dormir: { passo in
+                guard relogio.agora < inicio else { withUnsafeCurrentTask { $0?.cancel() }; return }
+                passos.anotar(passo)
+                relogio.avancar(passo)
+            })
+        }.value
 
         #expect(passos.todos.allSatisfy { $0 >= 1 && $0 <= 30 })
         #expect(passos.todos.reduce(0, +) == 10 * 60)
@@ -783,19 +787,23 @@ struct PresencaDoTurnoViewModelTests {
         #expect(vm.podeFazerCheckout)
     }
 
-    @Test("Voltar ao app depois do início mostra o check-out sem esperar o passo")
-    func checkoutAoVoltarParaOApp() async throws {
+    @Test("O check-out aparece depois do início e some se o relógio for acertado para antes dele")
+    func checkoutNosDoisSentidos() async throws {
         let cena = try await Cena.montar()
         let vm = cena.viewModel(cena.leitor(a: 20))
         await vm.iniciar(.checkin)
+
+        cena.relogio.avancar(10 * 60)
+        vm.conferirPrazos()
+        #expect(vm.podeFazerCheckout)
+
         let avisou = Aviso()
         withObservationTracking { _ = vm.podeFazerCheckout } onChange: { avisou.marcar() }
-        vm.conferirInicio()
-        #expect(!avisou.marcado, "antes da hora nada muda")
-        cena.relogio.avancar(10 * 60)
-        vm.conferirInicio()
+        cena.relogio.avancar(-60)
+        vm.conferirPrazos()
+
         #expect(avisou.marcado)
-        #expect(vm.podeFazerCheckout)
+        #expect(!vm.podeFazerCheckout)
     }
 
     @Test("Recusa do check-out: antes do início tem o texto dela; as outras seguem com o geral", arguments: [
@@ -809,6 +817,25 @@ struct PresencaDoTurnoViewModelTests {
         await vm.iniciar(.checkout)
         #expect(vm.mensagemDeErro == mensagem)
         #expect(vm.checkout == .naoFeito)
+    }
+}
+
+@MainActor
+private final class TelaDaPresenca {
+    var presenca: PresencaDoTurnoViewModel?
+}
+
+/// Um leitor que faz algo enquanto a tela espera a posição.
+private struct LeitorComPausa: LeitorDeLocalizacao {
+    let base: LeitorDeLocalizacaoSimulado
+    let durante: @MainActor @Sendable () -> Void
+
+    func permissao() async -> PermissaoDeLocalizacao { await base.permissao() }
+    func pedirPermissao() async -> PermissaoDeLocalizacao { await base.pedirPermissao() }
+    func pedirPrecisaoTemporaria(chave: String) async -> PermissaoDeLocalizacao { await base.pedirPrecisaoTemporaria(chave: chave) }
+    func lerUmaVez(tempoLimite: Duration, precisaoSuficienteMetros: Double) async throws(ErroDeLocalizacao) -> LeituraDeLocalizacao {
+        await durante()
+        return try await base.lerUmaVez(tempoLimite: tempoLimite, precisaoSuficienteMetros: precisaoSuficienteMetros)
     }
 }
 
@@ -1170,7 +1197,7 @@ struct PrazoDoRegistroGuardadoTests {
         let ateDepois = limite.timeIntervalSince(relogio.agora) + 60
 
         await Task {
-            await vm.acompanharOsPrazos(dormir: { _ in
+            await vm.acompanharORelogio(dormir: { _ in
                 switch passos.somar() {
                 case 1: relogio.avancar(ateDepois)
                 case 2: relogio.avancar(-15 * 60)
@@ -1192,7 +1219,7 @@ struct PrazoDoRegistroGuardadoTests {
         withObservationTracking { _ = vm.prazoGuardadoEncerrado(.checkout) } onChange: { mudou.somar() }
 
         await Task {
-            await vm.acompanharOsPrazos(dormir: { _ in
+            await vm.acompanharORelogio(dormir: { _ in
                 relogio.avancar(ateDepois)
                 withUnsafeCurrentTask { $0?.cancel() }
             })
@@ -1409,6 +1436,121 @@ struct PrazoDoRegistroGuardadoTests {
         #expect(!aparece(), "passado o fim sem registro, nada")
     }
 
+    @Test("Relógio adiantado além do fim e depois acertado: a seção volta com o botão")
+    func secaoVoltaComORelogioAcertado() async throws {
+        let cena = try await Cena.montar()
+        let vm = cena.viewModel(cena.leitor(a: 150))
+        let relogio = cena.relogio
+        let adiantado = cena.turno.vaga.periodo.fim.addingTimeInterval(60 * 60).timeIntervalSince(relogio.agora)
+        relogio.avancar(adiantado)
+        #expect(!RegrasDeTelaDaPresenca.temOQueMostrar(vm, turno: nil))
+        let mudou = Contador()
+        withObservationTracking { _ = RegrasDeTelaDaPresenca.temOQueMostrar(vm, turno: nil) } onChange: { mudou.somar() }
+
+        let passos = Contador()
+        await Task {
+            await vm.acompanharORelogio(dormir: { _ in
+                // Uma espera para acertar o relógio; a segunda encerra, tenha a tela percebido ou não.
+                if passos.somar() == 1 { relogio.avancar(-adiantado) }
+                else { withUnsafeCurrentTask { $0?.cancel() } }
+            })
+        }.value
+
+        #expect(mudou.valor > 0, "a tela é avisada para recalcular")
+
+        #expect(RegrasDeTelaDaPresenca.temOQueMostrar(vm, turno: nil))
+        #expect(vm.podeFazerCheckin)
+    }
+
+    /// O turno como Meus turnos o devolve depois de o servidor aceitar a chegada.
+    private func comAChegada(_ turno: Turno, instante: Date) -> Turno {
+        Turno(
+            id: turno.id, posicaoID: turno.posicaoID, vaga: turno.vaga, contraparte: turno.contraparte,
+            contatoVisivelAte: turno.contatoVisivelAte,
+            checkin: Presenca(instante: instante, tipo: .geolocalizado, distanciaMetros: 150),
+            verificacao: .verificado, valorAcordado: turno.valorAcordado, podeAvaliar: false
+        )
+    }
+
+    @Test("A resposta da chegada se perdeu e o turno foi relido: a saída vale até o fim + 60 min, e o envio continua na fila",
+          arguments: [false, true])
+    func chegadaConfirmadaPelaLeitura(saidaJaGuardada: Bool) async throws {
+        let (cena, vm) = try await comChegadaNaFila()
+        let lido = comAChegada(cena.turno, instante: cena.relogio.agora)
+        let fim = cena.turno.vaga.periodo.fim
+        cena.relogio.avancar(14 * 60)
+        if saidaJaGuardada { await vm.iniciar(.checkout) }
+
+        vm.aplicar(turnoLido: lido)
+        if !saidaJaGuardada { await vm.iniciar(.checkout) }
+
+        #expect(vm.limiteGuardado(.checkout) == RegraDePresenca.limiteDoCheckout(fimPrevisto: fim))
+        #expect(vm.limiteGuardado(.checkin) == nil)
+        guard case .naFila = vm.checkin else { Issue.record("o envio pendente da chegada continua"); return }
+        cena.relogio.avancar(fim.addingTimeInterval(60).timeIntervalSince(cena.relogio.agora))
+        #expect(!vm.prazoGuardadoEncerrado(.checkout))
+        #expect(try await cena.fila.pendentes().count == 2)
+    }
+
+    @Test("A chegada conhecida enquanto a tela espera o GPS vale para o envio que acaba guardado")
+    func chegadaConhecidaDuranteOGPS() async throws {
+        let cena = try await Cena.montar()
+        let lido = comAChegada(cena.turno, instante: cena.relogio.agora)
+        let tela = TelaDaPresenca()
+        let leitor = LeitorComPausa(base: cena.leitor(a: 150)) { tela.presenca?.aplicar(turnoLido: lido) }
+        let vm = PresencaDoTurnoViewModel(
+            turno: cena.turno, api: cena.api, localizacao: leitor, fila: cena.fila, relogio: cena.relogio, pontoDaVaga: cena.ponto
+        )
+        tela.presenca = vm
+        cena.api.semRede = true
+
+        await vm.iniciar(.checkin)
+
+        guard case .naFila = vm.checkin else { Issue.record("o envio ficou na fila"); return }
+        #expect(vm.limiteGuardado(.checkin) == nil)
+    }
+
+    /// Recusa o que está na fila com os erros dados e volta a ficar sem rede.
+    private func recusarNaFila(_ cena: Cena, _ vm: PresencaDoTurnoViewModel, chegada: ErroDaApi, saida: ErroDaApi? = nil) async {
+        cena.api.semRede = false
+        cena.api.erro = chegada
+        cena.api.erroNaSaida = saida
+        await SincronizadorAcoes(fila: cena.fila, api: cena.api).sincronizar()
+        await vm.restaurarPendentes()
+        cena.api.semRede = true
+    }
+
+    @Test("Duas tentativas de chegada com motivos diferentes: a saída segue o motivo da tentativa de que depende")
+    func duasTentativas() async throws {
+        let (cena, vm) = try await comChegadaNaFila()
+        await recusarNaFila(cena, vm, chegada: ErroDaApi(codigo: .foraDaJanela))
+        #expect(try await cena.fila.recusadas(incluirReconhecidas: true).map(\.motivo) == [.prazo])
+        #expect(vm.checkin == .naoFeito)
+
+        await vm.iniciar(.checkin)
+        cena.relogio.avancar(14 * 60)
+        await vm.iniciar(.checkout)
+        await recusarNaFila(cena, vm, chegada: ErroDaApi(codigo: .vagaEncerrada), saida: ErroDaApi(codigo: .checkinPendente))
+
+        let saida = try #require(try await cena.fila.recusadas(incluirReconhecidas: true).first { $0.tipo == .checkout })
+        #expect(saida.motivo == nil)
+    }
+
+    @Test("Saída guardada sem vínculo com a tentativa: a recusa antiga por prazo não basta")
+    func saidaSemVinculo() async throws {
+        let (cena, vm) = try await comChegadaNaFila()
+        await recusarNaFila(cena, vm, chegada: ErroDaApi(codigo: .foraDaJanela))
+        try await cena.fila.enfileirar(AcaoPendente(
+            tipo: .checkout, turnoID: cena.turno.id, instanteDoToque: cena.relogio.agora, chave: UUID(),
+            distanciaMetros: 150, janelaAbreEm: cena.turno.vaga.periodo.inicio
+        ))
+
+        await recusarNaFila(cena, vm, chegada: ErroDaApi(codigo: .foraDaJanela), saida: ErroDaApi(codigo: .checkinPendente))
+
+        let saida = try #require(try await cena.fila.recusadas(incluirReconhecidas: true).first { $0.tipo == .checkout })
+        #expect(saida.motivo == nil)
+    }
+
     @Test("Passado o fim, o check-in guardado mantém a seção; recusado, ela some")
     func secaoDepoisDaRecusa() async throws {
         let (cena, vm) = try await comChegadaNaFila()
@@ -1485,6 +1627,29 @@ struct PrazoDoRegistroGuardadoTests {
         let acoes = try await cena.fila.pendentes()
         #expect(acoes.first { $0.tipo == .checkin }?.janelaAbreEm == inicio.addingTimeInterval(-60 * 60))
         #expect(acoes.first { $0.tipo == .checkout }?.janelaAbreEm == inicio)
+    }
+
+    @Test("Com a tela aberta e nada na fila, a releitura traz o botão quando a janela do check-in abre")
+    func janelaAbreComATelaAberta() async throws {
+        let cena = try await Cena.montar()
+        let vm = cena.viewModel(cena.leitor(a: 150))
+        let relogio = cena.relogio
+        let abertura = cena.turno.vaga.periodo.inicio.addingTimeInterval(-60 * 60)
+        relogio.avancar(abertura.addingTimeInterval(-10 * 60).timeIntervalSince(relogio.agora))
+        #expect(!vm.podeFazerCheckin)
+        let mudou = Contador()
+        withObservationTracking { _ = vm.podeFazerCheckin } onChange: { mudou.somar() }
+        let ateAbrir = abertura.addingTimeInterval(1).timeIntervalSince(relogio.agora)
+
+        await Task {
+            await vm.acompanharORelogio(dormir: { _ in
+                if mudou.valor == 0, relogio.agora < abertura { relogio.avancar(ateAbrir) }
+                else { withUnsafeCurrentTask { $0?.cancel() } }
+            })
+        }.value
+
+        #expect(mudou.valor > 0, "a tela é avisada para recalcular")
+        #expect(vm.podeFazerCheckin)
     }
 
     @Test("A conta de demonstração não tem limite a mostrar no check-in")

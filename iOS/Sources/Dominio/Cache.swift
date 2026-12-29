@@ -69,6 +69,9 @@ public struct AcaoPendente: Codable, Equatable, Identifiable, Sendable {
     /// Check-in e check-out: quando abre a janela em que o servidor aceita o toque. É o que permite ler uma recusa sem
     /// detalhe. `nil` nas ações guardadas antes.
     public let janelaAbreEm: Date?
+    /// No check-out guardado antes de a chegada entrar: o `id` do check-in na fila de que ele depende. `nil` quando não há
+    /// um só, ou nas ações guardadas antes.
+    public let entradaID: UUID?
 
     public init(
         id: UUID = UUID(),
@@ -83,7 +86,8 @@ public struct AcaoPendente: Codable, Equatable, Identifiable, Sendable {
         republicacao: RepublicacaoVaga? = nil,
         alvoID: UUID? = nil,
         motivo: String? = nil,
-        janelaAbreEm: Date? = nil
+        janelaAbreEm: Date? = nil,
+        entradaID: UUID? = nil
     ) {
         self.id = id
         self.tipo = tipo
@@ -98,13 +102,14 @@ public struct AcaoPendente: Codable, Equatable, Identifiable, Sendable {
         self.alvoID = alvoID
         self.motivo = motivo
         self.janelaAbreEm = janelaAbreEm
+        self.entradaID = entradaID
     }
 
     public func com(contaID: UUID) -> AcaoPendente {
         AcaoPendente(id: id, tipo: tipo, turnoID: turnoID, contaID: contaID,
                      instanteDoToque: instanteDoToque, chave: chave, distanciaMetros: distanciaMetros,
                      resposta: resposta, publicacao: publicacao, republicacao: republicacao,
-                     alvoID: alvoID, motivo: motivo, janelaAbreEm: janelaAbreEm)
+                     alvoID: alvoID, motivo: motivo, janelaAbreEm: janelaAbreEm, entradaID: entradaID)
     }
 }
 
