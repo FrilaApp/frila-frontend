@@ -340,6 +340,8 @@ final class PresencaUITests: XCTestCase {
         let saida = app.descendants(matching: .any)["checkout-situacao"]
         XCTAssertTrue(saida.waitForExistence(timeout: Espera.aparecer))
         XCTAssertTrue(saida.label.contains("guardado neste aparelho"), saida.label)
+        XCTAssertTrue(saida.label.contains("precisa chegar ao Frila até as "), saida.label)
+        anexar(app, "saida-guardada", saida)
         XCTAssertNotEqual(selo(app).label, "Concluído", "a saída ainda não chegou ao servidor")
         return app
     }
@@ -379,5 +381,59 @@ final class PresencaUITests: XCTestCase {
         wait(for: [concluido], timeout: Espera.aparecer)
         let saida = app.descendants(matching: .any)["checkout-situacao"]
         XCTAssertTrue(saida.label.contains("Check-out registrado"), saida.label)
+        XCTAssertFalse(saida.label.contains("Abra o app"), "o aviso do prazo some com a saída aceita: \(saida.label)")
+        anexar(app, "saida-aceita", saida)
+    }
+
+    /// Fotografa o aviso. Com a letra no máximo ele passa da tela: rola até o fim dele, como a pessoa faz, e fotografa o resto.
+    private func anexar(_ app: XCUIApplication, _ nome: String, _ elemento: XCUIElement) {
+        func fotografar(_ nome: String) {
+            let anexo = XCTAttachment(screenshot: app.screenshot())
+            anexo.name = nome
+            anexo.lifetime = .keepAlways
+            add(anexo)
+        }
+        trazerParaAJanela(elemento, em: app)
+        fotografar(nome)
+        let base = app.tabBars.firstMatch.frame.minY
+        guard elemento.frame.maxY > base else { return }
+        for _ in 0..<8 where elemento.frame.maxY > base {
+            let inicio = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            inicio.press(forDuration: 0.05, thenDragTo: inicio.withOffset(CGVector(dx: 0, dy: -160)),
+                         withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        XCTAssertLessThanOrEqual(elemento.frame.maxY, base, "o fim do aviso vem à vista rolando")
+        fotografar("\(nome)-fim")
+    }
+
+    // MARK: Limite de envio da saída guardada
+
+    func testLimiteDaSaidaGuardadaPassaComATelaAbertaEARecusaDizPorQue() { conferirOLimite([]) }
+
+    func testLimiteDaSaidaGuardadaPassaComATelaAbertaEARecusaDizPorQueEmAX5() {
+        conferirOLimite(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+    }
+
+    private func conferirOLimite(_ argumentos: [String]) {
+        let app = abrirMeuTurno(localizacao: "perto", argumentos: ["-FRILA_CACHE_VAZIO_UI_TEST", "-FRILA_SAIDA_NA_FILA", "recusa",
+                                                                  "-FRILA_LIMITE_DO_CHECKOUT_EM", "45"] + argumentos)
+        confirmarCheckout(app)
+        // A primeira leitura da localização desta sessão pede a permissão.
+        if app.buttons["permitir-localizacao"].waitForExistence(timeout: 3) { tocar(app.buttons["permitir-localizacao"]) }
+        let saida = app.descendants(matching: .any)["checkout-situacao"]
+        XCTAssertTrue(saida.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertTrue(saida.label.contains("precisa chegar ao Frila até as "), saida.label)
+
+        let venceu = expectation(for: NSPredicate(format: "label BEGINSWITH 'O prazo para enviar o check-out'"), evaluatedWith: saida)
+        wait(for: [venceu], timeout: 75)
+        anexar(app, "saida-prazo-encerrado", saida)
+
+        sairEVoltar(app)
+        let recusa = app.descendants(matching: .any)["aviso-acao-recusada-checkout"].firstMatch
+        XCTAssertTrue(recusa.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertTrue(recusa.label.contains("porque o prazo para enviar terminou"), recusa.label)
+        XCTAssertTrue(saida.waitForNonExistence(timeout: Espera.aparecer), "a saída recusada não segue como guardada")
+        XCTAssertFalse(app.buttons["fazer-checkout"].exists, "passado o limite não há como refazer")
+        anexar(app, "saida-recusada-pelo-prazo", recusa)
     }
 }

@@ -2630,6 +2630,14 @@ public actor ApiClienteEmMemoria: ApiCliente {
             verificacao: .pendente, valorAcordado: vaga.valor, podeAvaliar: false
         )
         turnos.append(turno)
+        #if DEBUG
+        // Perto do limite o botão de check-in já fechou: a entrada vem feita.
+        if Self.segundosAteOLimiteDoCheckout != nil {
+            checkins[turno.id] = ResultadoRegistro(turnoID: turno.id, tipo: .geolocalizado, verificacao: .verificado,
+                                                   registradoEm: turno.vaga.periodo.inicio, distanciaMetros: 20)
+            atualizarTurnoAposPresenca(turnoID: turno.id)
+        }
+        #endif
         vagas[indice] = Self.comPosicoesAbertas(vaga.posicoesAbertas - 1, em: vaga)
         // No modo urgência a candidatura já nasce aceita, e é assim que `minhas_candidaturas` a lista.
         let candidaturaID = UUID()
@@ -2640,8 +2648,24 @@ public actor ApiClienteEmMemoria: ApiCliente {
         return ResultadoCandidatura(estado: .confirmada, candidaturaID: candidaturaID, posicaoID: turno.posicaoID, turnoID: turno.id)
     }
 
+    #if DEBUG
+    /// `-FRILA_LIMITE_DO_CHECKOUT_EM <segundos>`: o turno da candidatura já terminou, e o limite de envio do check-out
+    /// (fim + 60 min) cai daqui a esses segundos.
+    private static var segundosAteOLimiteDoCheckout: TimeInterval? {
+        let argumentos = ProcessInfo.processInfo.arguments
+        guard let indice = argumentos.firstIndex(of: "-FRILA_LIMITE_DO_CHECKOUT_EM"), argumentos.indices.contains(indice + 1) else { return nil }
+        return TimeInterval(argumentos[indice + 1])
+    }
+    #endif
+
     private static func resumoParaOTurno(_ vaga: Vaga, agora: Date) throws -> VagaResumo {
         #if DEBUG
+        if let segundos = segundosAteOLimiteDoCheckout {
+            let resumo = vaga.resumo
+            let fim = agora.addingTimeInterval(segundos - RegraDePresenca.janelaDoCheckoutDepoisDoFim)
+            return VagaResumo(id: resumo.id, funcao: resumo.funcao, local: resumo.local, regiaoAdministrativa: resumo.regiaoAdministrativa,
+                              periodo: try Periodo(inicio: fim.addingTimeInterval(-3 * 60 * 60), fim: fim), valor: resumo.valor)
+        }
         // Só para teste de tela: quem se candidatou pega o turno já em andamento, que é quando o check-out existe.
         if ProcessInfo.processInfo.arguments.contains("-FRILA_TURNO_JA_COMECOU") {
             let resumo = vaga.resumo

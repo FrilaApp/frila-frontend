@@ -142,6 +142,8 @@ public protocol FilaDeAcoes: Sendable {
     func remover(id: UUID) async throws
     /// Guarda o aviso e tira a ação dos reenvios na mesma gravação.
     func recusar(_ acao: AcaoPendente, codigo: CodigoErroAPI) async throws
+    /// O mesmo, guardando o motivo que veio na resposta.
+    func recusar(_ acao: AcaoPendente, codigo: CodigoErroAPI, motivo: MotivoDaRecusa?) async throws
     func recusadas() async throws -> [AcaoRecusada]
     /// A reconciliação precisa saber da recusa mesmo depois de fechar o aviso.
     func recusadas(incluirReconhecidas: Bool) async throws -> [AcaoRecusada]
@@ -153,6 +155,10 @@ public protocol FilaDeAcoes: Sendable {
 }
 
 public extension FilaDeAcoes {
+    // Dublês que não guardam o motivo.
+    func recusar(_ acao: AcaoPendente, codigo: CodigoErroAPI, motivo: MotivoDaRecusa?) async throws {
+        try await recusar(acao, codigo: codigo)
+    }
     func recusadas(incluirReconhecidas: Bool) async throws -> [AcaoRecusada] { try await recusadas() }
     // Filas sem persistência de avisos (dublês) não têm recusas a resolver.
     func resolverRecusas(_ acao: AcaoPendente) async throws {}
@@ -164,6 +170,19 @@ public protocol MonitorDeConexao: Sendable {
     func estados() -> AsyncStream<Bool>
 }
 
+/// Por que o servidor recusou um registro de presença por fora da janela, lido da resposta na hora em que ela chega.
+public enum MotivoDaRecusa: String, Codable, Equatable, Sendable {
+    /// `fora_da_janela` sem detalhe: passou o limite.
+    case prazo
+    /// `fora_da_janela` com `antes_do_inicio` (contrato 0.2.130).
+    case antesDoInicio
+
+    public init?(tipo: TipoAcaoPendente, erro: ErroDaApi) {
+        guard tipo == .checkin || tipo == .checkout, erro.codigo == .foraDaJanela else { return nil }
+        self = erro.detalhes == "antes_do_inicio" ? .antesDoInicio : .prazo
+    }
+}
+
 /// Registro mínimo da recusa: não guarda o formulário, a localização nem os detalhes do servidor.
 public struct AcaoRecusada: Codable, Equatable, Identifiable, Sendable {
     public let id: UUID
@@ -173,10 +192,12 @@ public struct AcaoRecusada: Codable, Equatable, Identifiable, Sendable {
     public let estabelecimentoID: UUID?
     public let contaID: UUID?
     public let codigo: CodigoErroAPI
+    /// Ausente no JSON anterior e nas recusas sem motivo conhecido: vale o aviso genérico.
+    public let motivo: MotivoDaRecusa?
     /// Ausente no JSON anterior: o aviso ainda deve aparecer.
     public private(set) var avisoReconhecido: Bool?
 
-    public init(acao: AcaoPendente, codigo: CodigoErroAPI) {
+    public init(acao: AcaoPendente, codigo: CodigoErroAPI, motivo: MotivoDaRecusa? = nil) {
         id = acao.id
         tipo = acao.tipo
         turnoID = acao.turnoID
@@ -184,6 +205,7 @@ public struct AcaoRecusada: Codable, Equatable, Identifiable, Sendable {
         estabelecimentoID = acao.publicacao?.estabelecimentoID
         contaID = acao.contaID
         self.codigo = codigo
+        self.motivo = motivo
     }
 
     public func comAvisoReconhecido() -> AcaoRecusada {

@@ -58,6 +58,12 @@ public struct SecaoDePresenca: View {
         .task(id: viewModel.aguardandoConfirmacao) { await turno?.acompanharConfirmacaoDaCasa() }
         // Aberta antes do início, a tela mostra o check-out sozinha quando o turno começa.
         .task { await viewModel.esperarOInicio() }
+        // Com o check-out guardado, o texto troca sozinho quando o limite de envio passa.
+        .task(id: viewModel.limiteDoCheckoutGuardado) { await viewModel.acompanharOPrazoDoCheckout() }
+        // Relógio acertado com a tela aberta: o prazo é recalculado na hora.
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemClockDidChange).receive(on: RunLoop.main)) { _ in
+            viewModel.conferirPrazoDoCheckout()
+        }
         .sheet(isPresented: $mostrarEntradaDoCodigo) { EntradaDoCodigo(presenca: viewModel) }
         // Encerrar o turno não tem volta: a mesma pergunta e os mesmos botões do Android.
         .alert(Textos.confirmarCheckoutTitulo, isPresented: $confirmandoCheckout) {
@@ -70,12 +76,16 @@ public struct SecaoDePresenca: View {
         .onChange(of: fase) { _, nova in
             guard nova == .active else { return }
             viewModel.conferirInicio()
+            viewModel.conferirPrazoDoCheckout()
             Task { await viewModel.atualizarPermissaoDaLocalizacao() }
             if viewModel.aguardandoConfirmacao { Task { await turno?.atualizar() } }
         }
         .onChange(of: turno?.aCaminhoEm) { _, _ in anunciar(situacaoACaminho?.texto) }
         .onChange(of: viewModel.checkin) { _, _ in anunciar(situacaoDoCheckin?.texto) }
         .onChange(of: viewModel.checkout) { _, _ in anunciar(situacaoDoCheckout?.texto) }
+        .onChange(of: viewModel.prazoDoCheckoutGuardadoEncerrado) { _, encerrado in
+            if encerrado { anunciar(situacaoDoCheckout?.texto) }
+        }
     }
 
     /// O que já foi registrado: uma linha de dado por registro, num cartão, em tinta (o estado vai no ícone e no texto).
@@ -313,7 +323,11 @@ public struct SecaoDePresenca: View {
         case .naoFeito:
             nil
         case let .naFila(feito):
-            LinhaDeSituacao(texto: Textos.checkoutNaFila(formatador.hora(feito.instante)), icone: "wifi.slash")
+            LinhaDeSituacao(
+                texto: Textos.checkoutGuardado(toque: feito.instante, limite: viewModel.limiteDoCheckoutGuardado,
+                                               encerrado: viewModel.prazoDoCheckoutGuardadoEncerrado),
+                icone: viewModel.prazoDoCheckoutGuardadoEncerrado ? "exclamationmark.triangle" : "wifi.slash"
+            )
         case let .registrado(feito):
             LinhaDeSituacao(texto: Textos.checkoutRegistrado(formatador.hora(feito.instante), metros: feito.distanciaMetros), icone: "checkmark.circle.fill")
         }
