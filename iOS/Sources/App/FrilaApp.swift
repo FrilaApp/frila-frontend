@@ -586,7 +586,7 @@ private struct EntradaDoApp: View {
     /// Quem diz à fila que há conexão. Nos testes de tela da saída na fila, ela "cai e volta" quando o app volta à frente.
     private var monitorDaFila: any MonitorDeConexao {
         #if DEBUG
-        if api is ApiClienteEmMemoria, ProcessInfo.processInfo.arguments.contains("-FRILA_SAIDA_NA_FILA") {
+        if api is ApiClienteEmMemoria, ProcessInfo.processInfo.arguments.contains(where: { $0 == "-FRILA_SAIDA_NA_FILA" || $0 == "-FRILA_ENTRADA_NA_FILA" }) {
             return ConexaoQueVoltaComOApp()
         }
         #endif

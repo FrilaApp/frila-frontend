@@ -58,11 +58,11 @@ public struct SecaoDePresenca: View {
         .task(id: viewModel.aguardandoConfirmacao) { await turno?.acompanharConfirmacaoDaCasa() }
         // Aberta antes do início, a tela mostra o check-out sozinha quando o turno começa.
         .task { await viewModel.esperarOInicio() }
-        // Com o check-out guardado, o texto troca sozinho quando o limite de envio passa.
-        .task(id: viewModel.limiteDoCheckoutGuardado) { await viewModel.acompanharOPrazoDoCheckout() }
+        // Com um registro guardado, o texto troca sozinho quando o limite de envio passa.
+        .task(id: viewModel.limitesGuardados) { await viewModel.acompanharOsPrazos() }
         // Relógio acertado com a tela aberta: o prazo é recalculado na hora.
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemClockDidChange).receive(on: RunLoop.main)) { _ in
-            viewModel.conferirPrazoDoCheckout()
+            viewModel.conferirPrazos()
         }
         .sheet(isPresented: $mostrarEntradaDoCodigo) { EntradaDoCodigo(presenca: viewModel) }
         // Encerrar o turno não tem volta: a mesma pergunta e os mesmos botões do Android.
@@ -76,14 +76,17 @@ public struct SecaoDePresenca: View {
         .onChange(of: fase) { _, nova in
             guard nova == .active else { return }
             viewModel.conferirInicio()
-            viewModel.conferirPrazoDoCheckout()
+            viewModel.conferirPrazos()
             Task { await viewModel.atualizarPermissaoDaLocalizacao() }
             if viewModel.aguardandoConfirmacao { Task { await turno?.atualizar() } }
         }
         .onChange(of: turno?.aCaminhoEm) { _, _ in anunciar(situacaoACaminho?.texto) }
         .onChange(of: viewModel.checkin) { _, _ in anunciar(situacaoDoCheckin?.texto) }
         .onChange(of: viewModel.checkout) { _, _ in anunciar(situacaoDoCheckout?.texto) }
-        .onChange(of: viewModel.prazoDoCheckoutGuardadoEncerrado) { _, encerrado in
+        .onChange(of: viewModel.prazoGuardadoEncerrado(.checkin)) { _, encerrado in
+            if encerrado { anunciar(situacaoDoCheckin?.texto) }
+        }
+        .onChange(of: viewModel.prazoGuardadoEncerrado(.checkout)) { _, encerrado in
             if encerrado { anunciar(situacaoDoCheckout?.texto) }
         }
     }
@@ -302,7 +305,7 @@ public struct SecaoDePresenca: View {
         case .naoFeito:
             return nil
         case let .naFila(feito):
-            return LinhaDeSituacao(texto: Textos.checkinNaFila(formatador.hora(feito.instante), manual: feito.manual), icone: "wifi.slash")
+            return linhaGuardada(.checkin, feito)
         case let .registrado(feito):
             let hora = formatador.hora(feito.instante)
             if viewModel.verificacao == .verificado {
@@ -323,14 +326,20 @@ public struct SecaoDePresenca: View {
         case .naoFeito:
             nil
         case let .naFila(feito):
-            LinhaDeSituacao(
-                texto: Textos.checkoutGuardado(toque: feito.instante, limite: viewModel.limiteDoCheckoutGuardado,
-                                               encerrado: viewModel.prazoDoCheckoutGuardadoEncerrado),
-                icone: viewModel.prazoDoCheckoutGuardadoEncerrado ? "exclamationmark.triangle" : "wifi.slash"
-            )
+            linhaGuardada(.checkout, feito)
         case let .registrado(feito):
             LinhaDeSituacao(texto: Textos.checkoutRegistrado(formatador.hora(feito.instante), metros: feito.distanciaMetros), icone: "checkmark.circle.fill")
         }
+    }
+
+    private func linhaGuardada(_ registro: PresencaDoTurnoViewModel.Registro,
+                               _ feito: PresencaDoTurnoViewModel.RegistroFeito) -> LinhaDeSituacao {
+        let encerrado = viewModel.prazoGuardadoEncerrado(registro)
+        return LinhaDeSituacao(
+            texto: Textos.guardado(registro, toque: feito.instante, limite: viewModel.limiteGuardado(registro),
+                                   encerrado: encerrado, manual: feito.manual),
+            icone: encerrado ? "exclamationmark.triangle" : "wifi.slash"
+        )
     }
 
     private func texto(_ motivo: PresencaDoTurnoViewModel.MotivoSemGPS) -> String {

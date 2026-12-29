@@ -298,6 +298,9 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// `-FRILA_ENDERECO_ESCONDIDO`: as casas são sem CNPJ, e quem não tem o turno vê como o contrato 0.2.131 manda.
     private let enderecoEscondido: Bool
     private var saidaJaFicouSemRede = false
+    /// `-FRILA_ENTRADA_NA_FILA recusa|aceita`: o mesmo, para o primeiro check-in.
+    private let entradaNaFilaRecusada: Bool?
+    private var entradaJaFicouSemRede = false
     private let relogio: any Relogio
     private let envelopes: [String: EnvelopeErroAPI]
     private let catalogo: [Funcao]
@@ -506,11 +509,13 @@ public actor ApiClienteEmMemoria: ApiCliente {
         atrasoDaResposta: Duration? = nil,
         saidaNaFilaRecusada: Bool? = nil,
         respostaDaSaidaPerdida: Bool = false,
+        entradaNaFilaRecusada: Bool? = nil,
         enderecoEscondido: Bool = false
     ) {
         self.enderecoEscondido = enderecoEscondido
         self.saidaNaFilaRecusada = saidaNaFilaRecusada
         self.respostaDaSaidaPerdida = respostaDaSaidaPerdida
+        self.entradaNaFilaRecusada = entradaNaFilaRecusada
         self.atrasoDaResposta = atrasoDaResposta
         cancelamentoPerdeAResposta = cancelamentoSemResposta
         self.cenario = cenario
@@ -1026,6 +1031,9 @@ public actor ApiClienteEmMemoria: ApiCliente {
             argumentos.indices.contains(indice + 1) ? argumentos[indice + 1] : nil
         }
         let saidaNaFila = pedidoDaSaida.map { $0 != "aceita" }
+        let entradaNaFila = argumentos.firstIndex(of: "-FRILA_ENTRADA_NA_FILA").flatMap { indice in
+            argumentos.indices.contains(indice + 1) ? argumentos[indice + 1] != "aceita" : nil
+        }
         var erroRepublicar: ErroDaApi?
         if let indiceErro = argumentos.firstIndex(of: "-FRILA_REPUBLICAR_RECUSA"), argumentos.indices.contains(indiceErro + 1) {
             erroRepublicar = ErroDaApi(
@@ -1078,6 +1086,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 cancelamentoSemResposta: argumentos.contains("-FRILA_CANCELAMENTO_SEM_RESPOSTA"),
                 saidaNaFilaRecusada: saidaNaFila,
                 respostaDaSaidaPerdida: pedidoDaSaida == "perdida",
+                entradaNaFilaRecusada: entradaNaFila,
                 enderecoEscondido: argumentos.contains("-FRILA_ENDERECO_ESCONDIDO")
             )
         }
@@ -1106,6 +1115,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 : argumentos.contains("-FRILA_RESPOSTA_DE_CHAMADA_LENTA") ? .seconds(5) : nil,
             saidaNaFilaRecusada: saidaNaFila,
             respostaDaSaidaPerdida: pedidoDaSaida == "perdida",
+            entradaNaFilaRecusada: entradaNaFila,
             enderecoEscondido: argumentos.contains("-FRILA_ENDERECO_ESCONDIDO")
         )
     }
@@ -2650,19 +2660,24 @@ public actor ApiClienteEmMemoria: ApiCliente {
 
     #if DEBUG
     /// `-FRILA_LIMITE_DO_CHECKOUT_EM <segundos>`: o turno da candidatura já terminou, e o limite de envio do check-out
-    /// (fim + 60 min) cai daqui a esses segundos.
-    private static var segundosAteOLimiteDoCheckout: TimeInterval? {
+    /// (fim + 60 min) cai daqui a esses segundos. `-FRILA_FIM_DO_TURNO_EM <segundos>`: o turno em andamento termina daqui a
+    /// esses segundos, que é o limite de envio do check-in.
+    private static var segundosAteOLimiteDoCheckout: TimeInterval? { segundos(de: "-FRILA_LIMITE_DO_CHECKOUT_EM") }
+    private static var segundosAteOFimDoTurno: TimeInterval? { segundos(de: "-FRILA_FIM_DO_TURNO_EM") }
+
+    private static func segundos(de argumento: String) -> TimeInterval? {
         let argumentos = ProcessInfo.processInfo.arguments
-        guard let indice = argumentos.firstIndex(of: "-FRILA_LIMITE_DO_CHECKOUT_EM"), argumentos.indices.contains(indice + 1) else { return nil }
+        guard let indice = argumentos.firstIndex(of: argumento), argumentos.indices.contains(indice + 1) else { return nil }
         return TimeInterval(argumentos[indice + 1])
     }
     #endif
 
     private static func resumoParaOTurno(_ vaga: Vaga, agora: Date) throws -> VagaResumo {
         #if DEBUG
-        if let segundos = segundosAteOLimiteDoCheckout {
+        let fimPedido = segundosAteOFimDoTurno ?? segundosAteOLimiteDoCheckout.map { $0 - RegraDePresenca.janelaDoCheckoutDepoisDoFim }
+        if let segundos = fimPedido {
             let resumo = vaga.resumo
-            let fim = agora.addingTimeInterval(segundos - RegraDePresenca.janelaDoCheckoutDepoisDoFim)
+            let fim = agora.addingTimeInterval(segundos)
             return VagaResumo(id: resumo.id, funcao: resumo.funcao, local: resumo.local, regiaoAdministrativa: resumo.regiaoAdministrativa,
                               periodo: try Periodo(inicio: fim.addingTimeInterval(-3 * 60 * 60), fim: fim), valor: resumo.valor)
         }
@@ -2860,6 +2875,13 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// fica `manual` e `pendente`, com `codigo_exigido`. Precisão nula não é ruim. Sem `sinais`, ou com a
     /// chave desligada, é o check-in de antes. A janela de 60 minutos o dublê não confere.
     public func fazerCheckin(turnoID: UUID, distanciaMetros: Int?, registradoEm: Date, sinais: SinaisDoCheckin?) async throws -> ResultadoRegistro {
+        if let recusada = entradaNaFilaRecusada {
+            guard entradaJaFicouSemRede else {
+                entradaJaFicouSemRede = true
+                throw ErroDaApi(codigo: .semRede)
+            }
+            if recusada { throw ErroDaApi(codigo: .foraDaJanela) }
+        }
         try verificarFalhaGeral()
         if turnosCancelados.contains(where: { $0.id == turnoID }) {
             throw erro("vaga_encerrada", detalhes: "posicao_cancelada")

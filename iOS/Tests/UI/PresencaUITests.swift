@@ -406,6 +406,94 @@ final class PresencaUITests: XCTestCase {
         fotografar("\(nome)-fim")
     }
 
+    // MARK: Entrada na fila (sem internet)
+
+    func testLimiteDaEntradaGuardadaPassaEARecusaDizPorQue() { conferirOLimiteDaEntrada([]) }
+
+    func testLimiteDaEntradaGuardadaPassaEARecusaDizPorQueEmAX5() {
+        conferirOLimiteDaEntrada(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+    }
+
+    func testEntradaGuardadaAceitaSomeOAviso() { conferirEntradaAceita([]) }
+
+    func testEntradaGuardadaAceitaSomeOAvisoEmAX5() {
+        conferirEntradaAceita(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+    }
+
+    func testEntradaESaidaGuardadasDizemOMesmoLimite() { conferirOsDoisGuardados([]) }
+
+    func testEntradaESaidaGuardadasDizemOMesmoLimiteEmAX5() {
+        conferirOsDoisGuardados(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+    }
+
+    /// Turno em andamento que termina daqui a `segundos`, com o primeiro check-in sem rede.
+    private func entrarSemRede(_ destino: String, segundos: Int, _ argumentos: [String]) -> (XCUIApplication, XCUIElement) {
+        let app = abrirMeuTurno(localizacao: "perto", argumentos: ["-FRILA_CACHE_VAZIO_UI_TEST", "-FRILA_ENTRADA_NA_FILA", destino,
+                                                                  "-FRILA_FIM_DO_TURNO_EM", "\(segundos)"] + argumentos)
+        fazerCheckinComPermissao(app)
+        let entrada = app.descendants(matching: .any)["checkin-situacao"]
+        XCTAssertTrue(entrada.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertTrue(entrada.label.contains("precisa chegar ao Frila até as "), entrada.label)
+        return (app, entrada)
+    }
+
+    private func conferirOLimiteDaEntrada(_ argumentos: [String]) {
+        let (app, entrada) = entrarSemRede("recusa", segundos: 45, argumentos)
+        anexar(app, "saida-entrada-guardada", entrada)
+
+        let venceu = expectation(for: NSPredicate(format: "label BEGINSWITH 'O prazo para enviar o check-in'"), evaluatedWith: entrada)
+        wait(for: [venceu], timeout: 75)
+        anexar(app, "saida-entrada-prazo-encerrado", entrada)
+
+        sairEVoltar(app)
+        let recusa = app.descendants(matching: .any)["aviso-acao-recusada-checkin"].firstMatch
+        XCTAssertTrue(recusa.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertTrue(recusa.label.contains("porque o prazo para enviar terminou"), recusa.label)
+        XCTAssertTrue(entrada.waitForNonExistence(timeout: Espera.aparecer))
+        XCTAssertFalse(app.buttons["fazer-checkin"].exists, "passado o fim do turno não há como refazer")
+        anexar(app, "saida-entrada-recusada", recusa)
+    }
+
+    private func conferirEntradaAceita(_ argumentos: [String]) {
+        let (app, entrada) = entrarSemRede("aceita", segundos: 3 * 60 * 60, argumentos)
+        sairEVoltar(app)
+
+        let aceita = expectation(for: NSPredicate(format: "label CONTAINS 'Check-in verificado'"), evaluatedWith: entrada)
+        wait(for: [aceita], timeout: Espera.aparecer)
+        XCTAssertFalse(entrada.label.contains("Abra o app"), entrada.label)
+        anexar(app, "saida-entrada-aceita", entrada)
+    }
+
+    private func conferirOsDoisGuardados(_ argumentos: [String]) {
+        let (app, entrada) = entrarSemRede("recusa", segundos: 60, argumentos + ["-FRILA_SAIDA_NA_FILA", "aceita"])
+        confirmarCheckout(app)
+        let saida = app.descendants(matching: .any)["checkout-situacao"]
+        XCTAssertTrue(saida.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertEqual(limite(entrada.label), limite(saida.label), "\(entrada.label) | \(saida.label)")
+        anexar(app, "saida-dois-guardados-entrada", entrada)
+        anexar(app, "saida-dois-guardados-saida", saida)
+
+        let venceu = expectation(for: NSPredicate(format: "label BEGINSWITH 'O prazo para enviar o check-out'"), evaluatedWith: saida)
+        wait(for: [venceu], timeout: 90)
+        XCTAssertTrue(entrada.label.hasPrefix("O prazo para enviar o check-in"), entrada.label)
+        anexar(app, "saida-dois-encerrados", saida)
+
+        sairEVoltar(app)
+        let recusaDaEntrada = app.descendants(matching: .any)["aviso-acao-recusada-checkin"].firstMatch
+        let recusaDaSaida = app.descendants(matching: .any)["aviso-acao-recusada-checkout"].firstMatch
+        XCTAssertTrue(recusaDaEntrada.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertTrue(recusaDaSaida.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertTrue(entrada.waitForNonExistence(timeout: Espera.aparecer))
+        XCTAssertFalse(saida.exists, "nenhum segue como guardado")
+        anexar(app, "saida-dois-recusados-entrada", recusaDaEntrada)
+        anexar(app, "saida-dois-recusados-saida", recusaDaSaida)
+    }
+
+    /// O horário depois de "até as", no texto do registro guardado.
+    private func limite(_ texto: String) -> String {
+        texto.components(separatedBy: "até as ").last.map { String($0.prefix(5)) } ?? texto
+    }
+
     // MARK: Limite de envio da saída guardada
 
     func testLimiteDaSaidaGuardadaPassaComATelaAbertaEARecusaDizPorQue() { conferirOLimite([]) }

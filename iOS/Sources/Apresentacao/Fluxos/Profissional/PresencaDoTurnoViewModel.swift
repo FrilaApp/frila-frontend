@@ -210,7 +210,7 @@ public final class PresencaDoTurnoViewModel {
 
     private var dentroDaJanelaDoCheckin: Bool {
         let agora = relogio.agora
-        return agora >= turno.vaga.periodo.inicio.addingTimeInterval(-60 * 60)
+        return agora >= RegraDePresenca.aberturaDoCheckin(inicioPrevisto: turno.vaga.periodo.inicio)
             && agora <= turno.vaga.periodo.fim
     }
 
@@ -235,38 +235,59 @@ public final class PresencaDoTurnoViewModel {
         return turnoComecou && !RegraDePresenca.prazoDoCheckoutEncerrado(fimPrevisto: turno.vaga.periodo.fim, agora: relogio.agora)
     }
 
-    // MARK: Prazo do check-out guardado
+    // MARK: Prazo dos registros guardados
 
     /// Muda a cada releitura do relógio: é o que faz a tela recalcular o prazo, que pode passar ou voltar (relógio
-    /// acertado). Nada fica marcado: o prazo é sempre o do relógio e do check-out de agora.
+    /// acertado). Nada fica marcado: o prazo é sempre o do relógio e dos registros de agora.
     private var releituraDoRelogio = 0
+    /// O check-in na fila é uma renovação da proximidade: o servidor já tem a chegada.
+    private var renovacaoNaFila = false
 
-    /// Até quando o check-out guardado neste aparelho precisa chegar ao servidor. `nil` sem check-out na fila, e na conta
-    /// de demonstração, que o servidor não recusa.
-    public var limiteDoCheckoutGuardado: Date? {
-        guard case .naFila = checkout, !isentoDaJanela else { return nil }
-        return RegraDePresenca.limiteDoCheckout(fimPrevisto: turno.vaga.periodo.fim)
+    private var chegadaNoServidor: Bool {
+        switch checkin {
+        case .registrado: true
+        case .naFila: renovacaoNaFila
+        case .naoFeito: false
+        }
     }
 
-    public var prazoDoCheckoutGuardadoEncerrado: Bool {
+    /// Até quando o registro guardado neste aparelho precisa chegar ao servidor. `nil` sem ele na fila, na renovação de uma
+    /// chegada já registrada e na conta de demonstração, que o servidor não recusa. Sem a chegada no servidor, a saída só
+    /// entra se a chegada entrar antes: vale o limite da chegada.
+    public func limiteGuardado(_ registro: Registro) -> Date? {
+        guard !isentoDaJanela else { return nil }
+        let daChegada = RegraDePresenca.limiteDoCheckin(fimPrevisto: turno.vaga.periodo.fim)
+        switch registro {
+        case .checkin:
+            return estaNaFila(checkin) && !renovacaoNaFila ? daChegada : nil
+        case .checkout:
+            guard estaNaFila(checkout) else { return nil }
+            return chegadaNoServidor ? RegraDePresenca.limiteDoCheckout(fimPrevisto: turno.vaga.periodo.fim) : daChegada
+        }
+    }
+
+    public var limitesGuardados: [Date] { [limiteGuardado(.checkin), limiteGuardado(.checkout)].compactMap(\.self) }
+
+    public func prazoGuardadoEncerrado(_ registro: Registro) -> Bool {
         _ = releituraDoRelogio
-        guard limiteDoCheckoutGuardado != nil else { return false }
-        return RegraDePresenca.prazoDoCheckoutEncerrado(fimPrevisto: turno.vaga.periodo.fim, agora: relogio.agora)
+        guard let limite = limiteGuardado(registro) else { return false }
+        return relogio.agora > limite
     }
 
     /// Relê o relógio. A tela chama ao voltar do segundo plano e quando o relógio do aparelho é acertado.
-    func conferirPrazoDoCheckout() {
+    func conferirPrazos() {
         releituraDoRelogio &+= 1
     }
 
-    /// Enquanto o check-out está na fila e a tela aberta, relê o relógio em passos curtos, antes e depois do limite. Quem
-    /// chama cancela ao sair da tela, e a espera cancelada não mexe em nada.
-    func acompanharOPrazoDoCheckout(dormir: @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }) async {
-        while !Task.isCancelled, let limite = limiteDoCheckoutGuardado {
-            let falta = limite.timeIntervalSince(relogio.agora)
-            await dormir(falta > 0 ? min(max(falta, 1), 30) : 30)
+    /// Enquanto há registro na fila e a tela aberta, relê o relógio em passos curtos, antes e depois do limite. Quem chama
+    /// cancela ao sair da tela, e a espera cancelada não mexe em nada.
+    func acompanharOsPrazos(dormir: @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }) async {
+        while !Task.isCancelled, !limitesGuardados.isEmpty {
+            let agora = relogio.agora
+            let falta = limitesGuardados.map { $0.timeIntervalSince(agora) }.filter { $0 >= 0 }.min()
+            await dormir(falta.map { min(max($0, 1), 30) } ?? 30)
             guard !Task.isCancelled else { return }
-            conferirPrazoDoCheckout()
+            conferirPrazos()
         }
     }
 
@@ -535,7 +556,10 @@ public final class PresencaDoTurnoViewModel {
             turnoID: turno.id,
             instanteDoToque: toque,
             chave: UUID(),
-            distanciaMetros: distanciaMetros
+            distanciaMetros: distanciaMetros,
+            janelaAbreEm: registro == .checkin
+                ? RegraDePresenca.aberturaDoCheckin(inicioPrevisto: turno.vaga.periodo.inicio)
+                : turno.vaga.periodo.inicio
         )
         do {
             try await fila.enfileirar(acao)
@@ -549,7 +573,9 @@ public final class PresencaDoTurnoViewModel {
         }
         let feito = RegistroFeito(instante: toque, distanciaMetros: distanciaMetros, manual: distanciaMetros == nil)
         switch registro {
-        case .checkin: checkin = .naFila(feito)
+        case .checkin:
+            renovacaoNaFila = if case .registrado = checkin { true } else { false }
+            checkin = .naFila(feito)
         case .checkout: checkout = .naFila(feito)
         }
     }

@@ -37,6 +37,7 @@ private final class ApiDePresenca: ApiClienteEncaminhador, @unchecked Sendable {
     private let trava = NSLock()
     private var _semRede = false
     private var _erro: ErroDaApi?
+    private var _erroNaSaida: ErroDaApi?
     private var _checkins: [RegistroEnviado] = []
     private var _checkouts: [RegistroEnviado] = []
     private var _detalhes = 0
@@ -48,6 +49,11 @@ private final class ApiDePresenca: ApiClienteEncaminhador, @unchecked Sendable {
     var erro: ErroDaApi? {
         get { trava.withLock { _erro } }
         set { trava.withLock { _erro = newValue } }
+    }
+    /// Só o check-out falha, com o erro dado: a chegada da mesma fila segue o resto do dublê.
+    var erroNaSaida: ErroDaApi? {
+        get { trava.withLock { _erroNaSaida } }
+        set { trava.withLock { _erroNaSaida = newValue } }
     }
     var checkins: [RegistroEnviado] { trava.withLock { _checkins } }
     var checkouts: [RegistroEnviado] { trava.withLock { _checkouts } }
@@ -71,6 +77,7 @@ private final class ApiDePresenca: ApiClienteEncaminhador, @unchecked Sendable {
     }
     override func fazerCheckout(turnoID: UUID, distanciaMetros: Int?, registradoEm: Date) async throws -> ResultadoRegistro {
         try exigirRede()
+        if let erroNaSaida { throw erroNaSaida }
         if let erro { throw erro }
         trava.withLock { _checkouts.append(RegistroEnviado(turnoID: turnoID, distanciaMetros: distanciaMetros, registradoEm: registradoEm)) }
         return try await base.fazerCheckout(turnoID: turnoID, distanciaMetros: distanciaMetros, registradoEm: registradoEm)
@@ -1076,14 +1083,14 @@ struct TextosDaPresencaTests {
 }
 
 @MainActor
-@Suite("Prazo do check-out guardado sem internet")
-struct PrazoDoCheckoutGuardadoTests {
+@Suite("Prazo do registro guardado sem internet")
+struct PrazoDoRegistroGuardadoTests {
     private func instante(_ texto: String) throws -> Date {
         try #require(ISO8601DateFormatter().date(from: texto))
     }
 
     private func texto(toque: String, limite: String, encerrado: Bool = false) throws -> String {
-        TextosDoProfissional.Presenca.checkoutGuardado(toque: try instante(toque), limite: try instante(limite), encerrado: encerrado)
+        TextosDoProfissional.Presenca.guardado(.checkout, toque: try instante(toque), limite: try instante(limite), encerrado: encerrado)
     }
 
     @Test("O servidor aceita até o limite, fim previsto + 60 min, e recusa depois dele", arguments: [(-1.0, false), (0, false), (1, true)])
@@ -1131,28 +1138,28 @@ struct PrazoDoCheckoutGuardadoTests {
     @Test("O prazo passa com o relógio: no limite ainda vale, um segundo depois não")
     func passaComORelogio() async throws {
         let (cena, vm, limite) = try await comCheckoutNaFila()
-        #expect(vm.limiteDoCheckoutGuardado == limite)
+        #expect(vm.limiteGuardado(.checkout) == limite)
 
         cena.relogio.avancar(limite.timeIntervalSince(cena.relogio.agora))
-        #expect(!vm.prazoDoCheckoutGuardadoEncerrado)
+        #expect(!vm.prazoGuardadoEncerrado(.checkout))
         cena.relogio.avancar(1)
-        #expect(vm.prazoDoCheckoutGuardadoEncerrado)
+        #expect(vm.prazoGuardadoEncerrado(.checkout))
     }
 
     @Test("Relógio acertado para antes do limite: o prazo volta, na releitura e na volta do segundo plano")
     func relogioAcertado() async throws {
         let (cena, vm, limite) = try await comCheckoutNaFila()
         cena.relogio.avancar(limite.timeIntervalSince(cena.relogio.agora) + 60)
-        vm.conferirPrazoDoCheckout()
-        #expect(vm.prazoDoCheckoutGuardadoEncerrado)
+        vm.conferirPrazos()
+        #expect(vm.prazoGuardadoEncerrado(.checkout))
 
         cena.relogio.avancar(-15 * 60)
         let mudou = Contador()
-        withObservationTracking { _ = vm.prazoDoCheckoutGuardadoEncerrado } onChange: { mudou.somar() }
-        vm.conferirPrazoDoCheckout()
+        withObservationTracking { _ = vm.prazoGuardadoEncerrado(.checkout) } onChange: { mudou.somar() }
+        vm.conferirPrazos()
 
         #expect(mudou.valor > 0, "a releitura faz a tela recalcular")
-        #expect(!vm.prazoDoCheckoutGuardadoEncerrado)
+        #expect(!vm.prazoGuardadoEncerrado(.checkout))
     }
 
     @Test("Com a tela aberta, a espera continua depois do limite e percebe o relógio voltar")
@@ -1163,7 +1170,7 @@ struct PrazoDoCheckoutGuardadoTests {
         let ateDepois = limite.timeIntervalSince(relogio.agora) + 60
 
         await Task {
-            await vm.acompanharOPrazoDoCheckout(dormir: { _ in
+            await vm.acompanharOsPrazos(dormir: { _ in
                 switch passos.somar() {
                 case 1: relogio.avancar(ateDepois)
                 case 2: relogio.avancar(-15 * 60)
@@ -1173,7 +1180,7 @@ struct PrazoDoCheckoutGuardadoTests {
         }.value
 
         #expect(passos.valor == 3, "passado o limite, a espera segue relendo")
-        #expect(!vm.prazoDoCheckoutGuardadoEncerrado)
+        #expect(!vm.prazoGuardadoEncerrado(.checkout))
     }
 
     @Test("A espera cancelada não mexe em nada")
@@ -1182,10 +1189,10 @@ struct PrazoDoCheckoutGuardadoTests {
         let relogio = cena.relogio
         let ateDepois = limite.timeIntervalSince(relogio.agora) + 60
         let mudou = Contador()
-        withObservationTracking { _ = vm.prazoDoCheckoutGuardadoEncerrado } onChange: { mudou.somar() }
+        withObservationTracking { _ = vm.prazoGuardadoEncerrado(.checkout) } onChange: { mudou.somar() }
 
         await Task {
-            await vm.acompanharOPrazoDoCheckout(dormir: { _ in
+            await vm.acompanharOsPrazos(dormir: { _ in
                 relogio.avancar(ateDepois)
                 withUnsafeCurrentTask { $0?.cancel() }
             })
@@ -1201,14 +1208,14 @@ struct PrazoDoCheckoutGuardadoTests {
         let limite = RegraDePresenca.limiteDoCheckout(fimPrevisto: cena.turno.vaga.periodo.fim)
         let adiante = limite.timeIntervalSince(cena.relogio.agora) + 60
         cena.relogio.avancar(adiante)
-        vm.conferirPrazoDoCheckout()
+        vm.conferirPrazos()
         cena.relogio.avancar(-adiante)
 
         cena.api.semRede = true
         await vm.iniciar(.checkout)
 
-        #expect(vm.limiteDoCheckoutGuardado == limite)
-        #expect(!vm.prazoDoCheckoutGuardadoEncerrado)
+        #expect(vm.limiteGuardado(.checkout) == limite)
+        #expect(!vm.prazoGuardadoEncerrado(.checkout))
     }
 
     @Test("Aceito pelo servidor, o limite some")
@@ -1219,8 +1226,8 @@ struct PrazoDoCheckoutGuardadoTests {
         await SincronizadorAcoes(fila: cena.fila, api: cena.api).sincronizar()
         await vm.restaurarPendentes()
 
-        #expect(vm.limiteDoCheckoutGuardado == nil)
-        #expect(!vm.prazoDoCheckoutGuardadoEncerrado)
+        #expect(vm.limiteGuardado(.checkout) == nil)
+        #expect(!vm.prazoGuardadoEncerrado(.checkout))
         #expect(vm.checkout == .registrado(.init(instante: cena.toque, distanciaMetros: 150, manual: false)))
     }
 
@@ -1235,7 +1242,7 @@ struct PrazoDoCheckoutGuardadoTests {
         cena.api.erro = erro
         await SincronizadorAcoes(fila: cena.fila, api: cena.api).sincronizar()
         await tela.carregarRecusasDaFila()
-        #expect(vm.limiteDoCheckoutGuardado == nil)
+        #expect(vm.limiteGuardado(.checkout) == nil)
         return (cena, tela, limite)
     }
 
@@ -1274,13 +1281,177 @@ struct PrazoDoCheckoutGuardadoTests {
         #expect(tela.textoDaRecusa(antiga) == Self.recusaGenerica)
     }
 
+    // MARK: Check-in
+
+    @Test("O check-in precisa chegar até o fim previsto: no instante do fim vale, um segundo depois não")
+    func limiteDaChegada() async throws {
+        let (cena, vm) = try await comChegadaNaFila()
+        let fim = cena.turno.vaga.periodo.fim
+        #expect(vm.limiteGuardado(.checkin) == fim)
+
+        cena.relogio.avancar(fim.timeIntervalSince(cena.relogio.agora))
+        #expect(!vm.prazoGuardadoEncerrado(.checkin))
+        cena.relogio.avancar(1)
+        #expect(vm.prazoGuardadoEncerrado(.checkin))
+    }
+
+    @Test("O check-in guardado traz o limite, e o manual segue dizendo que aguarda a confirmação")
+    func textosDaChegada() throws {
+        let toque = try instante("2026-12-29T17:50:00-03:00")
+        let limite = try instante("2026-12-29T23:00:00-03:00")
+        typealias Textos = TextosDoProfissional.Presenca
+
+        #expect(Textos.guardado(.checkin, toque: toque, limite: limite, encerrado: false)
+            == "Sem conexão. O check-in das 17:50 está guardado neste aparelho e precisa chegar ao Frila até as 23:00. Abra o app com internet antes disso.")
+        #expect(Textos.guardado(.checkin, toque: toque, limite: limite, encerrado: false, manual: true)
+            == "Sem conexão. O check-in manual das 17:50 está guardado neste aparelho e precisa chegar ao Frila até as 23:00. Abra o app com internet antes disso. Depois ele aguarda a confirmação do contratante.")
+        #expect(Textos.guardado(.checkin, toque: toque, limite: limite, encerrado: true)
+            == "O prazo para enviar o check-in das 17:50 terminou às 23:00. Se ele não chegou ao Frila até lá, não será registrado. Se precisar, fale com o Frila em Ajuda no turno.")
+        #expect(Textos.guardado(.checkin, toque: toque, limite: try instante("2026-12-30T00:30:00-03:00"), encerrado: false)
+            .contains("precisa chegar ao Frila até as 00:30 de 30/12."))
+    }
+
+    @Test("Aceito pelo servidor, o limite do check-in some")
+    func chegadaAceita() async throws {
+        let (cena, vm) = try await comChegadaNaFila()
+
+        cena.api.semRede = false
+        await SincronizadorAcoes(fila: cena.fila, api: cena.api).sincronizar()
+        await vm.restaurarPendentes()
+
+        #expect(vm.limiteGuardado(.checkin) == nil)
+        #expect(vm.limitesGuardados.isEmpty)
+    }
+
+    @Test("Com os dois guardados, o check-out tem o limite do check-in; aceito o check-in, volta ao dele")
+    func osDoisGuardados() async throws {
+        let (cena, vm) = try await comChegadaNaFila()
+        cena.relogio.avancar(14 * 60)
+        await vm.iniciar(.checkout)
+        let fim = cena.turno.vaga.periodo.fim
+        #expect(vm.limiteGuardado(.checkin) == fim)
+        #expect(vm.limiteGuardado(.checkout) == fim)
+
+        cena.api.semRede = false
+        cena.api.erroNaSaida = ErroDaApi(codigo: .semRede)
+        await SincronizadorAcoes(fila: cena.fila, api: cena.api).sincronizar()
+        await vm.restaurarPendentes()
+
+        #expect(vm.limiteGuardado(.checkin) == nil)
+        #expect(vm.limiteGuardado(.checkout) == RegraDePresenca.limiteDoCheckout(fimPrevisto: fim))
+    }
+
+    @Test("Check-in recusado pelo prazo: ele diz o prazo, o check-out diz que não foi registrado, e nenhum promete outro limite")
+    func chegadaRecusada() async throws {
+        let (cena, vm) = try await comChegadaNaFila()
+        let tela = MeuTurnoViewModel(turno: cena.turno, api: cena.api, fila: cena.fila, relogio: cena.relogio, presenca: vm)
+        cena.relogio.avancar(14 * 60)
+        await vm.iniciar(.checkout)
+
+        cena.api.semRede = false
+        cena.api.erro = ErroDaApi(codigo: .foraDaJanela)
+        cena.api.erroNaSaida = ErroDaApi(codigo: .checkinPendente)
+        await SincronizadorAcoes(fila: cena.fila, api: cena.api).sincronizar()
+        await tela.carregarRecusasDaFila()
+
+        #expect(tela.recusasDaFila.map { tela.textoDaRecusa($0) }.sorted() == [
+            "O check-in guardado neste aparelho não foi registrado porque o prazo para enviar terminou. Se precisar, fale com o Frila em Ajuda no turno.",
+            "O check-out guardado neste aparelho não foi registrado. Esse envio não será repetido.",
+        ])
+        #expect(vm.checkin == .naoFeito)
+        #expect(vm.checkout == .naoFeito)
+        #expect(vm.limitesGuardados.isEmpty)
+    }
+
+    @Test("Renovar a proximidade sem internet não põe prazo: a chegada já está registrada")
+    func renovacaoSemPrazo() async throws {
+        let cena = try await Cena.montar()
+        let chegada = Presenca(instante: cena.relogio.agora, tipo: .manual, distanciaMetros: nil)
+        let turno = Turno(
+            id: cena.turno.id, posicaoID: cena.turno.posicaoID, vaga: cena.turno.vaga, contraparte: cena.turno.contraparte,
+            contatoVisivelAte: cena.turno.contatoVisivelAte, checkin: chegada, verificacao: .pendente,
+            valorAcordado: cena.turno.valorAcordado, podeAvaliar: false
+        )
+        let vm = PresencaDoTurnoViewModel(
+            turno: turno, api: cena.api, localizacao: cena.leitor(a: 20), fila: cena.fila, relogio: cena.relogio,
+            pontoDaVaga: cena.ponto, recursos: { RecursosDoApp(checkinPorCodigo: true) }
+        )
+        await vm.carregarRecursos()
+        #expect(vm.podeRenovarChegada)
+        cena.api.semRede = true
+        await vm.iniciar(.checkin)
+
+        #expect(vm.checkin != .naoFeito)
+        #expect(vm.limiteGuardado(.checkin) == nil)
+
+        cena.relogio.avancar(14 * 60)
+        await vm.iniciar(.checkout)
+        #expect(vm.limiteGuardado(.checkout) == RegraDePresenca.limiteDoCheckout(fimPrevisto: turno.vaga.periodo.fim))
+    }
+
+    /// A janela abre às 12:00. Só vira prazo o que a resposta permite afirmar; o resto mostra o aviso genérico.
+    @Test("Motivo da recusa: só o que a resposta permite afirmar", arguments: [
+        (TipoAcaoPendente.checkin, String?.none, 60.0, MotivoDaRecusa?.some(.prazo)),
+        (.checkout, nil, 60, .prazo),
+        (.checkin, nil, -60, nil),                  // check-in antecipado
+        (.checkout, nil, -60, nil),
+        (.checkout, "antes_do_inicio", -60, .antesDoInicio),
+        (.checkin, "antes_do_inicio", 60, nil),     // o contrato só traz esse detalhe no check-out
+        (.checkin, "outro_detalhe", 60, nil),
+        (.checkout, "outro_detalhe", 60, nil),
+    ])
+    func motivo(tipo: TipoAcaoPendente, detalhe: String?, segundosDaAbertura: TimeInterval, esperado: MotivoDaRecusa?) throws {
+        let abertura = try instante("2026-12-29T12:00:00-03:00")
+        let acao = AcaoPendente(tipo: tipo, turnoID: UUID(), instanteDoToque: abertura.addingTimeInterval(segundosDaAbertura),
+                                chave: UUID(), janelaAbreEm: abertura)
+
+        #expect(MotivoDaRecusa(acao: acao, erro: ErroDaApi(codigo: .foraDaJanela, detalhes: detalhe)) == esperado)
+    }
+
+    @Test("Ação guardada antes, sem a janela, fica sem motivo")
+    func motivoDeAcaoAntiga() throws {
+        let acao = AcaoPendente(tipo: .checkin, turnoID: UUID(), instanteDoToque: try instante("2026-12-29T12:30:00-03:00"), chave: UUID())
+
+        #expect(MotivoDaRecusa(acao: acao, erro: ErroDaApi(codigo: .foraDaJanela)) == nil)
+    }
+
+    @Test("A janela do check-in guardado abre 60 minutos antes do início; a do check-out, no início")
+    func janelaGuardada() async throws {
+        let (cena, vm) = try await comChegadaNaFila()
+        cena.relogio.avancar(14 * 60)
+        await vm.iniciar(.checkout)
+        let inicio = cena.turno.vaga.periodo.inicio
+
+        let acoes = try await cena.fila.pendentes()
+        #expect(acoes.first { $0.tipo == .checkin }?.janelaAbreEm == inicio.addingTimeInterval(-60 * 60))
+        #expect(acoes.first { $0.tipo == .checkout }?.janelaAbreEm == inicio)
+    }
+
+    @Test("A conta de demonstração não tem limite a mostrar no check-in")
+    func demonstracaoNaChegada() async throws {
+        let (_, vm) = try await comChegadaNaFila()
+
+        vm.definir(isentoDaJanela: true)
+
+        #expect(vm.limiteGuardado(.checkin) == nil)
+    }
+
+    /// Check-in feito sem rede, com o limite ainda por vir.
+    private func comChegadaNaFila() async throws -> (Cena, PresencaDoTurnoViewModel) {
+        let cena = try await Cena.montar()
+        let vm = cena.viewModel(cena.leitor(a: 150))
+        cena.api.semRede = true
+        await vm.iniciar(.checkin)
+        return (cena, vm)
+    }
+
     @Test("A conta de demonstração não tem limite a mostrar")
     func demonstracao() async throws {
         let (_, vm, _) = try await comCheckoutNaFila()
 
         vm.definir(isentoDaJanela: true)
 
-        #expect(vm.limiteDoCheckoutGuardado == nil)
-        #expect(!vm.prazoDoCheckoutGuardadoEncerrado)
+        #expect(vm.limiteGuardado(.checkout) == nil)
+        #expect(!vm.prazoGuardadoEncerrado(.checkout))
     }
 }

@@ -327,13 +327,14 @@ public final class MeuTurnoViewModel {
         } catch { /* Mantém o aviso se o reconhecimento não foi gravado. */ }
     }
 
-    /// O que dizer de um envio recusado. O check-out que o servidor recusou pelo prazo diz isso e o que fazer; o motivo é o
-    /// da resposta, guardado na recusa, e não muda com a hora em que o aviso é lido.
+    /// O que dizer de um envio recusado. O check-in ou check-out que o servidor recusou pelo prazo diz isso e o que fazer; o
+    /// motivo é o da resposta, guardado na recusa, e não muda com a hora em que o aviso é lido.
     func textoDaRecusa(_ recusa: AcaoRecusada) -> String {
-        if recusa.tipo == .checkout, recusa.motivo == .prazo {
-            return TextosDoProfissional.Presenca.checkoutRecusadoPeloPrazo
+        switch (recusa.tipo, recusa.motivo) {
+        case (.checkin, .prazo): TextosDoProfissional.Presenca.checkinRecusadoPeloPrazo
+        case (.checkout, .prazo): TextosDoProfissional.Presenca.checkoutRecusadoPeloPrazo
+        default: TextosDaFila.texto(recusa)
         }
-        return TextosDaFila.texto(recusa)
     }
 
     public func carregarRecusasDaFila() async {

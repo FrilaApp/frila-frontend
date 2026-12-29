@@ -86,27 +86,63 @@ extension TextosDoProfissional {
             String(localized: "Sem conexão. O check-out das \(hora) está guardado neste aparelho e será enviado quando a internet voltar, com esse horário.", bundle: bundleApresentacao)
         }
 
-        /// O check-out guardado e o limite até o qual ele precisa **chegar** ao Frila (abrir o app no último instante pode
-        /// ser tarde). Sem limite (conta de demonstração), o texto sem prazo. O limite vai no fuso do turno (São Paulo),
-        /// com o dia quando cai em outro que não o do toque.
-        static func checkoutGuardado(toque: Date, limite: Date?, encerrado: Bool) -> String {
+        /// O registro guardado e o limite até o qual ele precisa **chegar** ao Frila (abrir o app no último instante pode ser
+        /// tarde). Sem limite (conta de demonstração ou renovação da chegada), o texto sem prazo. O limite vai no fuso do
+        /// turno (São Paulo), com o dia quando cai em outro que não o do toque. `manual` só muda o check-in.
+        static func guardado(_ registro: PresencaDoTurnoViewModel.Registro, toque: Date, limite: Date?, encerrado: Bool,
+                             manual: Bool = false) -> String {
             let formatador = FormatadorFrila()
             let hora = formatador.hora(toque)
-            guard let limite else { return checkoutNaFila(hora) }
+            guard let limite else {
+                return registro == .checkin ? checkinNaFila(hora, manual: manual) : checkoutNaFila(hora)
+            }
             let ate = formatador.hora(limite)
             let dia = formatador.mesmoDia(toque, limite) ? nil : formatador.diaEMes(limite)
-            return switch (encerrado, dia) {
-            case (false, nil):
-                String(localized: "Sem conexão. O check-out das \(hora) está guardado neste aparelho e precisa chegar ao Frila até as \(ate). Abra o app com internet antes disso.", bundle: bundleApresentacao)
-            case let (false, dia?):
-                String(localized: "Sem conexão. O check-out das \(hora) está guardado neste aparelho e precisa chegar ao Frila até as \(ate) de \(dia). Abra o app com internet antes disso.", bundle: bundleApresentacao)
-            case (true, nil):
-                String(localized: "O prazo para enviar o check-out das \(hora) terminou às \(ate). Se ele não chegou ao Frila até lá, não será registrado. Se precisar, fale com o Frila em Ajuda no turno.", bundle: bundleApresentacao)
-            case let (true, dia?):
-                String(localized: "O prazo para enviar o check-out das \(hora) terminou às \(ate) de \(dia). Se ele não chegou ao Frila até lá, não será registrado. Se precisar, fale com o Frila em Ajuda no turno.", bundle: bundleApresentacao)
+            return switch (registro, encerrado) {
+            case (.checkin, false): manual ? chegadaManualAte(hora, ate, dia) : chegadaAte(hora, ate, dia)
+            case (.checkin, true): chegadaEncerrada(hora, ate, dia)
+            case (.checkout, false): saidaAte(hora, ate, dia)
+            case (.checkout, true): saidaEncerrada(hora, ate, dia)
             }
         }
-        /// O servidor recusou o check-out guardado porque o limite passou.
+
+        private static func chegadaAte(_ hora: String, _ ate: String, _ dia: String?) -> String {
+            guard let dia else {
+                return String(localized: "Sem conexão. O check-in das \(hora) está guardado neste aparelho e precisa chegar ao Frila até as \(ate). Abra o app com internet antes disso.", bundle: bundleApresentacao)
+            }
+            return String(localized: "Sem conexão. O check-in das \(hora) está guardado neste aparelho e precisa chegar ao Frila até as \(ate) de \(dia). Abra o app com internet antes disso.", bundle: bundleApresentacao)
+        }
+
+        private static func chegadaManualAte(_ hora: String, _ ate: String, _ dia: String?) -> String {
+            guard let dia else {
+                return String(localized: "Sem conexão. O check-in manual das \(hora) está guardado neste aparelho e precisa chegar ao Frila até as \(ate). Abra o app com internet antes disso. Depois ele aguarda a confirmação do contratante.", bundle: bundleApresentacao)
+            }
+            return String(localized: "Sem conexão. O check-in manual das \(hora) está guardado neste aparelho e precisa chegar ao Frila até as \(ate) de \(dia). Abra o app com internet antes disso. Depois ele aguarda a confirmação do contratante.", bundle: bundleApresentacao)
+        }
+
+        private static func chegadaEncerrada(_ hora: String, _ ate: String, _ dia: String?) -> String {
+            guard let dia else {
+                return String(localized: "O prazo para enviar o check-in das \(hora) terminou às \(ate). Se ele não chegou ao Frila até lá, não será registrado. Se precisar, fale com o Frila em Ajuda no turno.", bundle: bundleApresentacao)
+            }
+            return String(localized: "O prazo para enviar o check-in das \(hora) terminou às \(ate) de \(dia). Se ele não chegou ao Frila até lá, não será registrado. Se precisar, fale com o Frila em Ajuda no turno.", bundle: bundleApresentacao)
+        }
+
+        private static func saidaAte(_ hora: String, _ ate: String, _ dia: String?) -> String {
+            guard let dia else {
+                return String(localized: "Sem conexão. O check-out das \(hora) está guardado neste aparelho e precisa chegar ao Frila até as \(ate). Abra o app com internet antes disso.", bundle: bundleApresentacao)
+            }
+            return String(localized: "Sem conexão. O check-out das \(hora) está guardado neste aparelho e precisa chegar ao Frila até as \(ate) de \(dia). Abra o app com internet antes disso.", bundle: bundleApresentacao)
+        }
+
+        private static func saidaEncerrada(_ hora: String, _ ate: String, _ dia: String?) -> String {
+            guard let dia else {
+                return String(localized: "O prazo para enviar o check-out das \(hora) terminou às \(ate). Se ele não chegou ao Frila até lá, não será registrado. Se precisar, fale com o Frila em Ajuda no turno.", bundle: bundleApresentacao)
+            }
+            return String(localized: "O prazo para enviar o check-out das \(hora) terminou às \(ate) de \(dia). Se ele não chegou ao Frila até lá, não será registrado. Se precisar, fale com o Frila em Ajuda no turno.", bundle: bundleApresentacao)
+        }
+
+        /// O servidor recusou o registro guardado porque o limite passou.
+        static let checkinRecusadoPeloPrazo = String(localized: "O check-in guardado neste aparelho não foi registrado porque o prazo para enviar terminou. Se precisar, fale com o Frila em Ajuda no turno.", bundle: bundleApresentacao)
         static let checkoutRecusadoPeloPrazo = String(localized: "O check-out guardado neste aparelho não foi registrado porque o prazo para enviar terminou. Se precisar, fale com o Frila em Ajuda no turno.", bundle: bundleApresentacao)
 
         static let foraDaJanela = String(localized: "O registro só pode ser feito de 60 minutos antes do início até o fim previsto do turno.", bundle: bundleApresentacao)

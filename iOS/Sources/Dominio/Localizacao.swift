@@ -88,6 +88,14 @@ public enum RegraDePresenca {
     /// Ele não manda esse número: fica aqui.
     public static let janelaDoCheckoutDepoisDoFim: TimeInterval = 60 * 60
 
+    /// O check-in abre 60 minutos antes do início previsto.
+    public static func aberturaDoCheckin(inicioPrevisto: Date) -> Date {
+        inicioPrevisto.addingTimeInterval(-60 * 60)
+    }
+
+    /// O check-in precisa **chegar** até o fim previsto, sem folga (contrato 0.2.80). No instante do fim ainda vale.
+    public static func limiteDoCheckin(fimPrevisto: Date) -> Date { fimPrevisto }
+
     /// Até quando o check-out precisa chegar ao servidor.
     public static func limiteDoCheckout(fimPrevisto: Date) -> Date {
         fimPrevisto.addingTimeInterval(janelaDoCheckoutDepoisDoFim)
