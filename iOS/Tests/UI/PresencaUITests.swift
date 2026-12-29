@@ -385,12 +385,25 @@ final class PresencaUITests: XCTestCase {
         anexar(app, "saida-aceita", saida)
     }
 
+    /// Fotografa o aviso. Com a letra no máximo ele passa da tela: rola até o fim dele, como a pessoa faz, e fotografa o resto.
     private func anexar(_ app: XCUIApplication, _ nome: String, _ elemento: XCUIElement) {
+        func fotografar(_ nome: String) {
+            let anexo = XCTAttachment(screenshot: app.screenshot())
+            anexo.name = nome
+            anexo.lifetime = .keepAlways
+            add(anexo)
+        }
         trazerParaAJanela(elemento, em: app)
-        let anexo = XCTAttachment(screenshot: app.screenshot())
-        anexo.name = nome
-        anexo.lifetime = .keepAlways
-        add(anexo)
+        fotografar(nome)
+        let base = app.tabBars.firstMatch.frame.minY
+        guard elemento.frame.maxY > base else { return }
+        for _ in 0..<8 where elemento.frame.maxY > base {
+            let inicio = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            inicio.press(forDuration: 0.05, thenDragTo: inicio.withOffset(CGVector(dx: 0, dy: -160)),
+                         withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        XCTAssertLessThanOrEqual(elemento.frame.maxY, base, "o fim do aviso vem à vista rolando")
+        fotografar("\(nome)-fim")
     }
 
     // MARK: Limite de envio da saída guardada
