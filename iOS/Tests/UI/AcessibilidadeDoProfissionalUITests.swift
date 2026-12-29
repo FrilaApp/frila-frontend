@@ -111,8 +111,15 @@ final class AcessibilidadeDoProfissionalUITests: XCTestCase {
 
         let primeira = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'vaga-'")).firstMatch
         XCTAssertTrue(primeira.waitForExistence(timeout: 10))
-        // Com a letra no máximo os filtros tomam a primeira tela de um aparelho pequeno e o cartão passa da altura dela:
-        // rola até ele e toca na parte à vista, como a pessoa faz.
+        // Onde o cartão cabe (tela mais alta que a do iPhone de 4,7 pol.), ele segue tocável sem rolar e menor que a tela.
+        let alturaTela = app.windows.firstMatch.frame.height
+        print("MEDIDA cartão da vaga em AX5: tela=\(alturaTela) cartão=\(primeira.frame.height)")
+        if alturaTela > 667 {
+            XCTAssertTrue(primeira.isHittable, "O cartão da vaga deve continuar tocável em XXXL")
+            XCTAssertLessThan(primeira.frame.height, alturaTela, "A altura do cartão não deve exceder a altura da tela")
+        }
+        // Na tela pequena os filtros tomam a primeira tela e o cartão passa da altura dela: rola até ele e toca na parte à
+        // vista, como a pessoa faz.
         let topo = app.navigationBars.firstMatch.frame.maxY
         let base = app.tabBars.firstMatch.frame.minY
         for _ in 0..<8 where primeira.frame.minY > base - 160 { app.swipeUp(velocity: .slow) }
