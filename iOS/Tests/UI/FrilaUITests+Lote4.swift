@@ -320,7 +320,7 @@ final class FrilaUITestsLote4: XCTestCase {
         nome.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.1)).tap()
         XCTAssertTrue(esperarFocoDoTeclado(nome, timeout: 3), "1º toque na borda de Nome deve mover o foco vindo de Data de nascimento")
         nome.typeText("Ana")
-        XCTAssertEqual(nome.value as? String, "Ana")
+        conferirValor(nome, "Ana")
     }
 
     func testToqueEmLinkDeTextoComCampoFocadoAbreNoPrimeiroToque() {

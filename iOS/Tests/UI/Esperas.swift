@@ -131,7 +131,7 @@ func ajustarValorPorTurno(_ app: XCUIApplication, para valor: Int, file: StaticS
     campo.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 9) + "\(valor)00")
     fecharTecladoPeloOk(app)
     let comMilhar = valor.formatted(.number.locale(Locale(identifier: "pt_BR")))
-    XCTAssertEqual(valorMostrado(campo), "R$ \(comMilhar),00", file: file, line: line)
+    conferirValor(campo, "R$ \(comMilhar),00", file: file, line: line)
 }
 
 /// Fecha o teclado se ele estiver aberto: Return encerra a edição do campo de texto focado; se o
@@ -289,6 +289,27 @@ func tocarNoVisivel(_ elemento: XCUIElement, em app: XCUIApplication, acimaDe ro
                      withVelocity: .slow, thenHoldForDuration: 0.2)
     }
     XCTFail("o elemento não ficou à vista para o toque: \(elemento.exists ? "\(elemento.frame)" : "inexistente")", file: file, line: line)
+}
+
+/// Espera o campo chegar ao valor exato e só então compara. O `typeText` pode voltar antes de o app processar todas as
+/// teclas, e a leitura logo depois pegava o número no meio. Se o campo parar em outro valor, reprova.
+func conferirValor(_ campo: XCUIElement, _ esperado: String, _ mensagem: String = "", timeout: TimeInterval = Espera.aparecer,
+                   file: StaticString = #filePath, line: UInt = #line) {
+    let chegou = XCTNSPredicateExpectation(predicate: NSPredicate { elemento, _ in
+        (elemento as? XCUIElement).map { valorMostrado($0) == esperado } ?? false
+    }, object: campo)
+    _ = XCTWaiter.wait(for: [chegou], timeout: timeout)
+    XCTAssertEqual(valorMostrado(campo), esperado, mensagem, file: file, line: line)
+}
+
+/// Como `conferirValor`, para quando basta o começo do texto (o campo pode completar o que foi escrito).
+func conferirComeco(_ campo: XCUIElement, _ comeco: String, _ mensagem: String = "", timeout: TimeInterval = Espera.aparecer,
+                    file: StaticString = #filePath, line: UInt = #line) {
+    let chegou = XCTNSPredicateExpectation(predicate: NSPredicate { elemento, _ in
+        (elemento as? XCUIElement).map { valorMostrado($0).hasPrefix(comeco) } ?? false
+    }, object: campo)
+    _ = XCTWaiter.wait(for: [chegou], timeout: timeout)
+    XCTAssertTrue(valorMostrado(campo).hasPrefix(comeco), "\(mensagem) (mostra \"\(valorMostrado(campo))\")", file: file, line: line)
 }
 
 /// O que o campo do valor mostra, com o espaço inseparável do formatador trocado por um comum.
