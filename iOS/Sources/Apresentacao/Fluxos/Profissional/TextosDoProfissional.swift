@@ -111,6 +111,10 @@ enum TextosDoProfissional {
         static func distanciaPontoBase(_ distancia: String) -> String {
             String(localized: "a \(distancia) do seu ponto base", bundle: bundleApresentacao)
         }
+        /// A mesma frase do Android e da web: com o endereço escondido, a casa pode estar mais longe que isso.
+        static func ateOCentroDaRegiao(_ distancia: String) -> String {
+            String(localized: "até \(distancia) do centro da região", bundle: bundleApresentacao)
+        }
         static let abrirNoMapa = String(localized: "Abrir no mapa", bundle: bundleApresentacao)
         static let incluso = String(localized: "O que está incluso", bundle: bundleApresentacao)
         static let refeicao = String(localized: "Refeição", bundle: bundleApresentacao)
@@ -214,7 +218,6 @@ enum TextosDoProfissional {
         static let vazioTitulo = String(localized: "Nenhum turno confirmado", bundle: bundleApresentacao)
         static let vazioMensagem = String(localized: "Quando você tiver turnos confirmados, eles aparecerão aqui.", bundle: bundleApresentacao)
         static let erroAoCarregar = String(localized: "Não foi possível carregar os turnos.", bundle: bundleApresentacao)
-        static let verNoMapas = String(localized: "Ver no Mapas", bundle: bundleApresentacao)
         static let comoChegar = String(localized: "Como chegar", bundle: bundleApresentacao)
         static let lembretes = String(localized: "Você recebe lembretes 24 h e 3 h antes do turno.", bundle: bundleApresentacao)
         static let quemRecebe = String(localized: "quem recebe", bundle: bundleApresentacao)

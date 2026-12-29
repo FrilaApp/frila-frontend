@@ -312,21 +312,20 @@ final class AcessibilidadeDoProfissionalUITests: XCTestCase {
         return app
     }
 
-    func testMapaDoTurnoCanceladoExisteEPodeSerAcionado() {
+    /// Com o endereço liberado também: quem teve o turno cancelado não vai ao local.
+    func testTurnoCanceladoMostraOEnderecoSemMapa() {
         let app = abrirTurnoCancelado()
         defer { app.terminate() }
-        let mapa = app.buttons["atalho-mapas"]
-        guard mapa.waitForExistence(timeout: 5) else {
-            XCTFail("o link do mapa precisa estar na árvore de acessibilidade")
-            return
+        let endereco = app.staticTexts["endereco-do-turno"]
+        XCTAssertTrue(endereco.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertFalse(endereco.label.isEmpty)
+        for id in ["atalho-mapas", "botao-abrir-no-mapa", "abrir-no-mapa"] {
+            XCTAssertFalse(app.descendants(matching: .any)[id].exists, "sem rota no turno cancelado: \(id)")
         }
-        XCTAssertTrue(mapa.isHittable)
-        XCTAssertAlvoMinimo(mapa.frame.width)
-        XCTAssertAlvoMinimo(mapa.frame.height)
-        mapa.tap()
-        let mapas = XCUIApplication(bundleIdentifier: "com.apple.Maps")
-        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
-        XCTAssertTrue(mapas.wait(for: .runningForeground, timeout: 10) || safari.wait(for: .runningForeground, timeout: 5), "o toque abre o destino do link")
+        let captura = XCTAttachment(screenshot: app.screenshot())
+        captura.name = "endereco-cancelado-liberado"
+        captura.lifetime = .keepAlways
+        add(captura)
     }
 
     func testEnderecoEQuemRecebeDoTurnoCanceladoNaoCortamEmAX5() {
@@ -334,12 +333,11 @@ final class AcessibilidadeDoProfissionalUITests: XCTestCase {
         defer { app.terminate() }
         let endereco = app.staticTexts["endereco-do-turno"]
         let quemRecebe = app.staticTexts["quem-recebe-no-turno"]
-        let mapa = app.buttons["atalho-mapas"]
         XCTAssertTrue(endereco.waitForExistence(timeout: Espera.aparecer))
         XCTAssertTrue(quemRecebe.waitForExistence(timeout: Espera.aparecer))
-        XCTAssertTrue(mapa.waitForExistence(timeout: Espera.aparecer))
-        // No tamanho máximo, quem recebe fica abaixo do endereço e do link.
-        XCTAssertGreaterThanOrEqual(quemRecebe.frame.minY, mapa.frame.maxY)
+        XCTAssertFalse(app.buttons["atalho-mapas"].exists, "sem rota no turno cancelado")
+        // No tamanho máximo, quem recebe fica abaixo do endereço.
+        XCTAssertGreaterThanOrEqual(quemRecebe.frame.minY, endereco.frame.maxY)
         let largura = app.windows.firstMatch.frame.width
         let fonte = UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge))
         for texto in [endereco, quemRecebe] {
@@ -352,21 +350,19 @@ final class AcessibilidadeDoProfissionalUITests: XCTestCase {
             let altura = medida.sizeThatFits(CGSize(width: texto.frame.width, height: .greatestFiniteMagnitude)).height
             XCTAssertGreaterThanOrEqual(texto.frame.height, altura - 2, "todo o texto tem espaço para suas linhas")
         }
-        // Em AX5 o título, o estado e a data do turno ocupam a primeira dobra: endereço e mapa vêm rolando, com
-        // arrasto medido e pausa no fim, para nenhum dos dois passar da barra do topo.
+        // Em AX5 o título, o estado e a data do turno ocupam a primeira dobra: o endereço vem rolando, com
+        // arrasto medido e pausa no fim, para não passar da barra do topo.
         let barraDoTopo = app.navigationBars["Meu turno"]
         let abas = app.tabBars.firstMatch
-        for _ in 0..<6 where max(endereco.frame.maxY, mapa.frame.maxY) > abas.frame.minY {
-            let falta = max(endereco.frame.maxY, mapa.frame.maxY) - abas.frame.minY + 24
+        for _ in 0..<6 where endereco.frame.maxY > abas.frame.minY {
+            let falta = endereco.frame.maxY - abas.frame.minY + 24
             let inicio = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
             inicio.press(forDuration: 0.05, thenDragTo: inicio.withOffset(CGVector(dx: 0, dy: -min(falta, 300))),
                          withVelocity: .slow, thenHoldForDuration: 0.3)
         }
-        for (elemento, nome) in [(endereco, "o endereço"), (mapa, "o atalho de mapas")] {
-            XCTAssertTrue(elemento.isHittable, "\(nome) deve ficar acessível após a rolagem")
-            XCTAssertGreaterThanOrEqual(elemento.frame.minY, barraDoTopo.frame.maxY, "\(nome) aparece inteiro abaixo da barra do topo")
-            XCTAssertLessThanOrEqual(elemento.frame.maxY, abas.frame.minY, "\(nome) aparece inteiro acima das abas")
-        }
+        XCTAssertTrue(endereco.isHittable, "o endereço deve ficar acessível após a rolagem")
+        XCTAssertGreaterThanOrEqual(endereco.frame.minY, barraDoTopo.frame.maxY, "o endereço aparece inteiro abaixo da barra do topo")
+        XCTAssertLessThanOrEqual(endereco.frame.maxY, abas.frame.minY, "o endereço aparece inteiro acima das abas")
 
         // Quem recebe vem logo depois.
         for _ in 0..<6 where quemRecebe.frame.maxY > app.tabBars.firstMatch.frame.minY {

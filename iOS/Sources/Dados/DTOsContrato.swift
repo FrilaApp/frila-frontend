@@ -903,6 +903,7 @@ enum ContratoAPI {
         let estado: EstadoVaga
         let oculta: Bool
         let publicadoEm: Date
+        let enderecoLiberado: Bool?
 
         enum CodingKeys: String, CodingKey {
             case origem
@@ -917,6 +918,7 @@ enum ContratoAPI {
             case responsavelLocal = "responsavel_local"
             case participaRateio = "participa_rateio"
             case publicadoEm = "publicado_em"
+            case enderecoLiberado = "endereco_liberado"
         }
 
         func dominio() throws -> Vaga {
@@ -940,7 +942,7 @@ enum ContratoAPI {
                 modo: modo,
                 estado: estado,
                 oculta: oculta,
-                publicadoEm: publicadoEm, origem: origem, vagaOrigemId: vagaOrigemId
+                publicadoEm: publicadoEm, origem: origem, vagaOrigemId: vagaOrigemId, enderecoLiberado: enderecoLiberado
             )
         }
     }
@@ -958,6 +960,7 @@ enum ContratoAPI {
         let posicoesAbertas: Int
         let inclusos: InclusosDTO
         let modo: ModoPreenchimento
+        let enderecoLiberado: Bool?
 
         enum CodingKeys: String, CodingKey {
             case id, funcao, estabelecimento, local, inclusos, modo
@@ -967,6 +970,7 @@ enum ContratoAPI {
             case distanciaKm = "distancia_km"
             case valorCentavos = "valor_centavos"
             case posicoesAbertas = "posicoes_abertas"
+            case enderecoLiberado = "endereco_liberado"
         }
 
         func dominio() throws -> VagaNaLista {
@@ -981,7 +985,8 @@ enum ContratoAPI {
                 valor: ContratoAPI.dinheiro(valorCentavos, campo: "valor_centavos"),
                 posicoesAbertas: posicoesAbertas,
                 inclusos: inclusos.dominio(),
-                modo: modo
+                modo: modo,
+                enderecoLiberado: enderecoLiberado
             )
         }
     }
@@ -1990,13 +1995,44 @@ enum ContratoAPI {
 
     /// Resposta de `convidar_membro`: o token de 64 hexadecimais e quando vence.
     struct ConviteMembroDTO: Decodable {
+        let conviteID: UUID?
         let token: String
         let expiraEm: String
         enum CodingKeys: String, CodingKey {
+            case conviteID = "convite_id"
             case token
             case expiraEm = "expira_em"
         }
-        func dominio() -> ConviteDeMembro { ConviteDeMembro(token: token, expiraEm: ContratoAPI.instante(expiraEm)) }
+        func dominio() -> ConviteDeMembro { ConviteDeMembro(id: conviteID, token: token, expiraEm: ContratoAPI.instante(expiraEm)) }
+    }
+
+    /// Um item de `convites_do_estabelecimento` (0.2.158). Sem token.
+    struct ConvitePendenteDTO: Decodable {
+        let conviteID: UUID
+        let email: String
+        let papel: String
+        let criadoEm: String
+        let expiraEm: String
+        enum CodingKeys: String, CodingKey {
+            case conviteID = "convite_id"
+            case email, papel
+            case criadoEm = "criado_em"
+            case expiraEm = "expira_em"
+        }
+        func dominio() -> ConvitePendente {
+            let conhecido = PapelMembro(rawValue: papel)
+            return ConvitePendente(id: conviteID, email: email, papel: conhecido ?? .operador, papelConhecido: conhecido != nil,
+                                   criadoEm: ContratoAPI.instante(criadoEm), expiraEm: ContratoAPI.instante(expiraEm))
+        }
+    }
+
+    struct CancelarConviteParametros: Encodable {
+        let conviteID: UUID
+        enum CodingKeys: String, CodingKey { case conviteID = "convite_id" }
+    }
+
+    struct ConviteCanceladoDTO: Decodable {
+        let cancelado: Bool
     }
 
     /// Corpo de `aceitar_convite_membro`.
@@ -2480,6 +2516,8 @@ enum ContratoAPI {
         let denunciaUrgente: Bool?
         /// Só vem quando está ligado.
         let aceiteDoBloqueio: Bool?
+        /// Só vem quando está ligado.
+        let cancelarConvite: Bool?
 
         enum CodingKeys: String, CodingKey {
             case fotoDePerfil = "foto_de_perfil"
@@ -2491,6 +2529,7 @@ enum ContratoAPI {
             case valorSugerido = "valor_sugerido"
             case denunciaUrgente = "denuncia_urgente"
             case aceiteDoBloqueio = "aceite_do_bloqueio"
+            case cancelarConvite = "cancelar_convite"
         }
 
         func dominio() -> RecursosDoApp {
@@ -2503,7 +2542,8 @@ enum ContratoAPI {
                 documentoProfissionalObrigatorio: documentoProfissionalObrigatorio ?? false,
                 valorSugerido: valorSugerido ?? false,
                 denunciaUrgente: denunciaUrgente ?? false,
-                aceiteDoBloqueio: aceiteDoBloqueio ?? false
+                aceiteDoBloqueio: aceiteDoBloqueio ?? false,
+                cancelarConvite: cancelarConvite ?? false
             )
         }
     }

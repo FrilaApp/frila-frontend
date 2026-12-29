@@ -1,6 +1,226 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "até %@ do centro da região" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "até %@ do centro da região"
+          }
+        }
+      }
+    },
+    "Informado após a confirmação" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Informado após a confirmação"
+          }
+        }
+      }
+    },
+    "A lista de convites pode estar desatualizada." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A lista de convites pode estar desatualizada."
+          }
+        }
+      }
+    },
+    "Consultar de novo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consultar de novo"
+          }
+        }
+      }
+    },
+    "Convites pendentes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Convites pendentes"
+          }
+        }
+      }
+    },
+    "Nenhum convite pendente." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhum convite pendente."
+          }
+        }
+      }
+    },
+    "Não foi possível ler os convites pendentes." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível ler os convites pendentes."
+          }
+        }
+      }
+    },
+    "Criado em %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Criado em %@"
+          }
+        }
+      }
+    },
+    "Vale até %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vale até %@"
+          }
+        }
+      }
+    },
+    "Cancelar convite" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelar convite"
+          }
+        }
+      }
+    },
+    "Cancelar convite de %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelar convite de %@"
+          }
+        }
+      }
+    },
+    "Cancelar este convite?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelar este convite?"
+          }
+        }
+      }
+    },
+    "O link do convite de %@ deixará de valer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O link do convite de %@ deixará de valer."
+          }
+        }
+      }
+    },
+    "Convite cancelado. O link dele não vale mais." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Convite cancelado. O link dele não vale mais."
+          }
+        }
+      }
+    },
+    "Esse convite já foi aceito e a pessoa entrou na casa. Para tirá-la, use a lista de quem faz parte da casa." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esse convite já foi aceito e a pessoa entrou na casa. Para tirá-la, use a lista de quem faz parte da casa."
+          }
+        }
+      }
+    },
+    "Esse convite venceu e já não vale. Não é preciso cancelar." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esse convite venceu e já não vale. Não é preciso cancelar."
+          }
+        }
+      }
+    },
+    "Esse convite não está mais pendente." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esse convite não está mais pendente."
+          }
+        }
+      }
+    },
+    "Não foi possível confirmar o cancelamento. Veja se o convite ainda está nos pendentes." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível confirmar o cancelamento. Veja se o convite ainda está nos pendentes."
+          }
+        }
+      }
+    },
+    "Sua conta está suspensa. Não é possível cancelar convites agora." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sua conta está suspensa. Não é possível cancelar convites agora."
+          }
+        }
+      }
+    },
+    "Esta conta é de profissional e não administra casa." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta conta é de profissional e não administra casa."
+          }
+        }
+      }
+    },
     "Enquanto o bloqueio durar, vocês não se cruzam em novas vagas, buscas, candidaturas e chamadas. O bloqueio vale para todos os estabelecimentos em que você está na equipe, enquanto você estiver nela. Outra pessoa da equipe também pode desfazer.": {
       "extractionState": "manual",
       "localizations": {
@@ -15324,17 +15544,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ver minhas candidaturas"
-          }
-        }
-      }
-    },
-    "Ver no Mapas": {
-      "extractionState": "stale",
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ver no Mapas"
           }
         }
       }

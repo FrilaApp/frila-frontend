@@ -46,7 +46,11 @@ public final class DocumentoPendenteViewModel {
         }
     }
 
+    /// Sobe a cada reinício (saída ou troca de conta): a tela de suspensão de antes não mexe mais na guarda.
+    public private(set) var versaoDaConta = 0
+
     public func reiniciar() {
+        versaoDaConta += 1
         geracao = UUID()
         conta = nil
         ativo = false
@@ -75,6 +79,8 @@ public final class DocumentoPendenteViewModel {
             guard ativo else { return }
             let lida = try await PrazoDaAbertura.esperar(.seconds(8)) { [api] in try await api.minhaConta() }
             guard atual == geracao, !Task.isCancelled else { return }
+            // Reativada fora do app: a tela de suspensão sai.
+            if lida.estado == .ativa { suspensao = nil }
             if lida.estado == .suspensa {
                 conta = lida
                 suspensao = SituacaoDaConta(estado: .suspensa, suspensao: nil)

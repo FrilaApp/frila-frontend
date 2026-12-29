@@ -812,7 +812,7 @@ public struct CartaoVaga: View {
             vaga.estabelecimento.nome,
             FormatoDataVaga.cartao(vaga.periodo, agora: agora),
             rotuloAcessibilidadeValor,
-            "a \(localizacao)",
+            vaga.enderecoEscondido ? localizacao : "a \(localizacao)",
             textoBeneficios,
             posicoesTexto,
             reputacaoTexto
@@ -821,7 +821,8 @@ public struct CartaoVaga: View {
     }
 
     private var distancia: String {
-        formatador.distancia(vaga.distanciaKm)
+        let km = formatador.distancia(vaga.distanciaKm)
+        return vaga.enderecoEscondido ? TextosDoProfissional.Detalhe.ateOCentroDaRegiao(km) : km
     }
 }
 

@@ -13,6 +13,8 @@ public struct FrilaOpportunityDetailView: View {
     public let isPublisherPreview: Bool
     public let onApply: (() -> Void)?
 
+    static let quemRecebeSoDepois = String(localized: "Informado após a confirmação", bundle: bundleApresentacao)
+
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -72,6 +74,7 @@ public struct FrilaOpportunityDetailView: View {
                 headerSubtitleView
             }
             .accessibilityElement(children: .combine)
+
 
             // Card 1: Quando, Horário, Valor e Posições (2x2 Grid)
             VStack(alignment: .leading, spacing: 14) {
@@ -151,7 +154,9 @@ public struct FrilaOpportunityDetailView: View {
                     inclusaoRow(label: "Traje", value: trimmedDress)
                 }
 
-                let trimmedContact = item.contactPerson.trimmingCharacters(in: .whitespacesAndNewlines)
+                // Na prévia o nome nunca aparece: nenhuma casa o mostra antes da confirmação.
+                let trimmedContact = isPublisherPreview ? Self.quemRecebeSoDepois
+                    : item.contactPerson.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !trimmedContact.isEmpty {
                     inclusaoRow(label: "Quem recebe você", value: trimmedContact)
                 }
@@ -321,15 +326,20 @@ public struct FrilaOpportunityDetailView: View {
     }
 
     private func inclusaoRow(label: String, value: String) -> some View {
-        HStack {
+        // Em letra de acessibilidade o valor vai embaixo do rótulo: lado a lado, a frase quebrava no meio das palavras.
+        let linha = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout())
+        return linha {
             Text("\(label):", tableName: "Estudio", bundle: bundleApresentacao)
                 .font(FrilaTypography.body)
                 .foregroundColor(FrilaColor.dynamicTextPrimary(isDark: isDark))
             Text(verbatim: value)
                 .font(FrilaTypography.bodyBold)
                 .foregroundColor(FrilaColor.dynamicTextPrimary(isDark: isDark))
-            Spacer()
+            if !dynamicTypeSize.isAccessibilitySize { Spacer() }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - Layout de Portfólio / Acervo (Archival)

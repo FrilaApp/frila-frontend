@@ -223,6 +223,25 @@ struct EquipeDaCasaEmMemoriaTests {
         #expect(await api.convitesGerados.isEmpty)
     }
 
+    @Test("Conta suspensa e reativada pelo dublê: os convites continuam ligados e a tela volta a mostrá-los")
+    func suspensaoNaoDesligaOsConvites() async throws {
+        let api = ApiClienteEmMemoria(cenario: .equipeDaCasa, cancelarConvite: true)
+        let antes = try await api.convitesDaCasa(estabelecimentoID: bistro)
+        try #require(!antes.isEmpty)
+
+        await api.mudarForaDoApp(.suspensa)
+        #expect(await api.recursosDaSessao()?.cancelarConvite == true)
+        await api.mudarForaDoApp(.reativada)
+        let equipe = EquipeDaCasaViewModel(api: api, estabelecimentoID: bistro, nomeDaCasa: "Bistrô", papel: .administrador)
+        await equipe.carregarConvites()
+
+        guard case let .conteudo(convites) = equipe.convitesPendentes else {
+            Issue.record("os convites pendentes deviam continuar na tela, veio \(equipe.convitesPendentes)")
+            return
+        }
+        #expect(convites == antes)
+    }
+
     @Test("Trocar de casa contra o dublê: a lista tem as duas casas, com o papel certo em cada uma")
     func trocarDeCasaNoDuble() async {
         let api = administradora()

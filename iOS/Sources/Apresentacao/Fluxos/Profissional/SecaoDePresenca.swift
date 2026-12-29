@@ -9,6 +9,9 @@ import UIKit
 public struct SecaoDePresenca: View {
     private typealias Textos = TextosDoProfissional.Presenca
 
+    /// Para onde a tela rola quando o botão de check-out tem de aparecer inteiro.
+    static let idDoBotaoDeCheckout = "botao-de-checkout-da-presenca"
+
     @Bindable private var viewModel: PresencaDoTurnoViewModel
     private var turno: MeuTurnoViewModel?
     @AccessibilityFocusState private var focoNoAviso: Bool
@@ -162,6 +165,7 @@ public struct SecaoDePresenca: View {
                     confirmandoCheckout = true
                 }
                 .accessibilityIdentifier("fazer-checkout")
+                .id(Self.idDoBotaoDeCheckout)
             }
             // Check-in pendente com o caminho do código aberto: ler o código da casa (0.2.68). Sem a chave, não aparece.
             if viewModel.podeLerOCodigo {

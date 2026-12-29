@@ -46,7 +46,11 @@ final class DetalheVagaBarraInferiorUITests: XCTestCase {
         XCTAssertTrue(botao.waitForExistence(timeout: Espera.aparecer))
         // Alvo de toque e frame de acessibilidade calibrado em 44 pt (Apple HIG / WCAG)
         XCTAssertEqual(botao.frame.height, 44, accuracy: 1, "o alvo de toque do botão do mapa mede 44 pt")
-        XCTAssertGreaterThan(botao.frame.width, 300)
+        XCTAssertGreaterThanOrEqual(botao.frame.height, 44, "o alvo de toque não fica abaixo de 44 pt")
+        // Colado na prévia: a mesma largura, que muda com o aparelho.
+        let previa = app.descendants(matching: .any)["previa-do-mapa"].firstMatch
+        XCTAssertTrue(previa.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertEqual(botao.frame.width, previa.frame.width, accuracy: 1, "o botão tem a largura da prévia")
 
         // O bloco total mede 132 pt (prévia de 102 pt + botão visual de 30 pt colado embaixo)
         let bloco = app.descendants(matching: .any)["bloco-mapa-com-acao"]

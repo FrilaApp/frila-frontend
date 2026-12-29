@@ -4,8 +4,8 @@ FRILA_API_MODE = supabase
 FRILA_SUPABASE_URL = $(FRILA_SUPABASE_PROD_URL)
 FRILA_SUPABASE_PUBLISHABLE_KEY = $(FRILA_SUPABASE_PROD_PUBLISHABLE_KEY)
 SWIFT_COMPILATION_MODE = wholemodule
-// A vaga na denúncia (vaga_id) fica desligada até o servidor da loja aceitar o campo: VAGA_ID_NA_DENUNCIA na linha abaixo.
-SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) FRILA_PROD
+// VAGA_ID_NA_DENUNCIA: a denúncia aberta de uma vaga leva a vaga (vaga_id). Para desligar, tire-a da linha abaixo.
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) FRILA_PROD VAGA_ID_NA_DENUNCIA
 FRILA_APS_ENVIRONMENT = production
 // Prod mantém login social em Release desligado por padrão (chave de build local != flag remota).
 FRILA_LOGIN_SOCIAL_RELEASE = NO

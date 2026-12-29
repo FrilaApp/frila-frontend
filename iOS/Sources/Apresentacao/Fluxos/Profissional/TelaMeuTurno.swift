@@ -31,8 +31,16 @@ public struct TelaMeuTurno: View {
                 // estava, com a confirmação e o botão de check-out acima da tela: ao voltar à etapa parada, mostra a seção.
                 .onChange(of: viewModel.presenca?.etapa) { antiga, nova in
                     guard nova == .parada, let antiga, antiga != .parada else { return }
+                    // Com texto de acessibilidade a confirmação e o botão de check-out não cabem juntos num aparelho
+                    // pequeno: o botão inteiro vem primeiro, com o que couber da confirmação acima dele.
+                    let mostraOCheckout = tamanhoDoTexto.isAccessibilitySize && viewModel.presenca?.podeFazerCheckout == true
                     withAnimation(FrilaMovimento.animacao(.easeOut(duration: 0.25), reduzir: reduzirMovimento)) {
-                        proxy.scrollTo(Self.idDaSecaoDePresenca, anchor: .top)
+                        if mostraOCheckout {
+                            // Um pouco acima do pé: com `.bottom` o botão encosta na barra de abas.
+                            proxy.scrollTo(SecaoDePresenca.idDoBotaoDeCheckout, anchor: UnitPoint(x: 0.5, y: 0.98))
+                        } else {
+                            proxy.scrollTo(Self.idDaSecaoDePresenca, anchor: .top)
+                        }
                     }
                 }
         }
@@ -107,12 +115,9 @@ public struct TelaMeuTurno: View {
 
     private var houveACaminho: Bool { viewModel.aCaminhoEm != nil }
     private var houvePresenca: Bool { viewModel.temCheckin }
-    private var houveSaida: Bool {
-        if let presenca = viewModel.presenca {
-            return presenca.checkout != .naoFeito || viewModel.turno.checkout != nil
-        }
-        return viewModel.turno.checkout != nil
-    }
+    /// "Concluído" é a saída aceita pelo servidor. A que está na fila deste aparelho ainda pode ser recusada: até lá o
+    /// turno fica com o selo de antes, e a presença diz que falta enviar.
+    private var houveSaida: Bool { viewModel.saidaRegistrada }
 
     private var etapaAtual: EtapaDoTurno {
         EtapaDoTurno.atual(aCaminho: houveACaminho, presenca: houvePresenca, concluido: houveSaida)
@@ -190,10 +195,11 @@ public struct TelaMeuTurno: View {
 
     /// O card de status do turno (DESIGN.md, "Card de status do turno"): o selo da etapa, a casa, a função, quando e
     /// quem recebe, a linha de etapas e o valor. O endereço fica em "Como chegar"; cancelado, não há esse bloco e o
-    /// endereço, com o atalho do mapa, fica aqui.
+    /// endereço fica aqui, sem atalho para o mapa.
     private var cartaoTurno: some View {
         VStack(alignment: .leading, spacing: FrilaEspaco.bloco) {
             seloDoTurno
+                .accessibilityIdentifier("selo-do-turno")
             VStack(alignment: .leading, spacing: FrilaEspaco.junto) {
                 Text(verbatim: viewModel.turno.contraparte.nome)
                     .font(FrilaTipo.nome)
@@ -207,7 +213,7 @@ public struct TelaMeuTurno: View {
             VStack(alignment: .leading, spacing: FrilaEspaco.item) {
                 LinhaDeQuandoDaVaga(periodo: viewModel.turno.vaga.periodo)
                 if !viewModel.permiteAcoesDoTurno {
-                    FrilaLinhaDeDado(icone: "mappin") { enderecoEMapa }
+                    FrilaLinhaDeDado(icone: "mappin") { enderecoDoTurno }
                 }
                 FrilaLinhaDeDado(icone: "person") { quemRecebe }
             }
@@ -248,24 +254,6 @@ public struct TelaMeuTurno: View {
         Text(verbatim: DadoRemovido.endereco(viewModel.turno.vaga.local))
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("endereco-do-turno")
-    }
-
-    private var enderecoEMapa: some View {
-        HStack(alignment: .firstTextBaseline, spacing: FrilaEspaco.minimo) {
-            enderecoDoTurno
-            if let urlMapas = viewModel.urlMapas {
-                Link(destination: urlMapas) {
-                    Image(systemName: "map")
-                        .foregroundStyle(FrilaCor.texto)
-                        .frame(minWidth: FrilaMetrica.alvo, minHeight: FrilaMetrica.alvo)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityIdentifier("atalho-mapas")
-                .accessibilityAddTraits(.isButton)
-                .accessibilityLabel(Text(verbatim: TextosDoProfissional.Turnos.verNoMapas))
-                .accessibilityHint(String(localized: "Abre o endereço no Apple Maps", bundle: bundleApresentacao))
-            }
-        }
     }
 
     private var quemRecebe: some View {

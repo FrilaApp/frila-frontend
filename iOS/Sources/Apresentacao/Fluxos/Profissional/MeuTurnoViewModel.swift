@@ -170,19 +170,14 @@ public final class MeuTurnoViewModel {
     /// A presença como a tela a vê agora: o check-in feito aqui vale antes de o turno ser relido.
     private var verificacaoDaPresenca: Verificacao { presenca?.verificacao ?? turno.verificacao }
 
-    private var checkoutFeito: Bool {
-        if let presenca { return presenca.checkout != .naoFeito || turno.checkout != nil }
-        return turno.checkout != nil
-    }
-
     /// Quando a avaliação libera (o `fim` previsto), enquanto isso ainda está no futuro: presença
-    /// verificada, check-out feito e nada avaliado por este lado. Sem presença verificada é `nil`,
+    /// verificada, check-out aceito pelo servidor e nada avaliado por este lado. Sem presença verificada é `nil`,
     /// para não prometer o que não vai abrir. A tela mostra "A avaliação libera às HH:mm" no lugar
     /// do cartão.
     public var liberacaoDaAvaliacao: Date? {
         _ = revisaoDoRelogio
         guard permiteAcoesDoTurno, contaID != nil else { return nil }
-        guard verificacaoDaPresenca == .verificado, checkoutFeito else { return nil }
+        guard verificacaoDaPresenca == .verificado, saidaRegistrada else { return nil }
         guard turno.avaliacao == nil, avaliacaoEnviada == nil, respostaPendente == nil else { return nil }
         let fim = turno.vaga.periodo.fim
         return fim > relogio.agora ? fim : nil
@@ -225,6 +220,7 @@ public final class MeuTurnoViewModel {
         guard let lidos = try? await api.meusTurnos(), let atualizado = lidos.first(where: { $0.id == turno.id }) else { return }
         turno = atualizado
         presenca?.aplicar(turnoLido: atualizado)
+        await descartarRecusasSuperadas()
         revisaoDoRelogio += 1
     }
 
@@ -310,8 +306,9 @@ public final class MeuTurnoViewModel {
 
     var enderecoRemovido: Bool { DadoRemovido.foiRemovido(turno.vaga.local) }
 
+    /// Sem rota no turno cancelado: a pessoa não vai ao local, e `meus_turnos` não diz se o endereço vem escondido.
     public var urlMapas: URL? {
-        guard !enderecoRemovido else { return nil }
+        guard !cancelado, !enderecoRemovido else { return nil }
         var componentes = URLComponents(string: "https://maps.apple.com/")
         componentes?.queryItems = [URLQueryItem(name: "q", value: turno.vaga.local)]
         return componentes?.url
@@ -338,7 +335,30 @@ public final class MeuTurnoViewModel {
             }?.resposta
         }
         await presenca?.restaurarPendentes()
+        await descartarRecusasSuperadas()
         revisaoDaReserva += 1
+    }
+
+    /// A chegada e a saída que o servidor já tem: a do turno lido, ou a que ele acabou de aceitar aqui.
+    public var entradaRegistrada: Bool {
+        if case .registrado = presenca?.checkin { return true }
+        return turno.checkin != nil
+    }
+
+    public var saidaRegistrada: Bool {
+        if case .registrado = presenca?.checkout { return true }
+        return turno.checkout != nil
+    }
+
+    /// Aceito com a resposta perdida, o reenvio fora do prazo é recusado. Se o turno já traz o registro, a recusa não
+    /// vale: sai da tela e não volta.
+    private func descartarRecusasSuperadas() async {
+        let superadas = recusasDaFila.filter {
+            ($0.tipo == .checkin && entradaRegistrada) || ($0.tipo == .checkout && saidaRegistrada)
+        }
+        guard !superadas.isEmpty else { return }
+        recusasDaFila.removeAll { recusa in superadas.contains { $0.id == recusa.id } }
+        for recusa in superadas { try? await filaDeAcoes?.reconhecerRecusa(id: recusa.id) }
     }
 
     public func carregar() async {

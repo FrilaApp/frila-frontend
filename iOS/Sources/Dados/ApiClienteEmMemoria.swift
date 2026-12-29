@@ -291,6 +291,13 @@ public actor ApiClienteEmMemoria: ApiCliente {
 
     private let cenario: Cenario
     private var redeCaida = false
+    /// `-FRILA_SAIDA_NA_FILA recusa|aceita|perdida`: o primeiro check-out fica sem rede; no reenvio o servidor recusa
+    /// (`true`) ou aceita (`false`). Em `perdida`, o primeiro já foi aceito e a resposta se perdeu; o reenvio é recusado.
+    private let saidaNaFilaRecusada: Bool?
+    private let respostaDaSaidaPerdida: Bool
+    /// `-FRILA_ENDERECO_ESCONDIDO`: as casas são sem CNPJ, e quem não tem o turno vê como o contrato 0.2.131 manda.
+    private let enderecoEscondido: Bool
+    private var saidaJaFicouSemRede = false
     private let relogio: any Relogio
     private let envelopes: [String: EnvelopeErroAPI]
     private let catalogo: [Funcao]
@@ -376,6 +383,9 @@ public actor ApiClienteEmMemoria: ApiCliente {
 
     /// Um convite como o servidor o guarda: de uso único, com validade.
     private struct ConviteGuardado {
+        var id = UUID()
+        var email = ""
+        var criadoEm = Date.distantPast
         let estabelecimentoID: UUID
         let papel: PapelMembro
         let expiraEm: Date
@@ -393,6 +403,9 @@ public actor ApiClienteEmMemoria: ApiCliente {
 
     private var membrosPorCasa: [UUID: [MembroGuardado]] = [:]
     private var convitesPorToken: [String: ConviteGuardado] = [:]
+    /// O próximo cancelamento apaga e perde a resposta, e a releitura logo depois também falha.
+    private var cancelamentoPerdeAResposta = false
+    private var falharProximaLeituraDeConvites = false
     /// As casas que só entram na conta pelo aceite de um convite.
     private var casasDeConvite: [UUID: Estabelecimento] = [:]
     public private(set) var chamadasAMembrosDaCasa = 0
@@ -488,9 +501,18 @@ public actor ApiClienteEmMemoria: ApiCliente {
         chamadaDiretaDesligada: Bool = false,
         denunciaUrgente: Bool = false,
         aceiteDoBloqueio: Bool = false,
-        atrasoDaResposta: Duration? = nil
+        cancelarConvite: Bool = false,
+        cancelamentoSemResposta: Bool = false,
+        atrasoDaResposta: Duration? = nil,
+        saidaNaFilaRecusada: Bool? = nil,
+        respostaDaSaidaPerdida: Bool = false,
+        enderecoEscondido: Bool = false
     ) {
+        self.enderecoEscondido = enderecoEscondido
+        self.saidaNaFilaRecusada = saidaNaFilaRecusada
+        self.respostaDaSaidaPerdida = respostaDaSaidaPerdida
         self.atrasoDaResposta = atrasoDaResposta
+        cancelamentoPerdeAResposta = cancelamentoSemResposta
         self.cenario = cenario
         self.relogio = relogio
         if cenario == .buscaComTermosPendentes { termosAceitos = nil }
@@ -517,7 +539,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
                     buscaProfissionais: !chamadaDiretaDesligada && cenario.deBusca,
                     valorSugerido: paraCompararLigado,
                     denunciaUrgente: denunciaUrgente,
-                    aceiteDoBloqueio: aceiteDoBloqueio
+                    aceiteDoBloqueio: aceiteDoBloqueio,
+                    cancelarConvite: cancelarConvite
                 )
             )
             midias = Self.midiasIniciais(cenario, agora: relogio.agora)
@@ -617,6 +640,14 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 convitesPorToken[Self.tokenDeConviteDeExemplo] = ConviteGuardado(
                     estabelecimentoID: padaria.id, papel: .operador, expiraEm: agora.addingTimeInterval(7 * dia)
                 )
+                // Dois pendentes fictícios da própria casa (contrato 0.2.158).
+                for (indice, (email, papel)) in [("joana.alves@exemplo.com", PapelMembro.operador), ("bruno.teixeira@exemplo.com", .administrador)].enumerated() {
+                    let criadoEm = agora.addingTimeInterval(-Double(indice + 1) * dia)
+                    convitesPorToken[String(repeating: indice == 0 ? "ab" : "cd", count: 32)] = ConviteGuardado(
+                        email: email, criadoEm: criadoEm, estabelecimentoID: casa.id, papel: papel,
+                        expiraEm: criadoEm.addingTimeInterval(7 * dia)
+                    )
+                }
             }
             if let casa = estabelecimentos.first, conta?.perfil == .profissional || (cenario == .equipeDeConfiancaComMembro || cenario.deChamada) {
                 equipesDeConfianca[casa.id] = [perfilPublicoDeExemplo.id]
@@ -848,9 +879,17 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 let causa: CausaDoCancelamento = cenario == .turnoCanceladoComFalta ? .reaberturaPorAtraso : (cenario == .turnoCanceladoOutro ? .outro : .profissional)
                 let cancelamento: CancelamentoDoTurno? = cenario == .turnoCanceladoSemDetalhes ? nil :
                     CancelamentoDoTurno(causa: causa, falta: cenario == .turnoCanceladoComFalta, canceladaEm: relogio.agora)
+                // Check-in guardado no aparelho e recusado pelo cancelamento: o servidor não tem esse registro.
+                let semRegistro = ProcessInfo.processInfo.arguments.contains("-FRILA_CHECKIN_CANCELADO_NA_FILA_UI_TEST")
                 turnosCancelados = turnos.map { t in
-                    Turno(id: t.id, posicaoID: t.posicaoID, vaga: t.vaga, contraparte: t.contraparte,
-                          contatoVisivelAte: t.contatoVisivelAte, checkin: t.checkin, checkout: t.checkout,
+                    // Contrato 0.2.131: o cancelado volta à regra de quem não confirmou.
+                    let vista = enderecoEscondido ? VagaResumo(
+                        id: t.vaga.id, funcao: t.vaga.funcao, local: "Endereço após a confirmação",
+                        regiaoAdministrativa: t.vaga.regiaoAdministrativa, periodo: t.vaga.periodo, valor: t.vaga.valor,
+                        origem: t.vaga.origem, vagaOrigemId: t.vaga.vagaOrigemId) : t.vaga
+                    return Turno(id: t.id, posicaoID: t.posicaoID, vaga: vista, contraparte: t.contraparte,
+                          contatoVisivelAte: t.contatoVisivelAte, checkin: semRegistro ? nil : t.checkin,
+                          checkout: semRegistro ? nil : t.checkout,
                           verificacao: t.verificacao, valorAcordado: t.valorAcordado, podeAvaliar: false,
                           estado: .cancelada, avaliacaoInformada: true, cancelamento: cancelamento)
                 }
@@ -983,6 +1022,10 @@ public actor ApiClienteEmMemoria: ApiCliente {
     #if DEBUG
     /// Só em Debug (#96): o Release não lê argumentos de lançamento.
     public static func pelosArgumentos(_ argumentos: [String] = ProcessInfo.processInfo.arguments, agora: Date = Date()) -> ApiClienteEmMemoria {
+        let pedidoDaSaida = argumentos.firstIndex(of: "-FRILA_SAIDA_NA_FILA").flatMap { indice in
+            argumentos.indices.contains(indice + 1) ? argumentos[indice + 1] : nil
+        }
+        let saidaNaFila = pedidoDaSaida.map { $0 != "aceita" }
         var erroRepublicar: ErroDaApi?
         if let indiceErro = argumentos.firstIndex(of: "-FRILA_REPUBLICAR_RECUSA"), argumentos.indices.contains(indiceErro + 1) {
             erroRepublicar = ErroDaApi(
@@ -1030,7 +1073,12 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 erroSimuladoRepublicarPosicoesRestantes: erroRepublicar,
                 simularFalhaTransitoriaRepublicar: falhaTransitoria,
                 denunciaUrgente: argumentos.contains("-FRILA_DENUNCIA_URGENTE"),
-                aceiteDoBloqueio: argumentos.contains("-FRILA_ACEITE_DO_BLOQUEIO")
+                aceiteDoBloqueio: argumentos.contains("-FRILA_ACEITE_DO_BLOQUEIO"),
+                cancelarConvite: argumentos.contains("-FRILA_CANCELAR_CONVITE"),
+                cancelamentoSemResposta: argumentos.contains("-FRILA_CANCELAMENTO_SEM_RESPOSTA"),
+                saidaNaFilaRecusada: saidaNaFila,
+                respostaDaSaidaPerdida: pedidoDaSaida == "perdida",
+                enderecoEscondido: argumentos.contains("-FRILA_ENDERECO_ESCONDIDO")
             )
         }
         let cenariosSemSessao: Set<Cenario> = [.primeiroAcesso, .entrada, .menorDeIdade, .codigoErrado, .codigoExpirado]
@@ -1052,8 +1100,13 @@ public actor ApiClienteEmMemoria: ApiCliente {
             chamadaDiretaDesligada: argumentos.contains("-FRILA_CHAMADA_DIRETA_DESLIGADA"),
             denunciaUrgente: argumentos.contains("-FRILA_DENUNCIA_URGENTE"),
             aceiteDoBloqueio: argumentos.contains("-FRILA_ACEITE_DO_BLOQUEIO"),
+            cancelarConvite: argumentos.contains("-FRILA_CANCELAR_CONVITE"),
+            cancelamentoSemResposta: argumentos.contains("-FRILA_CANCELAMENTO_SEM_RESPOSTA"),
             atrasoDaResposta: argumentos.contains("-FRILA_RESPOSTA_DE_CHAMADA_MUITO_LENTA") ? .seconds(15)
-                : argumentos.contains("-FRILA_RESPOSTA_DE_CHAMADA_LENTA") ? .seconds(5) : nil
+                : argumentos.contains("-FRILA_RESPOSTA_DE_CHAMADA_LENTA") ? .seconds(5) : nil,
+            saidaNaFilaRecusada: saidaNaFila,
+            respostaDaSaidaPerdida: pedidoDaSaida == "perdida",
+            enderecoEscondido: argumentos.contains("-FRILA_ENDERECO_ESCONDIDO")
         )
     }
     #endif
@@ -1524,8 +1577,9 @@ public actor ApiClienteEmMemoria: ApiCliente {
         // O token é de 64 hexadecimais: dois UUIDs sem hífen.
         let token = (UUID().uuidString + UUID().uuidString).replacingOccurrences(of: "-", with: "").lowercased()
         let expiraEm = relogio.agora.addingTimeInterval(7 * 24 * 60 * 60)
-        convitesPorToken[token] = ConviteGuardado(estabelecimentoID: estabelecimentoID, papel: papel, expiraEm: expiraEm)
-        return ConviteDeMembro(token: token, expiraEm: expiraEm)
+        let guardado = ConviteGuardado(email: limpo, criadoEm: relogio.agora, estabelecimentoID: estabelecimentoID, papel: papel, expiraEm: expiraEm)
+        convitesPorToken[token] = guardado
+        return ConviteDeMembro(id: guardado.id, token: token, expiraEm: expiraEm)
     }
 
     public func aceitarConviteDeMembro(token: String) async throws -> MembroAdicionado {
@@ -1542,6 +1596,37 @@ public actor ApiClienteEmMemoria: ApiCliente {
             ))
         }
         return MembroAdicionado(estabelecimentoID: convite.estabelecimentoID, papel: convite.papel)
+    }
+
+    public func convitesDaCasa(estabelecimentoID: UUID) async throws -> [ConvitePendente] {
+        try verificarFalhaGeral()
+        try exigirAdministradorDaEquipe(de: estabelecimentoID)
+        if falharProximaLeituraDeConvites {
+            falharProximaLeituraDeConvites = false
+            throw ErroDaApi(codigo: .semRede)
+        }
+        return convitesPorToken.values
+            // Os semeados sem e-mail são só o código de "Tenho um convite": não são pendentes desta casa.
+            .filter { $0.estabelecimentoID == estabelecimentoID && !$0.email.isEmpty && !$0.usado && $0.expiraEm > relogio.agora }
+            .sorted { $0.criadoEm > $1.criadoEm }
+            .map { ConvitePendente(id: $0.id, email: $0.email, papel: $0.papel, criadoEm: $0.criadoEm, expiraEm: $0.expiraEm) }
+    }
+
+    /// As recusas na ordem do contrato: perfil, convite que não existe, membro que não administra, aceito, vencido.
+    public func cancelarConviteDeMembro(conviteID: UUID) async throws {
+        try verificarFalhaGeral()
+        guard conta?.perfil == .contratante else { throw erro("perfil_incompativel") }
+        guard let (token, convite) = convitesPorToken.first(where: { $0.value.id == conviteID }),
+              estabelecimentos.contains(where: { $0.id == convite.estabelecimentoID }) else { throw erro("nao_encontrado") }
+        try exigirAdministradorDaEquipe(de: convite.estabelecimentoID)
+        if convite.usado { throw erro("convite_ja_aceito") }
+        if convite.expiraEm <= relogio.agora { throw erro("convite_expirado") }
+        convitesPorToken[token] = nil
+        if cancelamentoPerdeAResposta {
+            cancelamentoPerdeAResposta = false
+            falharProximaLeituraDeConvites = true
+            throw ErroDaApi(codigo: .semRede)
+        }
     }
 
     public func removerMembro(estabelecimentoID: UUID, membroID: UUID) async throws {
@@ -2419,11 +2504,14 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 return true
             }
             .map { vaga in
-                let distancia = referencia.map { vaga.ponto.distancia(emMetrosDe: $0) / 1_000 } ?? 0
+                let vista = comoQuemNaoConfirmou(vaga)
+                let distancia = vista.enderecoEscondido ? vista.distanciaKm ?? 0
+                    : referencia.map { vaga.ponto.distancia(emMetrosDe: $0) / 1_000 } ?? 0
                 return VagaNaLista(
                     id: vaga.id, funcao: vaga.funcao, estabelecimento: vaga.estabelecimento, periodo: vaga.periodo,
-                    local: vaga.local, regiaoAdministrativa: vaga.regiaoAdministrativa, distanciaKm: distancia,
-                    valor: vaga.valor, posicoesAbertas: vaga.posicoesAbertas, inclusos: vaga.inclusos, modo: vaga.modo
+                    local: vista.local, regiaoAdministrativa: vaga.regiaoAdministrativa, distanciaKm: distancia,
+                    valor: vaga.valor, posicoesAbertas: vaga.posicoesAbertas, inclusos: vaga.inclusos, modo: vaga.modo,
+                    enderecoLiberado: vista.enderecoLiberado
                 )
             }
             .filter { vaga in filtro.distanciaMaximaKm.map { vaga.distanciaKm <= $0 } ?? true }
@@ -2450,8 +2538,22 @@ public actor ApiClienteEmMemoria: ApiCliente {
         if cenario == .vagaFechouDepoisDaLista { return Self.copia(vaga, posicoesAbertas: 0, estado: .encerrada) }
         // Contrato 0.2.19: depois do início o detalhe continua respondendo, com o estado real e sem
         // nada para pegar. Não vira 404, para o toque numa notificação antiga abrir a vaga.
-        guard vaga.periodo.inicio > relogio.agora else { return Self.copia(vaga, posicoesAbertas: 0) }
-        return vaga
+        guard vaga.periodo.inicio > relogio.agora else { return Self.copia(comoQuemNaoConfirmou(vaga), posicoesAbertas: 0) }
+        return comoQuemNaoConfirmou(vaga)
+    }
+
+    private func comoQuemNaoConfirmou(_ vaga: Vaga) -> Vaga {
+        guard enderecoEscondido, !turnos.contains(where: { $0.vaga.id == vaga.id && $0.estado != .cancelada }),
+              let centro = try? Coordenada(latitude: -15.7942, longitude: -47.8822) else { return vaga }
+        return Vaga(
+            id: vaga.id, estabelecimento: vaga.estabelecimento, funcao: vaga.funcao, periodo: vaga.periodo,
+            local: "Endereço após a confirmação", regiaoAdministrativa: vaga.regiaoAdministrativa, ponto: centro,
+            distanciaKm: 10, valor: vaga.valor, posicoes: vaga.posicoes, posicoesAbertas: vaga.posicoesAbertas,
+            inclusos: vaga.inclusos, responsavelLocal: "Informado após a confirmação", traje: vaga.traje,
+            participaRateio: vaga.participaRateio, observacoes: vaga.observacoes, modo: vaga.modo, estado: vaga.estado,
+            oculta: vaga.oculta, publicadoEm: vaga.publicadoEm, origem: vaga.origem, vagaOrigemId: vaga.vagaOrigemId,
+            enderecoLiberado: false
+        )
     }
 
     public func candidatar(vagaID: UUID) async throws -> ResultadoCandidatura {
@@ -2767,6 +2869,17 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// registro gravado. Tipo e verificação vêm do check-in gravado no dublê, que o
     /// `confirmarCheckinManual` atualiza, como a verificação atual do turno no backend.
     public func fazerCheckout(turnoID: UUID, distanciaMetros: Int?, registradoEm: Date) async throws -> ResultadoRegistro {
+        if let recusada = saidaNaFilaRecusada {
+            guard saidaJaFicouSemRede else {
+                saidaJaFicouSemRede = true
+                // Aceita com a resposta perdida: a saída fica gravada, mas o app não fica sabendo.
+                if respostaDaSaidaPerdida, let checkin = checkins[turnoID] {
+                    _ = gravarCheckout(checkin, turnoID: turnoID, distanciaMetros: distanciaMetros, registradoEm: registradoEm)
+                }
+                throw ErroDaApi(codigo: .semRede)
+            }
+            if recusada { throw ErroDaApi(codigo: .foraDaJanela) }
+        }
         try verificarFalhaGeral()
         if turnosCancelados.contains(where: { $0.id == turnoID }) {
             throw erro("vaga_encerrada", detalhes: "posicao_cancelada")
@@ -2775,6 +2888,11 @@ public actor ApiClienteEmMemoria: ApiCliente {
         if let gravado = checkouts[turnoID] { return gravado }
         guard let checkin = checkins[turnoID] else { throw erro("checkin_pendente") }
         try validarRegistro(distanciaMetros: distanciaMetros, registradoEm: registradoEm)
+        return gravarCheckout(checkin, turnoID: turnoID, distanciaMetros: distanciaMetros, registradoEm: registradoEm)
+    }
+
+    private func gravarCheckout(_ checkin: ResultadoRegistro, turnoID: UUID, distanciaMetros: Int?,
+                                registradoEm: Date) -> ResultadoRegistro {
         let registro = ResultadoRegistro(
             turnoID: turnoID, tipo: checkin.tipo, verificacao: checkin.verificacao,
             registradoEm: registradoEm, distanciaMetros: distanciaMetros
@@ -3218,6 +3336,13 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// O 409 vale também para a contestação já respondida. `situacao_da_conta` mantém o protocolo
     /// nos dois casos, sem expor o resultado da análise (0.2.36).
     public func contestarSuspensao(relato: String) async throws -> Protocolo {
+        #if DEBUG
+        if prenderProximoEnvio {
+            prenderProximoEnvio = false
+            await withCheckedContinuation { envioPreso = $0 }
+            throw erro("sem_suspensao_ativa")
+        }
+        #endif
         try verificarRede()
         guard conta != nil else { throw erro("nao_autenticado") }
         guard let atual = suspensao else { throw erro("sem_suspensao_ativa") }
@@ -3891,9 +4016,61 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// Derruba e devolve a rede no meio de um teste (o cenário `.semRede` é fixo desde a criação).
     public func definirRedeCaida(_ caida: Bool) { redeCaida = caida }
 
+    #if DEBUG
+    /// O que muda no servidor enquanto a pessoa está fora do app, para os testes de tela da conta suspensa.
+    public enum MudancaForaDoApp: String, Sendable {
+        /// Suspende quem já está dentro do app; quem percebe é a guarda (`GuardaDeDocumento`).
+        case suspensa
+        case reativada
+        /// Uma suspensão diferente da que a pessoa estava vendo.
+        case outra
+        case semRede = "sem-rede"
+        /// Responde o envio de contestação que `-FRILA_ENVIO_PRESO` deixou esperando: a suspensão já não existia.
+        case soltarEnvio = "soltar-envio"
+        /// O aviso (push) sobre a situação da conta. Quem o entrega é o app, não o dublê.
+        case aviso
+    }
+
+    /// O envio de contestação que espera o teste mandar responder.
+    private var envioPreso: CheckedContinuation<Void, Never>?
+    private var prenderProximoEnvio = ProcessInfo.processInfo.arguments.contains("-FRILA_ENVIO_PRESO")
+
+    public func mudarForaDoApp(_ mudanca: MudancaForaDoApp) {
+        switch mudanca {
+        case .suspensa:
+            mudarEstadoDaConta(.suspensa, motivo: "Denúncia grave confirmada pela Equipe Frila")
+            // A guarda só pergunta a situação com o documento obrigatório ligado.
+            let atual = recursosEfetivos
+            recursosConfigurados = RecursosDoApp(
+                fotoDePerfil: atual.fotoDePerfil, chamadaDireta: atual.chamadaDireta, perfilRico: atual.perfilRico,
+                checkinPorCodigo: atual.checkinPorCodigo, buscaProfissionais: atual.buscaProfissionais,
+                documentoProfissionalObrigatorio: true, valorSugerido: atual.valorSugerido,
+                denunciaUrgente: atual.denunciaUrgente, aceiteDoBloqueio: atual.aceiteDoBloqueio,
+                cancelarConvite: atual.cancelarConvite)
+        case .reativada: mudarEstadoDaConta(.ativa, motivo: nil)
+        case .outra: mudarEstadoDaConta(.suspensa, motivo: "Outra denúncia confirmada pela Equipe Frila")
+        case .semRede: redeCaida = true
+        case .aviso: break
+        case .soltarEnvio:
+            envioPreso?.resume()
+            envioPreso = nil
+        }
+    }
+
+    private func mudarEstadoDaConta(_ estado: EstadoConta, motivo: String?) {
+        if let atual = conta {
+            conta = Conta(id: atual.id, perfil: atual.perfil, nome: atual.nome, telefone: atual.telefone, email: atual.email,
+                          nascimento: atual.nascimento, estado: estado)
+        }
+        suspensao = motivo.map { Suspensao(motivo: $0, desde: relogio.agora, contestacao: nil) }
+    }
+    #endif
+
     private func verificarFalhaGeral() throws {
         try verificarRede()
-        if cenario == .contaSuspensa || cenario == .contestacaoRespondida { throw erro("sem_permissao", detalhes: "conta_suspensa") }
+        if cenario == .contaSuspensa || cenario == .contestacaoRespondida, conta?.estado != .ativa {
+            throw erro("sem_permissao", detalhes: "conta_suspensa")
+        }
     }
 
     /// Erro montado a partir do envelope em `erros.json`, como o cliente real recebe.
@@ -3938,7 +4115,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
             valor: vaga.valor, posicoes: posicoes ?? vaga.posicoes, posicoesAbertas: posicoesAbertas ?? vaga.posicoesAbertas,
             inclusos: vaga.inclusos, responsavelLocal: vaga.responsavelLocal, traje: vaga.traje,
             participaRateio: vaga.participaRateio, observacoes: vaga.observacoes, modo: modo ?? vaga.modo,
-            estado: estado ?? vaga.estado, oculta: oculta ?? vaga.oculta, publicadoEm: publicadoEm ?? vaga.publicadoEm, origem: vaga.origem, vagaOrigemId: vaga.vagaOrigemId
+            estado: estado ?? vaga.estado, oculta: oculta ?? vaga.oculta, publicadoEm: publicadoEm ?? vaga.publicadoEm, origem: vaga.origem, vagaOrigemId: vaga.vagaOrigemId,
+            enderecoLiberado: vaga.enderecoLiberado
         )
     }
 

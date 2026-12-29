@@ -6,13 +6,19 @@ import SwiftUI
 /// rótulo acima, as ações de risco como ação discreta no fim e sem cor de alerta).
 public struct TelaContaSuspensa: View {
     @State private var mostrarConfirmacaoDeSaida = false
-    @Bindable private var viewModel: ContaSuspensaViewModel
+    /// A tela guarda o modelo: quem a monta o cria dentro do próprio `body`, e cada redesenho (sair do app e voltar,
+    /// mudar a permissão de aviso) trazia um modelo novo, com o formulário fechado e o relato vazio.
+    @State private var viewModel: ContaSuspensaViewModel
     @State private var exportarModel: ExportarDadosViewModel
     @FocusState private var focoNoRelato: Bool
+    @Environment(\.scenePhase) private var fase
+    /// Quantas vezes o app voltou à frente com a tela aberta. A consulta da volta fica presa a este número: a volta
+    /// seguinte cancela a anterior, e todas caem quando a tela sai.
+    @State private var voltas = 0
     private let api: any ApiCliente
 
     public init(viewModel: ContaSuspensaViewModel, api: any ApiCliente) {
-        self.viewModel = viewModel
+        _viewModel = State(initialValue: viewModel)
         self.api = api
         _exportarModel = State(initialValue: ExportarDadosViewModel(api: api))
     }
@@ -20,6 +26,12 @@ public struct TelaContaSuspensa: View {
     public var body: some View {
         conteudoDaTela
             .frilaKeyboardDismissScope()
+            .task(id: voltas) {
+                if voltas > 0 { await viewModel.conferirNaVolta() }
+            }
+            .onChange(of: fase) { anterior, nova in
+                if nova == .active, anterior != .active { voltas += 1 }
+            }
             .sheet(isPresented: $mostrarConfirmacaoDeSaida) { confirmacaoDeSaida }
     }
 
@@ -268,6 +280,14 @@ public struct TelaContaSuspensa: View {
             }
             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             .accessibilityIdentifier("botao-cancelar-contestacao")
+        } else if viewModel.faltaASituacao {
+            // Sem saber se já há protocolo, não se oferece contestar: a falha aparece acima, e aqui se tenta de novo.
+            BotaoPrimario(verbatim: String(localized: "Tentar novamente", bundle: bundleApresentacao),
+                          carregando: viewModel.carregando) {
+                Task { await viewModel.carregar() }
+            }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+            .accessibilityIdentifier("botao-tentar-situacao")
         } else {
             BotaoPrimario(verbatim: TextosContaSuspensa.botaoContestar) {
                 viewModel.abrirFormularioContestacao()

@@ -203,6 +203,36 @@ final class CapturasR5UITests: XCTestCase {
         capturar("previa", ax5: ax5)
     }
 
+    /// A prévia mostra o que o profissional vê antes da confirmação: quem recebe nunca aparece. Sobre o endereço ela
+    /// não promete nada: ele é mostrado como está.
+    private func previaAntesDaConfirmacao(ax5: Bool) {
+        let app = abrirEstudio(ax5: ax5)
+        let responsavel = app.textFields["responsavel-local-campo"]
+        rolarAte(responsavel, em: app)
+        responsavel.tap()
+        responsavel.typeText("Marina")
+        fecharTeclado(app)
+        let botao = app.buttons["previa-vaga-botao"]
+        XCTAssertTrue(botao.waitForExistence(timeout: Espera.aparecer))
+        botao.tap()
+        XCTAssertTrue(app.buttons["Fechar"].waitForExistence(timeout: Espera.aparecer))
+
+        let endereco = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'CLS 405'")).firstMatch
+        XCTAssertTrue(endereco.waitForExistence(timeout: Espera.aparecer), "o endereço aparece")
+        let promessa = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'só a região' OR label CONTAINS[c] 'até ser confirmado'")).firstMatch
+        XCTAssertFalse(promessa.exists, "a prévia não promete esconder o endereço")
+        capturar("previa-antes-endereco", ax5: ax5)
+        let quemRecebe = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Informado após a confirmação'")).firstMatch
+        rolarAte(quemRecebe, em: app)
+        XCTAssertTrue(quemRecebe.exists, "quem recebe só depois de confirmar")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Marina'")).firstMatch.exists,
+                       "o nome digitado não aparece na prévia")
+        capturar("previa-antes-quem-recebe", ax5: ax5)
+    }
+
+    func testPreviaNaoMostraOQueSoOConfirmadoVe() { previaAntesDaConfirmacao(ax5: false) }
+    func testPreviaNaoMostraOQueSoOConfirmadoVeEmAX5() { previaAntesDaConfirmacao(ax5: true) }
+
     private func vagaPublicada(ax5: Bool) {
         let app = abrirEstudio(ax5: ax5)
         let responsavel = app.textFields["responsavel-local-campo"]

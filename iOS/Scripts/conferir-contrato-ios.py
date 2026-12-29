@@ -483,6 +483,8 @@ def conferir_dtos(
         "ConviteMembroDTO",          # Resposta de /rpc/convidar_membro (objeto inline, 0.2.73)
         "MembroAdicionadoDTO",       # Resposta de /rpc/aceitar_convite_membro (objeto inline, 0.2.73)
         "ConfirmacaoDeMembroDTO",    # Respostas de /rpc/remover_membro e /rpc/transferir_administracao (objeto inline, 0.2.73)
+        "ConvitePendenteDTO",        # Item de /rpc/convites_do_estabelecimento (objeto inline, 0.2.158)
+        "ConviteCanceladoDTO",       # Resposta de /rpc/cancelar_convite_membro (objeto inline, 0.2.158)
         "AutenticarSenhaRespostaDTO",          # Resposta inline de /autenticar-senha (0.2.112)
         "ConfirmarDispositivoOTPRespostaDTO",  # Resposta inline de /confirmar-dispositivo-otp (0.2.112)
         "ReenviarDispositivoOTPRespostaDTO",   # Resposta inline de /reenviar-dispositivo-otp (0.2.112)
@@ -514,11 +516,9 @@ def conferir_dtos(
     EXCECOES_OPCIONAIS_DOCUMENTADAS = {
         "Vaga": {
             "distancia_faixa": "Distância em faixa (até 0.2.142); pendente de adoção no app iOS.",
-            "endereco_liberado": "Endereço liberado só a quem pode ver (até 0.2.142); pendente de adoção no app iOS.",
         },
         "VagaNaLista": {
             "distancia_faixa": "Distância em faixa (até 0.2.142); pendente de adoção no app iOS.",
-            "endereco_liberado": "Endereço liberado só a quem pode ver (até 0.2.142); pendente de adoção no app iOS.",
         },
         "VagaNoPainel": {
             "busca_encerrada_em": "Parar de procurar (0.2.138); pendente de adoção no app iOS.",
