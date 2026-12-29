@@ -434,8 +434,8 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
 
         let valor = app.textFields["total-chamada-centavos"]
         XCTAssertTrue(valor.waitForExistence(timeout: 10))
-        rolarAte(valor, em: app)
-        valor.tap()
+        // Com a letra no máximo a rolagem rápida passa do campo e o deixa fora da tela: o toque usa o arrasto curto.
+        tocarNoVisivel(valor, em: app)
         XCTAssertTrue(esperarFocoDoTeclado(valor, timeout: 5))
         valor.typeText("30")
         let aviso = app.staticTexts["aviso-valor-chamada"]
