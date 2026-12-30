@@ -46,6 +46,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const [chamadas, painel, abertas] = await Promise.all([listarChamadas(api, busca.get("cursor")), lerPainel(api, casa.id, agora), lerAbertas(api)]);
   const aviso = busca.get("cancelada") === "1" ? t.cancelada : busca.get("publicada") === "1" ? t.publicada : null;
   if (chamadas.estado !== "ok") return { casa: { id: casa.id, nome: casa.nome }, estado: chamadas.estado, itens: [], proximoCursor: null, aviso, ...comoFoiALeitura(sessao) };
+  if (painel.estado === "sem_sessao") throw redirect("/entrar");
   // Quem perdeu o acesso à casa não vê as chamadas dela, venha a lista como vier.
   if (painel.estado === "sem_permissao" || painel.estado === "conta_suspensa") return { casa: { id: casa.id, nome: "" }, estado: painel.estado, itens: [], proximoCursor: null, aviso: null, ...comoFoiALeitura(sessao) };
   // A chamada não diz se a vaga dela ainda está sem ninguém: quem sabe é o painel. Sem ele, vale o estado da chamada, e a

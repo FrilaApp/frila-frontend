@@ -103,6 +103,13 @@ describe("o painel diz que a casa não é mais da pessoa", () => {
     expect(JSON.stringify(lido)).not.toContain("Bar Sintético");
   });
 
+  it("chamadas, com o painel em 401: vai para a entrada, como no painel e na vaga", async () => {
+    respostas.atual.minhas_chamadas = [200, { itens: [chamada], proximo_cursor: null }];
+    respostas.atual.painel_estabelecimento = [401, { code: "PGRST303" }];
+    const saida = await ler(chamadasDaCasa as never).catch((resposta: unknown) => resposta);
+    expect((saida as Response).headers?.get("Location")).toBe("/entrar");
+  });
+
   it("turno: o que a lista de turnos trouxe antes não sai", async () => {
     respostas.atual.meus_turnos = turnoDaCasa;
     respostas.atual.configuracao_do_app = configuracao;
