@@ -159,7 +159,7 @@ it("se nenhuma leitura boa vier em 10 segundos, a tela fala do sinal, e não de 
   expect(pararDeLer).toHaveBeenCalledTimes(2);
 });
 
-it("registrar de novo, longe ou sem posição: não sai e não oferece enviar, para não trocar a chegada boa por uma pior", async () => {
+it("registrar de novo, longe ou sem posição: não sai e não oferece enviar", async () => {
   navegador({ metros: 60 });
   await tocar(DE_NOVO);
   expect(aviso(DE_NOVO)).toBe("Você está a 60 m.");

@@ -141,7 +141,7 @@ describe("tela do turno: presença", () => {
     expect(api.POST.mock.calls[0]?.[1].body).toMatchObject({ distancia_m: null });
   });
 
-  it("a escolha de registrar sem localização não vale para a nova chegada: ela apagaria a distância da chegada boa", async () => {
+  it("a escolha de registrar sem localização não vale para a nova chegada", async () => {
     expect(await agirNoTurno(argumentos({ intencao: "chegar", de_novo: "sim", turno_id: TURNO_ID, distancia_m: "", sem_localizacao: "sim" }))).toEqual({ presenca: "sem_localizacao", deNovo: true });
     expect(api.POST).not.toHaveBeenCalled();
   });
@@ -188,7 +188,7 @@ describe("tela do turno: tocou em Cheguei longe do local ou cedo demais", () => 
     for (const presenca of ["chegada_sem_codigo", "codigo_invalido", "sem_localizacao"]) expect(await tela({}, { presenca }), presenca).toHaveLength(1);
   });
 
-  it("de novo sem localização: não vai ao servidor, para não apagar a chegada boa, e diz por quê", async () => {
+  it("de novo sem localização: não vai ao servidor, e diz por quê", async () => {
     const [deNovo] = await tela();
     expect(deNovo).toContain('name="de_novo" value="sim"');
     for (const distancia_m of ["", "abc"]) {
