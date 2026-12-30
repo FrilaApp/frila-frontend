@@ -6,6 +6,7 @@ import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { EscreverAoSuporte } from "../../componentes/escrever-ao-suporte";
 import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
+import { FraseDeFalha } from "../../componentes/frase-de-falha";
 import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { semRepetir } from "../../servidor/sessao";
 import { escolherCandidato, lerCandidatos, candidatosParaATela } from "../../servidor/contratante/candidatos";
@@ -167,7 +168,7 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
     return (
       <main className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-6 p-6">
         {voltar}
-        <p role="status">{MENSAGEM[loaderData.estado]}</p>
+        <p role="status"><FraseDeFalha frase={MENSAGEM[loaderData.estado]} /></p>
         {loaderData.estado === "indisponivel" ? <TentarDeNovo /> : null}
       </main>
     );

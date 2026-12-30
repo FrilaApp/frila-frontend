@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { FraseDeFalha } from "../componentes/frase-de-falha";
 import { TentarDeNovo } from "../componentes/tentar-de-novo";
 import { EnvioEmDuvida, semDuvida } from "../componentes/envio-em-duvida";
 import { ErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
@@ -122,7 +123,7 @@ export default function Cadastro({ loaderData, actionData }: Route.ComponentProp
       <p className="text-tinta-suave">
         {t.corpo} <strong className="wrap-anywhere text-tinta">{loaderData.email ?? textos.conta.semEmail}</strong>.
       </p>
-      {loaderData.indisponivel ? <p role="status">{t.contaIndisponivel}</p> : null}
+      {loaderData.indisponivel ? <p role="status"><FraseDeFalha frase={t.contaIndisponivel} /></p> : null}
       {loaderData.indisponivel ? <TentarDeNovo /> : null}
 
       <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate>

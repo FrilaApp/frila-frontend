@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, redirect, useLocation } from "react-router";
 
+import { FraseDeFalha } from "../../componentes/frase-de-falha";
 import { NaoDeuParaConferir, TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { semRepetir } from "../../servidor/sessao";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
@@ -216,7 +217,7 @@ export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
     return (
       <main className="mx-auto flex min-h-dvh max-w-2xl flex-col justify-center gap-6 p-6">
         <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
-        <p role="status">{MENSAGEM[loaderData.estado]}</p>
+        <p role="status"><FraseDeFalha frase={MENSAGEM[loaderData.estado]} /></p>
         {loaderData.estado === "indisponivel" ? <TentarDeNovo /> : null}
         {loaderData.estado === "sem_casa" ? (
           <Link to="/casa/cadastro" className={classeDoBotao}>

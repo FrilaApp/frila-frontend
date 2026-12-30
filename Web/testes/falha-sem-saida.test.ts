@@ -128,6 +128,7 @@ const TELAS: Array<[string, unknown, string, string, Record<string, string>?]> =
 ];
 
 const BOTAO = textos.pwa.semConexao.tentarDeNovo;
+const MANDA_REPETIR = /tente[^<.]*(de novo|novamente)/i;
 
 describe.each(TELAS)("%s", (_nome, rota, caminho, funcao, params = {}) => {
   it("falha temporária: oferece ler de novo", async () => {
@@ -135,9 +136,11 @@ describe.each(TELAS)("%s", (_nome, rota, caminho, funcao, params = {}) => {
     expect((await abrir(rota, caminho, params)).html).toContain(BOTAO);
   });
 
-  it.each(["suspensa", "desligado", "incompativel"] as const)("recusa que repetir não muda (%s): sem o botão", async (caso) => {
+  it.each(["suspensa", "desligado", "incompativel"] as const)("recusa que repetir não muda (%s): nem o botão nem a frase que manda repetir", async (caso) => {
     servidorQueRecusa(funcao, caso);
-    expect((await abrir(rota, caminho, params)).html ?? "").not.toContain(BOTAO);
+    const html = (await abrir(rota, caminho, params)).html ?? "";
+    expect(html).not.toContain(BOTAO);
+    expect(html).not.toMatch(MANDA_REPETIR);
   });
 });
 

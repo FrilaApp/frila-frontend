@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { Form, Link } from "react-router";
 
+import { FraseDeFalha } from "../componentes/frase-de-falha";
 import { TentarDeNovo } from "../componentes/tentar-de-novo";
 import { ErroGeral } from "../componentes/erro-de-formulario";
 import { FormDeSair } from "../componentes/form-de-sair";
@@ -103,7 +104,7 @@ export default function Inicio({ loaderData }: Route.ComponentProps) {
               {textos.conta.estado.ok}: <strong>{entrou.conta.nome}</strong> ({textos.conta.perfil[entrou.conta.perfil]})
             </p>
           ) : entrou.conta ? (
-            <p>{textos.conta.estado[entrou.conta.estado]}</p>
+            <p><FraseDeFalha frase={textos.conta.estado[entrou.conta.estado]} /></p>
           ) : null}
           {entrou.conta?.estado === "indisponivel" ? <TentarDeNovo /> : null}
           {entrou.conta?.estado === "ok" && entrou.conta.perfil === "profissional" ? (

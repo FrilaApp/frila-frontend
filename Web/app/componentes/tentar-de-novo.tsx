@@ -2,13 +2,16 @@ import { Link, useLocation, useMatches } from "react-router";
 
 import { textos } from "../textos/pt-BR";
 
+/**
+ * Recusa que repetir não muda (conta suspensa, recurso desligado, perfil que não é o desta tela): o carregamento marca
+ * `semRepetir`, e a tela não oferece ler de novo, nem pelo botão nem pela frase.
+ */
+export const useSemRepetir = () => useMatches().some((rota) => (rota.loaderData as { semRepetir?: boolean } | undefined)?.semRepetir);
+
 /** Lê a tela de novo no servidor. É um link comum: funciona sem JavaScript. */
 export function TentarDeNovo() {
   const local = useLocation();
-  // Recusa que repetir não muda (conta suspensa, recurso desligado, perfil que não é o desta tela): o carregamento marca
-  // `semRepetir`, e o botão não aparece.
-  const recusada = useMatches().some((rota) => (rota.loaderData as { semRepetir?: boolean } | undefined)?.semRepetir);
-  return recusada ? null : (
+  return useSemRepetir() ? null : (
     <Link to={`${local.pathname}${local.search}`} reloadDocument className="inline-flex min-h-11 items-center self-start font-semibold underline underline-offset-4">
       {textos.pwa.semConexao.tentarDeNovo}
     </Link>

@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 
 import { falhaAoLer } from "../../textos/falha-ao-ler";
+import { FraseDeFalha } from "../../componentes/frase-de-falha";
 import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { semRepetir } from "../../servidor/sessao";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
@@ -50,7 +51,7 @@ export default function Turnos({ loaderData }: Route.ComponentProps) {
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
-      {estado !== "ok" ? <p role="alert">{AVISO_DO_ESTADO[estado]}</p> : null}
+      {estado !== "ok" ? <p role="alert"><FraseDeFalha frase={AVISO_DO_ESTADO[estado]} /></p> : null}
       {estado === "indisponivel" ? <TentarDeNovo /> : null}
       {estado === "ok" && turnos.length === 0 ? <p role="status">{t.vazia}</p> : null}
       <ul className="flex flex-col gap-3">

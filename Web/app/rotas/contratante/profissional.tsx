@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { data, Link } from "react-router";
 
+import { FraseDeFalha } from "../../componentes/frase-de-falha";
 import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { semRepetir } from "../../servidor/sessao";
 import { caminhoDeVolta, lerPerfilDoProfissional } from "../../servidor/contratante/perfil-profissional";
@@ -83,7 +84,7 @@ export default function PerfilDoProfissional({ loaderData }: Route.ComponentProp
         </>
       ) : estado !== "ok" || !perfil ? (
         <>
-          <p role="alert">{t.falhou}</p>
+          <p role="alert"><FraseDeFalha frase={t.falhou} /></p>
           {estado === "indisponivel" ? <TentarDeNovo /> : null}
         </>
       ) : (

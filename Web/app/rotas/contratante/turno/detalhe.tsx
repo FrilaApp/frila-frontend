@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { FraseDeFalha } from "../../../componentes/frase-de-falha";
 import { TentarDeNovo } from "../../../componentes/tentar-de-novo";
 import { EnvioEmDuvida, semDuvida } from "../../../componentes/envio-em-duvida";
 import { ErroDoCampo, ErroGeral } from "../../../componentes/erro-de-formulario";
@@ -181,7 +182,7 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold first-letter:uppercase">{turno ? turno.funcao : t.turno.titulo}</h1>
-      {estado === "nao_encontrado" ? <p>{t.turno.naoEncontrado}</p> : estado !== "ok" ? <p role="alert">{t.avisos[estado]}</p> : null}
+      {estado === "nao_encontrado" ? <p>{t.turno.naoEncontrado}</p> : estado !== "ok" ? <p role="alert"><FraseDeFalha frase={t.avisos[estado]} /></p> : null}
       {estado === "indisponivel" ? <TentarDeNovo /> : null}
       <EnvioEmDuvida resposta={actionData} frase={duvidaNaCasa.turno} para="turnos" casa={casaId} />
       {resultado && !RECUSAS.has(resultado) ? (

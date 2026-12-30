@@ -1,5 +1,6 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { FraseDeFalha } from "../../componentes/frase-de-falha";
 import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
@@ -68,7 +69,7 @@ export default function ContaSuspensa({ loaderData, actionData }: Route.Componen
       ) : certa ? (
         <ErroGeral focar={certa}>{t.resultado[certa.resultado]}</ErroGeral>
       ) : null}
-      {loaderData.estado === "indisponivel" ? <p role="alert">{t.indisponivel}</p> : null}
+      {loaderData.estado === "indisponivel" ? <p role="alert"><FraseDeFalha frase={t.indisponivel} /></p> : null}
       {loaderData.estado === "indisponivel" ? <TentarDeNovo /> : null}
       {loaderData.estado === "ativa" ? <p>{t.ativa}</p> : null}
       {loaderData.estado === "suspensa" ? (

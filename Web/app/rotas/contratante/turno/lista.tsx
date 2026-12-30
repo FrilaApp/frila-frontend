@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 
+import { FraseDeFalha } from "../../../componentes/frase-de-falha";
 import { TentarDeNovo } from "../../../componentes/tentar-de-novo";
 import { semRepetir } from "../../../servidor/sessao";
 import { casaDaTela, chegadaDo, emAndamento, listarMinhasCasas, listarTurnosDaCasa } from "../../../servidor/contratante/turno/turnos";
@@ -56,7 +57,7 @@ export default function TurnosDaCasa({ loaderData }: Route.ComponentProps) {
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.lista.titulo}</h1>
       {casa ? <p className="text-lg font-semibold">{casa.nome}</p> : null}
-      {estado === "sem_casa" ? <p role="status">{t.lista.semCasa}</p> : estado !== "ok" ? <p role="alert">{t.avisos[estado]}</p> : null}
+      {estado === "sem_casa" ? <p role="status">{t.lista.semCasa}</p> : estado !== "ok" ? <p role="alert"><FraseDeFalha frase={t.avisos[estado]} /></p> : null}
       {estado === "indisponivel" ? <TentarDeNovo /> : null}
       {estado === "ok" && turnos.length === 0 ? <p role="status">{t.lista.vazia}</p> : null}
       <ul className="flex flex-col gap-3">

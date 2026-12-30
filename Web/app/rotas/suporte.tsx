@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { FraseDeFalha } from "../componentes/frase-de-falha";
 import { TentarDeNovo } from "../componentes/tentar-de-novo";
 import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../componentes/envio-em-duvida";
 import { AvisoDeMudanca, useMudouDepoisDaDuvida } from "../componentes/mudou-depois-da-duvida";
@@ -103,7 +104,7 @@ export default function Suporte({ loaderData, actionData }: Route.ComponentProps
           {t.ligar180}
         </a>
       </section>
-      {estado === "nao_encontrado" ? <p>{t.naoEncontrado}</p> : estado !== "ok" ? <p role="alert">{t.indisponivel}</p> : null}
+      {estado === "nao_encontrado" ? <p>{t.naoEncontrado}</p> : estado !== "ok" ? <p role="alert"><FraseDeFalha frase={t.indisponivel} /></p> : null}
       {estado === "indisponivel" ? <TentarDeNovo /> : null}
       <EnvioEmDuvida resposta={actionData} pendente={mudanca.pendente} frase={duvidaNaConta.suporte} />
       {recusa ? (

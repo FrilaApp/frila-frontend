@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
 import { falhaAoLer } from "../../textos/falha-ao-ler";
+import { FraseDeFalha } from "../../componentes/frase-de-falha";
 import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
@@ -231,7 +232,7 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
         </>
       ) : estado !== "ok" || !turno ? (
         <>
-          <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
+          <p role="alert"><FraseDeFalha frase={AVISO_DO_ESTADO[estado]} /></p>
           {estado === "indisponivel" ? <TentarDeNovo /> : null}
         </>
       ) : (

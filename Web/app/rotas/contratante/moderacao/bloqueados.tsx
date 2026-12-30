@@ -2,6 +2,7 @@ import { semRepetir } from "../../../servidor/sessao";
 import { apiDoUsuario } from "../../../servidor/deste-ambiente";
 import { exigirSessao } from "../../../servidor/guarda";
 import { textos } from "../../../textos/pt-BR";
+import { naoDisponivel } from "../../../textos/recusa";
 import { carregarBloqueios, desbloquear, TelaDeBloqueados } from "../../bloqueios";
 import type { Route } from "./+types/bloqueados";
 
@@ -27,5 +28,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 }
 
 export default function BloqueadosDaCasa({ loaderData, actionData }: Route.ComponentProps) {
-  return <TelaDeBloqueados dados={loaderData} resposta={actionData} t={t} voltarPara="/casa/turnos" />;
+  // Recusa que repetir não muda: a frase de falha da lista não manda tentar de novo.
+  const textosDaTela = loaderData.semRepetir ? { ...t, resultado: { ...t.resultado, indisponivel: naoDisponivel } } : t;
+  return <TelaDeBloqueados dados={loaderData} resposta={actionData} t={textosDaTela} voltarPara="/casa/turnos" />;
 }

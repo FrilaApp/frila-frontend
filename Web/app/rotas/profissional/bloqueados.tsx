@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { FraseDeFalha } from "../../componentes/frase-de-falha";
 import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
@@ -195,7 +196,7 @@ export default function Bloqueados({ loaderData, actionData }: Route.ComponentPr
         </>
       ) : null}
 
-      {!actionData && loaderData.estado !== "ok" ? <p role="alert">{t.resultado[loaderData.estado]}</p> : null}
+      {!actionData && loaderData.estado !== "ok" ? <p role="alert"><FraseDeFalha frase={t.resultado[loaderData.estado]} /></p> : null}
       {!actionData && loaderData.estado === "indisponivel" ? <TentarDeNovo /> : null}
 
       {loaderData.estado === "ok" && bloqueios.length === 0 && !duvida ? <p role="status">{t.nenhumBloqueio}</p> : null}
