@@ -115,6 +115,7 @@ public final class RoteadorDoProfissional {
 
 /// Lista de vagas -> detalhe (#104) -> candidatura e resultado (#105), e aba Meus turnos (#109).
 public struct FluxoDoProfissional<Barra: View>: View {
+    @Environment(\.monitorDeConexao) private var monitor
     @State private var contaID: UUID?
     @State private var recuperandoIdentidade = false
     /// A conta é a de demonstração da Apple: o servidor a isenta da janela do check-out (o app só sabe pelo e-mail).
@@ -296,6 +297,8 @@ public struct FluxoDoProfissional<Barra: View>: View {
         .tint(FrilaCor.acao)
         .environment(feed.bloqueios)
         .environment(\.abrirTurnoAceito) { [roteador] in roteador.abrirTurno(id: $0) }
+        // Antes de qualquer releitura: a lista também é atualizada de fora, com a aba Turnos ainda por abrir.
+        .onAppear { turnosViewModel.monitor = monitor }
         .task { await descobrirContaDeDemonstracao() }
         .onChange(of: feed.bloqueios.alvos) {
             // O servidor também retirou vagas: reinicia os offsets para não pular itens.

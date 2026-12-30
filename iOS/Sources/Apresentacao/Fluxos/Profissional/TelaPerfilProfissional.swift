@@ -16,6 +16,7 @@ public struct TelaPerfilProfissional: View {
     @State private var abrirApresentacao = false
     @FocusState private var focoNoPontoBase: Bool
     @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
+    @Environment(\.monitorDeConexao) private var monitor
     @Environment(PermissaoDePushModelo.self) private var permissaoDePush: PermissaoDePushModelo?
 
     public init(viewModel: PerfilProfissionalViewModel, aoSalvar: @escaping () -> Void = {}) {
@@ -249,6 +250,11 @@ public struct TelaPerfilProfissional: View {
                 },
                 aoEnviar: { Task { await viewModel.buscarEndereco() } }
             )
+            .onAppear { viewModel.monitor = monitor }
+
+            if let aviso = viewModel.avisoDaBusca {
+                RespostaDaBusca(aviso: aviso) { Task { await viewModel.buscarEndereco() } }
+            }
 
             if !viewModel.sugestoes.isEmpty {
                 FrilaGrupoDeLinhas {

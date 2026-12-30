@@ -61,7 +61,13 @@ public final class CadastroEstabelecimentoViewModel {
     public var nome = ""
     public var documento = ""
     public var tipo: TipoEstabelecimento = .foodService
-    public var endereco = ""
+    public var endereco: String = "" {
+        didSet { if endereco != oldValue { avisoDaBusca = nil } }
+    }
+    /// Por que a última busca não trouxe endereço. Some quando o texto muda.
+    public private(set) var avisoDaBusca: AvisoDaBusca?
+    @ObservationIgnored public var monitor: (any MonitorDeConexao)?
+    @ObservationIgnored private var buscaMaisNova = 0
     /// Região Administrativa do DF, obrigatória desde o contrato 0.2.20. Texto livre: quem informa é a casa.
     public var regiaoAdministrativa = ""
     public var ponto: CLLocationCoordinate2D?
@@ -78,25 +84,30 @@ public final class CadastroEstabelecimentoViewModel {
     private let cadastrar: (CadastroEstabelecimento) async throws -> Estabelecimento
     private let consultarLocal: (Double, Double) async throws -> MetadadosDeLocal?
     private let prazoDoMapa: Duration
+    private let buscarLugares: (@MainActor (MKLocalSearch.Request) async throws -> [MKMapItem])?
 
     public init(
         api: any ApiCliente,
         consultarLocal: @escaping (Double, Double) async throws -> MetadadosDeLocal? = CadastroEstabelecimentoViewModel.consultarLocalComGeocoder,
-        prazoDoMapa: Duration = PrazoDaAbertura.padrao
+        prazoDoMapa: Duration = PrazoDaAbertura.padrao,
+        buscarLugares: (@MainActor (MKLocalSearch.Request) async throws -> [MKMapItem])? = nil
     ) {
         cadastrar = { try await api.cadastrarEstabelecimento($0) }
         self.consultarLocal = consultarLocal
         self.prazoDoMapa = prazoDoMapa
+        self.buscarLugares = buscarLugares
     }
 
     public init(
         cadastrar: @escaping (CadastroEstabelecimento) async throws -> Estabelecimento,
         consultarLocal: @escaping (Double, Double) async throws -> MetadadosDeLocal? = { _, _ in nil },
-        prazoDoMapa: Duration = PrazoDaAbertura.padrao
+        prazoDoMapa: Duration = PrazoDaAbertura.padrao,
+        buscarLugares: (@MainActor (MKLocalSearch.Request) async throws -> [MKMapItem])? = nil
     ) {
         self.cadastrar = cadastrar
         self.consultarLocal = consultarLocal
         self.prazoDoMapa = prazoDoMapa
+        self.buscarLugares = buscarLugares
     }
 
     public static func consultarLocalComGeocoder(latitude: Double, longitude: Double) async throws -> MetadadosDeLocal? {
@@ -128,12 +139,22 @@ public final class CadastroEstabelecimentoViewModel {
     }
 
     public func buscarEndereco() async {
-        guard !endereco.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let perguntado = endereco
+        guard !perguntado.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        buscaMaisNova += 1
+        let esta = buscaMaisNova
         carregandoBusca = true
-        defer { carregandoBusca = false }
-        let request = Self.requisicaoDeBusca(para: endereco)
-        do { sugestoes = try await ConsultaAoServicoDeMapas.buscar(request) }
-        catch { sugestoes = [] }
+        defer { if esta == buscaMaisNova { carregandoBusca = false } }
+        avisoDaBusca = nil
+        let request = Self.requisicaoDeBusca(para: perguntado)
+        let resposta = await BuscaDeEndereco.perguntar(monitor: monitor, prazo: prazoDoMapa) { [buscarLugares] in
+            if let buscarLugares { return try await buscarLugares(request) }
+            return try await ConsultaAoServicoDeMapas.buscar(request)
+        }
+        // Só a busca mais nova grava, e só se o que foi perguntado ainda é o que está no campo.
+        guard esta == buscaMaisNova, perguntado == endereco else { return }
+        sugestoes = resposta.itens
+        avisoDaBusca = resposta.aviso
     }
 
     /// O Distrito Federal inteiro (o retângulo de `CoberturaDoDF`). Só inclina a busca: sem isso, um CEP ou um
@@ -329,6 +350,9 @@ public final class CadastroEstabelecimentoViewModel {
         guard !regiao.isEmpty else { erro = .campo(.regiaoAdministrativa, .obrigatorio); return }
         enviando = true
         defer { enviando = false }
+        // Tudo lido no mesmo instante do toque: a consulta do lugar pode demorar, e o enviado não mistura o endereço de
+        // depois com o ponto de antes.
+        let cadastro = CadastroEstabelecimento(nome: nome.trimmingCharacters(in: .whitespacesAndNewlines), documento: documento, tipo: tipo, endereco: endereco, regiaoAdministrativa: regiao, ponto: coordenada)
         if classificacaoCobertura == .indeterminado {
             // Sem resposta no prazo vale como sem resposta: não deu para confirmar, e nada é enviado.
             let metadados = try? await ConsultaAoServicoDeMapas.comPrazo(prazoDoMapa) { [consultarLocal] in
@@ -347,7 +371,7 @@ public final class CadastroEstabelecimentoViewModel {
             }
         }
         do {
-            estabelecimentoCriado = try await cadastrar(CadastroEstabelecimento(nome: nome.trimmingCharacters(in: .whitespacesAndNewlines), documento: documento, tipo: tipo, endereco: endereco, regiaoAdministrativa: regiao, ponto: coordenada))
+            estabelecimentoCriado = try await cadastrar(cadastro)
             concluido = true
         } catch let api as ErroDaApi {
             switch api.codigo {
@@ -408,6 +432,7 @@ private enum IDScroll: Hashable {
 /// campos contornados, mapa com raio e o responsável da conta em cartão.
 public struct TelaCadastroEstabelecimento: View {
     @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
+    @Environment(\.monitorDeConexao) private var monitor
     @State private var model: CadastroEstabelecimentoViewModel
     @State private var posicaoMapa: MapCameraPosition = .automatic
     @State private var posicaoMarcador: CGPoint?
@@ -725,8 +750,13 @@ public struct TelaCadastroEstabelecimento: View {
             }
             .caixaDoCampoFrila(emFoco: campoFocado == .endereco)
             .overlay(bordaDeErro(.endereco))
+            .onAppear { model.monitor = monitor }
 
             mensagemDeErroAbaixo(do: .endereco)
+
+            if let aviso = model.avisoDaBusca {
+                RespostaDaBusca(aviso: aviso) { Task { await model.buscarEndereco() } }
+            }
 
             secaoSugestoes
         }

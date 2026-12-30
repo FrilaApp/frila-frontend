@@ -218,6 +218,7 @@ enum TextosDoProfissional {
         static let vazioTitulo = String(localized: "Nenhum turno confirmado", bundle: bundleApresentacao)
         static let vazioMensagem = String(localized: "Quando você tiver turnos confirmados, eles aparecerão aqui.", bundle: bundleApresentacao)
         static let erroAoCarregar = String(localized: "Não foi possível carregar os turnos.", bundle: bundleApresentacao)
+        static let desatualizada = String(localized: "Não foi possível atualizar. O que aparece aqui pode estar desatualizado.", bundle: bundleApresentacao)
         static let comoChegar = String(localized: "Como chegar", bundle: bundleApresentacao)
         static let lembretes = String(localized: "Você recebe lembretes 24 h e 3 h antes do turno.", bundle: bundleApresentacao)
         static let quemRecebe = String(localized: "quem recebe", bundle: bundleApresentacao)

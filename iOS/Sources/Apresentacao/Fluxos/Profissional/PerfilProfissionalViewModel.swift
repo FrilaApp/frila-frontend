@@ -13,7 +13,13 @@ public final class PerfilProfissionalViewModel {
     public private(set) var modo: Modo
     public private(set) var funcoesDisponiveis: [Funcao] = []
     public var funcoesSelecionadas: Set<UUID> = []
-    public var enderecoTexto: String = ""
+    public var enderecoTexto: String = "" {
+        didSet { if enderecoTexto != oldValue { avisoDaBusca = nil } }
+    }
+    /// Por que a última busca não trouxe endereço. Some quando o texto muda.
+    public private(set) var avisoDaBusca: AvisoDaBusca?
+    @ObservationIgnored public var monitor: (any MonitorDeConexao)?
+    @ObservationIgnored private var buscaMaisNova = 0
     public private(set) var pontoBase: Coordenada?
     public private(set) var descricaoPontoBase: String?
     /// Unidade federativa e país que o geocodificador deu ao endereço escolhido na busca. Sem eles
@@ -43,15 +49,18 @@ public final class PerfilProfissionalViewModel {
     private let api: any ApiCliente
     public var apiCliente: any ApiCliente { api }
     private let buscarPontoBase: (@MainActor (String) async throws -> [MKMapItem])?
+    private let prazoDoMapa: Duration
 
     public init(
         api: any ApiCliente,
         modo: Modo = .criacao,
-        buscarPontoBase: (@MainActor (String) async throws -> [MKMapItem])? = nil
+        buscarPontoBase: (@MainActor (String) async throws -> [MKMapItem])? = nil,
+        prazoDoMapa: Duration = PrazoDaAbertura.padrao
     ) {
         self.api = api
         self.modo = modo
         self.buscarPontoBase = buscarPontoBase
+        self.prazoDoMapa = prazoDoMapa
     }
 
     public func carregar() async {
@@ -113,24 +122,27 @@ public final class PerfilProfissionalViewModel {
     }
 
     public func buscarEndereco() async {
-        let texto = enderecoTexto.trimmingCharacters(in: .whitespacesAndNewlines)
+        let perguntado = enderecoTexto
+        let texto = perguntado.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !texto.isEmpty else {
             sugestoes = []
             return
         }
+        buscaMaisNova += 1
+        let esta = buscaMaisNova
         carregandoBusca = true
-        defer { carregandoBusca = false }
+        defer { if esta == buscaMaisNova { carregandoBusca = false } }
+        avisoDaBusca = nil
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = texto
-        do {
-            if let buscarPontoBase {
-                sugestoes = try await buscarPontoBase(texto)
-            } else {
-                sugestoes = try await ConsultaAoServicoDeMapas.buscar(request)
-            }
-        } catch {
-            sugestoes = []
+        let resposta = await BuscaDeEndereco.perguntar(monitor: monitor, prazo: prazoDoMapa) { [buscarPontoBase] in
+            if let buscarPontoBase { return try await buscarPontoBase(texto) }
+            return try await ConsultaAoServicoDeMapas.buscar(request)
         }
+        // Só a busca mais nova grava, e só se o que foi perguntado ainda é o que está no campo.
+        guard esta == buscaMaisNova, perguntado == enderecoTexto else { return }
+        sugestoes = resposta.itens
+        avisoDaBusca = resposta.aviso
     }
 
     public func selecionarSugestao(_ item: MKMapItem) {
