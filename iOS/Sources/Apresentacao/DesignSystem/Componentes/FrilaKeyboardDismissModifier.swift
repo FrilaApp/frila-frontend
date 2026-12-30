@@ -535,6 +535,25 @@ struct FrilaFieldRevealPolicy: Sendable {
     }
 }
 
+/// Quem arrasta a folha para ler outra coisa não é puxado de volta: o ajuste que mostra o campo em foco para até a pessoa
+/// pedir o campo outra vez (digitar, ir para outro campo ou abrir o teclado de novo).
+struct FrilaArrasteDoFormulario: Equatable {
+    private(set) var campoSolto: String?
+
+    mutating func arrastou(comFocoEm campo: String?) {
+        if let campo { campoSolto = campo }
+    }
+
+    mutating func focoMudou(para campo: String?) {
+        if campo != campoSolto { campoSolto = nil }
+    }
+
+    /// Digitou, ou o teclado voltou.
+    mutating func pediuOCampo() { campoSolto = nil }
+
+    func podeMostrar(_ campo: String) -> Bool { campo != campoSolto }
+}
+
 public struct FrilaFieldRevealModifier: ViewModifier {
     let scrollProxy: ScrollViewProxy
     let keyboardObserver: FrilaKeyboardObserver
@@ -548,6 +567,7 @@ public struct FrilaFieldRevealModifier: ViewModifier {
 
     @State private var activeFocusedField: FrilaFormFieldData? = nil
     @State private var isDragging: Bool = false
+    @State private var arraste = FrilaArrasteDoFormulario()
     @State private var measuredViewportFrame: CGRect = .zero
     @State private var measuredHeaderBottom: CGFloat = 0
     @State private var measuredBarTop: CGFloat? = nil
@@ -611,7 +631,9 @@ public struct FrilaFieldRevealModifier: ViewModifier {
             .simultaneousGesture(
                 DragGesture(minimumDistance: 2)
                     .onChanged { _ in
-                        if !isDragging { isDragging = true }
+                        guard !isDragging else { return }
+                        isDragging = true
+                        arraste.arrastou(comFocoEm: activeFocusedField?.id)
                     }
                     .onEnded { _ in
                         isDragging = false
@@ -623,6 +645,7 @@ public struct FrilaFieldRevealModifier: ViewModifier {
             .onPreferenceChange(FrilaFormFieldFramePreferenceKey.self) { fields in
                 let focused = fields.first(where: { $0.isFocused })
                 activeFocusedField = focused
+                arraste.focoMudou(para: focused?.id)
                 isEditingField?.wrappedValue = (focused != nil)
                 if let focused = focused {
                     evaluateReveal(for: focused)
@@ -631,6 +654,7 @@ public struct FrilaFieldRevealModifier: ViewModifier {
                 }
             }
             .onChange(of: keyboardObserver.isKeyboardVisible) { _, isVisible in
+                if isVisible, !isDragging { arraste.pediuOCampo() }
                 if isVisible, let focused = activeFocusedField {
                     evaluateReveal(for: focused)
                 } else if !isVisible {
@@ -642,10 +666,20 @@ public struct FrilaFieldRevealModifier: ViewModifier {
                     evaluateReveal(for: focused)
                 }
             }
+            #if canImport(UIKit) && os(iOS)
+            // Os campos de uma linha são UITextField; os de várias, UITextView.
+            .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidChangeNotification)) { _ in digitou() }
+            .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidChangeNotification)) { _ in digitou() }
+            #endif
+    }
+
+    private func digitou() {
+        arraste.pediuOCampo()
+        if let focused = activeFocusedField { evaluateReveal(for: focused) }
     }
 
     private func evaluateReveal(for fieldData: FrilaFormFieldData) {
-        guard !isDragging else { return }
+        guard !isDragging, arraste.podeMostrar(fieldData.id) else { return }
         guard measuredViewportFrame.height > 0 else { return }
 
         let vTop = measuredViewportFrame.minY
