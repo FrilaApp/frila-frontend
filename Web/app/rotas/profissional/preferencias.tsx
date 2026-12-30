@@ -10,7 +10,7 @@ import { BASE } from "../../servidor/porteiro";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { dataNoDf } from "../../servidor/contratante/publicar-vaga";
 import { lerMeuPerfil } from "../../servidor/profissional/perfil";
-import { type Antecedencia, ANTECEDENCIAS, salvarPreferencias } from "../../servidor/profissional/preferencias";
+import { type Antecedencia, ANTECEDENCIAS, dataQueExiste, salvarPreferencias } from "../../servidor/profissional/preferencias";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { profissionalCadastro } from "../../textos/profissional-cadastro";
 import { textos } from "../../textos/pt-BR";
@@ -43,7 +43,8 @@ export async function loader({ context, request }: Route.LoaderArgs) {
     preferencias: {
       aceitaChamadas: p?.aceita_chamadas ?? false,
       deQuemJaTrabalhou: p?.aceita_de_quem_ja_trabalhou ?? true,
-      antecedencia: p?.antecedencia_minima_h ?? 6,
+      // Só o que a lista oferece: outro valor ficaria no campo escondido, e todo salvar seria recusado.
+      antecedencia: ANTECEDENCIAS.find((horas) => horas === p?.antecedencia_minima_h) ?? 6,
       // Pausa que já venceu não pausa nada: a caixa aparece desmarcada.
       pausadoAte: p?.pausado_ate && p.pausado_ate >= dataNoDf() ? p.pausado_ate : null,
       // Quem decide é o servidor, e ele só diz com "Aceito chamadas diretas" ligado.
@@ -54,13 +55,14 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   };
 }
 
-/** Os campos escondidos que dizem o que a tela mostrava, e a forma de cada um. */
-const MOSTRADO_NA_TELA = [
-  ["pausa_antes", /^(\d{4}-\d{2}-\d{2})?$/],
-  ["chamadas_antes", /^(sim|nao)$/],
-  ["de_quem_antes", /^(sim|nao)$/],
-  ["antecedencia_antes", /^\d{1,3}$/],
-] as const;
+const simOuNao = (valor: string) => valor === "sim" || valor === "nao";
+/** Os campos escondidos que dizem o que a tela mostrava, e os valores que ela sabe mostrar em cada um. */
+const MOSTRADO_NA_TELA: ReadonlyArray<readonly [string, (valor: string) => boolean]> = [
+  ["pausa_antes", (valor) => valor === "" || dataQueExiste(valor)],
+  ["chamadas_antes", simOuNao],
+  ["de_quem_antes", simOuNao],
+  ["antecedencia_antes", (valor) => ANTECEDENCIAS.map(String).includes(valor)],
+];
 
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
@@ -68,10 +70,10 @@ export async function action({ context, request }: Route.ActionArgs) {
   // Sem os campos que dizem o que a tela mostrava, ela é de antes desta versão: gravar daqui poderia repor o que a pessoa
   // mudou em outro aparelho. O código dela não sabe dizer isso, então a página é carregada inteira (endereço completo,
   // como em `volta-ao-inicio`).
-  // Referência que falta, repetida ou com valor que a tela não escreveria vale o mesmo que tela de antes.
-  const incompleta = MOSTRADO_NA_TELA.some(([campo, forma]) => {
+  // Referência que falta, repetida ou com valor que a tela não oferece vale o mesmo que tela de antes.
+  const incompleta = MOSTRADO_NA_TELA.some(([campo, oferecido]) => {
     const valores = formulario.getAll(campo);
-    return valores.length !== 1 || !forma.test(String(valores[0]));
+    return valores.length !== 1 || !oferecido(String(valores[0]));
   });
   if (incompleta) {
     throw redirectDocument(new URL(`${BASE}/preferencias?velha=1`, request.url).toString());

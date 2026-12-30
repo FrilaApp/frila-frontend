@@ -1,16 +1,14 @@
 import { type ComponentProps, useEffect, useState } from "react";
-import { Form, Link, redirect, redirectDocument, useLocation, useNavigation } from "react-router";
+import { Form, Link, redirect, useLocation, useNavigation } from "react-router";
 
 import { emDuvida, EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
-import { BASE } from "../../servidor/porteiro";
 import { lerConfiguracaoDoApp } from "../../servidor/configuracao";
 import { apiDoUsuario, fotoEnviarLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { temFoto } from "../../servidor/profissional/foto";
 import { LIMITE_DA_APRESENTACAO, LIMITE_DE_ONDE_TRABALHEI, lerMeuPerfil, salvarApresentacao } from "../../servidor/profissional/perfil";
-import { guardarDigitado, lerDigitado } from "../../servidor/profissional/perfil-digitado";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { publico } from "../../textos/publico";
@@ -45,7 +43,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   // Só a volta de um envio que deu certo traz a marca no endereço.
   const salvo = new URL(request.url).searchParams.has("salvo");
-  // A volta de um envio de tela desatualizada: nada foi gravado.
+  // A volta de um envio sem JavaScript vindo de uma tela desatualizada: nada foi gravado.
   const velha = new URL(request.url).searchParams.get("velha") === "1";
   const api = apiDoUsuario(sessao);
   const leitura = await lerMeuPerfil(api);
@@ -62,7 +60,6 @@ export async function loader({ context, request }: Route.LoaderArgs) {
     estado: "ok" as const,
     salvo,
     velha,
-    digitado: velha ? lerDigitado(request, sessao.usuarioId) : undefined,
     linkDaAppStore: null,
     mostrarFoto: await temPaginaDaFoto(api),
     perfil: {
@@ -80,16 +77,14 @@ export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
   const formulario = await request.formData();
   // A tela desta versão manda cada texto e o que mostrava dele, uma vez cada. Sem isso não dá para saber o que a pessoa
-  // mexeu, e gravar apagaria o que foi escrito em outro aparelho: nada é gravado, e a página vem de novo.
-  const inteiro = ["apresentacao", "apresentacao_antes", "onde_trabalhei", "onde_trabalhei_antes"].every((campo) => {
-    const valores = formulario.getAll(campo);
-    return valores.length === 1 && typeof valores[0] === "string";
-  });
+  // mexeu, e gravar apagaria o que foi escrito em outro aparelho: nada é gravado.
+  const inteiro = ["apresentacao", "apresentacao_antes", "onde_trabalhei", "onde_trabalhei_antes"].every((campo) => formulario.getAll(campo).length === 1);
   if (!inteiro) {
-    const digitado = { apresentacao: String(formulario.get("apresentacao") ?? ""), ondeTrabalhei: String(formulario.get("onde_trabalhei") ?? "") };
-    const cookies = guardarDigitado(request, sessao.usuarioId, digitado).map((linha): [string, string] => ["Set-Cookie", linha]);
-    // Endereço completo, como nas preferências: o código da tela antiga não sabe dizer isso.
-    throw redirectDocument(new URL(`${BASE}/perfil?velha=1`, request.url).toString(), { headers: cookies });
+    // Sem JavaScript a resposta é outra página, sem o que foi digitado: ela vem de novo e diz isso.
+    if (request.headers.get("Accept")?.includes("text/html")) throw redirect("/perfil?velha=1", 303);
+    // Com JavaScript a tela antiga continua aberta e já sabe mostrar a dúvida: o digitado fica nos campos, o campo sem
+    // mexer passa a mostrar o salvo, e a saída é atualizar a tela. Nada do texto volta na resposta.
+    return { resultado: "indisponivel" as const, campo: null, valores: undefined, duvida: true as const };
   }
   // Só o campo que a pessoa mexeu: o outro pode ter mudado em outro aparelho depois que a tela abriu.
   const mexido = (campo: string) => {
@@ -118,20 +113,12 @@ export async function action({ context, request }: Route.ActionArgs) {
 const semDiferencaDeLinha = (texto: string) => texto.replace(/\r\n?/g, "\n").trim();
 
 /** Um dos textos, com o que ele mostrava ao ser montado: é contra isso que se vê se a pessoa mexeu. */
-function TextoDoPerfil({ salvo, digitado, voltou, ...campo }: { salvo: string; digitado: string | undefined; voltou: string | undefined } & ComponentProps<"textarea"> & { name: string }) {
+function TextoDoPerfil({ salvo, digitado, ...campo }: { salvo: string; digitado: string | undefined } & ComponentProps<"textarea"> & { name: string }) {
   const [mostrado] = useState(salvo);
-  // O que veio de uma tela desatualizada e difere do salvo: os dois ficam à vista, para a pessoa conferir.
-  const difere = voltou !== undefined && semDiferencaDeLinha(voltou) !== semDiferencaDeLinha(mostrado);
-  const idDoSalvo = `salvo-${campo.name}`;
   return (
     <>
       <input type="hidden" name={`${campo.name}_antes`} value={mostrado} />
-      <textarea {...campo} defaultValue={digitado ?? voltou ?? mostrado} aria-describedby={difere ? `${campo["aria-describedby"]} ${idDoSalvo}` : campo["aria-describedby"]} />
-      {difere ? (
-        <span id={idDoSalvo} className="text-sm font-normal wrap-anywhere whitespace-pre-wrap">
-          {mostrado ? telaDesatualizada.salvoAgora.replace("{texto}", () => mostrado) : telaDesatualizada.salvoVazio}
-        </span>
-      ) : null}
+      <textarea {...campo} defaultValue={digitado ?? mostrado} />
     </>
   );
 }
@@ -216,8 +203,6 @@ export default function Perfil({ loaderData, actionData }: Route.ComponentProps)
               <TextoDoPerfil
                 salvo={perfil.apresentacao}
                 digitado={actionData?.valores?.apresentacao}
-                // Campo que veio vazio mostra o salvo: salvar sem olhar não apagaria o que foi escrito em outro aparelho.
-                voltou={loaderData.digitado?.apresentacao || undefined}
                 id="apresentacao"
                 name="apresentacao"
                 rows={5}
@@ -235,7 +220,6 @@ export default function Perfil({ loaderData, actionData }: Route.ComponentProps)
               <TextoDoPerfil
                 salvo={perfil.ondeTrabalhei}
                 digitado={actionData?.valores?.ondeTrabalhei}
-                voltou={loaderData.digitado?.ondeTrabalhei || undefined}
                 id="onde_trabalhei"
                 name="onde_trabalhei"
                 rows={4}

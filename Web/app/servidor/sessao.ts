@@ -80,7 +80,7 @@ export function lerCookieDoDispositivo(request: Request): string | null {
   return cookiesDoPedido(request).get(nome) || null;
 }
 
-export function cookiesDoPedido(request: Request): Map<string, string> {
+function cookiesDoPedido(request: Request): Map<string, string> {
   const cookies = new Map<string, string>();
   for (const par of (request.headers.get("Cookie") ?? "").split(";")) {
     const corte = par.indexOf("=");

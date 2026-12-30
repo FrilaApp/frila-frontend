@@ -7,6 +7,7 @@ import { prepararFoto } from "../../foto/preparar";
 import { BASE } from "../../servidor/porteiro";
 import { lerConfiguracaoDoApp } from "../../servidor/configuracao";
 import { fotoDesteAmbiente, fotoEnviarLigado } from "../../servidor/deste-ambiente";
+import { ehUuid } from "../../servidor/contratante/publicar-vaga";
 import { exigirSessao } from "../../servidor/guarda";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { type ClienteDaFoto, enviarFoto, lerFormularioDaFoto, lerFoto, removerFotos, pedirNovaAnalise } from "../../servidor/profissional/foto";
@@ -107,7 +108,7 @@ export async function action({ context, request }: Route.ActionArgs): Promise<{ 
     // A tela desta versão diz quais fotos mostrava. Sem isso, a que está lá pode não ser a que a pessoa viu: nada sai, e
     // a página vem de novo para ela conferir.
     const mostradas = formulario.getAll("mostradas").map(String);
-    if (mostradas.length === 0 || mostradas.includes("") || new Set(mostradas).size !== mostradas.length) {
+    if (mostradas.length === 0 || !mostradas.every(ehUuid) || new Set(mostradas).size !== mostradas.length) {
       throw redirectDocument(new URL(`${BASE}/perfil/foto?velha=1`, request.url).toString());
     }
     const envio = acompanharEnvio(cliente.api);

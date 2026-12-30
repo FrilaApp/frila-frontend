@@ -130,6 +130,8 @@ describe("tela de preferências", () => {
     ["referência que não é sim nem não", { antecedencia: "6", pausa_antes: "", chamadas_antes: "talvez", de_quem_antes: "sim", antecedencia_antes: "6" }],
     ["antecedência mostrada que não é número", { antecedencia: "6", pausa_antes: "", chamadas_antes: "nao", de_quem_antes: "sim", antecedencia_antes: "" }],
     ["pausa mostrada que não é data", { antecedencia: "6", pausa_antes: "amanhã", chamadas_antes: "nao", de_quem_antes: "sim", antecedencia_antes: "6" }],
+    ["antecedência mostrada que a tela não oferece", { antecedencia: "6", pausa_antes: "", chamadas_antes: "nao", de_quem_antes: "sim", antecedencia_antes: "999" }],
+    ["pausa mostrada num dia que não existe", { antecedencia: "6", pausa_antes: "2026-02-31", chamadas_antes: "nao", de_quem_antes: "sim", antecedencia_antes: "6" }],
   ])("tela aberta antes desta versão, %s: não grava, e a página é carregada de novo", async (_caso, campos) => {
     const volta = (await salvar(argumentos(campos)).then(
       () => null,
@@ -150,6 +152,18 @@ describe("tela de preferências", () => {
     )) as Response | null;
     expect(volta?.headers.get("Location")).toBe("https://frilabr.com/app/preferencias?velha=1");
     expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("pausa num dia que não existe não é gravada: diz o erro da pausa", async () => {
+    const saida = await salvar(argumentos({ pausa_antes: "", chamadas_antes: "nao", de_quem_antes: "sim", antecedencia_antes: "6", antecedencia: "6", de_quem_ja_trabalhou: "sim", pausar: "sim", pausado_ate: "2030-02-31" }));
+    expect(saida).toEqual({ erro: "pausa_no_passado" });
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("antecedência que o servidor guardasse fora das quatro opções não prende a tela", async () => {
+    api.GET.mockResolvedValue({ data: { funcoes: [], reputacao: {}, regioes: [], atende_todo_df: true, cursos: [], idiomas: [], servicos: [], preferencia_chamadas: { ...em, antecedencia_minima_h: 12 } }, response: new Response() });
+    const loaderData = (await carregar(argumentos(null))) as { preferencias: { antecedencia: number } };
+    expect(loaderData.preferencias.antecedencia).toBe(6);
   });
 
   it("a página recarregada diz que ficou velha e não diz que salvou", async () => {

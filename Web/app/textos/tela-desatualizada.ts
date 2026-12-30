@@ -3,8 +3,6 @@
  * comum, para não pesar nas telas que não usam.
  */
 export const telaDesatualizada = {
-  perfil: "A tela estava desatualizada e nada foi salvo. Confira o que está salvo agora e salve de novo.",
+  perfil: "A tela estava desatualizada e nada foi salvo. O que você tinha digitado se perdeu: confira o que está salvo e escreva de novo.",
   foto: "A tela estava desatualizada e nada foi removido. Confira a foto de agora antes de remover.",
-  salvoAgora: "Salvo agora: {texto}",
-  salvoVazio: "Salvo agora: nada escrito.",
 };
