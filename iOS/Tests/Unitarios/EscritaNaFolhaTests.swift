@@ -67,4 +67,70 @@ struct EscritaNaFolhaTests {
         #expect(!EscritaNaFolha.digitouNoFim(de: semFoco, para: escrita("sobre", "Trabalho com eventos")))
         #expect(!EscritaNaFolha.digitouNoFim(de: escrita("sobre", "Trabalho com eventos"), para: semFoco))
     }
+
+    @Test("Foco, arraste, teclado que termina de abrir e rodapé que sobe: a folha fica onde a pessoa deixou")
+    func arrasteDesarmaOsAjustes() {
+        var ajustes = AjustesDaEscrita()
+        let fora = escrita("responsavel", "Bistrô", escrevendo: false)
+        let dentro = escrita("responsavel", "Bistrô")
+        _ = ajustes.mudou(de: fora, para: dentro, cursorSempreNoFim: true)
+
+        ajustes.arrastouAFolha()
+        let aoAbrir = ajustes.tecladoAbriu()
+        let aoSubir = ajustes.rodapeSubiu()
+
+        #expect(!aoAbrir)
+        #expect(!aoSubir)
+        #expect(ajustes.arrastou, "nem a mudança de altura do teclado puxa de volta")
+    }
+
+    @Test("Depois do arraste, um foco novo volta a ajustar ao abrir o teclado e ao subir o rodapé")
+    func focoNovoRearma() {
+        var ajustes = AjustesDaEscrita()
+        let fora = escrita("responsavel", "Bistrô", escrevendo: false)
+        let dentro = escrita("responsavel", "Bistrô")
+        _ = ajustes.mudou(de: fora, para: dentro, cursorSempreNoFim: true)
+        ajustes.arrastouAFolha()
+
+        _ = ajustes.mudou(de: dentro, para: fora, cursorSempreNoFim: true)
+        _ = ajustes.mudou(de: fora, para: dentro, cursorSempreNoFim: true)
+
+        #expect(!ajustes.arrastou)
+        let aoAbrir = ajustes.tecladoAbriu()
+        let aoSubir = ajustes.rodapeSubiu()
+        let outraVez = ajustes.rodapeSubiu()
+        #expect(aoAbrir)
+        #expect(aoSubir)
+        #expect(!outraVez, "uma vez só")
+    }
+
+    @Test("Trocar de campo depois do arraste volta a acompanhar o teclado; digitar também")
+    func trocaDeCampoEDigitacaoRetomam() {
+        var ajustes = AjustesDaEscrita()
+        let valor = escrita("valor", "1")
+        let nome = escrita("responsavel", "Bistrô")
+        ajustes.arrastouAFolha()
+        _ = ajustes.mudou(de: valor, para: nome, cursorSempreNoFim: true)
+        #expect(!ajustes.arrastou)
+
+        ajustes.arrastouAFolha()
+        let mostrar = ajustes.mudou(de: nome, para: escrita("responsavel", "Bistrô I"), cursorSempreNoFim: true)
+        #expect(mostrar)
+        #expect(!ajustes.arrastou)
+    }
+
+    @Test("Sem arraste, o ajuste de abrir o teclado e o do rodapé seguem como antes, uma vez cada")
+    func semArrasteNadaMuda() {
+        var ajustes = AjustesDaEscrita()
+        _ = ajustes.mudou(de: escrita("sobre", "", escrevendo: false), para: escrita("sobre", ""), cursorSempreNoFim: false)
+
+        let aoAbrir = ajustes.tecladoAbriu()
+        let abriuOutraVez = ajustes.tecladoAbriu()
+        let aoSubir = ajustes.rodapeSubiu()
+        let subiuOutraVez = ajustes.rodapeSubiu()
+        #expect(aoAbrir)
+        #expect(!abriuOutraVez)
+        #expect(aoSubir)
+        #expect(!subiuOutraVez)
+    }
 }

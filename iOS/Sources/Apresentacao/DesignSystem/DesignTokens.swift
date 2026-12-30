@@ -28,6 +28,10 @@ public enum FrilaCor {
     public static let sobreSelecao = Color("BrandOnSelection", bundle: recursos)
     /// Fundo das telas (`--cor-fundo`, `dynamicCanvas`): #F9F6F4 no claro, #111111 no escuro.
     public static let fundo = Color("Surface", bundle: recursos)
+    #if DEBUG
+    /// Não é cor de tela: só o teste do fundo dos rodapés presos a pede (`-FRILA_RODAPE_EM_COR_DE_PROVA`).
+    static let provaDoRodape = Color(red: 1, green: 0, blue: 1)
+    #endif
     /// Paleta oficial Google: fixa nos dois temas, separada da marca Frila.
     public static let loginGoogleFundo = Color("LoginGoogleFundo", bundle: recursos)
     public static let loginGoogleTexto = Color("LoginGoogleTexto", bundle: recursos)
