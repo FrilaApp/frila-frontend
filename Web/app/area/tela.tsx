@@ -407,7 +407,7 @@ function trocarDePagina(evento: MouseEvent<HTMLAnchorElement>) {
 
 export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; resposta?: RetornoDaArea }) {
   const navegacao = useNavigation();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const enviando = navegacao.state === "submitting";
   const enviado = String(useUltimoEnvio()?.get("intencao") ?? "");
   // O envio caiu no navegador: não se sabe se chegou.
@@ -519,7 +519,7 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
             </ErroGeral>
           ) : null}
           <ErroGeral titulo={t.semLeitura.titulo}>
-            <Link to={pathname} reloadDocument className={link}>
+            <Link to={{ pathname, search }} reloadDocument className={link}>
               {t.semLeitura.atualizar}
             </Link>
           </ErroGeral>

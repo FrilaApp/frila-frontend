@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef } from "react";
 import { Form, Link, redirect, type ShouldRevalidateFunctionArgs, useNavigation } from "react-router";
 
 import { semRepetir } from "../../servidor/sessao";
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { emDuvida, EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { AvisoDeMudanca, useMudouDepoisDaDuvida } from "../../componentes/mudou-depois-da-duvida";
 import { incertasDoFormulario } from "../../identidade-do-envio";
@@ -404,12 +405,7 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
       <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 p-6">
         <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
         <p role={loaderData.situacao === "indisponivel" ? "alert" : "status"}>{t.avisos[loaderData.situacao]}</p>
-        {loaderData.situacao === "indisponivel" && !loaderData.semRepetir ? (
-          // Página inteira de novo: funciona também sem JavaScript.
-          <Link to="/perfil/cadastro" reloadDocument className={classeDoLink}>
-            {t.avisos.tentarDeNovo}
-          </Link>
-        ) : null}
+        {loaderData.situacao === "indisponivel" ? <TentarDeNovo /> : null}
         {loaderData.situacao === "ja_tem_perfil" ? (
           <Link to="/perfil" className={classeDoLink}>
             {t.avisos.verPerfil}

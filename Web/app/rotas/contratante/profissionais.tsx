@@ -1,6 +1,7 @@
 import { type MouseEvent, useEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation, useSearchParams } from "react-router";
 
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { FraseDeFalha } from "../../componentes/frase-de-falha";
 import { semRepetir } from "../../servidor/sessao";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
@@ -242,11 +243,7 @@ export default function ProfissionaisDaCasa({ loaderData }: Route.ComponentProps
       {estado !== "ok" ? (
         <>
           <p role="alert"><FraseDeFalha frase={t.erros[estado]} /></p>
-          {estado === "indisponivel" && !loaderData.semRepetir ? (
-            <Link to={enderecoDosFiltros(casa.id, filtros)} reloadDocument className={classeDoLink}>
-              {t.tentarDeNovo}
-            </Link>
-          ) : null}
+          {estado === "indisponivel" ? <TentarDeNovo /> : null}
         </>
       ) : total === 0 ? (
         <section className="flex flex-col gap-3">

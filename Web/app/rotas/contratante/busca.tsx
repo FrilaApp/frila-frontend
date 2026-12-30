@@ -11,6 +11,7 @@ import {
   lerFiltros,
   lerRegioes,
 } from "../../servidor/contratante/busca";
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { FraseDeFalha } from "../../componentes/frase-de-falha";
 import { semRepetir } from "../../servidor/sessao";
 import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../../componentes/envio-em-duvida";
@@ -559,11 +560,7 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
       {semLerAVaga ? (
         <div role="alert" className="flex flex-col gap-2 font-semibold">
           <p><FraseDeFalha frase={tc.vagaSemLer} /></p>
-          {loaderData.semRepetir ? null : (
-            <Link to="." reloadDocument className={classeDoLink}>
-              {tc.tentarDeNovo}
-            </Link>
-          )}
+          <TentarDeNovo />
         </div>
       ) : (
         <Form ref={formularioDaBusca} method="post" className="flex flex-col gap-4" noValidate>

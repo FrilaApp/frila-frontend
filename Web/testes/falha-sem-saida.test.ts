@@ -154,11 +154,26 @@ const TELAS: Array<[string, unknown, string, string, Record<string, string>?]> =
 
 const BOTAO = textos.pwa.semConexao.tentarDeNovo;
 const MANDA_REPETIR = /tente[^<.]*(de novo|novamente)/i;
+/** Os destinos dos links "Tentar de novo" da tela. */
+const destinosDoBotao = (html: string | null) => [...(html ?? "").matchAll(new RegExp(`<a[^>]*href="([^"]*)"[^>]*>${BOTAO}</a>`, "g"))].map(([, href]) => href?.replaceAll("&amp;", "&"));
+
+/** Para onde a tela manda quando a leitura recusada é a das casas: o painel explica cada caso. Nenhuma outra recusa muda de tela. */
+const DESTINO_NA_RECUSA: Record<string, string> = { meus_estabelecimentos: "/painel", meu_estabelecimento: `/painel?casa=${CASA}` };
+/** A tela desenhada, ou o texto vazio quando ela manda para o destino esperado daquela leitura. */
+async function htmlNaRecusa(rota: unknown, caminho: string, params: Record<string, string>, leitura: string) {
+  const { html, para } = await abrir(rota, caminho, params);
+  if (html === null) expect(para, leitura).toBe(DESTINO_NA_RECUSA[leitura]);
+  else expect(html.length, leitura).toBeGreaterThan(0);
+  return html ?? "";
+}
 
 describe.each(TELAS)("%s", (_nome, rota, caminho, funcao, params = {}) => {
-  it("falha temporária: oferece ler de novo", async () => {
+  // O endereço inteiro, com a casa, a vaga e o que mais a tela pediu: sem isso, ler de novo abriria outra coisa.
+  it("falha temporária: oferece ler de novo o mesmo endereço", async () => {
     servidorQueRecusa(funcao, "falha");
-    expect((await abrir(rota, caminho, params)).html).toContain(BOTAO);
+    const destinos = destinosDoBotao((await abrir(rota, caminho, params)).html);
+    expect(destinos.length).toBeGreaterThan(0);
+    for (const destino of destinos) expect(destino).toBe(caminho);
   });
 
   it("401: ler de novo, ou ir para entrar", async () => {
@@ -171,7 +186,7 @@ describe.each(TELAS)("%s", (_nome, rota, caminho, funcao, params = {}) => {
 
   it.each(["suspensa", "desligado", "incompativel"] as const)("recusa que repetir não muda (%s): nem o botão nem a frase que manda repetir", async (caso) => {
     servidorQueRecusa(funcao, caso);
-    const html = (await abrir(rota, caminho, params)).html ?? "";
+    const html = await htmlNaRecusa(rota, caminho, params, funcao);
     expect(html).not.toContain(BOTAO);
     expect(html).not.toMatch(MANDA_REPETIR);
   });
@@ -249,7 +264,7 @@ describe.each([
     for (const leitura of [...lidas]) {
       for (const caso of ["suspensa", "desligado", "incompativel"] as const) {
         gravar({ [leitura]: caso });
-        const html = (await abrir(rota, caminho, params)).html ?? "";
+        const html = await htmlNaRecusa(rota, caminho, params, leitura);
         expect(html, `${leitura} ${caso}`).not.toContain(BOTAO);
         expect(html, `${leitura} ${caso}`).not.toMatch(MANDA_REPETIR);
       }
@@ -278,7 +293,7 @@ describe.each([
     chamadasQueFalham(abertas, lista);
     const { html } = await abrir(rota, caminho, params);
     expect(html).toContain(NAO_CONFERIDAS);
-    expect(html).toContain(BOTAO);
+    expect(destinosDoBotao(html)).toContain(caminho);
   });
 
   it.each(["suspensa", "incompativel"] as const)("as duas recusadas (%s): diz que não conferiu, sem o botão e sem oferecer chamar", async (caso) => {
