@@ -108,7 +108,8 @@ public final class MeusTurnosViewModel {
 
     private func perdeuOAcesso(_ erro: any Error) -> Bool {
         guard let erro = erro as? ErroDaApi else { return false }
-        return [.naoAutenticado, .semPermissao, .contaSuspensa].contains(erro.codigo) || erro.detalhes == "conta_suspensa"
+        return [.naoAutenticado, .dispositivoNaoVerificado, .senhaPendente, .semPermissao, .contaSuspensa].contains(erro.codigo)
+            || erro.detalhes == "conta_suspensa"
     }
 
     /// Sem acesso, o que estava na tela sai na hora.

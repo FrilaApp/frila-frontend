@@ -131,7 +131,8 @@ struct MeusTurnosSemLeituraTests {
     }
 
     @Test("Sem acesso, a lista sai da tela na hora",
-          arguments: [CodigoErroAPI.naoAutenticado, .semPermissao, .contaSuspensa], [false, true])
+          arguments: [CodigoErroAPI.naoAutenticado, .dispositivoNaoVerificado, .senhaPendente, .semPermissao, .contaSuspensa],
+          [false, true])
     func semAcesso(codigo: CodigoErroAPI, silenciosa: Bool) async throws {
         let turno = try await umTurno()
         let comTurno: Result<LeituraDeTurnos, ErroDaApi> = .success(LeituraDeTurnos(turnos: [turno], origem: .rede))
