@@ -7,6 +7,7 @@ import { formatarDistanciaDaVaga, formatarPeriodo, formatarValor } from "../../s
 import { filtrosDaUrl, listarVagasAbertas, VAGAS_POR_PAGINA } from "../../servidor/profissional/vagas";
 import { contaDados } from "../../textos/conta-dados";
 import { textos } from "../../textos/pt-BR";
+import { useSeAtualiza } from "../../pwa/se-atualiza";
 import type { Route } from "./+types/vagas";
 
 const t = textos.profissional.vagas;
@@ -66,6 +67,7 @@ const AVISO_DO_ESTADO = {
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function Vagas({ loaderData }: Route.ComponentProps) {
+  useSeAtualiza();
   const { estado, vagas, filtros, proximo } = loaderData;
 
   return (

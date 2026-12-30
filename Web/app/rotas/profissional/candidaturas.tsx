@@ -7,6 +7,7 @@ import { exigirSessao } from "../../servidor/guarda";
 import { listarMinhasCandidaturas, situacoesDasCandidaturas } from "../../servidor/profissional/candidaturas";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { textos } from "../../textos/pt-BR";
+import { useSeAtualiza } from "../../pwa/se-atualiza";
 import type { Route } from "./+types/candidaturas";
 
 const t = textos.profissional.candidaturas;
@@ -21,9 +22,11 @@ export async function loader({ context }: Route.LoaderArgs) {
   const api = apiDoUsuario(sessao);
   const leitura = await listarMinhasCandidaturas(api);
   if (leitura.estado !== "ok") return { estado: leitura.estado, candidaturas: [] };
-  const situacoes = await situacoesDasCandidaturas(api, leitura.candidaturas);
+  let incompleta = false;
+  const situacoes = await situacoesDasCandidaturas(api, leitura.candidaturas, () => (incompleta = true));
   return {
     estado: "ok" as const,
+    incompleta,
     candidaturas: leitura.candidaturas.map((c) => ({
       id: c.id,
       vagaId: c.vaga.id,
@@ -44,7 +47,11 @@ const AVISO_DO_ESTADO = {
 } as const;
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
+/** A situação de uma aceita vem dos turnos: sem eles, a releitura não troca a que já foi lida. */
+const semOsTurnos = (dados: unknown) => Boolean((dados as { incompleta?: boolean } | undefined)?.incompleta);
+
 export default function Candidaturas({ loaderData }: Route.ComponentProps) {
+  useSeAtualiza({ incompleta: semOsTurnos });
   const { estado, candidaturas } = loaderData;
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">

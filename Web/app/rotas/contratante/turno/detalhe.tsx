@@ -23,6 +23,7 @@ import { contratanteTurno } from "../../../textos/contratante-turno";
 import { falhaAoLer } from "../../../textos/falha-ao-ler";
 import { textos } from "../../../textos/pt-BR";
 import { FormularioDaAvaliacao } from "../../avaliacao-do-turno";
+import { useSeAtualiza } from "../../../pwa/se-atualiza";
 import type { Route } from "./+types/detalhe";
 
 const t = contratanteTurno;
@@ -161,7 +162,15 @@ function regraDoAtraso({ atraso, vagaDireta, buscaEncerrada, reaberturaIncerta }
 }
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
+/** Quem espera na porta: a chegada e a presença aparecem em meio minuto, o intervalo mínimo do iPhone. */
+const NO_TURNO_DA_CASA_MS = 30_000;
+const semConferir = (dados: unknown) => {
+  const turno = (dados as { turno?: { cancelamentoNaoConferido?: boolean; reaberturaIncerta?: boolean } | null } | undefined)?.turno;
+  return Boolean(turno?.cancelamentoNaoConferido || turno?.reaberturaIncerta);
+};
+
 export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentProps) {
+  useSeAtualiza({ envio: actionData, aCada: NO_TURNO_DA_CASA_MS, incompleta: semConferir });
   const { estado, casaId, turno } = loaderData;
   const doAtraso = turno?.atraso.reabre === false ? t.atraso.encerrar : t.atraso;
   const enviando = useNavigation().state !== "idle";

@@ -9,6 +9,7 @@ import { exigirSessao } from "../../../servidor/guarda";
 import { formatarPeriodo } from "../../../servidor/profissional/formato";
 import { contratanteTurno } from "../../../textos/contratante-turno";
 import { textos } from "../../../textos/pt-BR";
+import { useSeAtualiza } from "../../../pwa/se-atualiza";
 import type { Route } from "./+types/lista";
 
 const t = contratanteTurno;
@@ -51,6 +52,7 @@ const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline 
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function TurnosDaCasa({ loaderData }: Route.ComponentProps) {
+  useSeAtualiza();
   const { estado, casa, outrasCasas, turnos } = loaderData;
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">

@@ -7,6 +7,7 @@ import { exigirSessao } from "../../servidor/guarda";
 import { listarChamadas } from "../../servidor/profissional/chamadas";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { textos } from "../../textos/pt-BR";
+import { useSeAtualiza } from "../../pwa/se-atualiza";
 import type { Route } from "./+types/chamadas";
 
 const t = textos.profissional.chamadas;
@@ -45,6 +46,7 @@ const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline 
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function Chamadas({ loaderData }: Route.ComponentProps) {
+  useSeAtualiza();
   const { estado, chamadas, proximoCursor } = loaderData;
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">

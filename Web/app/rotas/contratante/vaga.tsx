@@ -22,6 +22,7 @@ import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { contratanteTurno } from "../../textos/contratante-turno";
 import { textos } from "../../textos/pt-BR";
 import { PUBLICAR_VAGA_NOVA, SEM_ENDERECO_OU_RESPONSAVEL } from "../../textos/vaga-sem-endereco";
+import { useSeAtualiza } from "../../pwa/se-atualiza";
 import type { Route } from "./+types/vaga";
 import { comDobras, dobrasDoEndereco, enderecoDaVaga, enviandoEste, fraseDaChamada, fraseForaDeOferta, historicoDaChamada, instanteDoEndereco, oQueFazerSemNinguem, preencher, rotuloDosRestantes } from "./comum";
 
@@ -154,7 +155,13 @@ export async function action({ request, params, context }: Route.ActionArgs): Pr
 const MENSAGEM = { sem_permissao: tp.semPermissao, conta_suspensa: tp.contaSuspensa, indisponivel: falhaAoLer.vaga, nao_encontrada: t.naoEncontrada } as const;
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
+const semParteDaVaga = (dados: unknown) => {
+  const lido = dados as { candidatosIndisponiveis?: boolean; porChamada?: { naoLida?: boolean } | null } | undefined;
+  return Boolean(lido?.candidatosIndisponiveis || lido?.porChamada?.naoLida);
+};
+
 export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentProps) {
+  useSeAtualiza({ envio: actionData, incompleta: semParteDaVaga });
   const navegacao = useNavigation();
   const enviando = navegacao.state !== "idle";
   const [busca] = useSearchParams();

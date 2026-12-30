@@ -15,6 +15,7 @@ import { contratanteTurno } from "../../textos/contratante-turno";
 import { contratanteCadastro } from "../../textos/contratante-cadastro";
 import { contaDados } from "../../textos/conta-dados";
 import { textos } from "../../textos/pt-BR";
+import { useSeAtualiza } from "../../pwa/se-atualiza";
 import type { Route } from "./+types/painel";
 import { comDobras, dobrasDoEndereco, enderecoDaVaga, fraseDaChamada, fraseForaDeOferta, historicoDaChamada, oQueFazerSemNinguem, preencher } from "./comum";
 
@@ -214,7 +215,10 @@ function CartaoDaVaga({ vaga, casaId, porChamada, abertas }: { vaga: VagaNaTela;
 }
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
+const semAsChamadas = (dados: unknown) => Object.values((dados as { porChamada?: PorChamada } | undefined)?.porChamada ?? {}).some((vaga) => vaga.naoLida);
+
 export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
+  useSeAtualiza({ incompleta: semAsChamadas });
   if (loaderData.estado !== "ok") {
     return (
       <main className="mx-auto flex min-h-dvh max-w-2xl flex-col justify-center gap-6 p-6">

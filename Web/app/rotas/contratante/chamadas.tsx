@@ -15,6 +15,7 @@ import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { semRepetir } from "../../servidor/sessao";
 import { textos } from "../../textos/pt-BR";
 import { PUBLICAR_VAGA_NOVA } from "../../textos/vaga-sem-endereco";
+import { useSeAtualiza } from "../../pwa/se-atualiza";
 import type { Route } from "./+types/chamadas";
 import { enviandoEste, preencher } from "./comum";
 
@@ -85,7 +86,9 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       // Uma chave por vaga nesta tela; o servidor também devolve a mesma vaga nova pela vaga direta.
       chave: crypto.randomUUID(),
     }));
-  return { casa: { id: casa.id, nome: casa.nome }, estado: "ok" as const, itens, proximoCursor: chamadas.proximoCursor, aviso, naoConferidas, semRepetir: semRepetir(sessao).semRepetir };
+  // Sem o painel ou sem as abertas, os botões de cada chamada saem de menos provas.
+  const incompleta = painel.estado !== "ok" || !abertasLidas(abertas);
+  return { casa: { id: casa.id, nome: casa.nome }, estado: "ok" as const, itens, proximoCursor: chamadas.proximoCursor, aviso, naoConferidas, incompleta, semRepetir: semRepetir(sessao).semRepetir };
 }
 
 export async function action({ request, context }: Route.ActionArgs): Promise<{ falha: Exclude<FalhaNaChamada, "sem_sessao"> }> {
@@ -118,7 +121,10 @@ const FRASE_DA_FALHA = {
 } as const;
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
+const semOPainel = (dados: unknown) => Boolean((dados as { incompleta?: boolean } | undefined)?.incompleta);
+
 export default function ChamadasDaCasa({ loaderData, actionData }: Route.ComponentProps) {
+  useSeAtualiza({ envio: actionData, incompleta: semOPainel });
   const navegacao = useNavigation();
   const ocupado = navegacao.state !== "idle";
   const { casa, itens } = loaderData;
