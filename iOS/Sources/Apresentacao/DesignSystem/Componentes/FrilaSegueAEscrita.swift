@@ -37,6 +37,45 @@ struct EscritaNaFolha<Campo: Hashable>: Equatable {
     }
 }
 
+/// Os ajustes que a folha ainda deve, e o que a pessoa já fez contra eles. Arrastar é escolher o que ver: desarma os
+/// ajustes pendentes e a repetição a cada mudança do teclado, até digitar ou ir para outro foco.
+struct AjustesDaEscrita: Equatable {
+    private(set) var aoAbrirOTeclado = false
+    private(set) var seORodapeSubir = false
+    private(set) var arrastou = false
+
+    /// A escrita mudou (foco, campo ou texto). Devolve se é para mostrar a linha agora.
+    mutating func mudou<Campo>(de antes: EscritaNaFolha<Campo>, para depois: EscritaNaFolha<Campo>, cursorSempreNoFim: Bool) -> Bool {
+        seORodapeSubir = false
+        let outroFoco = antes.escrevendo != depois.escrevendo || antes.campo != depois.campo
+        if outroFoco || EscritaNaFolha.digitou(de: antes, para: depois) { arrastou = false }
+        aoAbrirOTeclado = !arrastou
+            && EscritaNaFolha.ajustePendente(aoAbrirOTeclado, de: antes, para: depois, cursorSempreNoFim: cursorSempreNoFim)
+        return EscritaNaFolha.digitouNoFim(de: antes, para: depois)
+    }
+
+    mutating func arrastouAFolha() {
+        arrastou = true
+        aoAbrirOTeclado = false
+        seORodapeSubir = false
+    }
+
+    /// O teclado terminou de abrir. Devolve se é para mostrar a linha.
+    mutating func tecladoAbriu() -> Bool {
+        guard aoAbrirOTeclado, !arrastou else { return false }
+        aoAbrirOTeclado = false
+        seORodapeSubir = true
+        return true
+    }
+
+    /// O rodapé preso subiu. Devolve se é para mostrar a linha outra vez.
+    mutating func rodapeSubiu() -> Bool {
+        guard seORodapeSubir, !arrastou else { return false }
+        seORodapeSubir = false
+        return true
+    }
+}
+
 extension View {
     /// Marca, logo abaixo do campo e do tamanho do "OK" que flutua sobre o teclado, onde a rolagem para para mostrar a
     /// última linha. Folha com mais de um campo dá um alvo a cada um.
@@ -53,10 +92,11 @@ extension View {
 
     /// Na rolagem: traz a linha escrita à vista, ao escrever no fim do texto e ao abrir o teclado com o cursor no fim.
     /// `cursorSempreNoFim` é para o campo que só escreve no fim, como o de valor; nos outros, só o campo vazio garante.
+    /// `acompanhaOTeclado` é para o campo que tem de continuar inteiro à vista quando o teclado muda de altura.
     func frilaSegueAEscrita(_ rolagem: ScrollViewProxy, escrevendo: Bool, texto: String, alvo: some Hashable,
-                            cursorSempreNoFim: Bool = false) -> some View {
+                            cursorSempreNoFim: Bool = false, acompanhaOTeclado: Bool = false) -> some View {
         modifier(SegueAEscrita(rolagem: rolagem, escrevendo: escrevendo, texto: texto, alvo: alvo,
-                               cursorSempreNoFim: cursorSempreNoFim))
+                               cursorSempreNoFim: cursorSempreNoFim, acompanhaOTeclado: acompanhaOTeclado))
     }
 }
 
@@ -66,34 +106,33 @@ private struct SegueAEscrita<Alvo: Hashable>: ViewModifier {
     let texto: String
     let alvo: Alvo
     let cursorSempreNoFim: Bool
+    let acompanhaOTeclado: Bool
     /// Só com o cursor no fim com certeza: num texto longo a pessoa toca no meio, e puxar para o fim
     /// (na hora ou na tecla seguinte) tira de vista o que ela escreve. Uma vez por foco, e só até a primeira tecla: o
-    /// aviso de teclado aberto se repete em arrasto e pode chegar atrasado.
-    @State private var ajustarAoAbrirOTeclado = false
-    /// O rodapé preso pode subir logo depois do ajuste de "o teclado abriu" e cobrir o campo que acabou de aparecer:
-    /// nesse caso o ajuste se repete, uma vez e só antes da primeira tecla.
-    @State private var repetirSeORodapeSubir = false
+    /// aviso de teclado aberto se repete em arrasto e pode chegar atrasado. O rodapé preso pode subir logo depois do
+    /// ajuste de "o teclado abriu" e cobrir o campo que acabou de aparecer: nesse caso o ajuste se repete, uma vez.
+    @State private var ajustes = AjustesDaEscrita()
     @State private var subidaDoRodape: CGFloat = 0
 
     func body(content: Content) -> some View {
         content
             .frilaAoAbrirOTeclado {
-                guard ajustarAoAbrirOTeclado else { return }
-                ajustarAoAbrirOTeclado = false
-                repetirSeORodapeSubir = true
-                mostrar()
+                if ajustes.tecladoAbriu() { mostrar() }
             }
+            .frilaAoMudarOTeclado {
+                // Sem âncora: só rola se o alvo não estiver inteiro à vista.
+                if acompanhaOTeclado, !ajustes.arrastou { rolagem.scrollTo(alvo) }
+            }
+            // Pelo dedo, e não pelo conteúdo: a folha andando sob um toque parado não é arraste.
+            .simultaneousGesture(DragGesture(minimumDistance: 10, coordinateSpace: .global).onChanged { _ in
+                if !ajustes.arrastou { ajustes.arrastouAFolha() }
+            })
             .onPreferenceChange(SubidaDoRodape.self) { [$subidaDoRodape] nova in $subidaDoRodape.wrappedValue = nova }
             .onChange(of: subidaDoRodape) { antes, depois in
-                guard depois > antes, repetirSeORodapeSubir else { return }
-                repetirSeORodapeSubir = false
-                mostrar()
+                if depois > antes, ajustes.rodapeSubiu() { mostrar() }
             }
             .onChange(of: EscritaNaFolha(escrevendo: escrevendo, campo: alvo, texto: texto)) { antes, depois in
-                repetirSeORodapeSubir = false
-                ajustarAoAbrirOTeclado = EscritaNaFolha.ajustePendente(ajustarAoAbrirOTeclado, de: antes, para: depois,
-                                                                       cursorSempreNoFim: cursorSempreNoFim)
-                if EscritaNaFolha.digitouNoFim(de: antes, para: depois) { mostrar() }
+                if ajustes.mudou(de: antes, para: depois, cursorSempreNoFim: cursorSempreNoFim) { mostrar() }
             }
     }
 
@@ -108,6 +147,15 @@ private extension View {
     func frilaAoAbrirOTeclado(_ acao: @escaping () -> Void) -> some View {
         #if canImport(UIKit) && os(iOS)
         onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in acao() }
+        #else
+        self
+        #endif
+    }
+
+    @ViewBuilder
+    func frilaAoMudarOTeclado(_ acao: @escaping () -> Void) -> some View {
+        #if canImport(UIKit) && os(iOS)
+        onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidChangeFrameNotification)) { _ in acao() }
         #else
         self
         #endif
