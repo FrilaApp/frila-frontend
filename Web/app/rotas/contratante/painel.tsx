@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, redirect, useLocation } from "react-router";
 
+import { NaoDeuParaConferir } from "../../componentes/tentar-de-novo";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerVagasPorChamada } from "../../servidor/contratante/chamadas";
 import { lerPainel, porSituacao, type Situacao, type VagaNaTela, vagasParaATela } from "../../servidor/contratante/painel";
@@ -13,7 +14,7 @@ import { contratanteCadastro } from "../../textos/contratante-cadastro";
 import { contaDados } from "../../textos/conta-dados";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/painel";
-import { comDobras, dobrasDoEndereco, enderecoDaVaga, fraseDaChamada, fraseForaDeOferta, oQueFazerSemNinguem, preencher } from "./comum";
+import { comDobras, dobrasDoEndereco, enderecoDaVaga, fraseDaChamada, fraseForaDeOferta, historicoDaChamada, oQueFazerSemNinguem, preencher } from "./comum";
 
 const t = textos.contratante.painel;
 
@@ -175,6 +176,8 @@ function ListaDeVagas({ vagas, situacao, casaId, porChamada, dobras }: { vagas: 
 
 /** `abertas`: o pedaço do endereço que faz o painel voltar como estava. */
 function CartaoDaVaga({ vaga, casaId, porChamada, abertas }: { vaga: VagaNaTela; casaId: string; porChamada: PorChamada; abertas: string }) {
+  // Sem saber o que espera resposta, a frase de cima é o aviso, e o que foi lido da chamada vem depois.
+  const historico = vaga.soPorChamada && porChamada[vaga.id]?.naoLida ? historicoDaChamada(porChamada[vaga.id] ?? null, vaga.saida) : null;
   return (
     // O toque vale no cartão inteiro: o link da função se estica por cima dele. Não pôr outro link ou botão aqui dentro.
     <li className="relative flex flex-col gap-1 rounded-cartao border border-borda bg-superficie p-4">
@@ -188,7 +191,10 @@ function CartaoDaVaga({ vaga, casaId, porChamada, abertas }: { vaga: VagaNaTela;
         {vaga.dia} · {vaga.horario} · {vaga.valor}
       </p>
       {vaga.estado === "cancelada" || ((vaga.posicoes === 0 || (vaga.naoOferecida && vaga.ocupadas === 0)) && !vaga.soPorChamada) ? null : (
-        <p className="text-tinta-suave">{vaga.soPorChamada ? fraseDaChamada(porChamada[vaga.id] ?? null, vaga.saida) : preencher(t.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}</p>
+        <>
+          <p className="text-tinta-suave">{vaga.soPorChamada ? fraseDaChamada(porChamada[vaga.id] ?? null, vaga.saida) : preencher(t.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}</p>
+          {historico ? <p className="text-tinta-suave">{historico}</p> : null}
+        </>
       )}
       {vaga.soPorChamada && oQueFazerSemNinguem(porChamada[vaga.id] ?? null) ? <p>{oQueFazerSemNinguem(porChamada[vaga.id] ?? null)}</p> : null}
       {vaga.candidatosPendentes > 0 ? <p>{preencher(t.candidatos, { n: vaga.candidatosPendentes })}</p> : null}
@@ -266,6 +272,7 @@ export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
       </Link>
 
       {grupos.length === 0 ? <p>{t.vazio}</p> : null}
+      {Object.values(porChamada).some((vaga) => vaga.naoLida) ? <NaoDeuParaConferir frase={textos.contratanteChamadas.erros.carregar} /> : null}
       <Grupos key={casa.id} grupos={grupos} casaId={casa.id} porChamada={porChamada} abertasNoEndereco={loaderData.abertas} />
 
       {outrasCasas.length > 0 ? (

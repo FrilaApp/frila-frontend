@@ -32,6 +32,7 @@ const PAINEL = {
   casa: { id: CASA, nome: "Bar Sintético" },
   outrasCasas: [],
   grupos: [],
+  porChamada: {},
   checkinsPendentes: 0,
   publicada: false,
 };
