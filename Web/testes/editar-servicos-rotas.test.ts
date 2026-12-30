@@ -316,3 +316,35 @@ describe("o cartão montado", () => {
     await tela.fechar();
   });
 });
+
+describe("sem JavaScript, depois do conflito no outro formulário do cartão", () => {
+  /** Os campos de um formulário da página desenhada no servidor, como o navegador os enviaria sem mexer em nada. */
+  const camposDoForm = (form: string) => ({
+    lido: /name="lido" value="([^"]*)"/.exec(form)?.[1] ?? "",
+    pacote: /<textarea[^>]*name="pacote"[^>]*>\n?([^<]*)<\/textarea>/.exec(form)?.[1] ?? "",
+    valor: /<input[^>]*name="valor" value="([^"]*)"/.exec(form)?.[1] ?? "",
+  });
+  /** A página que o servidor devolve ao envio: relê o perfil e desenha com a resposta. */
+  const paginaDa = async (resposta: unknown) => desenhar(Servicos, await carregar(lerServicosDaTela, "/perfil/servicos"), resposta).split("<form");
+
+  it("conflito ao tirar, e mudar só o preço: a descrição do outro aparelho fica", async () => {
+    const lido = await lidoDe(BUFFET.id);
+    perfil.servicos = [garcom, { ...buffet, descricao_pacote: "Buffet para 80 pessoas" }];
+    const recusada = await enviar(salvarServico, "/perfil/servicos", [["intencao", "tirar"], ["funcao_id", BUFFET.id], ["lido", lido]]);
+    expect(recusada).toMatchObject({ falha: "mudou", intencao: "tirar" });
+    // Depois do `split`, o pedaço 0 é o começo da página; salvar e tirar do segundo cartão são o 3 e o 4.
+    const salvar = camposDoForm((await paginaDa(recusada))[3] ?? "");
+    expect(salvar).toEqual({ lido: await lidoDe(BUFFET.id), pacote: "Buffet para 80 pessoas", valor: "900" });
+    expect(await enviar(salvarServico, "/perfil/servicos", [["intencao", "salvar"], ["funcao_id", BUFFET.id], ["lido", salvar.lido], ["unidade", "pacote"], ["valor", "950"], ["valor_max", ""], ["pacote", salvar.pacote]])).toMatchObject({ status: 303 });
+    expect(enviados()).toEqual([["/rpc/definir_servicos", { servicos: [expect.anything(), expect.objectContaining({ valor_centavos: 95000, descricao_pacote: "Buffet para 80 pessoas" })] }]]);
+  });
+
+  it("conflito ao salvar: o formulário de tirar leva a marca do que a mesma página mostra", async () => {
+    const lido = await lidoDe(BUFFET.id);
+    perfil.servicos = [garcom, { ...buffet, descricao_pacote: "Buffet para 80 pessoas" }];
+    const recusada = await enviar(salvarServico, "/perfil/servicos", [["intencao", "salvar"], ["funcao_id", BUFFET.id], ["lido", lido], ["unidade", "pacote"], ["valor", "950"], ["valor_max", ""], ["pacote", "Buffet para 50 pessoas"]]);
+    const pedacos = await paginaDa(recusada);
+    expect(pedacos.join("<form")).toContain("Buffet para 80 pessoas");
+    expect(camposDoForm(pedacos[4] ?? "").lido).toBe(await lidoDe(BUFFET.id));
+  });
+});
