@@ -211,25 +211,40 @@ function Comparacao({ atual, meus }: { atual: NonNullable<ReturnType<typeof oSal
   );
 }
 
+/**
+ * A versão à vista no cartão: a marca que cada formulário manda de volta e os campos do Salvar. Começa no que a página
+ * mostrou ao nascer (a resposta, se nasceu de uma; senão, a leitura). Depois, só uma comparação nova troca a marca, e só
+ * a da intenção enviada; o cartão montado de novo começa do zero. Resposta que some, envio em outro cartão e releitura
+ * não mexem: assim nada é gravado por cima, nem tirado, sem ter sido visto.
+ */
+function useVersaoAVista(funcao: Funcao, resposta: Retorno) {
+  const [vista, setVista] = useState(() => ({
+    resposta,
+    salvar: resposta?.intencao === "salvar" ? resposta.lido : funcao.lido,
+    tirar: resposta?.lido ?? funcao.lido,
+    campos: resposta?.intencao === "salvar" ? resposta.campos : funcao.campos,
+  }));
+  if (resposta && resposta !== vista.resposta) {
+    const comparou = resposta.falha === "mudou";
+    setVista({
+      resposta,
+      salvar: comparou && resposta.intencao === "salvar" ? resposta.lido : vista.salvar,
+      tirar: comparou && resposta.intencao === "tirar" ? resposta.lido : vista.tirar,
+      // O que foi digitado no envio é o que o campo já mostra.
+      campos: resposta.intencao === "salvar" ? resposta.campos : vista.campos,
+    });
+  }
+  return vista;
+}
+
 function CartaoDoServico({ funcao, unico, actionData }: { funcao: Funcao; unico: boolean; actionData: Retorno }) {
   const salvando = useNavigation().state !== "idle";
-  // Os campos e as marcas são os de quando o cartão foi montado: uma releitura não os troca por baixo.
-  const [montado] = useState(funcao);
   const resposta = actionData?.funcaoId === funcao.id ? actionData : undefined;
   const certa = semDuvida(resposta);
-  // Sem JavaScript (ou antes de ele chegar), a página nasce com a resposta, e o que foi lido para desenhá-la pode já ser
-  // outra versão, que ela não mostra inteira.
-  const [nasceuCom] = useState(resposta);
-  // Cada formulário tem a própria marca, e a resposta ao envio dele a troca: os campos do outro seguem como estavam. Na
-  // página que nasceu de uma resposta, tirar leva a marca dela (a da comparação, num conflito), e não a da releitura.
-  const marcaDoFormulario = (intencao: "salvar" | "tirar") => {
-    if (resposta?.intencao === intencao) return resposta.lido;
-    return intencao === "tirar" && nasceuCom ? (resposta ?? nasceuCom).lido : montado.lido;
-  };
-  const campos = resposta?.intencao === "salvar" ? resposta.campos : montado.campos;
+  const vista = useVersaoAVista(funcao, resposta);
   const conflito = certa?.falha === "mudou" ? certa : undefined;
-  // Um toque tira o que a comparação mostra: depois do conflito ao tirar, ou ao salvar na página que nasceu dele.
-  const tiraMesmoAssim = conflito && (conflito.intencao === "tirar" || (Boolean(nasceuCom) && Boolean(conflito.atual)));
+  // "Mesmo assim" é quando um toque tira o que a comparação mostra.
+  const tiraMesmoAssim = Boolean(conflito?.atual) && conflito?.lido === vista.tirar;
   const ficar = (
     <Link to={`/perfil/servicos?funcao=${funcao.id}`} className={classeDoLink}>
       {conflito && !conflito.atual ? ts.ficarSem : t.ficar}
@@ -239,7 +254,7 @@ function CartaoDoServico({ funcao, unico, actionData }: { funcao: Funcao; unico:
     <>
       <input type="hidden" name="intencao" value={intencao} />
       <input type="hidden" name="funcao_id" value={funcao.id} />
-      <input type="hidden" name="lido" value={marcaDoFormulario(intencao)} />
+      <input type="hidden" name="lido" value={vista[intencao]} />
     </>
   );
   return (
@@ -255,7 +270,7 @@ function CartaoDoServico({ funcao, unico, actionData }: { funcao: Funcao; unico:
           {escondidos("salvar")}
           <label className={classeDoRotulo}>
             {ts.unidade}
-            <select name="unidade" defaultValue={campos.unidade} className={classeDoCampo}>
+            <select name="unidade" defaultValue={vista.campos.unidade} className={classeDoCampo}>
               {UNIDADES.map((unidade) => (
                 <option key={unidade} value={unidade}>
                   {UNIDADE[unidade]}
@@ -267,7 +282,7 @@ function CartaoDoServico({ funcao, unico, actionData }: { funcao: Funcao; unico:
             const comum = {
               autoComplete: "off",
               name: item.campo,
-              defaultValue: campos[item.campo] || ("padrao" in item ? item.padrao : ""),
+              defaultValue: vista.campos[item.campo] || ("padrao" in item ? item.padrao : ""),
               "aria-invalid": certa && "campo" in certa && (certa.campo === item.campo || (certa.campo === "pacoteRecusado" && item.campo === "pacote")) ? true : undefined,
               className: classeDoCampo,
             };
