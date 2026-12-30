@@ -187,7 +187,7 @@ const TELAS: Record<string, Tela> = {
   },
   "profissional/regioes.tsx": {
     frase: profissionalEditar.duvida, abre: d.atualizar, perde: true,
-    loader: { estado: "ok", salvo: false, catalogo: [{ id: 3, nome: "Taguatinga" }], salvas: { todoDF: false, ids: [3] }, lido: "m" },
+    loader: { estado: "ok", salvo: false, indisponiveis: [], catalogo: [{ id: 3, nome: "Taguatinga" }], salvas: { todoDF: false, ids: [3] }, lido: "m" },
     casos: [
       { nome: "recusa", resposta: { falha: "indisponivel", lido: "m", marcado: { todoDF: false, ids: [3] } }, limpa: { lido: "m", marcado: { todoDF: false, ids: [3] } } },
       { nome: "salvas", resposta: {}, limpa: undefined, avisos: { salvo: true } },
@@ -321,7 +321,8 @@ it.each([
   ["profissional/por-que-recebo-vagas.tsx", "/por-que-recebo-vagas?saiu=ja", "/por-que-recebo-vagas"],
   ["profissional/perfil.tsx", "/perfil?origem=aviso", "/perfil?origem=aviso"],
   ["profissional/regioes.tsx", "/perfil/regioes?salvo=1", "/perfil/regioes"],
-  ["profissional/servicos.tsx", "/perfil/servicos?salvo=salvar", "/perfil/servicos"],
+  ["profissional/servicos.tsx", "/perfil/servicos?salvo=salvar&funcao=f1", "/perfil/servicos"],
+  ["profissional/regioes.tsx", "/perfil/regioes?ficar=1", "/perfil/regioes"],
 ])("%s: atualizar mantém a página e os filtros, e tira só os avisos antigos", (arquivo, endereco, esperado) => {
   expect(linkDeConferir(arquivo, endereco)).toBe(esperado);
 });

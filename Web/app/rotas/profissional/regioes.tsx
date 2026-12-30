@@ -31,17 +31,24 @@ export const handle = { duvidaSemResposta: true };
 type Marcado = { todoDF: boolean; ids: number[] };
 const salvasDe = (perfil: PerfilDetalhado): Marcado => ({ todoDF: perfil.atende_todo_df, ids: perfil.atende_todo_df ? [] : perfil.regioes.map(({ id }) => id).sort((a, b) => a - b) });
 
+/** As regiões salvas que a lista de hoje não tem: gravar qualquer marcação as tira. */
+const foraDoCatalogo = (perfil: PerfilDetalhado, catalogo: readonly { id: number }[]) =>
+  perfil.atende_todo_df ? [] : perfil.regioes.filter(({ id }) => !catalogo.some((regiao) => regiao.id === id)).map(({ nome }) => nome);
+
 export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const api = apiDoUsuario(sessao);
   const [leitura, catalogo] = await Promise.all([lerMeuPerfil(api), lerRegioes(api)]);
-  const falhou = { salvo: false, catalogo: [], salvas: { todoDF: false, ids: [] } as Marcado, lido: "" };
+  const falhou = { salvo: false, ficar: false, catalogo: [], indisponiveis: [], salvas: { todoDF: false, ids: [] } as Marcado, lido: "" };
   if (leitura.estado !== "ok") return { ...falhou, estado: leitura.estado, ...semRepetir(sessao) };
   if (!catalogo) return { ...falhou, estado: "sem_catalogo" as const, ...semRepetir(sessao) };
   const salvas = salvasDe(leitura.perfil);
+  const busca = new URL(request.url).searchParams;
   return {
     estado: "ok" as const,
-    salvo: new URL(request.url).searchParams.has("salvo"),
+    salvo: busca.has("salvo"),
+    ficar: busca.has("ficar"),
+    indisponiveis: foraDoCatalogo(leitura.perfil, catalogo),
     catalogo: catalogo.map(({ id, nome }) => ({ id, nome })),
     salvas,
     // A marca do que este formulário leu: é contra ela que se vê se mudou em outro aparelho.
@@ -49,7 +56,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   };
 }
 
-type Falha = "mudou" | "confirmar_vazio" | "foraDaLista" | "indisponivel" | "recurso_desligado";
+type Falha = "mudou" | "confirmar_vazio" | "confirmar_indisponiveis" | "foraDaLista" | "incompleto" | "indisponivel" | "recurso_desligado";
 
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
@@ -59,16 +66,23 @@ export async function action({ context, request }: Route.ActionArgs) {
   const texto = formulario.getAll("regioes").map(String);
   const lido = String(formulario.get("lido") ?? "");
   // O que foi marcado volta para a tela em toda falha.
-  const fica = (falha: Falha, marca = lido) => envio.comDuvida({ falha, lido: marca, marcado: { todoDF, ids: texto.map(Number) } });
+  const fica = (falha: Falha, mais: { lido?: string; atual?: string; indisponiveis?: string[] } = {}) => envio.comDuvida({ falha, lido, marcado: { todoDF, ids: texto.map(Number) }, ...mais });
+  if (formulario.getAll("lido").length !== 1) return fica("incompleto");
 
   const [leitura, catalogo] = await Promise.all([lerMeuPerfil(envio.api), lerRegioes(envio.api)]);
   if (leitura.estado !== "ok" || !catalogo) return fica("indisponivel");
   const atendidas = lerRegioesAtendidas({ atende_todo_df: todoDF, regioes: texto } as Parameters<typeof lerRegioesAtendidas>[0], catalogo.map(({ id }) => id));
   if (!atendidas) return fica("foraDaLista");
   const marca = await marcaDe(salvasDe(leitura.perfil));
-  if (marca !== lido) return fica("mudou", marca);
+  if (marca !== lido) {
+    const { atende_todo_df, regioes } = leitura.perfil;
+    return fica("mudou", { lido: marca, atual: atende_todo_df ? tr.todoDF : regioes.map(({ nome }) => nome).join(", ") });
+  }
+  const indisponiveis = foraDoCatalogo(leitura.perfil, catalogo);
+  if (indisponiveis.length > 0 && formulario.get("tirar_indisponiveis") !== "sim") return fica("confirmar_indisponiveis", { indisponiveis });
   // Lista vazia nunca sai por acidente.
   if (!atendidas.atende_todo_df && atendidas.regioes.length === 0 && formulario.get("sem_regiao") !== "sim") return fica("confirmar_vazio");
+  // A versão lida vai aqui, junto da lista, quando a gravação a aceitar.
   const gravadas = await definirRegioes(envio.api, atendidas);
   if (gravadas.ok) throw redirect("/perfil/regioes?salvo=1", 303);
   if (gravadas.motivo === "sem_sessao") throw redirect("/entrar");
@@ -85,7 +99,7 @@ const AVISO_DO_ESTADO = {
   indisponivel: falhaAoLer.perfil,
   sem_catalogo: tr.semCatalogo,
 } as const;
-const FRASE = { mudou: t.mudou, confirmar_vazio: tr.confirmarVazio, foraDaLista: tr.foraDaLista, indisponivel: t.indisponivel, recurso_desligado: t.recurso_desligado } as const;
+const FRASE = { mudou: t.mudou, confirmar_vazio: tr.confirmarVazio, confirmar_indisponiveis: tr.faltaConfirmar, foraDaLista: tr.foraDaLista, incompleto: t.incompleto, indisponivel: t.indisponivel, recurso_desligado: t.recurso_desligado } as const;
 
 type Lido = Route.ComponentProps["loaderData"];
 
@@ -95,10 +109,20 @@ function Formulario({ loaderData, actionData }: { loaderData: Lido; actionData: 
   const [montado] = useState(loaderData);
   const marcado = actionData?.marcado ?? montado.salvas;
   const certa = semDuvida(actionData);
+  const indisponiveis = actionData?.indisponiveis ?? montado.indisponiveis;
+  const conflito = certa?.falha === "mudou";
   return (
     <Form method="post" action="/perfil/regioes" className="flex flex-col gap-4">
-      <EnvioEmDuvida resposta={actionData} frase={t.duvida} para="tela" avisos={["salvo"]} />
+      <EnvioEmDuvida resposta={actionData} frase={t.duvida} para="tela" avisos={["salvo", "ficar"]} />
       {certa ? <ErroGeral focar={certa}>{FRASE[certa.falha]}</ErroGeral> : null}
+      {conflito ? (
+        <dl className="rounded-cartao border border-borda bg-superficie p-4">
+          <dt className="font-semibold">{t.salvoAgora}</dt>
+          <dd className="mb-2">{certa.atual || tr.nenhuma}</dd>
+          <dt className="font-semibold">{tr.marcacao}</dt>
+          <dd>{(marcado.todoDF ? tr.todoDF : montado.catalogo.filter(({ id }) => marcado.ids.includes(id)).map(({ nome }) => nome).join(", ")) || tr.nenhuma}</dd>
+        </dl>
+      ) : null}
       <input type="hidden" name="lido" value={actionData?.lido ?? montado.lido} />
       <label className={`${classeDaCaixa} font-semibold`}>
         <input type="checkbox" name="atende_todo_df" value="sim" defaultChecked={marcado.todoDF} className="size-5 shrink-0" />
@@ -119,9 +143,25 @@ function Formulario({ loaderData, actionData }: { loaderData: Lido; actionData: 
           {tr.semRegiao}
         </label>
       ) : null}
+      {indisponiveis.length > 0 ? (
+        <div className="flex flex-col gap-1">
+          <p>
+            {indisponiveis.join(", ")}: {tr.indisponivel}.
+          </p>
+          <label className={`${classeDaCaixa} font-semibold`}>
+            <input type="checkbox" name="tirar_indisponiveis" value="sim" className="size-5 shrink-0" />
+            {tr.confirmarIndisponiveis}
+          </label>
+        </div>
+      ) : null}
       <button type="submit" disabled={salvando} className={classeDoBotao}>
-        {salvando ? t.salvando : t.salvar}
+        {salvando ? t.salvando : conflito ? t.gravarMinha : t.salvar}
       </button>
+      {conflito ? (
+        <Link to="/perfil/regioes?ficar=1" className={classeDoLink}>
+          {t.ficar}
+        </Link>
+      ) : null}
     </Form>
   );
 }
@@ -130,9 +170,9 @@ function Formulario({ loaderData, actionData }: { loaderData: Lido; actionData: 
 export default function Regioes({ loaderData, actionData }: Route.ComponentProps) {
   const { estado, salvas, catalogo } = loaderData;
   const local = useLocation();
-  // Depois de salvar, o formulário é montado de novo com o gravado.
+  // Depois de salvar, ou de ficar com o salvo, o formulário é montado de novo com o gravado.
   const [salvou, setSalvou] = useState("aberta");
-  if (loaderData.salvo && salvou !== local.key) setSalvou(local.key);
+  if ((loaderData.salvo || loaderData.ficar) && salvou !== local.key) setSalvou(local.key);
   const nomes = salvas.todoDF ? tr.todoDF : catalogo.filter(({ id }) => salvas.ids.includes(id)).map(({ nome }) => nome).join(", ");
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
@@ -148,7 +188,7 @@ export default function Regioes({ loaderData, actionData }: Route.ComponentProps
       {estado === "ok" ? (
         <>
           <p>
-            <span className="font-semibold">{tr.salvoAgora}: </span>
+            <span className="font-semibold">{t.salvoAgora}: </span>
             {nomes || tr.nenhuma}
           </p>
           <Formulario key={salvou} loaderData={loaderData} actionData={actionData} />

@@ -45,7 +45,7 @@ const TELAS: [string, Rota, object, string, string][] = [
   ["profissional/foto-de-perfil.tsx", foto, { estado: "ok", ligado: true, podeEnviar: true, midia: null, publicada: false, foto: null, aviso: AVISO }, AVISO, daConta.foto],
   ["profissional/perfil.tsx", perfil, { estado: "ok", salvo: true, perfil: { funcoes: ["Garçom"], regioes: null, total: 0, positivas: 0, apresentacao: "", ondeTrabalhei: "" }, mostrarFoto: false, linkDaAppStore: null }, textos.profissional.perfil.resultado.salvo, daConta.perfil],
   ["profissional/preferencias.tsx", preferencias, { estado: "ok", velha: false, salvas: true, preferencias: { aceitaChamadas: false, deQuemJaTrabalhou: true, antecedencia: 6, pausadoAte: null, semAparelho: false, semServicoComPreco: false, semRegiao: false } }, profissionalPreferencias.salvas, daConta.preferencias],
-  ["profissional/regioes.tsx", regioes, { estado: "ok", salvo: true, catalogo: [], salvas: { todoDF: true, ids: [] }, lido: "m" }, profissionalEditar.regioes.salvas, profissionalEditar.duvida],
+  ["profissional/regioes.tsx", regioes, { estado: "ok", salvo: true, indisponiveis: [], catalogo: [], salvas: { todoDF: true, ids: [] }, lido: "m" }, profissionalEditar.regioes.salvas, profissionalEditar.duvida],
   ["profissional/servicos.tsx", servicos, { estado: "ok", salvo: "salvar", impedimento: null, total: 0, funcoes: [] }, profissionalEditar.servicos.salvo, profissionalEditar.duvida],
   ["profissional/por-que-recebo-vagas.tsx", porQueRecebo, { estado: "ok", aviso: AVISO, criterios }, AVISO, daConta.porQueRecebo],
 ];

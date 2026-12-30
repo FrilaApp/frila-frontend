@@ -45,7 +45,29 @@ const NOMES_DOS_CAMPOS = ["unidade", "valor", "valor_max", "horas", "minimo_hora
 export type CampoDaEdicao = (typeof NOMES_DOS_CAMPOS)[number];
 export type Campos = Record<CampoDaEdicao, string>;
 
-export const lerCampos = (formulario: FormData): Campos => Object.fromEntries(NOMES_DOS_CAMPOS.map((nome) => [nome, String(formulario.get(nome) ?? "").trim()])) as Campos;
+// A descrição do pacote não é aparada: não mexida, ela volta como está gravada.
+export const lerCampos = (formulario: FormData): Campos =>
+  Object.fromEntries(NOMES_DOS_CAMPOS.map((nome) => [nome, nome === "pacote" ? String(formulario.get(nome) ?? "") : String(formulario.get(nome) ?? "").trim()])) as Campos;
+
+/** O campo do formulário de cada campo da unidade. */
+const NO_FORMULARIO: Record<string, CampoDaEdicao> = { valor_centavos: "valor", valor_max_centavos: "valor_max", horas_incluidas: "horas", minimo_horas: "minimo_horas", duracao_tipica_h: "duracao", ate_pessoas: "ate_pessoas", minimo_pessoas: "pessoas", descricao_pacote: "pacote" };
+export const camposDaUnidade = (unidade: string): CampoDaEdicao[] => (DA_UNIDADE[unidade as Unidade] ?? []).flatMap((campo) => NO_FORMULARIO[campo] ?? []);
+
+/**
+ * A intenção de um envio inteiro; `null` se não é um. Campo que não veio não é campo limpo: sem um campo da unidade, ou
+ * com mais de uma intenção, nada é gravado.
+ */
+export function envioInteiro(formulario: FormData): "salvar" | "tirar" | null {
+  const um = (nome: string) => formulario.getAll(nome).length === 1;
+  const intencao = formulario.get("intencao");
+  if (!["intencao", "funcao_id", "lido"].every(um) || (intencao !== "salvar" && intencao !== "tirar")) return null;
+  if (intencao === "salvar" && !(um("unidade") && camposDaUnidade(String(formulario.get("unidade"))).every(um))) return null;
+  return intencao;
+}
+
+const comUmaQuebra = (texto: string) => texto.replace(/\r\n?/g, "\n");
+/** Não mexida, a descrição volta idêntica; mexida, vai sem as sobras das pontas. O navegador só muda a quebra de linha. */
+const descricao = (digitada: string, gravada: string | undefined) => (gravada && comUmaQuebra(digitada) === comUmaQuebra(gravada) ? gravada : comUmaQuebra(digitada).trim());
 
 export type Montado = { ok: true; servico: Servico } | { ok: false; campo: CampoDaEdicao };
 
@@ -85,8 +107,10 @@ export function montarServico(funcaoId: string, campos: Campos, salvo?: ServicoS
   if (!numero("ate_pessoas", "ate_pessoas", 1, 2000, false)) return { ok: false, campo: "ate_pessoas" };
   if (!numero("pessoas", "minimo_pessoas", 1, 2000, true)) return { ok: false, campo: "pessoas" };
   if (unidade === "pacote") {
-    if (!campos.pacote || campos.pacote.length > 120) return { ok: false, campo: "pacote" };
-    servico.descricao_pacote = campos.pacote;
+    const texto = descricao(campos.pacote, salvo?.descricao_pacote ?? undefined);
+    // Contado por caractere, como o banco conta.
+    if (!texto.trim() || (texto !== salvo?.descricao_pacote && [...texto].length > 120)) return { ok: false, campo: "pacote" };
+    servico.descricao_pacote = texto;
   }
   return { ok: true, servico: servico as Servico };
 }

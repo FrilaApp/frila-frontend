@@ -8,7 +8,7 @@ import { faixaDeAvisoDoValor } from "../../servidor/contratante/publicar-vaga";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { definirServicos, LIMITE_DE_SERVICOS, UNIDADES } from "../../servidor/profissional/cadastro";
-import { impedimento, impressao, lerCampos, montarLista, montarServico, type Campos, type ServicoSalvo } from "../../servidor/profissional/editar-servicos";
+import { camposDaUnidade, envioInteiro, impedimento, impressao, lerCampos, montarLista, montarServico, type Campos, type ServicoSalvo } from "../../servidor/profissional/editar-servicos";
 import { formatarValor } from "../../servidor/profissional/formato";
 import { lerMeuPerfil, type PerfilDetalhado } from "../../servidor/profissional/perfil";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
@@ -62,12 +62,15 @@ function camposDe(servico: ServicoSalvo | undefined): Campos {
 export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const leitura = await lerMeuPerfil(apiDoUsuario(sessao));
-  const salvo = new URL(request.url).searchParams.get("salvo");
-  if (leitura.estado !== "ok") return { estado: leitura.estado, salvo: null, impedimento: null, funcoes: [], total: 0, ...semRepetir(sessao) };
+  const busca = new URL(request.url).searchParams;
+  const salvo = busca.get("salvo");
+  if (leitura.estado !== "ok") return { estado: leitura.estado, funcao: null, salvo: null, impedimento: null, funcoes: [], total: 0, ...semRepetir(sessao) };
   const { perfil } = leitura;
   return {
     estado: "ok" as const,
     salvo: salvo === "salvar" || salvo === "tirar" ? salvo : null,
+    // O cartão que a pessoa acabou de salvar, ou em que escolheu ficar com o salvo: só ele é montado de novo.
+    funcao: busca.get("funcao"),
     impedimento: impedimento(perfil.servicos),
     total: perfil.servicos.length,
     funcoes: await Promise.all(
@@ -89,17 +92,24 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 }
 
 type Campo = keyof typeof ts.campo | "pacoteRecusado";
-type Falha = "mudou" | "confirmar_ultimo" | "impedido" | "muitos" | "campo" | "indisponivel" | "recurso_desligado";
+type Falha = "mudou" | "confirmar_ultimo" | "impedido" | "muitos" | "campo" | "incompleto" | "indisponivel" | "recurso_desligado";
+/** O serviço salvo agora, para comparar no conflito: também o que a web não edita. */
+const oSalvo = (servico: ServicoSalvo | undefined) =>
+  servico
+    ? { campos: camposDe(servico), inclui: servico.inclui ?? "", material: servico.leva_material ?? null, especialidades: (servico.especialidades ?? []).map(({ nome }) => nome).join(", ") }
+    : null;
 
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
   const envio = acompanharEnvio(apiDoUsuario(sessao));
   const formulario = await request.formData();
-  const intencao = formulario.get("intencao") === "tirar" ? ("tirar" as const) : ("salvar" as const);
+  const inteiro = envioInteiro(formulario);
+  const intencao = inteiro ?? ("salvar" as const);
   const funcaoId = String(formulario.get("funcao_id") ?? "");
   const lido = String(formulario.get("lido") ?? "");
   const campos = lerCampos(formulario);
-  const fica = (falha: Falha, mais: { lido?: string; campo?: Campo } = {}) => envio.comDuvida({ falha, funcaoId, intencao, campos, lido, ...mais });
+  const fica = (falha: Falha, mais: { lido?: string; campo?: Campo; atual?: ReturnType<typeof oSalvo> } = {}) => envio.comDuvida({ falha, funcaoId, intencao, campos, lido, ...mais });
+  if (!inteiro) return fica("incompleto");
 
   const leitura = await lerMeuPerfil(envio.api);
   if (leitura.estado !== "ok") return fica("indisponivel");
@@ -108,7 +118,7 @@ export async function action({ context, request }: Route.ActionArgs) {
   if (impedimento(servicos)) return fica("impedido");
   const salvo = servicos.find((servico) => servico.funcao.id === funcaoId);
   const atual = await impressao(salvo);
-  if (atual !== lido) return fica("mudou", { lido: atual });
+  if (atual !== lido) return fica("mudou", { lido: atual, atual: oSalvo(salvo) });
 
   let lista;
   if (intencao === "tirar") {
@@ -122,8 +132,9 @@ export async function action({ context, request }: Route.ActionArgs) {
     lista = montarLista(servicos, funcaoId, montado.servico);
     if (lista.length > LIMITE_DE_SERVICOS) return fica("muitos");
   }
+  // A versão lida vai aqui, junto da lista, quando a gravação a aceitar.
   const salvos = await definirServicos(envio.api, lista);
-  if (salvos.ok) throw redirect(`/perfil/servicos?salvo=${intencao}`, 303);
+  if (salvos.ok) throw redirect(`/perfil/servicos?salvo=${intencao}&funcao=${funcaoId}`, 303);
   if (salvos.motivo === "sem_sessao") throw redirect("/entrar");
   return salvos.motivo === "campo" ? fica("campo", { campo: salvos.campo }) : fica(salvos.motivo);
 }
@@ -153,7 +164,7 @@ const CAMPOS = [
   { campo: "duracao", rotulo: ts.duracao, so: SO_NO_EVENTO },
   { campo: "ate_pessoas", rotulo: ts.atePessoas, so: SO_NO_EVENTO },
   { campo: "pessoas", rotulo: ts.pessoas, so: SO_POR_PESSOA, padrao: "1" },
-  { campo: "pacote", rotulo: ts.pacote, so: SO_NO_PACOTE, texto: true },
+  { campo: "pacote", rotulo: ts.pacote, so: SO_NO_PACOTE, linhas: true },
 ] as const;
 
 type Funcao = Route.ComponentProps["loaderData"]["funcoes"][number];
@@ -171,6 +182,35 @@ function fraseDe(resposta: NonNullable<Retorno>): string {
   return t[resposta.falha];
 }
 
+/** O salvo ao lado do que está no formulário, campo a campo. */
+function Comparacao({ atual, meus }: { atual: NonNullable<ReturnType<typeof oSalvo>>; meus: Campos | undefined }) {
+  const daUnidade = new Set([atual.campos.unidade, meus?.unidade ?? ""].flatMap(camposDaUnidade));
+  const linhas = [
+    { rotulo: ts.unidade, salvo: UNIDADE[atual.campos.unidade as keyof typeof UNIDADE], meu: meus && UNIDADE[meus.unidade as keyof typeof UNIDADE] },
+    ...CAMPOS.filter(({ campo }) => daUnidade.has(campo)).map(({ campo, rotulo }) => ({ rotulo, salvo: atual.campos[campo], meu: meus?.[campo] })),
+    { rotulo: ts.inclui, salvo: atual.inclui, meu: undefined },
+    { rotulo: ts.material, salvo: atual.material ? ts.materiais[atual.material] : "", meu: undefined },
+    { rotulo: ts.especialidades, salvo: atual.especialidades, meu: undefined },
+  ].filter(({ salvo, meu }) => salvo || meu);
+  return (
+    <dl className="flex flex-col gap-2 rounded-controle border border-borda p-3">
+      {linhas.map(({ rotulo, salvo, meu }) => (
+        <div key={rotulo}>
+          <dt className="font-semibold">{rotulo}</dt>
+          <dd className="whitespace-pre-wrap">
+            {t.salvoAgora}: {salvo || "—"}
+          </dd>
+          {meu === undefined ? null : (
+            <dd className="whitespace-pre-wrap">
+              {t.noFormulario}: {meu || "—"}
+            </dd>
+          )}
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 function CartaoDoServico({ funcao, unico, actionData }: { funcao: Funcao; unico: boolean; actionData: Retorno }) {
   const salvando = useNavigation().state !== "idle";
   // A marca é a de quando o cartão foi montado, ou a que a resposta trouxe: uma releitura não a troca por baixo.
@@ -179,6 +219,12 @@ function CartaoDoServico({ funcao, unico, actionData }: { funcao: Funcao; unico:
   const certa = semDuvida(resposta);
   const lido = resposta?.lido ?? montado.lido;
   const campos = resposta?.intencao === "salvar" ? resposta.campos : montado.campos;
+  const conflito = certa?.falha === "mudou" ? certa : undefined;
+  const ficar = (
+    <Link to={`/perfil/servicos?funcao=${funcao.id}`} className={classeDoLink}>
+      {conflito && !conflito.atual ? ts.ficarSem : t.ficar}
+    </Link>
+  );
   const escondidos = (
     <>
       <input type="hidden" name="funcao_id" value={funcao.id} />
@@ -191,6 +237,7 @@ function CartaoDoServico({ funcao, unico, actionData }: { funcao: Funcao; unico:
       <p>{funcao.resumo ?? ts.semServico}</p>
       {funcao.faixa ? <p className="font-semibold">{funcao.faixa === "baixo" ? ts.valorBaixo : ts.valorAlto}</p> : null}
       {certa ? <ErroGeral focar={certa}>{fraseDe(certa)}</ErroGeral> : null}
+      {conflito ? conflito.atual ? <Comparacao atual={conflito.atual} meus={conflito.intencao === "salvar" ? conflito.campos : undefined} /> : <p className="font-semibold">{ts.saiu}</p> : null}
       <details open={resposta?.intencao === "salvar" ? true : undefined}>
         <summary className={classeDoSumario}>{funcao.resumo ? ts.mudar : ts.oferecer}</summary>
         <Form method="post" action="/perfil/servicos" noValidate className="group flex flex-col gap-3 pt-2">
@@ -206,38 +253,44 @@ function CartaoDoServico({ funcao, unico, actionData }: { funcao: Funcao; unico:
               ))}
             </select>
           </label>
-          {CAMPOS.map((item) => (
-            <label key={item.campo} className={`${classeDoRotulo} ${item.so}`}>
-              {item.rotulo}
-              <input
-                type="text"
-                inputMode={"decimal" in item ? "decimal" : "texto" in item ? "text" : "numeric"}
-                maxLength={"texto" in item ? 120 : undefined}
-                autoComplete="off"
-                name={item.campo}
-                defaultValue={campos[item.campo] || ("padrao" in item ? item.padrao : "")}
-                aria-invalid={certa && "campo" in certa && (certa.campo === item.campo || (certa.campo === "pacoteRecusado" && item.campo === "pacote")) ? true : undefined}
-                className={classeDoCampo}
-              />
-            </label>
-          ))}
+          {CAMPOS.map((item) => {
+            const comum = {
+              autoComplete: "off",
+              name: item.campo,
+              defaultValue: campos[item.campo] || ("padrao" in item ? item.padrao : ""),
+              "aria-invalid": certa && "campo" in certa && (certa.campo === item.campo || (certa.campo === "pacoteRecusado" && item.campo === "pacote")) ? true : undefined,
+              className: classeDoCampo,
+            };
+            return (
+              <label key={item.campo} className={`${classeDoRotulo} ${item.so}`}>
+                {item.rotulo}
+                {"linhas" in item ? <textarea {...comum} rows={3} /> : <input {...comum} type="text" inputMode={"decimal" in item ? "decimal" : "numeric"} />}
+              </label>
+            );
+          })}
           <p className="text-sm text-tinta-suave">{ts.faixa}</p>
           <button type="submit" disabled={salvando} className={classeDoBotao}>
-            {salvando ? t.salvando : t.salvar}
+            {salvando ? t.salvando : conflito?.intencao === "salvar" ? (conflito.atual ? t.gravarMinha : ts.oferecerDeNovo) : t.salvar}
           </button>
+          {conflito?.intencao === "salvar" ? ficar : null}
         </Form>
       </details>
-      {funcao.resumo ? (
+      {funcao.resumo || conflito?.intencao === "tirar" ? (
         <details open={resposta?.intencao === "tirar" ? true : undefined}>
           <summary className={classeDoSumario}>{ts.tirar}</summary>
           <Form method="post" action="/perfil/servicos" className="flex flex-col gap-3 pt-2">
             <input type="hidden" name="intencao" value="tirar" />
             {escondidos}
-            <p>{unico ? ts.confirmarUltimo : ts.confirmarTirar}</p>
-            {unico ? <input type="hidden" name="ultimo" value="sim" /> : null}
-            <button type="submit" disabled={salvando} className={classeDoSecundario}>
-              {ts.sim}
-            </button>
+            {funcao.resumo ? (
+              <>
+                <p>{unico ? ts.confirmarUltimo : ts.confirmarTirar}</p>
+                {unico ? <input type="hidden" name="ultimo" value="sim" /> : null}
+                <button type="submit" disabled={salvando} className={classeDoSecundario}>
+                  {conflito?.intencao === "tirar" ? ts.tirarMesmo : ts.sim}
+                </button>
+              </>
+            ) : null}
+            {conflito?.intencao === "tirar" ? ficar : null}
           </Form>
         </details>
       ) : null}
@@ -256,9 +309,10 @@ const AVISO_DO_ESTADO = {
 export default function Servicos({ loaderData, actionData }: Route.ComponentProps) {
   const { estado, funcoes, total } = loaderData;
   const local = useLocation();
-  // Depois de salvar, os cartões são montados de novo com o gravado.
-  const [salvou, setSalvou] = useState("aberta");
-  if (loaderData.salvo && salvou !== local.key) setSalvou(local.key);
+  // Só o cartão salvo (ou o que ficou com o salvo) é montado de novo: o que está digitado nos outros fica.
+  const [versoes, setVersoes] = useState<Record<string, string>>({});
+  const daVolta = loaderData.funcao;
+  if (daVolta && versoes[daVolta] !== local.key) setVersoes({ ...versoes, [daVolta]: local.key });
   const impedido = loaderData.impedimento;
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
@@ -271,7 +325,7 @@ export default function Servicos({ loaderData, actionData }: Route.ComponentProp
           {loaderData.salvo === "tirar" ? ts.tirado : ts.salvo}
         </p>
       ) : null}
-      <EnvioEmDuvida resposta={actionData} frase={t.duvida} para="tela" avisos={["salvo"]} />
+      <EnvioEmDuvida resposta={actionData} frase={t.duvida} para="tela" avisos={["salvo", "funcao"]} />
       {estado !== "ok" ? (
         <>
           <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
@@ -286,7 +340,7 @@ export default function Servicos({ loaderData, actionData }: Route.ComponentProp
           {funcoes.length === 0 ? <p>{ts.semFuncao}</p> : null}
           <ul className="flex flex-col gap-3">
             {funcoes.map((funcao) => (
-              <CartaoDoServico key={`${salvou}:${funcao.id}`} funcao={funcao} unico={total === 1} actionData={actionData} />
+              <CartaoDoServico key={`${funcao.id}:${versoes[funcao.id] ?? ""}`} funcao={funcao} unico={total === 1} actionData={actionData} />
             ))}
           </ul>
         </>
