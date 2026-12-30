@@ -8,7 +8,7 @@ import { distanciaEmMetros } from "../app/rotas/profissional/localizacao";
 import DetalheDoTurno, { action as agirNoTurno, loader as carregarTurno } from "../app/rotas/profissional/turno";
 import { criarApi } from "../app/servidor/api";
 import { distanciaDoFormulario, marcarChegada, marcarSaida, validarCodigo } from "../app/servidor/profissional/presenca";
-import { textos } from "../app/textos/pt-BR";
+import { profissionalTurno } from "../app/textos/profissional-turno";
 
 const ambiente = { url: "https://exemplo.supabase.co", chavePublicavel: "sb_publishable_teste" };
 const TURNO_ID = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f0b8a7c6d";
@@ -173,7 +173,7 @@ describe("tela do turno: tocou em Cheguei longe do local ou cedo demais", () => 
   it("com o código pendente, a chegada pode ser registrada de novo, com nova leitura da distância", async () => {
     const [deNovo, ...outros] = await tela();
     expect(outros).toEqual([]);
-    expect(deNovo).toContain(textos.profissional.turno.chegarDeNovo);
+    expect(deNovo).toContain(profissionalTurno.chegarDeNovo);
     expect(deNovo).toContain('name="distancia_m"');
     expect(deNovo).toContain(`name="turno_id" value="${TURNO_ID}"`);
   });
@@ -209,21 +209,21 @@ describe("tela do turno: tocou em Cheguei longe do local ou cedo demais", () => 
     expect(await chegar({})).toEqual({ presenca: "chegada_sem_codigo", deNovo: true });
     expect(await chegar({ codigo_disponivel: false })).toEqual({ presenca: "chegada_sem_codigo", deNovo: true });
     expect(await chegar({ codigo_disponivel: true })).toEqual({ presenca: "chegada", deNovo: true });
-    const aviso = textos.profissional.turno.presenca.chegada_sem_codigo;
-    expect(aviso).toContain(textos.profissional.turno.chegarDeNovo);
+    const aviso = profissionalTurno.presenca.chegada_sem_codigo;
+    expect(aviso).toContain(profissionalTurno.chegarDeNovo);
     expect(aviso).not.toMatch(/digite/i);
   });
 
   it("antes da chegada há um Cheguei só; com a presença confirmada, nenhum", async () => {
     const antes = await tela({ checkin_em: null });
     expect(antes).toHaveLength(1);
-    expect(antes[0]).not.toContain(textos.profissional.turno.chegarDeNovo);
+    expect(antes[0]).not.toContain(profissionalTurno.chegarDeNovo);
     expect(await tela({ verificacao: "verificado" })).toEqual([]);
   });
 });
 
 describe("tela do turno: encerrar só depois do início, e com confirmação", () => {
-  const t = textos.profissional.turno;
+  const t = profissionalTurno;
   const instante = (horas: number) => new Date(Date.now() + horas * 3_600_000).toISOString();
   async function tela(inicio: number, mudancas: Record<string, unknown> = {}) {
     const vaga = { funcao: "garçom", local: "Rua 1", regiao_administrativa: "Gama", inicio_em: instante(inicio), fim_em: instante(inicio + 5), ponto: null };

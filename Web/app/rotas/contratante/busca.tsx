@@ -43,11 +43,12 @@ import { exigirSessao } from "../../servidor/guarda";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { dataCivil } from "../../servidor/protocolo";
 import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
+import { contratanteBusca } from "../../textos/contratante-busca";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/busca";
 import { avisoDoValor, enderecoDaVaga, enviandoEste, preencher } from "./comum";
 
-const t = textos.contratanteBusca;
+const t = contratanteBusca;
 const tc = t.chamada;
 
 export function meta() {

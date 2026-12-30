@@ -15,10 +15,11 @@ import { lerMeuPerfil } from "../../servidor/profissional/perfil";
 import { type Antecedencia, ANTECEDENCIAS, dataQueExiste, salvarPreferencias } from "../../servidor/profissional/preferencias";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { profissionalCadastro } from "../../textos/profissional-cadastro";
+import { profissionalPreferencias } from "../../textos/profissional-preferencias";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/preferencias";
 
-const t = textos.profissional.preferencias;
+const t = profissionalPreferencias;
 const tv = textos.profissional.vagas;
 
 export function meta() {

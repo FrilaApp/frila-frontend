@@ -6,12 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao } from "../app/contexto";
 import Preferencias, { action as salvar, loader as carregar } from "../app/rotas/profissional/preferencias";
-import { textos } from "../app/textos/pt-BR";
+import { profissionalPreferencias } from "../app/textos/profissional-preferencias";
 import { criarJanela, FormDoDom, No } from "./dom-minimo";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
-const t = textos.profissional.preferencias;
+const t = profissionalPreferencias;
 
 type Gravado = { aceita_chamadas: boolean; aceita_de_quem_ja_trabalhou: boolean; antecedencia_minima_h: number };
 let gravado: Gravado;

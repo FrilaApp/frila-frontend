@@ -9,10 +9,11 @@ import { apiDoUsuario } from "../servidor/deste-ambiente";
 import { exigirSessao } from "../servidor/guarda";
 import { acompanharEnvio } from "../servidor/sem-resposta";
 import { duvidaNaCasa } from "../textos/envio-em-duvida-casa";
+import { contratanteMembros } from "../textos/contratante-membros";
 import { textos } from "../textos/pt-BR";
 import type { Route } from "./+types/convite";
 
-const t = textos.contratanteMembros.convite;
+const t = contratanteMembros.convite;
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -61,7 +62,7 @@ export default function Convite({ loaderData, actionData }: Route.ComponentProps
               <p>{t.erros[certa.falha]}</p>
               {certa.falha === "convite_invalido" ? (
                 <Link to="/painel" className="inline-flex min-h-11 items-center self-start font-semibold underline underline-offset-4">
-                  {textos.contratanteMembros.convite.abrirPainel}
+                  {contratanteMembros.convite.abrirPainel}
                 </Link>
               ) : null}
             </ErroGeral>

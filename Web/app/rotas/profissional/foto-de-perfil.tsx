@@ -17,11 +17,12 @@ import { type ClienteDaFoto, enviarFoto, lerFormularioDaFoto, lerFoto, removerFo
 import { lerMeuPerfil } from "../../servidor/profissional/perfil";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { profissionalCadastro } from "../../textos/profissional-cadastro";
+import { profissionalFoto } from "../../textos/profissional-foto";
 import { textos } from "../../textos/pt-BR";
 import { telaDesatualizada } from "../../textos/tela-desatualizada";
 import type { Route } from "./+types/foto-de-perfil";
 
-const t = textos.profissional.foto;
+const t = profissionalFoto;
 const tp = textos.profissional.perfil;
 const tv = textos.profissional.vagas;
 

@@ -1,10 +1,11 @@
+import { atalhos } from "./atalhos";
 import { TEXTO_RECUSADO_ENVIAR, TEXTO_RECUSADO_PUBLICAR } from "./texto-recusado";
 
 /** Textos da busca de profissionais do lado da casa (3.8). As frases seguem as do app (TextosBuscaDeProfissionais). */
 export const contratanteBusca = {
   tituloDaAba: "Encontrar profissional · Frila",
   titulo: "Encontrar profissional",
-  abrir: "Encontrar profissional",
+  abrir: atalhos.buscarProfissional,
   explicacao: "Busque por serviço, região e horário e chame direto, sem publicar uma vaga.",
   servico: "Serviço",
   escolhaOServico: "Escolha um serviço",

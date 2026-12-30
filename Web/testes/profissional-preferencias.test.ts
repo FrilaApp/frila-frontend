@@ -7,7 +7,7 @@ import { contextoDaSessao } from "../app/contexto";
 import Preferencias, { action, loader as carregar } from "../app/rotas/profissional/preferencias";
 import { criarApi } from "../app/servidor/api";
 import { salvarPreferencias, VERSAO_DO_TEXTO_DA_BUSCA } from "../app/servidor/profissional/preferencias";
-import { textos } from "../app/textos/pt-BR";
+import { profissionalPreferencias } from "../app/textos/profissional-preferencias";
 import { criarJanela } from "./dom-minimo";
 
 const ambiente = { url: "https://exemplo.supabase.co", chavePublicavel: "sb_publishable_teste" };
@@ -27,8 +27,8 @@ const em = { aceita_de_quem_ja_trabalhou: true, antecedencia_minima_h: 6, aceita
 
 describe("texto 'busca-1' (decisão da Bússola): as 2 frases exatas do iOS e a versão", () => {
   it("título, explicação e versão", () => {
-    expect(textos.profissional.preferencias.aceitoChamadas).toBe("Aceito chamadas diretas");
-    expect(textos.profissional.preferencias.aceitoChamadasExplicacao).toBe("Quem contrata pode te achar na busca e te chamar direto, sem publicar uma vaga.");
+    expect(profissionalPreferencias.aceitoChamadas).toBe("Aceito chamadas diretas");
+    expect(profissionalPreferencias.aceitoChamadasExplicacao).toBe("Quem contrata pode te achar na busca e te chamar direto, sem publicar uma vaga.");
     expect(VERSAO_DO_TEXTO_DA_BUSCA).toBe("busca-1");
   });
 });
@@ -167,7 +167,7 @@ describe("tela de preferências", () => {
   });
 
   it("a página recarregada diz que ficou velha e não diz que salvou", async () => {
-    const t = textos.profissional.preferencias;
+    const t = profissionalPreferencias;
     api.GET.mockResolvedValue({ data: { funcoes: [], reputacao: {}, regioes: [], atende_todo_df: true, cursos: [], idiomas: [], servicos: [], preferencia_chamadas: em }, response: new Response() });
     const loaderData = await carregar({ ...(argumentos(null) as object), request: new Request("https://frilabr.com/app/preferencias?velha=1") } as never);
     const router = createMemoryRouter([{ path: "/", element: createElement(Preferencias as never, { loaderData }) }]);
@@ -196,7 +196,7 @@ describe("tela de preferências", () => {
       await act(async () => raiz.render(createElement(RouterProvider, { router })));
       expect(replaceState.mock.calls).toEqual(velha ? [[{ idx: 3 }, "", "/app/preferencias"]] : []);
       // O aviso continua na tela: quem sai é só o pedaço do endereço.
-      expect(corpo.textContent.includes(textos.profissional.preferencias.paginaVelha)).toBe(velha);
+      expect(corpo.textContent.includes(profissionalPreferencias.paginaVelha)).toBe(velha);
       await act(async () => raiz.unmount());
       router.dispose();
       vi.unstubAllGlobals();
@@ -260,7 +260,7 @@ describe("tela de preferências", () => {
 });
 
 describe("aparecer na busca", () => {
-  const aviso = textos.profissional.preferencias.semAparelho;
+  const aviso = profissionalPreferencias.semAparelho;
   async function tela(preferencia: object | undefined) {
     api.GET.mockResolvedValue({ data: { funcoes: [], reputacao: {}, regioes: [], atende_todo_df: true, cursos: [], idiomas: [], servicos: [], preferencia_chamadas: preferencia }, response: new Response() });
     const loaderData = await carregar(argumentos(null));
@@ -293,7 +293,7 @@ it.each([
   const roteador = createMemoryRouter([{ path: "/", element: createElement(Preferencias as never, { loaderData: await carregar(argumentos(null)) } as never) }]);
   const html = renderToStaticMarkup(createElement(RouterProvider, { router: roteador }));
   roteador.dispose();
-  expect(html.includes(textos.profissional.preferencias.semAparelho)).toBe(aparelho);
-  expect(html.includes(textos.profissional.preferencias.semServicoComPreco)).toBe(servico);
+  expect(html.includes(profissionalPreferencias.semAparelho)).toBe(aparelho);
+  expect(html.includes(profissionalPreferencias.semServicoComPreco)).toBe(servico);
   expect(html.includes("falta marcar as regiões onde você atende")).toBe(regiao);
 });

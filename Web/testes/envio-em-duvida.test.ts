@@ -9,6 +9,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { envioEmDuvida as d } from "../app/textos/envio-em-duvida";
+import { profissionalTurno } from "../app/textos/profissional-turno";
 import { textos } from "../app/textos/pt-BR";
 import { duvidaNaCasa as daCasa } from "../app/textos/envio-em-duvida-casa";
 import { duvidaNaConta as daConta } from "../app/textos/envio-em-duvida-pessoa";
@@ -310,7 +311,7 @@ it("o link para outra lista leva só a casa", () => {
 
 // Na queda do navegador, estas três não repetem a resposta anterior, e ainda assim têm de dizer onde conferir.
 describe.each([
-  { arquivo: "profissional/turno.tsx", loader: { estado: "ok", turno: { ...meuTurno, podeAvaliar: false } } as Record<string, unknown>, frase: daConta.turno, campos: { intencao: "a_caminho" } as Record<string, string>, resposta: { resultado: "a_caminho" }, resultado: textos.profissional.turno.resultado.a_caminho },
+  { arquivo: "profissional/turno.tsx", loader: { estado: "ok", turno: { ...meuTurno, podeAvaliar: false } } as Record<string, unknown>, frase: daConta.turno, campos: { intencao: "a_caminho" } as Record<string, string>, resposta: { resultado: "a_caminho" }, resultado: profissionalTurno.resultado.a_caminho },
   { arquivo: "profissional/vaga.tsx", loader: { estado: "ok", vaga: vagaDoProfissional, candidatura: null, turnoId: null, turnoCanceladoId: null }, frase: daConta.vaga, campos: { intencao: "candidatar" }, resposta: { resultado: "retirada" }, resultado: textos.profissional.vaga.resultado.retirada },
   { arquivo: "profissional/chamada.tsx", loader: { estado: "ok", chamada }, frase: daConta.chamada, campos: { resposta: "aceitar" }, resposta: { resultado: "aceita" }, resultado: textos.profissional.chamadas.resultado.aceita },
 ])("$arquivo: o envio sem resposta mostra a caixa, e não só a faixa", ({ arquivo, loader, frase, campos, resposta, resultado }) => {

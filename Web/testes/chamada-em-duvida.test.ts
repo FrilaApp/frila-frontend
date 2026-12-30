@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { identidadeDaChamada, lerChamadaIncerta } from "../app/identidade-da-chamada";
 import * as busca from "../app/rotas/contratante/busca";
 import { duvidaNaCasa } from "../app/textos/envio-em-duvida-casa";
-import { textos } from "../app/textos/pt-BR";
+import { contratanteBusca } from "../app/textos/contratante-busca";
 import { argumentos, CASA, GARCOM, ok, recusa, semResposta } from "./contratante-apoio";
 import { No } from "./dom-minimo";
 import { abrir, fecharTela } from "./queda-apoio";
@@ -19,7 +19,7 @@ const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
 vi.mock("cloudflare:workers", () => ({ env: {} }));
 
-const tc = textos.contratanteBusca.chamada;
+const tc = contratanteBusca.chamada;
 const OUTRO_DIA = "e a busca é do dia";
 const MARIA = "5d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 const JOAO = "6e2d3c4b-5f6a-4b7c-9d8e-0f1a2b3c4d5e";
@@ -241,7 +241,7 @@ describe("na tela", () => {
   it("lista vencida no 'Ver mais': o aviso leva o foco, como as outras recusas", () => {
     const pagina = desenhar({ estado: "erro", filtros: { funcao_id: GARCOM, regiao_id: "", dia: "", inicio: "", fim: "" }, falha: "cursor_invalido" });
     const caixa = pagina.match(/<div[^>]*tabindex="-1"[^>]*>(?:(?!<\/div>).)*/)?.[0] ?? "";
-    expect(caixa).toContain(textos.contratanteBusca.erros.cursor_invalido);
+    expect(caixa).toContain(contratanteBusca.erros.cursor_invalido);
   });
 
   it("avisa junto dos termos quando o dia deles é diferente do da busca", async () => {

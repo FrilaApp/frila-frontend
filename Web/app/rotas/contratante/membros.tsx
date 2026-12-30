@@ -13,11 +13,11 @@ import { apiDoUsuario, cancelarConviteLigado } from "../../servidor/deste-ambien
 import { exigirSessao } from "../../servidor/guarda";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
-import { textos } from "../../textos/pt-BR";
+import { contratanteMembros } from "../../textos/contratante-membros";
 import type { Route } from "./+types/membros";
 import { preencher } from "./comum";
 
-const t = textos.contratanteMembros;
+const t = contratanteMembros;
 const instante = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 /** O aviso de sucesso vem do endereço: o envio que cai depois dele abre a dúvida e o tira (ver `pwa/sem-internet.tsx`). */

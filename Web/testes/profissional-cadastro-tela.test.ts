@@ -8,6 +8,7 @@ import Perfil from "../app/rotas/profissional/perfil";
 import Preferencias from "../app/rotas/profissional/preferencias";
 import { VAZIO } from "../app/servidor/profissional/cadastro";
 import { profissionalCadastro } from "../app/textos/profissional-cadastro";
+import { profissionalPreferencias } from "../app/textos/profissional-preferencias";
 import { textos } from "../app/textos/pt-BR";
 
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => null }));
@@ -105,7 +106,7 @@ describe("cadastro do profissional: a tela de cada passo", () => {
     expect(tela).toContain(`>${t.criar}</button>`);
     // O cadastro não liga as chamadas diretas: a tela final só diz onde isso fica, com o nome que a tela de lá usa.
     expect(tela).toContain(t.servicos.chamadasDiretas);
-    expect(t.servicos.chamadasDiretas).toContain(textos.profissional.preferencias.aceitoChamadas);
+    expect(t.servicos.chamadasDiretas).toContain(profissionalPreferencias.aceitoChamadas);
     expect(tela).not.toContain('name="aceita_chamadas"');
     expect(noPasso("regioes", { funcoes: [GARCOM] })).not.toContain(t.servicos.chamadasDiretas);
     // Sem nada preenchido, o bloco abre em "não oferecer", com a diária de 8 horas sugerida (como no app).

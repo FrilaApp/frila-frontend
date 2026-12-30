@@ -18,10 +18,11 @@ import {
 } from "../../servidor/profissional/por-que-recebo-vagas";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { profissionalCadastro } from "../../textos/profissional-cadastro";
+import { profissionalPorQueRecebo } from "../../textos/profissional-por-que-recebo";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/por-que-recebo-vagas";
 
-const t = textos.profissional.porQueRecebo;
+const t = profissionalPorQueRecebo;
 const tv = textos.profissional.vagas;
 const tc = profissionalCadastro.horarios;
 
