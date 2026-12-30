@@ -127,6 +127,14 @@ describe("horários", () => {
     expect(enviados()).toEqual([["/rpc/atualizar_perfil_profissional", { disponibilidades: [...grade, janela(0, "09:00", "10:00")] }]]);
   });
 
+  it("o sim da grade vazia não passa por cima de uma grade que mudou em outro aparelho", async () => {
+    const vazia: Pares = [["lido", (await tela()).lido], ["quantas", "0"], ["intencao", "salvar"]];
+    expect(await salvar(vazia)).toMatchObject({ falha: "confirmar_vazio" });
+    perfil.disponibilidades = [janela(2, "08:00", "12:00")];
+    expect(await salvar([...vazia, ["sem_horario", "sim"]])).toMatchObject({ falha: "mudou" });
+    expect(enviados()).toEqual([]);
+  });
+
   it("grade vazia só sai confirmada", async () => {
     const vazia: Pares = [["lido", (await tela()).lido], ["quantas", "0"], ["intencao", "salvar"]];
     expect(await salvar(vazia)).toMatchObject({ falha: "confirmar_vazio" });
