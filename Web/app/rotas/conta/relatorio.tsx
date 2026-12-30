@@ -2,7 +2,9 @@ import { Form, Link, redirect } from "react-router";
 
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { NaoDeuParaConferir } from "../../componentes/tentar-de-novo";
-import { lerMinhasCasas } from "../../servidor/contratante/casa";
+import { lerMinhaConta } from "../../servidor/conta";
+import { lerMinhasCasas, type LeituraDasCasas } from "../../servidor/contratante/casa";
+import type { Api } from "../../servidor/api";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { semRepetir } from "../../servidor/sessao";
@@ -19,11 +21,25 @@ export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
 }
 
+/**
+ * De quem é o relatório, e só se afirma com o que o servidor disse. Conta suspensa não lista as casas, mas a leitura da
+ * conta ainda responde, e a exportação dos próprios turnos segue valendo para ela.
+ */
+async function deQuemE(api: Api | null, leitura: LeituraDasCasas) {
+  if (leitura.estado === "ok") return leitura.casas.length > 0 ? ("casas" as const) : ("sem_casa" as const);
+  if (leitura.estado === "perfil_profissional") return "proprios" as const;
+  if (leitura.estado !== "conta_suspensa") return "nao_conferido" as const;
+  const conta = await lerMinhaConta(api);
+  if (conta.estado !== "ok") return "suspensa" as const;
+  return conta.perfil === "profissional" ? ("proprios" as const) : ("casa_suspensa" as const);
+}
+
 /** Os dois lados: quem é membro de casas escolhe a casa; o profissional baixa os próprios turnos. */
 export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const busca = new URL(request.url).searchParams;
-  const leitura = await lerMinhasCasas(apiDoUsuario(sessao));
+  const api = apiDoUsuario(sessao);
+  const leitura = await lerMinhasCasas(api);
   if (leitura.estado === "sem_sessao") throw redirect("/entrar");
   const casas = leitura.estado === "ok" ? leitura.casas.map((casa) => ({ id: casa.id, nome: casa.nome })) : [];
   const erro = busca.get("erro");
@@ -31,8 +47,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const hoje = new Date();
   return {
     casas,
-    // Sem as casas lidas, não se sabe de quem é o relatório: a tela não afirma que são os próprios turnos.
-    naoConferidas: leitura.estado === "indisponivel",
+    deQuem: await deQuemE(api, leitura),
     semRepetir: semRepetir(sessao).semRepetir,
     casaEscolhida: busca.get("casa") ?? casas[0]?.id ?? "",
     de: diaDoDf(new Date(hoje.getTime() - 14 * 24 * 60 * 60 * 1000)),
@@ -54,8 +69,10 @@ export default function RelatorioDosTurnos({ loaderData }: Route.ComponentProps)
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       <p>{t.corpo}</p>
       <ErroGeral>{loaderData.erro}</ErroGeral>
-      {loaderData.naoConferidas ? (
+      {loaderData.deQuem === "nao_conferido" ? (
         <NaoDeuParaConferir frase={falhaAoLer.casasDoRelatorio} />
+      ) : loaderData.deQuem === "sem_casa" || loaderData.deQuem === "casa_suspensa" ? (
+        <p role="status">{loaderData.deQuem === "sem_casa" ? t.semCasa : t.casaSuspensa}</p>
       ) : (
         /* Recarrega a página de propósito: o navegador baixa o arquivo que a resposta traz. */
         <Form method="post" action="/conta/relatorio/arquivo" reloadDocument className="flex flex-col gap-4">
@@ -70,10 +87,12 @@ export default function RelatorioDosTurnos({ loaderData }: Route.ComponentProps)
                 ))}
               </select>
             </label>
-          ) : (
+          ) : loaderData.deQuem === "proprios" ? (
             <p>
               {t.deQuem}: <strong>{t.meusTurnos}</strong>
             </p>
+          ) : (
+            <p>{t.suspensa}</p>
           )}
           <p id="ajuda-periodo" className="text-sm text-tinta-suave">
             {t.ajudaDoPeriodo}

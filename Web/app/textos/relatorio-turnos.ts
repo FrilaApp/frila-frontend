@@ -11,6 +11,10 @@ export const relatorioTurnos = {
   formatos: { csv: "Planilha (CSV)", pdf: "PDF" },
   deQuem: "Turnos de",
   meusTurnos: "Meus turnos como profissional",
+  semCasa: "A sua conta não tem nenhuma casa, por isso não há relatório de casa para baixar.",
+  casaSuspensa: "A sua conta está suspensa, e o relatório da casa não pode ser baixado por aqui.",
+  // Sem saber o perfil: não se afirma de quem são os turnos.
+  suspensa: "A sua conta está suspensa. O relatório continua disponível para baixar.",
   baixar: "Baixar relatório",
   voltar: "Voltar",
   erros: {

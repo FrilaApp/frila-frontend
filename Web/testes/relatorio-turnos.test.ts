@@ -62,6 +62,44 @@ describe("relatório dos turnos: casas que não foram lidas", () => {
     expect(html).not.toContain(falhaAoLer.casasDoRelatorio);
   });
 
+  const servidor = (casas: unknown, conta: unknown = recusa(500)) => api.GET.mockImplementation(async (caminho: string) => (caminho === "/rpc/minha_conta" ? conta : casas));
+  const suspensa = () => recusa(403, "sem_permissao", "conta_suspensa");
+  const contaDe = (perfil: string) => ok({ nome: "Pessoa Sintética", perfil, termos_versao: "2099-01-01" });
+  const BAIXA = 'type="submit"';
+
+  it("contratante sem nenhuma casa: diz que não há casa, sem formulário", async () => {
+    servidor(ok([]));
+    const html = await pagina();
+    expect(html).toContain(relatorioTurnos.semCasa);
+    expect(html).not.toContain(relatorioTurnos.meusTurnos);
+    expect(html).not.toContain(BAIXA);
+  });
+
+  it("conta suspensa de profissional: os próprios turnos continuam para baixar", async () => {
+    servidor(suspensa(), contaDe("profissional"));
+    const html = await pagina();
+    expect(html).toContain(relatorioTurnos.meusTurnos);
+    expect(html).toContain(BAIXA);
+    expect(html).not.toContain(falhaAoLer.casasDoRelatorio);
+  });
+
+  it("conta suspensa de casa: diz que está suspensa, sem formulário", async () => {
+    servidor(suspensa(), contaDe("contratante"));
+    const html = await pagina();
+    expect(html).toContain(relatorioTurnos.casaSuspensa);
+    expect(html).not.toContain(relatorioTurnos.meusTurnos);
+    expect(html).not.toContain(BAIXA);
+  });
+
+  it("conta suspensa sem saber o perfil: não afirma de quem é, e o download fica", async () => {
+    servidor(suspensa());
+    const html = await pagina();
+    expect(html).toContain(relatorioTurnos.suspensa);
+    expect(html).not.toContain(relatorioTurnos.meusTurnos);
+    expect(html).toContain(BAIXA);
+    expect(html).not.toContain("Tentar de novo");
+  });
+
   it("sessão vencida: vai entrar", async () => {
     api.GET.mockResolvedValue(recusa(401));
     expect(await redirecionamento(loader(argumentos("/conta/relatorio")))).toBe("/entrar");
