@@ -297,8 +297,20 @@ describe("cadastro do profissional: o perfil já existe no envio final", () => {
     const outras = api.GET.getMockImplementation();
     const leituras = [salvo(), recusa(500)];
     api.GET.mockImplementation(async (caminho: string) => (caminho === "/rpc/meu_perfil_detalhado" ? leituras.shift() : outras?.(caminho)));
-    expect(await action(envio(COM_SERVICO))).toMatchObject({ passo: "servicos", erro: t.naoDeuParaConferir });
+    const retorno = await action(envio(COM_SERVICO));
+    // As regiões foram: o aviso diz, e os campos continuam preenchidos.
+    expect(retorno).toMatchObject({ passo: "servicos", erro: t.regioesSalvasSemConferir });
+    expect(retorno.valores).toEqual(comValores({ funcoes: [GARCOM, COZINHEIRO], ponto_regiao: "3", regioes: ["1", "3"], servicos: { [GARCOM]: { unidade: "hora", valor: "30", horas: "", pessoas: "", pacote: "" } } }));
     expect(gravados().map(([caminho]) => caminho)).toEqual(["/rpc/definir_regioes_atendidas"]);
+  });
+
+  it("com as regiões já salvas antes, a segunda leitura que falha não diz que acabou de salvar", async () => {
+    servidor({ criar: recusa(409, "perfil_ja_existe") });
+    const outras = api.GET.getMockImplementation();
+    const leituras = [salvo(comRegioes), recusa(500)];
+    api.GET.mockImplementation(async (caminho: string) => (caminho === "/rpc/meu_perfil_detalhado" ? leituras.shift() : outras?.(caminho)));
+    expect(await action(envio(COM_SERVICO))).toMatchObject({ erro: t.naoDeuParaConferir });
+    expect(gravados()).toEqual([]);
   });
 
   it("perfil completo desligado no servidor: não há região nem serviço a gravar", async () => {

@@ -1,8 +1,8 @@
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
 import { falhaAoLer } from "../../textos/falha-ao-ler";
-import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
+import { NaoDeuParaConferir, TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { registrarEvento } from "../../servidor/eventos";
 import { exigirSessao } from "../../servidor/guarda";
@@ -39,7 +39,11 @@ export async function loader({ context, params }: Route.LoaderArgs) {
     // O servidor pode deixar de mostrar a vaga a quem tem turno nela, e "não encontrada" faria a pessoa achar que o turno
     // caiu. O turno dela diz a situação de verdade.
     const meus = await listarMeusTurnos(api);
-    const nesta = meus.estado === "ok" ? meus.turnos.filter((turno) => turno.vaga.id === params.vagaId) : [];
+    // Sem a leitura dos turnos, também não dá para dizer que a vaga sumiu.
+    if (meus.estado !== "ok") {
+      return { estado: meus.estado === "conta_suspensa" ? meus.estado : ("nao_conferida" as const), vaga: null, candidatura: null };
+    }
+    const nesta = meus.turnos.filter((turno) => turno.vaga.id === params.vagaId);
     const turno = nesta.find(({ estado }) => estado === "confirmada") ?? nesta[0];
     if (turno) throw redirect(`/turnos/${turno.id}`);
     return data({ estado: "nao_encontrada" as const, vaga: null, candidatura: null }, { status: 404 });
@@ -55,21 +59,26 @@ export async function loader({ context, params }: Route.LoaderArgs) {
     vaga.inclusos.exige_material_proprio ? t.materialProprio : null,
   ];
   const inclusos = itens.filter((item): item is string => item !== null);
-  // A candidatura mais recente desta pessoa nesta vaga (a lista vem do servidor; se ela falhar, a tela segue sem).
+  // A candidatura mais recente desta pessoa nesta vaga. Se a lista não vier, a tela diz que não conferiu e não oferece candidatar.
   const candidatura =
     minhas.estado === "ok"
       ? (minhas.candidaturas
           .filter((c) => c.vaga.id === vaga.id)
           .sort((a, b) => b.criada_em.localeCompare(a.criada_em))[0] ?? null)
       : null;
-  const situacao = candidatura ? (await situacoesDasCandidaturas(api, [candidatura])).get(candidatura.id) : undefined;
+  // Aceita e os turnos sem leitura: a frase dela já diz que não deu para conferir; falta oferecer ler de novo.
+  let aceitaSemLeitura = false;
+  const situacoes = candidatura ? await situacoesDasCandidaturas(api, [candidatura], () => (aceitaSemLeitura = true)) : null;
+  const situacao = candidatura ? situacoes?.get(candidatura.id) : undefined;
   const aberta = aceitaCandidatura(vaga);
   let turnoId: string | null = situacao === "aceita" ? (candidatura?.turno_id ?? null) : null;
   let turnoCanceladoId: string | null = situacao?.startsWith("cancelada") ? (candidatura?.turno_id ?? null) : null;
+  let naoConferida = minhas.estado === "indisponivel";
   // Quando não há candidatura pendente nem aceita, confere se a pessoa já tem turno confirmado/cumprido nesta vaga
   // (ex.: urgência, chamada direta, ou candidatura anterior retirada seguida de chamada direta).
   if (candidatura?.estado !== "pendente" && candidatura?.estado !== "aceita") {
     const meus = await listarMeusTurnos(api);
+    naoConferida ||= meus.estado === "indisponivel";
     const nesta = meus.estado === "ok" ? meus.turnos.filter((turno) => turno.vaga.id === vaga.id) : [];
     const turno = nesta.find(({ estado }) => estado === "confirmada") ?? nesta.find(({ estado }) => estado === "cumprida");
     if (turno) {
@@ -103,6 +112,9 @@ export async function loader({ context, params }: Route.LoaderArgs) {
     candidatura: candidatura ? { id: candidatura.id, estado: candidatura.estado, situacao: situacao ?? candidatura.estado } : null,
     turnoId,
     turnoCanceladoId,
+    // Com o turno em mãos não falta nada a conferir.
+    naoConferida: naoConferida && !turnoId,
+    aceitaSemLeitura,
   };
 }
 
@@ -156,12 +168,14 @@ export default function DetalheDaVaga({ loaderData, actionData }: Route.Componen
   const { estado, vaga, candidatura } = loaderData;
   const turnoId = "turnoId" in loaderData ? loaderData.turnoId : null;
   const turnoCanceladoId = "turnoCanceladoId" in loaderData ? loaderData.turnoCanceladoId : null;
+  const naoConferida = "naoConferida" in loaderData && loaderData.naoConferida;
+  const aceitaSemLeitura = "aceitaSemLeitura" in loaderData && loaderData.aceitaSemLeitura;
   const enviando = useNavigation().state !== "idle";
   const certa = semDuvida(actionData);
   const pendente = candidatura?.estado === "pendente";
   // Pode se candidatar: a vaga aceita e não há candidatura de pé nem turno confirmado (retirada pode voltar, como diz o contrato).
   const podeCandidatar =
-    !turnoId && vaga?.aceitaCandidatura === true && (!candidatura || candidatura.estado === "retirada" || candidatura.estado === "expirada");
+    !naoConferida && !turnoId && vaga?.aceitaCandidatura === true && (!candidatura || candidatura.estado === "retirada" || candidatura.estado === "expirada");
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
@@ -170,6 +184,12 @@ export default function DetalheDaVaga({ loaderData, actionData }: Route.Componen
         <>
           <h1 className="font-titulo text-3xl font-bold">{t.naoEncontradaTitulo}</h1>
           <p>{t.naoEncontradaCorpo}</p>
+        </>
+      ) : estado === "nao_conferida" ? (
+        <>
+          <h1 className="font-titulo text-3xl font-bold">{t.naoConferidaTitulo}</h1>
+          <p role="alert">{t.naoConferidaCorpo}</p>
+          <TentarDeNovo />
         </>
       ) : estado !== "ok" || !vaga ? (
         <>
@@ -219,6 +239,7 @@ export default function DetalheDaVaga({ loaderData, actionData }: Route.Componen
           ) : candidatura ? (
             <>
               <p>{t.suaCandidatura[candidatura.situacao]}</p>
+              {aceitaSemLeitura ? <TentarDeNovo /> : null}
               {turnoCanceladoId ? (
                 <Link to={`/turnos/${turnoCanceladoId}`} className={classeDoLink}>
                   {textos.profissional.chamadas.verTurno}
@@ -226,6 +247,7 @@ export default function DetalheDaVaga({ loaderData, actionData }: Route.Componen
               ) : null}
             </>
           ) : null}
+          {naoConferida ? <NaoDeuParaConferir frase={t.situacaoNaoConferida} /> : null}
           {podeCandidatar ? (
             <Form method="post">
               <input type="hidden" name="intencao" value="candidatar" />

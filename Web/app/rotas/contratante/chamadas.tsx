@@ -4,7 +4,7 @@ import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
-import { aindaPodeChamar, cancelarChamada, CHAMADAS_ABERTAS_POR_VAGA, type FalhaNaChamada, juntarChamadas, lerAbertas, publicarParaTodos } from "../../servidor/contratante/chamadas";
+import { abertasLidas, aindaPodeChamar, cancelarChamada, CHAMADAS_ABERTAS_POR_VAGA, type FalhaNaChamada, juntarChamadas, lerAbertas, publicarParaTodos } from "../../servidor/contratante/chamadas";
 import { lerPainel, vagasParaATela } from "../../servidor/contratante/painel";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
@@ -50,7 +50,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   // Quem parou de procurar não publica de novo a mesma vaga por aqui.
   const parou = new Set(painel.estado === "ok" ? vagasParaATela(painel.painel).filter((vaga) => vaga.buscaEncerrada).map((vaga) => vaga.id) : []);
   const jaOferecidas = new Set<string>();
-  const conhecidas = juntarChamadas(abertas, chamadas.itens);
+  const conhecidas = juntarChamadas(abertasLidas(abertas), chamadas.itens);
   const cheia = (vagaId: string) => conhecidas.filter((chamada) => chamada.vaga_id === vagaId && chamada.estado === "aberta").length >= CHAMADAS_ABERTAS_POR_VAGA;
   const podeChamarOutra = ({ vaga_id, estado, inicio_em }: (typeof chamadas.itens)[number]) => {
     const pode = !jaOferecidas.has(vaga_id) && !cheia(vaga_id) && !parou.has(vaga_id) && aindaPodeChamar(inicio_em, agora) && (semNinguem ? semNinguem.has(vaga_id) : PODE_PUBLICAR.has(estado));

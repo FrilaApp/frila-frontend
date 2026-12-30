@@ -186,13 +186,17 @@ function useEspera(segundos: number, dados: DadosDaArea) {
 
 function DigitarCodigo({ dados, reenviar, resposta, enviando }: { dados: DadosDaArea; reenviar: number; resposta?: RetornoDaArea; enviando: boolean }) {
   const erro = resposta?.erro;
-  const frase = erro === "codigo_errado" ? t.digitar.errado : erro === "limite" ? t.digitar.limite : erro === "sem_resposta" ? t.digitar.semResposta : null;
+  // `passo` só vem nas respostas da confirmação: sem ele, a falta de resposta e a falha são do pedido do código.
+  const doPedido = resposta?.passo === undefined && (erro === "sem_resposta" || erro === "nao_saiu");
+  const daConfirmacao = erro === "codigo_errado" ? t.digitar.errado : erro === "limite" ? t.digitar.limite : erro === "sem_resposta" ? t.digitar.semResposta : null;
+  const frase = doPedido ? (erro === "nao_saiu" ? t.pedir.naoSaiu : t.pedir.semResposta) : daConfirmacao;
   const faltam = useEspera(reenviar, dados);
   const tempo = `${Math.floor(faltam / 60)}:${String(faltam % 60).padStart(2, "0")}`;
   return (
     <>
       <h1 className="font-titulo text-3xl font-bold">{t.digitar.titulo}</h1>
-      <p className="text-tinta-suave">{t.digitar.corpo}</p>
+      {/* Sem saber se o e-mail saiu, a tela não diz que foi enviado. */}
+      {doPedido ? null : <p className="text-tinta-suave">{t.digitar.corpo}</p>}
       <Form method="post" action="/equipe" className="flex flex-col gap-5">
         <label className="flex flex-col gap-2 font-semibold">
           {t.digitar.campo}
@@ -202,7 +206,7 @@ function DigitarCodigo({ dados, reenviar, resposta, enviando }: { dados: DadosDa
             autoComplete="one-time-code"
             required
             aria-invalid={erro === "codigo_errado" ? true : undefined}
-            aria-describedby={frase ? "erro-codigo" : undefined}
+            aria-describedby={frase && !doPedido ? "erro-codigo" : undefined}
             onBeforeInput={(evento) => {
               if (digitoSobrando(evento.currentTarget, evento.data)) evento.preventDefault();
             }}

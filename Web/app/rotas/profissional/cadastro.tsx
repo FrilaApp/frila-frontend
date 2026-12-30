@@ -183,16 +183,19 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
   // o perfil já vale, e ela segue.
   let aGravar = await oQueGravar();
   if (!aGravar) return fica(passo, t.erros.naoDeuParaConferir);
+  let regioesSalvas = false;
   if (aGravar.regioes) {
     const gravadas = await definirRegioes(api, aGravar.regioes);
     if (!gravadas.ok && gravadas.motivo === "sem_sessao") throw redirect("/entrar");
     if (!gravadas.ok && gravadas.motivo !== "recurso_desligado") return fica(passo, t.erros.regioesNaoSalvas);
+    regioesSalvas = gravadas.ok;
   }
 
   // Sem serviço oferecido, nada é enviado: mandar a lista vazia apagaria os serviços de um perfil que já existia.
   if (aGravar.servicos.length > 0) {
     aGravar = await oQueGravar();
-    if (!aGravar) return fica(passo, t.erros.naoDeuParaConferir);
+    // A primeira gravação valeu: a pessoa fica sabendo disso, e não só de que faltou conferir.
+    if (!aGravar) return fica(passo, regioesSalvas ? t.erros.regioesSalvasSemConferir : t.erros.naoDeuParaConferir);
   }
   if (aGravar.servicos.length > 0) {
     const salvos = await definirServicos(api, aGravar.servicos);
