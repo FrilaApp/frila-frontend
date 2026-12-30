@@ -3,7 +3,9 @@ import Foundation
 @testable import FrilaApresentacao
 @testable import FrilaDados
 import FrilaDominio
+import SwiftUI
 import Testing
+import UIKit
 
 private final class ApiClienteDubleCheckinCasa: ApiClienteEncaminhador, @unchecked Sendable {
     var aoGerarCodigo: ((UUID) async throws -> CodigoDeCheckin)?
@@ -575,6 +577,69 @@ private final class CartaoNaTela {
     }
 }
 
+/// A fase do app na mão do teste.
+@Observable @MainActor
+private final class FaseDoApp {
+    var fase = ScenePhase.active
+}
+
+/// O cartão de verdade, com a fase que o teste manda.
+private struct CartaoComFase: View {
+    let app: FaseDoApp
+    let viewModel: CodigoDaCasaViewModel
+    let periodo: Periodo
+
+    var body: some View {
+        CartaoDoCodigoDaCasa(viewModel: viewModel, periodo: periodo, turnoAberto: { true }, relerPainel: {})
+            .environment(\.scenePhase, app.fase)
+    }
+}
+
+@Suite("O cartão do código e a fase do app")
+@MainActor
+struct CartaoDoCodigoDaCasaFaseTests {
+    private func esperar(ate prazo: Duration, _ condicao: () -> Bool) async {
+        let fim = ContinuousClock.now + prazo
+        while !condicao(), ContinuousClock.now < fim { try? await Task.sleep(for: .milliseconds(100)) }
+    }
+
+    @Test("Ativo, inativo e ativo: nada é pedido com o app inativo, e a volta pergunta na hora", .timeLimit(.minutes(1)))
+    func ativoInativoAtivo() async throws {
+        let api = ApiClienteDubleCheckinCasa()
+        var pedidos = 0
+        api.aoGerarCodigo = { id in
+            pedidos += 1
+            return CodigoDeCheckin(turnoID: id, codigo: "049215", expiraEm: Date().addingTimeInterval(300), segundosRestantes: 300)
+        }
+        let inicio = Date()
+        let app = FaseDoApp()
+        let tela = CartaoComFase(
+            app: app, viewModel: CodigoDaCasaViewModel(turnoID: UUID(), api: api),
+            periodo: try Periodo(inicio: inicio, fim: inicio.addingTimeInterval(4 * 3600))
+        )
+        let cena = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let janela = UIWindow(windowScene: cena)
+        janela.rootViewController = UIHostingController(rootView: tela)
+        janela.makeKeyAndVisible()
+        defer {
+            janela.isHidden = true
+            janela.rootViewController = nil
+        }
+
+        await esperar(ate: .seconds(10)) { pedidos == 1 }
+        #expect(pedidos == 1)
+
+        // Com o código na tela a releitura é de 5 em 5 s: em 7 s inativo sairia ao menos uma.
+        app.fase = .inactive
+        try await Task.sleep(for: .seconds(7))
+        #expect(pedidos == 1)
+
+        app.fase = .active
+        await esperar(ate: .seconds(3)) { pedidos == 2 }
+        #expect(pedidos == 2)
+    }
+}
+
 /// O painel da casa com um check-in manual por confirmar, numa posição que o teste fecha quando quiser.
 private final class ApiClienteDePainel: ApiClienteEncaminhador, @unchecked Sendable {
     var cumprida = false
@@ -661,6 +726,64 @@ struct LacoDoCodigoDaCasaTests {
         await cartao.segundo()
         #expect(cartao.vm.estado == .mostrando(codigo: "049215"))
         #expect(cartao.pedidos == 4)
+    }
+
+    @Test("Toque durante uma consulta que traz o código: a própria resposta o atende, sem segundo pedido")
+    func toqueAtendidoPelaResposta() async throws {
+        let cartao = try CartaoNaTela(aparelho: meioDia.addingTimeInterval(-2 * 3600))
+        await cartao.entrar()
+        await cartao.passar(59)
+        cartao.segurarResposta = true
+        let presa = Task { await cartao.segundo() }
+        while cartao.pedidos < 2 { await Task.yield() }
+
+        await cartao.tocar()
+        cartao.servidor = .codigo(validade: 300)
+        cartao.responderAgora()
+        await presa.value
+        #expect(cartao.vm.estado == .mostrando(codigo: "049215"))
+        #expect(!cartao.pedindo)
+
+        await cartao.passar(4)
+        #expect(cartao.pedidos == 2)
+        await cartao.segundo()
+        #expect(cartao.pedidos == 3, "a releitura dos 5 s")
+    }
+
+    @Test("Consulta cancelada no ar não gasta o minuto do painel, e o toque que a pediu continua valendo")
+    func consultaCanceladaNoAr() async throws {
+        let cartao = try CartaoNaTela(aparelho: meioDia.addingTimeInterval(-2 * 3600))
+        await cartao.entrar()
+        await cartao.passar(59)
+        cartao.segurarResposta = true
+        let presa = Task { await cartao.segundo() }
+        while cartao.pedidos < 2 { await Task.yield() }
+
+        presa.cancel()
+        cartao.responderAgora()
+        await presa.value
+        #expect(cartao.releiturasDoPainel == 1, "a consulta cancelada não relê o painel")
+
+        // O app volta: pergunta na hora, e o painel é relido porque o minuto não foi gasto.
+        await cartao.entrar()
+        #expect(cartao.pedidos == 3)
+        #expect(cartao.releiturasDoPainel == 2)
+
+        // Longe dos dias do turno só o toque pergunta.
+        let longe = try CartaoNaTela(aparelho: meioDia.addingTimeInterval(2 * 86_400))
+        await longe.entrar()
+        await longe.tocar()
+        longe.segurarResposta = true
+        let cancelada = Task { await longe.segundo() }
+        while longe.pedidos < 2 { await Task.yield() }
+        cancelada.cancel()
+        longe.responderAgora()
+        await cancelada.value
+        #expect(longe.pedindo)
+
+        await longe.segundo()
+        #expect(longe.pedidos == 3)
+        #expect(!longe.pedindo)
     }
 
     @Test("Vencimento, intervalo, toque e volta ao app na mesma hora: um pedido só")

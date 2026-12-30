@@ -113,7 +113,7 @@ public final class CodigoDaCasaViewModel {
     static let intervaloDoPainel: Duration = .seconds(60)
 
     /// O laço do cartão, e o único que pergunta ao servidor: uma pergunta por vez. Roda com o cartão na tela e o app
-    /// fora do segundo plano, e ao entrar adianta a próxima pergunta. A releitura do painel sai daqui, sem segurar o
+    /// ativo, e ao entrar adianta a próxima pergunta. A releitura do painel sai daqui, sem segurar o
     /// laço: painel lento ou com erro não para o cartão.
     public func acompanhar(
         _ periodo: Periodo,
@@ -140,9 +140,19 @@ public final class CodigoDaCasaViewModel {
         if turnoEncerrado == turnoAberto { turnoEncerrado = !turnoAberto }
         passo()
         guard devePerguntar(periodo, instante) else { return false }
+        let pedido = adiantamento
         adiantamento = nil
         await executarCarregamento(ehReleitura: estado != .carregando)
-        // O toque dado com a pergunta no ar continua pendente, para a volta seguinte.
+        // Cancelada no ar (o app deixou de estar ativo), a consulta não respondeu: o toque que a pediu continua valendo e
+        // o minuto do painel não é gasto.
+        guard !Task.isCancelled else {
+            if pedido == .daPessoa { adiantamento = .daPessoa }
+            pedindo = adiantamento == .daPessoa
+            return false
+        }
+        // O toque dado com a pergunta no ar é atendido pela própria resposta se ela trouxe o código; se não, vale para a
+        // volta seguinte.
+        if case .mostrando = estado, adiantamento == .daPessoa { adiantamento = nil }
         pedindo = adiantamento == .daPessoa
         guard estado == .foraDaJanela, !turnoEncerrado,
               painelRelidoEm.map({ $0.duration(to: agora()) >= Self.intervaloDoPainel }) ?? true else { return false }

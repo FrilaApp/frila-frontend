@@ -41,9 +41,10 @@ public struct CartaoDoCodigoDaCasa: View {
         .cartaoFrila()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("cartao-codigo-da-casa")
-        // O único laço que pergunta ao servidor. Para em segundo plano e recomeça, com a pergunta adiantada, na volta.
-        .task(id: fase == .background) {
-            guard fase != .background else { return }
+        // O único laço que pergunta ao servidor, só com o app ativo (a Central de Controle também o para). Na volta, recomeça
+        // com a pergunta adiantada.
+        .task(id: fase == .active) {
+            guard fase == .active else { return }
             await viewModel.acompanhar(periodo, hora: { RelogioDoSistema().agora }, turnoAberto: turnoAberto, relerPainel: relerPainel)
         }
     }
