@@ -106,8 +106,7 @@ export async function action({ context, request }: Route.ActionArgs) {
   if (intencao === "chegar" || intencao === "validar" || intencao === "encerrar") {
     const turnoId = String(formulario.get("turno_id") ?? "");
     const distancia = distanciaDoFormulario(formulario.get("distancia_m"));
-    // O toque de novo sem posição não sai: o servidor trocaria a distância da chegada boa por nenhuma, e a casa
-    // voltaria a não conseguir gerar o código.
+    // O toque de novo tem uma conferência própria antes de sair.
     const deNovo = intencao === "chegar" && formulario.get("de_novo") === "sim" ? { deNovo: true as const } : {};
     if ("deNovo" in deNovo && distancia === null) return { presenca: "sem_localizacao" as const, ...deNovo };
     // Sem JavaScript, ou com o toque antes de a página carregar, ninguém leu a posição nem perguntou: pergunta aqui.
@@ -152,7 +151,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 
 /** Os limites do contrato (`fazer_checkin`), como nos apps: até 200 m a chegada vale pela distância; o código pede 50 m. */
 const CHEGADA = { avisos: t.chegadaNaoEnviada, longe: { limiteM: 200, aviso: t.chegadaNaoEnviada.longe }, semLocalizacao: t.registrarSemLocalizacao };
-// De longe ou sem posição, o toque de novo trocaria a distância da chegada boa por uma que não libera o código da casa.
+// Limites do toque de novo.
 const NOVA_CHEGADA = { avisos: t.novaChegadaNaoEnviada, longe: { limiteM: 50, aviso: t.novaChegadaNaoEnviada.longe } };
 // A saída vale de qualquer distância, como nos apps: só a falta de posição pergunta antes.
 const SAIDA = { avisos: t.saidaNaoEnviada, semLocalizacao: t.registrarSaidaSemLocalizacao };
