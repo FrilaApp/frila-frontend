@@ -33,13 +33,13 @@ export async function action({ context, request }: Route.ActionArgs) {
   const seguro = ehPedidoSeguro(request);
   const marca = await marcaDaConta(sessao.usuarioId);
   const aparelhos = lerAparelhos(request, marca);
+  // A tela mostrava outra conta: nada é registrado nem desligado para quem está na sessão agora.
+  if (formulario.get("marca") !== marca) return responder({ estado: "outra_conta" });
   if (formulario.get("intencao") === "desligar") {
     // A assinatura já foi cancelada: os cookies saem mesmo que o servidor não confirme.
     await Promise.all(aparelhos.map(({ token }) => removerAparelho(apiDoUsuario(sessao), token)));
     return responder({ estado: "desligado" }, apagarAparelhos(aparelhos, seguro));
   }
-  // A tela mostrava outra conta: nada é registrado para quem está na sessão agora.
-  if (formulario.get("marca") !== marca) return responder({ estado: "outra_conta" });
   const token = formulario.get("token_fcm");
   if (!tokenValido(token)) return responder({ estado: "duvida" });
   if (formulario.get("intencao") === "registrar") {

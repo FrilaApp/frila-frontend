@@ -14,6 +14,7 @@ import * as sair from "../app/rotas/sair";
 import { cookiesDaSessao } from "../app/servidor/sessao";
 import { VERSAO_DOS_TERMOS } from "../app/versao";
 
+import { marcaDaConta } from "../app/servidor/push";
 vi.mock("cloudflare:workers", () => ({ env: { WEB_LIGADA: "1", AMBIENTE: "dev", SUPABASE_URL: "https://sintetico.supabase.co", SUPABASE_CHAVE_PUBLICAVEL: "sb_publishable_sintetica" } }));
 
 const ORIGEM = "https://frilabr.com";
@@ -54,8 +55,8 @@ const pedidoDeDados = (endereco: URL) => {
   return dados;
 };
 
-const enviar = (caminho: string, campos: Record<string, string> = {}) =>
-  atender(new Request(`${ORIGEM}/app/${caminho}`, { method: "POST", headers: { Cookie: cookie, Origin: ORIGEM }, body: new URLSearchParams(campos) }));
+const enviar = async (caminho: string, campos: Record<string, string> = {}) =>
+  atender(new Request(`${ORIGEM}/app/${caminho}`, { method: "POST", headers: { Cookie: cookie, Origin: ORIGEM }, body: new URLSearchParams({ ...campos, de_conta: await marcaDaConta("11111111-1111-4111-8111-111111111111") }) }));
 
 describe.each([
   ["o Sair que falha", "sair", {}, "sair=falhou"],
