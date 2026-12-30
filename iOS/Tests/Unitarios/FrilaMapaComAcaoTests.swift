@@ -1,5 +1,6 @@
 @testable import FrilaApresentacao
 import CoreLocation
+import FrilaDados
 import SwiftUI
 import Testing
 import UIKit
@@ -21,14 +22,28 @@ struct FrilaMapaComAcaoTests {
         #expect(FrilaMapaComAcao.alvoMinimoToque == 44)
     }
 
-    @Test("O botão abre o Apple Maps na coordenada da vaga, com nome e endereço como rótulo")
+    @Test("O botão abre o Apple Maps na coordenada da vaga, com o endereço como rótulo")
     func destinoDoBotao() throws {
         let url = try #require(DestinoDoMapaDaVaga.url(
-            nome: "Bistrô Ipê", endereco: "CLS 405, Asa Sul, Brasília - DF", latitude: -15.8267, longitude: -47.9218
+            endereco: "CLS 405, Asa Sul, Brasília - DF", latitude: -15.8267, longitude: -47.9218
         ))
         let componentes = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
         #expect(componentes.host == "maps.apple.com")
         #expect(componentes.queryItems?.first { $0.name == "ll" }?.value == "-15.826700,-47.921800")
-        #expect(componentes.queryItems?.first { $0.name == "q" }?.value == "Bistrô Ipê, CLS 405, Asa Sul, Brasília - DF")
+        #expect(componentes.queryItems?.first { $0.name == "q" }?.value == "CLS 405, Asa Sul, Brasília - DF")
+    }
+
+    @Test("Da vaga vão para o mapa só o endereço e o ponto, sem o nome do estabelecimento")
+    func oQueVaiParaOMapa() async throws {
+        let api = ApiClienteEmMemoria()
+        let naLista = try #require(try await api.vagasAbertas().first)
+        let vaga = try await api.detalheDaVaga(id: naLista.id)
+        #expect(!vaga.estabelecimento.nome.isEmpty)
+
+        let url = try #require(DestinoDoMapaDaVaga.url(vaga))
+        let itens = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+        #expect(itens.map(\.name) == ["ll", "q"])
+        #expect(itens.last?.value == vaga.local)
+        #expect(!url.absoluteString.removingPercentEncoding!.contains(vaga.estabelecimento.nome))
     }
 }
