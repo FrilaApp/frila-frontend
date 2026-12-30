@@ -10,6 +10,9 @@ export const profissionalTurno = {
   casa: "Casa",
   quando: "Quando",
   onde: "Onde",
+  // Os mesmos textos do app do iPhone.
+  comoChegar: "Como chegar",
+  abrirNoMapa: "Abrir no mapa",
   valor: "Valor combinado",
   situacao: "Situação",
   aCaminho: "Estou a caminho",
