@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Frila API
-  version: 0.2.153
+  version: 0.2.163
   summary: Contrato entre o app do Frila, em iOS, Android e web, e o backend no Supabase.
   description: |
     Contrato escrito **antes** do backend (decisão B16, 21/09/2026), para que iOS, Android e web
@@ -65,7 +65,9 @@ info:
     | HTTP | `code` | Quando |
     |---|---|---|
     | 401 | `nao_autenticado`, `PGRST301` e afins | Token ausente, expirado, inválido ou de conta já encerrada/anonimizada (RF25) |
+    | 401 | `dispositivo_nao_verificado` | A sessão é de um aparelho que ainda não foi conferido. Recusado antes da função, por toda a API autenticada menos `estado_autenticacao`, e pelas Edge Functions que exigem aparelho conferido: nada é gravado. O app entra de novo, com o código do aparelho (0.2.161 documenta o que o servidor já faz) |
     | 403 | `sem_permissao` | Autenticado, mas sem papel para a ação (RF21); ou profissional sem turno verificado prévio na casa ao incluir na equipe (UC11). `details`: `conta_suspensa` quando a conta está suspensa e a ação exige conta ativa (RN13), ou `sem_turno_cumprido` (UC11) |
+    | 403 | `senha_pendente` | A conta precisa definir a senha antes de usar a API. Recusado antes da função, menos em `estado_autenticacao` e `minha_conta`: nada é gravado. O app leva à tela de definir a senha (0.2.161 documenta o que o servidor já faz) |
     | 404 | `nao_encontrado` | O recurso não existe ou não é visível para quem pede (inclui bloqueio, RF26, e vaga ocultada pela moderação da Equipe Frila, diretriz 1.2) |
     | 409 | `posicao_ja_preenchida` | Alguém chegou antes (RN19). **Funcionamento normal no modo urgência** |
     | 409 | `vaga_encerrada` | A vaga fechou, já começou ou foi cancelada por outro autor. Reenvio pelo mesmo contratante autor do cancelamento devolve 200 (0.2.35). Posição reaberta por atraso: a partir de `fim_em - 1 h` |
@@ -73,7 +75,7 @@ info:
     | 409 | `checkin_ja_confirmado` | Confirmação de um check-in geolocalizado, que já nasceu verificado. Desde a 0.2.68, também o código pedido ou lido num turno com a presença já verificada; desde a 0.2.69, a confirmação manual de turno verificado pelo código |
     | 409 | `codigo_bloqueado` | Check-in por código bloqueado no turno (0.2.68); `details`: `temporario` (3 tentativas erradas: espere o bloqueio) ou `encerrado` (2 bloqueios: o código fecha para o turno e vale a confirmação manual) |
     | 409 | `posicao_nao_cancelavel` | A posição não está confirmada: aberta não tem o que cancelar, cumprida não volta atrás, ou posição cancelada pela outra parte. Com `details: presenca_confirmada` (0.2.136), a presença já foi confirmada ou a saída já foi registrada; em `cancelar_vaga` (0.2.137), em qualquer turno da vaga. Passar do horário de início não basta: a posição confirmada continua cancelável (0.2.48). Reenvio pelo mesmo autor devolve 200 (0.2.35) |
-    | 409 | `candidatura_indisponivel` | A candidatura foi retirada, expirou ou já foi escolhida |
+    | 409 | `candidatura_indisponivel` | A candidatura foi retirada, expirou, já foi escolhida ou não pode mais ser escolhida |
     | 409 | `avaliacao_ja_registrada` | Já existe avaliação **deste lado** do turno, com outra resposta — de quem chama ou de outro membro do mesmo estabelecimento |
     | 409 | `conta_existente`, `documento_ja_cadastrado` | Cadastro repetido |
     | 409 | `documento_ja_em_uso` | O documento já está associado a outra conta do mesmo perfil; orienta procurar o suporte, sem revelar dados de outra conta |
@@ -107,7 +109,7 @@ info:
     | 422 | `horario_invalido` | Fim antes do início, ou turno no passado |
     | 422 | `inelegivel` | `details`: `turno_sobreposto` (RN21), `perfil_suspenso` (RN13) ou `funcao_incompativel` (RN05) |
     | 422 | `avaliacao_indisponivel` | `details`: `antes_do_fim` ou `sem_presenca_verificada` (RN07) |
-    | 422 | `fora_da_janela` | Check-in ou check-out fora da janela que a regra permite para o turno (RN22); desde a 0.2.80 (check-in) e a 0.2.83 (check-out), inclui toques que chegam ao servidor depois do limite (fim previsto para check-in, fim previsto + 60 min para check-out). `details: antes_do_inicio` no check-out feito antes do início do turno (0.2.130). Desde a 0.2.139, também a contestação de uma decisão depois do prazo (`details: contestacao`) |
+    | 422 | `fora_da_janela` | Check-in ou check-out fora da janela que a regra permite para o turno (RN22); desde a 0.2.80 (check-in) e a 0.2.83 (check-out), inclui toques que chegam ao servidor depois do limite (fim previsto para check-in, fim previsto + 60 min para check-out); o reenvio do registro já gravado não entra nessa recusa (0.2.160). `details: antes_do_inicio` no check-out feito antes do início do turno (0.2.130). Desde a 0.2.139, também a contestação de uma decisão depois do prazo (`details: contestacao`) |
     | 422 | `fora_do_raio` | Leitura do código de check-in com distância superior ao raio de validação (50 m provisório). Não conta como tentativa errada (0.2.76) |
     | 422 | `sem_localizacao` | Leitura do código de check-in sem posição do aparelho (`distancia_m` nulo). Não conta como tentativa errada; orienta confirmação manual (0.2.76) |
     | 422 | `codigo_invalido` | Código de check-in recusado (0.2.68): errado, vencido ou de outro turno lido dentro do raio de validação (0.2.76). Um código só, sem `details`. Conta como tentativa errada |
@@ -127,6 +129,66 @@ info:
     | 503 | `indisponivel` | Dependência indisponível; inclui pepper HMAC ausente e falha transitória do GoTrue no login |
 
     ## Estado
+
+    **Versão 0.2.163, de 30/12/2026.** Um campo novo nas respostas, opcional e nulo. Nenhuma função e nenhum código de
+    erro novo, e o app que não conhece o campo não precisa mudar.
+    - **`checkin_confirmado_por`** em `Turno` e `PosicaoNoPainel`: quem confirmou a presença. `estabelecimento`: a casa,
+      à mão ou pelo código. `equipe_frila`: uma pessoa da Equipe Frila, com a casa sem ninguém na equipe. A tela diz
+      "confirmada pela equipe do Frila" e nunca atribui essa confirmação à casa. Nulo quando não houve confirmação.
+
+    **Versão 0.2.162, de 30/12/2026.** Nenhuma função, nenhum campo e nenhum código de erro novo, e nenhuma resposta
+    muda de formato.
+    - **Distância dispensada:** o servidor pode dispensar a distância em `fazer_checkin`, `gerar_codigo_checkin`,
+      `validar_codigo_checkin` e `fazer_checkout`. Quando dispensa, o `distancia_m` enviado, inclusive nulo, não é
+      gravado nem devolvido, a localização sozinha não verifica a presença, e o código pede uma chegada recente
+      (`409 checkin_pendente` sem ela).
+
+    **Versão 0.2.161, de 30/12/2026.** Só o catálogo de erros: nenhuma função, nenhum campo, nenhum comportamento novo,
+    e nenhum app precisa mudar.
+    - **`401 dispositivo_nao_verificado` e `403 senha_pendente`** entram na tabela de erros. O servidor já os devolvia,
+      antes de qualquer função, e o catálogo não os listava. Um cliente que só trata como recusa certa o que está na
+      tabela passa a reconhecê-los.
+
+    **Versão 0.2.160, de 28/12/2026.** Nenhuma função, nenhum campo e nenhum código de erro novo, e nenhum app precisa mudar.
+    - **Reenvio da chegada e da saída depois do limite:** `fazer_checkin` e `fazer_checkout` respondem `200` com o registro já
+      gravado quando recebem de novo o mesmo turno e o mesmo `registrado_em`, em posição não cancelada, mesmo depois do limite, sem
+      gravar nada. Substitui o item "Repetição" da 0.2.83. A primeira chegada e a primeira saída tardias seguem recusadas com
+      `422 fora_da_janela`.
+
+    **Versão 0.2.159, de 28/12/2026.** Um recurso novo e opcional; nenhum app antigo precisa mudar, e nenhuma função, nenhum
+    parâmetro e nenhum código de erro novo.
+    - **`RecursosDoApp.cancelar_convite`:** desligado por padrão e, desligado, o campo não vem. Ligado, o app mostra à
+      administração da casa a lista de convites pendentes e o cancelar convite; desligado, a tela é a de antes. Sem versão
+      mínima por plataforma.
+
+    **Versão 0.2.158, de 27/12/2026.** Só acréscimo: nada do que existe muda de sentido, e nenhum app antigo precisa mudar.
+    - **`cancelar_convite_membro`:** quem administra a casa cancela um convite ainda pendente. O convite sai, com o e-mail de
+      quem foi convidado, e o código dele passa a responder `422 convite_invalido`, como o de um convite que venceu. Códigos
+      novos: `409 convite_ja_aceito` e `409 convite_expirado`.
+    - **`convites_do_estabelecimento`:** os convites pendentes da casa, para quem administra. Sem a lista, a tela só
+      conseguiria cancelar o convite que acabou de criar.
+    - **`MeusDados.ocorrencias[].desfecho`:** na suspensão que a equipe desfez, a frase "Suspensão desfeita em DD/MM/AAAA.".
+
+    **Versão 0.2.156, de 27/12/2026.** Aceite da regra do bloqueio na tela de bloquear. Um parâmetro opcional, um recurso novo e
+    uma coleção na exportação; nenhum app antigo precisa mudar, e nenhum código de erro novo.
+    - **`RecursosDoApp.aceite_do_bloqueio`:** desligado por padrão e, desligado, o campo não vem. Sem versão mínima por plataforma.
+    - **Turno confirmado e bloqueio:** a regra da 0.2.133 (o turno segue, com o código de chegada e a vaga acessíveis) passa a
+      valer só com `recursos.aceite_do_bloqueio` ligado. Desligado ou ausente, `gerar_codigo_checkin`, `validar_codigo_checkin`
+      e `detalhe_vaga` voltam a responder `404 nao_encontrado` por causa do bloqueio. O bloqueio não cancela o turno em nenhum
+      dos dois casos.
+    - **`bloquear`** ganha `regra_do_bloqueio`, opcional: a versão da frase que a tela mostrou (hoje `2026-12-27`). O bloqueio
+      nunca deixa de acontecer por causa dela.
+    - **`MeusDados.aceites_do_bloqueio`:** as versões aceitas e a hora de cada uma.
+
+    **Versão 0.2.155, de 27/12/2026.** Nenhum campo ou código novo, e nenhum app antigo precisa mudar.
+    - **`candidatos_da_vaga`** e **`candidatos_pendentes`** (em `painel_estabelecimento`): a candidatura que não pode mais ser
+      escolhida não aparece nem conta, e continua pendente. Turno no mesmo horário não tira da lista: a escolha responde
+      `422 inelegivel` com `turno_sobreposto`.
+    - **`escolher_candidato`:** `409 candidatura_indisponivel` também quando a candidatura não pode mais ser escolhida.
+
+    **Versão 0.2.154, de 26/12/2026.** Nenhum campo ou código novo, e nenhum app antigo precisa mudar.
+    - **`definir_preferencia_chamadas`:** na hora de gravar, uma pausa guardada cujo dia já passou vale como sem pausa, e "até
+      hoje" vale pelo dia de Brasília (America/Sao_Paulo). `pausado_ate: null` continua tirando a pausa, e o campo omitido a mantém.
 
     **Versão 0.2.153, de 26/12/2026.** Nenhum campo ou código novo, e nenhum app antigo precisa mudar.
     - **`registrar_dispositivo`:** só registra com a sessão do token ainda aberta. Sessão encerrada ou token sem sessão respondem
@@ -243,7 +305,7 @@ info:
     existe: `422 campo_invalido`, `details: nome`.
     `vagas_abertas` passa a recusar `deslocamento` acima de 10.000, com o erro do deslocamento negativo.
 
-    **Versão 0.2.133, de 24/12/2026.** O bloqueio não mexe no turno já confirmado; vale dali em diante. Nenhum campo e
+    **Versão 0.2.133, de 24/12/2026** (desde a 0.2.156, vale com `recursos.aceite_do_bloqueio` ligado)**.** O bloqueio não mexe no turno já confirmado; vale dali em diante. Nenhum campo e
     nenhum código de erro novos: três operações deixam de responder `404 nao_encontrado` por causa do bloqueio.
     - **`gerar_codigo_checkin` e `validar_codigo_checkin`:** funcionam no turno confirmado, com bloqueio de qualquer
       lado. Chegada, saída, confirmação à mão, avaliação e cancelamento já funcionavam.
@@ -4108,6 +4170,122 @@ paths:
         '422':
           $ref: '#/components/responses/RegraRecusou'
 
+  /rpc/convites_do_estabelecimento:
+    get:
+      tags: [Estabelecimento]
+      operationId: convitesDoEstabelecimento
+      summary: Convites pendentes da casa, para o administrador
+      description: |
+        0.2.158. Os convites que ainda podem ser aceitos: nem usados, nem vencidos, nem cancelados, do mais novo para o mais
+        antigo. **Sem o token**: ele só sai na resposta de `convidar_membro`, e o banco não o guarda.
+
+        Recusas: `401 nao_autenticado` sem sessão; `422 perfil_incompativel` em conta de profissional; `403 sem_permissao`
+        para quem não administra a casa, e também quando a casa não existe.
+      x-requisitos: [RF21, US24]
+      parameters:
+        - name: estabelecimento_id
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Convites pendentes, ou lista vazia.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [convite_id, email, papel, criado_em, expira_em]
+                  properties:
+                    convite_id:
+                      $ref: '#/components/schemas/Uuid'
+                    email:
+                      type: string
+                      format: email
+                    papel:
+                      $ref: '#/components/schemas/PapelMembro'
+                    criado_em:
+                      $ref: '#/components/schemas/Instante'
+                    expira_em:
+                      $ref: '#/components/schemas/Instante'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/SemPermissao'
+        '422':
+          $ref: '#/components/responses/RegraRecusou'
+
+  /rpc/cancelar_convite_membro:
+    post:
+      tags: [Estabelecimento]
+      operationId: cancelarConviteMembro
+      summary: Cancelar um convite pendente
+      description: |
+        0.2.158. Só quem pode convidar cancela: o administrador da casa. O convite é apagado, com o e-mail de quem foi
+        convidado, e quem tiver o código recebe `422 convite_invalido` ao tentar aceitar.
+
+        Recusas, nesta ordem: `401 nao_autenticado`; `422 perfil_incompativel` em conta de profissional; `404 nao_encontrado`
+        para convite que não existe (inclusive o já cancelado) ou de casa de que o chamador não faz parte; `403 sem_permissao`
+        para membro da casa que não a administra; `409 convite_ja_aceito`; `409 convite_expirado`.
+
+        **Repetir o cancelamento responde `404`.** Depois de uma resposta perdida, a tela relê a lista.
+      x-requisitos: [RF21, US24]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [convite_id]
+              properties:
+                convite_id:
+                  $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Convite cancelado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [convite_id, cancelado]
+                properties:
+                  convite_id:
+                    $ref: '#/components/schemas/Uuid'
+                  cancelado:
+                    type: boolean
+                    enum: [true]
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/SemPermissao'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+        '409':
+          description: |
+            `convite_ja_aceito`: a pessoa já entrou na equipe (para tirá-la, `remover_membro`). `convite_expirado`: o prazo de
+            7 dias passou e o convite já não vale.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
+              examples:
+                convite_ja_aceito:
+                  value:
+                    code: convite_ja_aceito
+                    message: convite_ja_aceito
+                    details: null
+                    hint: null
+                convite_expirado:
+                  value:
+                    code: convite_expirado
+                    message: convite_expirado
+                    details: null
+                    hint: null
+        '422':
+          $ref: '#/components/responses/RegraRecusou'
+
   /rpc/membros_do_estabelecimento:
     get:
       tags: [Estabelecimento]
@@ -5045,9 +5223,10 @@ paths:
         ocupa posição ou tem candidatura na vaga ocultada recebe `200` com `oculta: true`, o mesmo
         que já vê em `minhas_candidaturas` ou `meus_turnos`.
 
-        **Turno confirmado e bloqueio (0.2.133):** o bloqueio não esconde a vaga do profissional que já
-        tem o turno confirmado nela: ele a abre como antes, até 60 minutos depois do fim (o limite de
-        `fazer_checkout`) ou até o turno ser cancelado.
+        **Turno confirmado e bloqueio (0.2.133):** com `recursos.aceite_do_bloqueio` ligado (0.2.156), o bloqueio não esconde a
+        vaga do profissional que já tem o turno confirmado nela: ele a abre como antes, até 60 minutos depois do fim (o limite de
+        `fazer_checkout`) ou até o turno ser cancelado. Desligado ou ausente, o bloqueio vale também para essa vaga:
+        `404 nao_encontrado`.
 
         **Depois do início**, o detalhe continua respondendo `200`, com o `estado` real (o início
         não muda o estado da vaga: a `publicada` segue `publicada` até o fim). `posicoes_abertas` conta só as posições reabertas por atraso
@@ -5323,6 +5502,9 @@ paths:
         É do contratante: conta de profissional recebe `422 perfil_incompativel` (RN25). `vaga_id`
         nulo responde `422 campo_obrigatorio`, com `details: vaga_id` (declarados na 0.2.32).
         Candidatos com bloqueio mútuo com o estabelecimento não aparecem na listagem (RF26, RN10, frila-backend#184).
+
+        A candidatura que não pode mais ser escolhida não aparece nem conta em `candidatos_pendentes` (`painel_estabelecimento`), e
+        continua pendente. Turno no mesmo horário não tira da lista: a escolha responde `422 inelegivel` com `turno_sobreposto`.
       x-requisitos: [RF09, RF16, RF26, RN08, RN10, RN25, UC04]
       parameters:
         - name: vaga_id
@@ -5357,7 +5539,7 @@ paths:
         Confirma o candidato numa posição aberta da vaga, com a mesma escrita condicional do modo
         urgência (RN19). Respostas: `200` com o turno (`contato` vem `null`, 0.2.122); `409
         posicao_ja_preenchida` se todas as posições já foram ocupadas; `409 candidatura_indisponivel`
-        se o candidato retirou ou a candidatura expirou; `422 inelegivel` com `turno_sobreposto` se ele
+        se o candidato retirou, a candidatura expirou ou ela não pode mais ser escolhida; `422 inelegivel` com `turno_sobreposto` se ele
         foi confirmado em outro turno que se cruza com este (RN21); `422 vaga_oculta` se a vaga foi
         ocultada pela moderação da Equipe Frila — a candidatura segue pendente, e a escolha volta a
         valer se a Equipe reexibir a vaga (0.2.23).
@@ -6067,6 +6249,9 @@ paths:
         `422 campo_obrigatorio` (`nenhum_campo`); data no passado, `422 campo_invalido`
         (`pausado_ate`). Conta de contratante, `422 perfil_incompativel` (RN25).
 
+        0.2.154. Na hora de gravar, uma pausa guardada cujo dia já passou vale como sem pausa, e "até hoje" vale pelo dia de Brasília
+        (America/Sao_Paulo).
+
         **"Aceito chamadas diretas" (0.2.88, CD-P10 a CD-P12, RN40):** `aceita_chamadas: true` põe o
         profissional na busca e o deixa receber chamadas de qualquer contratante; o padrão é `false`.
         Ligar exige `versao_texto_busca`, a versão do texto da tela (0.2.102: `busca-1` é "Aceito
@@ -6314,7 +6499,11 @@ paths:
         início até o fim previsto do turno) é recusado com `422 fora_da_janela` (RN22). Além da conferência
         da janela pelo instante informado pelo aparelho (`registrado_em`), o servidor recusa com `422 fora_da_janela`
         qualquer toque que ele receber após o término previsto do turno (`fim_em`), sem tolerância
-        (tolerância zero, 0.2.80), inclusive toques guardados offline e sincronizados após o fim. A conta de
+        (tolerância zero, 0.2.80), inclusive toques guardados offline e sincronizados após o fim. A exceção é
+        o reenvio da chegada já gravada (o mesmo turno e o mesmo `registrado_em`), em posição não cancelada: responde `200` com o
+        registro, sem gravar nada. Já com a chegada verificada, ou gravada quando o check-in por código não vale para o
+        estabelecimento, qualquer reenvio responde `200` com o registro, com qualquer `registrado_em`, mesmo depois do limite ou em
+        posição cancelada, sem gravar nada. A conta de
         demonstração/revisão da App Store (`usuario.demonstracao`) atravessa a janela de turno sem recusa
         de `fora_da_janela` para permitir inspeção assíncrona da diretriz 2.1, mas mantém a trava de
         `registro_no_futuro`.
@@ -6430,8 +6619,8 @@ paths:
         desligada (global, 0.2.78): `403 sem_permissao` (`recurso_desligado`), sem tocar em
         dado. Conta excluída (token de conta já anonimizada, RF25): `401 nao_autenticado`. Conta
         suspensa: `403 sem_permissao` (`conta_suspensa`). Turno que não existe:
-        `404 nao_encontrado`. O bloqueio entre as partes não impede o código do turno já confirmado
-        (0.2.133). Sem check-in, com chegada a mais de 50 m (raio
+        `404 nao_encontrado`. Com `recursos.aceite_do_bloqueio` ligado (0.2.156), o bloqueio entre as partes não impede o código
+        do turno já confirmado (0.2.133); desligado ou ausente, o bloqueio responde `404 nao_encontrado`. Sem check-in, com chegada a mais de 50 m (raio
         provisório de proximidade) ou toque recebido há mais de 900 s (15 minutos provisórios) pelo
         relógio do servidor: `409 checkin_pendente`. Presença já verificada: `409 checkin_ja_confirmado`. Caminho do código encerrado no turno
         (2 bloqueios): `409 codigo_bloqueado` (`encerrado`), e vale a confirmação manual. Fora da
@@ -6479,7 +6668,8 @@ paths:
         - Bloqueio vigente vence antes da distância: se o código já estiver bloqueado por tentativas erradas
           anteriores (3 erros = bloqueio temporário de 5 min; 6 erros = encerramento definitivo), responde
           `409 codigo_bloqueado` imediatamente, antes de conferir a posição ou comparar o código.
-        - A localização é conferida ANTES de comparar o código digitado (0.2.76):
+        - A localização é conferida ANTES de comparar o código digitado (0.2.76), salvo quando o servidor
+          dispensa a distância (0.2.162, em **Estado**):
           - Leitura sem posição (`distancia_m` nulo): recusa com `422 sem_localizacao`. Não olha o código,
             não avança o contador de erros e não bloqueia. O aplicativo orienta o profissional a solicitar a
             confirmação manual de presença pela casa.
@@ -6511,8 +6701,9 @@ paths:
         `409 checkin_ja_confirmado`, como toda leitura que chega com a presença já verificada por
         qualquer caminho; o app trata como presença verificada e relê o turno. Sem check-in:
         `409 checkin_pendente`. Fora da janela do check-in: `422 fora_da_janela`. Turno que não
-        existe ou que não é de quem chama: `404 nao_encontrado`. O bloqueio entre as partes não impede
-        a leitura no turno já confirmado (0.2.133). Chave desligada (global, 0.2.78): `403 sem_permissao` (`recurso_desligado`), sem
+        existe ou que não é de quem chama: `404 nao_encontrado`. Com `recursos.aceite_do_bloqueio` ligado (0.2.156),
+        o bloqueio entre as partes não impede a leitura no turno já confirmado (0.2.133); desligado ou ausente, o bloqueio responde
+        `404 nao_encontrado`. Chave desligada (global, 0.2.78): `403 sem_permissao` (`recurso_desligado`), sem
         tocar em dado nem no contador. Conta excluída (token de conta já anonimizada, RF25):
         `401 nao_autenticado`. Conta suspensa: `403 sem_permissao` (`conta_suspensa`). Conta de
         contratante: `422 perfil_incompativel` (RN25). `codigo` fora do formato de 6 dígitos é
@@ -6586,8 +6777,9 @@ paths:
         desfaz, então a tela só mostra "Encerrar o turno" depois do início, e pede confirmação no toque. Além da conferência da janela pelo instante informado pelo
         aparelho (`registrado_em`), o servidor recusa com `422 fora_da_janela` qualquer check-out que ele
         **receber** após `fim_em + 60 min`, sem tolerância (tolerância zero, 0.2.83; mesmo desenho da 0.2.80 no
-        check-in), inclusive toques guardados offline e sincronizados após o limite. Reenvios após o limite em
-        turno já com check-out também são recusados com `422 fora_da_janela`, mantendo o check-out anterior intacto.
+        check-in), inclusive toques guardados offline e sincronizados após o limite. O reenvio do check-out já gravado
+        (o mesmo turno e o mesmo `registrado_em`), em posição não cancelada, responde `200` com o registro mesmo depois do limite,
+        sem gravar nada. Com outro `registrado_em` depois do limite, `422 fora_da_janela`.
         Para a tela, "Fazer check-out" só faz sentido até `fim_em + 60 min`; depois disso o servidor recusa. A conta
         de demonstração/revisão da App Store (`usuario.demonstracao`) é isenta da janela de turno (atravessa sem
         recusa de `fora_da_janela`), mantendo a trava de `registro_no_futuro`.
@@ -7247,9 +7439,17 @@ paths:
         voltam a se cruzar em notificação, lista ou candidatura. Quando uma delas é membro de
         estabelecimento, vale para as vagas do estabelecimento inteiro. Idempotente.
 
-        **Turno já confirmado (0.2.133):** o bloqueio não o cancela nem o altera. Ele segue até o fim, com
-        o código de chegada e a avaliação, e quem não o quer mais cancela por `/rpc/cancelar_posicao`, com
-        as regras de sempre. O perfil da outra parte continua escondido.
+        **Turno já confirmado:** o bloqueio não o cancela, e o perfil da outra parte continua escondido. **Com
+        `recursos.aceite_do_bloqueio` ligado** (0.2.156), o turno segue até o fim, com o código de chegada e a avaliação, e quem
+        não o quer mais cancela por `/rpc/cancelar_posicao`, com as regras de sempre (0.2.133). **Desligado ou ausente,** vale o
+        comportamento anterior à 0.2.133: por causa do bloqueio, `gerar_codigo_checkin`, `validar_codigo_checkin` e
+        `detalhe_vaga` respondem `404 nao_encontrado`; chegada, saída, confirmação à mão, avaliação e cancelamento continuam.
+
+        **Aceite da regra (0.2.156):** com `recursos.aceite_do_bloqueio` ligado, a tela mostra a frase da regra acima do botão e
+        manda `regra_do_bloqueio`. O servidor guarda conta, versão e hora, à parte do aceite dos Termos (não muda
+        `termos_versao`); vale a primeira vez de cada versão. Versão desconhecida é ignorada, e falha no registro não impede o
+        bloqueio. Sem a frase na tela, o app não manda o campo. Só se a chamada com o campo responder `404` com o código
+        `PGRST202` (servidor sem o parâmetro), o app repete uma vez sem ele.
 
         Recusas: campo obrigatório ausente (`campo_obrigatorio`, com o nome do campo em `details`:
         `alvo_tipo` ou `alvo_id`, RF26); valor recusado pela regra (`campo_invalido`, com o campo em
@@ -7268,6 +7468,10 @@ paths:
                 alvo_id:
                   description: O `id` do `PerfilPublico` da outra parte, como ele chegou ao app.
                   $ref: '#/components/schemas/Uuid'
+                regra_do_bloqueio:
+                  description: 0.2.156. Versão da frase da regra que a tela mostrou. Ausente quando a tela não a mostrou.
+                  type: string
+                  examples: ['2026-12-27']
       responses:
         '200':
           description: Bloqueio em vigor.
@@ -11143,6 +11347,19 @@ components:
             0.2.65 (chave e versão mínima por plataforma) e só vem `true` com o esconder na hora ligado no servidor. Ausente
             vale `false`.
           type: boolean
+        aceite_do_bloqueio:
+          description: |
+            0.2.156. A tela de bloquear mostra a frase da regra e `bloquear` leva `regra_do_bloqueio`. Ligado, o turno já
+            confirmado segue depois do bloqueio, com o código de chegada e a vaga acessíveis (0.2.133); desligado ou ausente, vale
+            o comportamento anterior à 0.2.133 (ver `bloquear`). Segue só a chave do servidor, sem versão mínima. **Só vem quando
+            está ligado.** Ausente vale `false`.
+          type: boolean
+        cancelar_convite:
+          description: |
+            0.2.159. Ligado, o app mostra à administração da casa a lista de convites pendentes
+            (`convites_do_estabelecimento`) e o cancelar convite (`cancelar_convite_membro`); desligado, a tela é a de antes.
+            Segue só a chave do servidor, sem versão mínima. **Só vem quando está ligado.** Ausente vale `false`.
+          type: boolean
     TipoMidia:
       type: string
       description: |
@@ -12355,7 +12572,8 @@ components:
       description: |
         Corpo das ações de presença (`fazer_checkout` e base de `fazer_checkin`). Desde a 0.2.83,
         check-out recebido pelo servidor após `fim_em + 60 min` é recusado com `422 fora_da_janela`
-        mesmo que `registrado_em` esteja dentro da janela permitida.
+        mesmo que `registrado_em` esteja dentro da janela permitida. A exceção é o reenvio da saída já gravada (0.2.160, ver
+        `fazer_checkout`).
       properties:
         turno_id:
           $ref: '#/components/schemas/Uuid'
@@ -12372,7 +12590,8 @@ components:
         0.2.68. O corpo de `fazer_checkin`: `RegistroDePresenca` mais os `sinais` opcionais. O
         check-out continua com `RegistroDePresenca` e não aceita `sinais`. Desde a 0.2.80, toques
         recebidos pelo servidor após o fim previsto do turno são recusados com `422 fora_da_janela`
-        mesmo que `registrado_em` esteja dentro da janela.
+        mesmo que `registrado_em` esteja dentro da janela. A exceção é o reenvio da chegada já gravada (0.2.160, ver
+        `fazer_checkin`).
       allOf:
         - $ref: '#/components/schemas/RegistroDePresenca'
         - type: object
@@ -12517,6 +12736,15 @@ components:
         checkin_confirmado_em:
           oneOf:
             - $ref: '#/components/schemas/Instante'
+            - type: 'null'
+        checkin_confirmado_por:
+          description: |
+            Quem confirmou a presença (0.2.163): `estabelecimento`, ou `equipe_frila` quando foi uma pessoa da Equipe
+            Frila, com a casa sem ninguém na equipe. A tela nunca atribui à casa a confirmação da equipe. Nulo sem
+            confirmação.
+          oneOf:
+            - type: string
+              enum: [estabelecimento, equipe_frila]
             - type: 'null'
         checkout_em:
           oneOf:
@@ -12756,6 +12984,13 @@ components:
             hora em que o código foi validado. Opcional.
           oneOf:
             - $ref: '#/components/schemas/Instante'
+            - type: 'null'
+        checkin_confirmado_por:
+          description: |
+            O mesmo `Turno.checkin_confirmado_por` (0.2.163).
+          oneOf:
+            - type: string
+              enum: [estabelecimento, equipe_frila]
             - type: 'null'
         cancelamento:
           description: |
@@ -13036,7 +13271,7 @@ components:
       type: object
       required: [gerado_em, conta, turnos, avaliacoes_dadas, avaliacoes_recebidas, dispositivos,
                  candidaturas, ocorrencias, bloqueios, notificacoes, despachos, equipe_confianca,
-                 pedido_de_exclusao]
+                 pedido_de_exclusao, aceites_do_bloqueio]
       description: |
         Portabilidade da LGPD: o que o titular forneceu e o que o sistema registrou sobre ele.
 
@@ -13144,6 +13379,12 @@ components:
                 oneOf:
                   - $ref: '#/components/schemas/Instante'
                   - type: 'null'
+              desfecho:
+                type: string
+                description: |
+                  0.2.158. Só na `suspensao` com `papel: alvo` que a equipe desfez: a frase "Suspensão desfeita em
+                  DD/MM/AAAA.", com o dia no fuso de Brasília. Ausente enquanto a suspensão vale.
+                example: Suspensão desfeita em 27/12/2026.
               respondida_em:
                 $ref: '#/components/schemas/Instante'
                 description: |
@@ -13529,6 +13770,18 @@ components:
               ocorrido_em:
                 $ref: '#/components/schemas/Instante'
               criado_em:
+                $ref: '#/components/schemas/Instante'
+        aceites_do_bloqueio:
+          description: |
+            0.2.156. As versões da regra do bloqueio que o titular aceitou na tela de bloquear. Sem aceite, `[]`.
+          type: array
+          items:
+            type: object
+            required: [versao, aceito_em]
+            properties:
+              versao:
+                type: string
+              aceito_em:
                 $ref: '#/components/schemas/Instante'
 
     Dispositivo:
