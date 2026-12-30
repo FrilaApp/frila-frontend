@@ -190,7 +190,7 @@ private struct PreviaMapaReal: View {
         opcoes.preferredConfiguration = configuracao
 
         do {
-            let snapshot = try await MKMapSnapshotter(options: opcoes).start()
+            let snapshot = try await ConsultaAoServicoDeMapas.previa(opcoes)
             guard !Task.isCancelled else { return }
             CacheDaPreviaDoMapa.guardar(
                 PreviaGerada(imagem: snapshot.image, ponto: snapshot.point(for: ponto)),
