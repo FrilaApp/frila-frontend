@@ -49,7 +49,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   };
 }
 
-type Falha = ProblemaDoHorario | "incompleto" | "mudou" | "confirmar_vazio" | "impedido" | "campo" | "indisponivel";
+type Falha = ProblemaDoHorario | "pendente" | "incompleto" | "mudou" | "confirmar_vazio" | "impedido" | "campo" | "indisponivel";
 
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
@@ -61,19 +61,21 @@ export async function action({ context, request }: Route.ActionArgs) {
   const jaMostrado = formulario.get("conflito") === "sim" ? formulario.getAll("atual").map(String) : undefined;
   let janelas = pedido?.janelas ?? formulario.getAll("janelas").map(String);
   const lido = pedido?.lido ?? String(formulario.get("lido") ?? "");
-  const fica = (falha: Falha | null, mais: { lido?: string; atual?: string[] } = {}) => envio.comDuvida({ falha, janelas, lido, atual: jaMostrado, novo, ...mais });
+  const fica = (falha: Falha | null, mais: { lido?: string; atual?: string[]; novo?: typeof novo; adicionou?: true } = {}) => envio.comDuvida({ falha, janelas, lido, atual: jaMostrado, novo, ...mais });
   if (!pedido) return fica("incompleto");
   if (pedido.tirar !== null) {
     janelas = janelas.filter((_janela, indice) => indice !== pedido.tirar);
     return fica(null);
   }
-  // O horário marcado entra no "Adicionar" e também no "Salvar", como no cadastro.
-  if (!pedido.salvar || novo.dias.length > 0) {
+  if (!pedido.salvar) {
     const comNovo = adicionarHorario({ janelas: [], novo_horario: novo } as unknown as Valores);
     if (!comNovo.ok) return fica(comNovo.problema);
     janelas = [...janelas, ...comNovo.janelas.filter((janela) => !janelas.includes(janela))];
-    if (!pedido.salvar) return fica(null);
+    // Só o que entrou na lista é desmarcado.
+    return fica(null, { novo: { ...novo, dias: [] }, adicionou: true });
   }
+  // Salvar não leva o que está marcado sem estar na lista, nem o deixa para trás calado.
+  if (novo.dias.length > 0) return fica("pendente");
   const enviadas = janelas.map(janelaDe);
   if (enviadas.includes(null)) return fica("campo");
 
@@ -100,6 +102,7 @@ const classeDaCaixa = "flex min-h-11 items-center gap-3";
 
 const AVISO_DO_ESTADO = { sem_perfil: t.semPerfil, perfil_incompativel: tv.perfilIncompativel, conta_suspensa: tv.contaSuspensa, indisponivel: falhaAoLer.perfil } as const;
 const FRASE: Record<Falha, string> = {
+  pendente: th.pendente,
   sem_dia: profissionalCadastro.erros.horarioSemDia,
   invalido: profissionalCadastro.erros.horarioInvalido,
   igual: profissionalCadastro.erros.horarioIgual,
@@ -137,11 +140,16 @@ function Formulario({ loaderData, actionData }: { loaderData: Lido; actionData: 
   const salvando = useNavigation().state !== "idle";
   // A grade e a marca são as de quando o formulário foi montado, ou as que a resposta trouxe.
   const [montado] = useState(loaderData);
-  const janelas = actionData?.janelas ?? montado.janelas;
-  const lido = actionData?.lido ?? montado.lido;
-  const atual = actionData?.atual;
+  // Depois de um envio que chegou pela metade, vale o que está salvo, e não a lista que veio nele.
+  const incompleto = actionData?.falha === "incompleto";
+  const janelas = incompleto ? loaderData.janelas : (actionData?.janelas ?? montado.janelas);
+  const lido = incompleto ? loaderData.lido : (actionData?.lido ?? montado.lido);
+  const atual = incompleto ? undefined : actionData?.atual;
   const novo = actionData?.novo;
   const certa = semDuvida(actionData);
+  // Os dias marcados só se limpam quando o horário entra na lista; remover não mexe neles.
+  const [limpeza, setLimpeza] = useState({ resposta: actionData, vez: 0 });
+  if (limpeza.resposta !== actionData) setLimpeza({ resposta: actionData, vez: limpeza.vez + (actionData?.adicionou ? 1 : 0) });
   return (
     <Form method="post" action="/perfil/horarios" className="flex flex-col gap-4">
       {/* A tecla Enter aciona o primeiro botão: este, fora da vista e do teclado, a faz adicionar, e não remover. */}
@@ -175,14 +183,13 @@ function Formulario({ loaderData, actionData }: { loaderData: Lido; actionData: 
           ))}
         </ul>
       </section>
-      {/* A chave limpa os dias marcados depois que o horário entra na lista. */}
-      <fieldset key={janelas.length} className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
+      <fieldset key={limpeza.vez} className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
         <legend className="px-1 font-semibold">{h.novo}</legend>
         <fieldset className="flex flex-col">
           <legend className="font-semibold">{h.dias}</legend>
           {h.nomesDosDias.map((nome, dia) => (
             <label key={nome} className={classeDaCaixa}>
-              <input type="checkbox" name="dias" value={dia} defaultChecked={certa?.falha ? novo?.dias.includes(String(dia)) : false} className="size-5 shrink-0" />
+              <input type="checkbox" name="dias" value={dia} defaultChecked={novo?.dias.includes(String(dia))} className="size-5 shrink-0" />
               {nome}
             </label>
           ))}

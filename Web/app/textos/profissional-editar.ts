@@ -35,6 +35,7 @@ export const profissionalEditar = {
     tituloDaAba: "Seus horários · Frila",
     link: "Mudar os horários",
     salvos: "Horários salvos.",
+    pendente: "Há um horário marcado que ainda não está na lista. Toque em \"Adicionar horário\" ou desmarque os dias antes de salvar.",
     vazia: "Sem horário marcado, o aviso de vaga nova não chega. Para salvar assim, marque a confirmação.",
     semHorario: "Salvar sem nenhum horário",
     impedido: "Um dos seus horários está num formato que a web ainda não conhece. Para não apagar, a web não salva os horários agora: mude pelo app do iPhone.",

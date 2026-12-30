@@ -2,16 +2,17 @@
  * Mudar horários e ponto de um perfil que já existe: cada tela grava só o campo dela, o que não foi mexido volta igual, e
  * o que mudou em outro aparelho pede escolha. Dados sintéticos.
  */
-import { createElement } from "react";
+import { act, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createMemoryRouter, RouterProvider } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createMemoryRouter, RouterProvider, useActionData, useLoaderData } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Horarios, { action as salvarHorarios, loader as lerHorarios } from "../app/rotas/profissional/horarios";
 import Ponto, { action as salvarPonto, loader as lerPonto } from "../app/rotas/profissional/ponto";
 import { centroDaRegiao } from "../app/servidor/profissional/cadastro-centros";
 import { profissionalEditar as textos } from "../app/textos/profissional-editar";
 import { argumentos, ok, recusa, semResposta } from "./contratante-apoio";
+import { criarJanela } from "./dom-minimo";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
@@ -69,9 +70,20 @@ describe("horários", () => {
     expect(enviados()).toEqual([]);
   });
 
-  it("o horário marcado e não adicionado entra ao salvar", async () => {
-    await salvar(await comoEsta([["dias", "0"], ["inicio", "09:00"], ["fim", "10:00"]]));
-    expect(enviados()).toEqual([["/rpc/atualizar_perfil_profissional", { disponibilidades: [...grade, janela(0, "09:00", "10:00")] }]]);
+  it("salvar com um horário marcado e não adicionado: avisa, e não grava sem ele", async () => {
+    const resposta = await salvar(await comoEsta([["dias", "0"], ["inicio", "09:00"], ["fim", "10:00"]]));
+    expect(resposta).toMatchObject({ falha: "pendente", novo: { dias: ["0"], inicio: "09:00", fim: "10:00" } });
+    expect(desenhar(Horarios, await tela(), resposta)).toContain(textos.horarios.pendente.replaceAll('"', "&quot;"));
+    expect(enviados()).toEqual([]);
+  });
+
+  it("remover conserva o marcado e não adicionado; adicionar o limpa", async () => {
+    const marcado: Pares = [["dias", "0"], ["inicio", "09:00"], ["fim", "10:00"]];
+    const semUm = await salvar([...(await aberta()), ["remover", "0"], ...marcado]);
+    expect(semUm).toMatchObject({ novo: { dias: ["0"], inicio: "09:00", fim: "10:00" } });
+    expect(desenhar(Horarios, await tela(), semUm)).toMatch(/<input type="checkbox"[^>]*name="dias"[^>]*checked=""[^>]*value="0"|<input type="checkbox"[^>]*name="dias"[^>]*value="0"[^>]*checked=""/);
+    const comMais = await salvar([...(await aberta()), ["intencao", "adicionar"], ...marcado]);
+    expect(comMais).toMatchObject({ novo: { dias: [], inicio: "09:00", fim: "10:00" }, adicionou: true });
   });
 
   it("horário sem dia, igual ou inválido: diz qual, e nada vai", async () => {
@@ -115,7 +127,10 @@ describe("horários", () => {
     ["sem intenção", (envio) => envio.filter(([nome]) => nome !== "intencao")],
     ["com duas intenções", (envio) => [...envio, ["remover", "0"]]],
   ])("envio incompleto, %s: nada vai", async (_caso, estragar) => {
-    expect(await salvar(estragar(await comoEsta()))).toMatchObject({ falha: "incompleto" });
+    const resposta = await salvar(estragar(await comoEsta()));
+    expect(resposta).toMatchObject({ falha: "incompleto" });
+    // A tela volta com o salvo, e não com a lista que chegou.
+    expect(escondidos(desenhar(Horarios, await tela(), resposta)).filter(([nome]) => nome === "janelas").map(([, valor]) => valor)).toEqual(grade.map((j) => `${j.dia_semana}-${j.hora_inicio}-${j.hora_fim}`));
     expect(enviados()).toEqual([]);
   });
 
@@ -184,5 +199,107 @@ describe("ponto de partida", () => {
     expect(await salvar([["intencao", "salvar"], ["ponto_regiao", "1"]])).toMatchObject({ falha: "incompleto" });
     expect(await salvar(await trocar("99", lido))).toMatchObject({ falha: "foraDaLista" });
     expect(enviados()).toEqual([]);
+  });
+});
+
+type No = { todos: (nome: string) => No[]; getAttribute: (nome: string) => string | null; name?: string; value?: string; textContent: string };
+const nomeDe = (no: No) => no.name ?? no.getAttribute("name");
+
+/** A tela montada, com a ação de verdade: o que ela mostra é o que continua na página. */
+async function montar(Tela: unknown, loader: unknown, action: unknown, caminho: string) {
+  const { janela: navegador, documento, corpo } = criarJanela(`https://frilabr.com/app${caminho}`, () => {});
+  Object.assign(documento, { oninput: null });
+  vi.stubGlobal("window", navegador);
+  vi.stubGlobal("document", documento);
+  vi.stubGlobal("HTMLIFrameElement", navegador.HTMLIFrameElement);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const lida = await carregar<Record<string, unknown>>(loader, caminho);
+  function Montada() {
+    return createElement(Tela as never, { loaderData: useLoaderData(), actionData: useActionData() } as never);
+  }
+  const roteador = createMemoryRouter(
+    [
+      {
+        path: caminho,
+        element: createElement(Montada),
+        loader: () => lida,
+        action: async ({ request }) => enviar(action, caminho, [...(await request.formData())].map(([nome, valor]) => [nome, String(valor)] as [string, string])),
+      },
+    ],
+    { initialEntries: [caminho] },
+  );
+  const { createRoot } = await import("react-dom/client");
+  const raiz = createRoot(corpo as unknown as Element);
+  await act(async () => raiz.render(createElement(RouterProvider, { router: roteador })));
+  const pagina = corpo as unknown as No;
+  const campos = () => pagina.todos("INPUT");
+  return {
+    campo: (nome: string) => campos().find((campo) => nomeDe(campo) === nome) as No,
+    botoes: () => pagina.todos("BUTTON").map((botao) => botao.textContent),
+    /** Envia o que o formulário montado leva escondido, mais o que se pede. */
+    enviar: async (mais: Pares, semOs: string[] = []) => {
+      const envio = new FormData();
+      for (const campo of campos()) {
+        const nome = nomeDe(campo);
+        const tipo = (campo as unknown as { type?: string }).type ?? campo.getAttribute("type");
+        if (nome && tipo === "hidden" && !semOs.includes(nome)) envio.append(nome, campo.value || campo.getAttribute("value") || "");
+      }
+      for (const [nome, valor] of mais) envio.append(nome, valor);
+      await act(async () => void (await roteador.navigate(caminho, { formMethod: "post", formData: envio })));
+    },
+    escondidos: (nome: string) => campos().filter((campo) => nomeDe(campo) === nome).map((campo) => campo.value || campo.getAttribute("value") || ""),
+    fechar: async () => {
+      await act(async () => raiz.unmount());
+      roteador.dispose();
+    },
+  };
+}
+
+describe("com o formulário montado", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("horários: remover não monta de novo o que está marcado; adicionar monta", async () => {
+    const tela = await montar(Horarios, lerHorarios, salvarHorarios, "/perfil/horarios");
+    const antes = tela.campo("dias");
+    await tela.enviar([["remover", "0"], ["dias", "0"], ["inicio", "09:00"], ["fim", "10:00"]]);
+    expect(tela.escondidos("janelas")).toHaveLength(3);
+    expect(tela.campo("dias")).toBe(antes);
+    await tela.enviar([["intencao", "adicionar"], ["dias", "0"], ["inicio", "09:00"], ["fim", "10:00"]]);
+    expect(tela.escondidos("janelas")).toHaveLength(4);
+    expect(tela.campo("dias")).not.toBe(antes);
+    await tela.fechar();
+  });
+
+  it("horários: conflito, e a escolha grava", async () => {
+    const tela = await montar(Horarios, lerHorarios, salvarHorarios, "/perfil/horarios");
+    const lido = tela.escondidos("lido")[0];
+    perfil.disponibilidades = [janela(2, "10:00", "14:00")];
+    await tela.enviar([["intencao", "salvar"]]);
+    expect([tela.escondidos("atual"), tela.escondidos("lido")[0] === lido, tela.botoes().includes(textos.gravarMinha)]).toEqual([["2-10:00-14:00"], false, true]);
+    expect(enviados()).toEqual([]);
+    await tela.enviar([["intencao", "salvar"]]);
+    expect(enviados()).toEqual([["/rpc/atualizar_perfil_profissional", { disponibilidades: grade }]]);
+    await tela.fechar();
+  });
+
+  it("horários: envio incompleto volta com o salvo, e salvar de novo não tira janela", async () => {
+    const tela = await montar(Horarios, lerHorarios, salvarHorarios, "/perfil/horarios");
+    await tela.enviar([["remover", "0"]]);
+    await tela.enviar([["intencao", "salvar"]], ["quantas"]);
+    expect(tela.escondidos("janelas")).toHaveLength(4);
+    await tela.enviar([["intencao", "salvar"]]);
+    expect(enviados()).toEqual([["/rpc/atualizar_perfil_profissional", { disponibilidades: grade }]]);
+    await tela.fechar();
+  });
+
+  it("ponto: conflito, e a escolha grava", async () => {
+    const tela = await montar(Ponto, lerPonto, salvarPonto, "/perfil/ponto");
+    perfil.ponto_base = centroDaRegiao(1);
+    await tela.enviar([["ponto_regiao", "2"]]);
+    expect(tela.botoes()).toContain(textos.gravarMinha);
+    expect(enviados()).toEqual([]);
+    await tela.enviar([["ponto_regiao", "2"]]);
+    expect(enviados()).toEqual([["/rpc/atualizar_perfil_profissional", { ponto_base: centroDaRegiao(2) }]]);
+    await tela.fechar();
   });
 });
