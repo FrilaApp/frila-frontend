@@ -5,7 +5,7 @@ import { destinoDocumentoPendente } from "./pendencia-documento";
 import { abreSemConta, paginaForaDaSessao } from "./fora-da-sessao";
 import { apiDoUsuario, authDesteAmbiente } from "./deste-ambiente";
 import { BASE } from "./porteiro";
-import { lerClaimsDoToken, resolverSessao, respostaJaGravaSessao } from "./sessao";
+import { cookiesDeSaida, ehPedidoSeguro, lerClaimsDoToken, resolverSessao, respostaJaGravaSessao } from "./sessao";
 
 const PERMITIDOS_COM_SENHA_PENDENTE = new Set([
   `${BASE}/definir-senha`,
@@ -53,6 +53,16 @@ export const middlewareDeSessao: MiddlewareFunction<Response> = async ({ request
     if (destino) return redirecionarDocumento(destino);
   }
   const resposta = await next();
+  // A guarda do servidor recusou alguma chamada deste pedido: nada foi gravado, e é em outra tela que se resolve.
+  if (sessao && !livre && sessao.recusaDaGuarda === "senha_pendente" && !PERMITIDOS_COM_SENHA_PENDENTE.has(new URL(request.url).pathname)) {
+    return redirecionarDocumento("/definir-senha?origem=pendente");
+  }
+  if (sessao && !livre && sessao.recusaDaGuarda === "dispositivo_nao_verificado") {
+    // Entrar de novo é o que confere o aparelho, e com a sessão de antes a tela de entrar devolveria ao início.
+    const headers = new Headers({ Location: new URL(`${BASE}/entrar${request.method === "POST" ? "?sessao=envio" : ""}`, request.url).toString(), "Cache-Control": "no-store" });
+    for (const linha of cookiesDeSaida(ehPedidoSeguro(request))) headers.append("Set-Cookie", linha);
+    return new Response(null, { status: 302, headers });
+  }
   if (sessao && auth?.documentoLigado === true && request.method === "POST" &&
       /^\/app\/turnos\/[^/]+(?:\.data)?$/.test(new URL(request.url).pathname)) {
     // Reconsulta após mutação: checkout concluído encerra a exceção já nesta resposta.

@@ -226,7 +226,8 @@ export async function agirNaArea(context: Readonly<RouterContextProvider>, camin
     const pedido = await chamarArea(ambiente, acesso, "codigo");
     if (foraDaArea(pedido)) return null;
     if (pedido.tipo === "ok") return { passo: "digitar" };
-    if (pedido.tipo === "sem_resposta") return { erro: "sem_resposta" };
+    // No 503 do servidor o código já foi desfeito: o e-mail não saiu, e a pessoa pede outro. Só o silêncio é dúvida.
+    if (pedido.tipo === "sem_resposta") return { erro: pedido.indisponivel ? "nao_saiu" : "sem_resposta" };
     return { erro: pedido.status === 429 ? "limite" : "nao_saiu" };
   }
   if (intencao === "confirmar_codigo") {

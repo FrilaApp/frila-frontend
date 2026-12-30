@@ -120,8 +120,8 @@ const DO_CONTRATO = (() => {
   for (const [, codigo = ""] of contrato.matchAll(/^\s+code: ([A-Za-z0-9_]+)\s*$/gm)) if (!pares.has(codigo)) pares.set(codigo, 422);
   return [...pares].map(([codigo, status]): [string, number] => [codigo, status]);
 })();
-// O servidor devolve e o contrato da web não põe na tabela: os dos convites e da equipe da casa, e os da área da equipe.
-const FORA_DA_TABELA = ["convite_invalido", "convite_ja_aceito", "convite_expirado", "ultimo_administrador", "PGRST202", "PGRST303", "acao_nao_cabe", "automatico_pendente", "conta_ativa", "conta_excluida", "conta_ja_ativa", "conteudo_em_denuncia", "falta_exige_medida", "ja_oculto", "ja_respondida", "justificativa_insuficiente", "motivo_revela", "nao_oculto", "previa_mudou", "sem_medida", "vaga_nao_se_oculta"];
+// O servidor devolve e o contrato da web não põe na tabela: os da guarda, os dos convites e da equipe da casa, e os da área.
+const FORA_DA_TABELA = ["senha_pendente", "dispositivo_nao_verificado", "convite_invalido", "convite_ja_aceito", "convite_expirado", "ultimo_administrador", "PGRST202", "PGRST303", "acao_nao_cabe", "automatico_pendente", "conta_ativa", "conta_excluida", "conta_ja_ativa", "conteudo_em_denuncia", "falta_exige_medida", "ja_oculto", "ja_respondida", "justificativa_insuficiente", "motivo_revela", "nao_oculto", "previa_mudou", "sem_medida", "vaga_nao_se_oculta"];
 const RECUSAS: [string, number][] = [...DO_CONTRATO.filter(([, status]) => status < 500), ...FORA_DA_TABELA.map((codigo): [string, number] => [codigo, 422])];
 /** Não provam nada: código que ninguém conhece, e 5xx mesmo com código conhecido (prazo do intermediário depois de gravar). */
 const SEM_PROVA: [string, number][] = [

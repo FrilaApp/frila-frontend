@@ -4,6 +4,7 @@
  * banco gravar), código desconhecido, corpo de intermediário e sucesso sem corpo.
  */
 import type { Api } from "./api";
+import { RECUSAS_DA_GUARDA } from "./recusa-da-guarda";
 
 // Os do catálogo do contrato (`contrato/openapi.yaml`). O teste confere que nenhum dele ficou de fora.
 const DO_CONTRATO = `
@@ -24,7 +25,9 @@ const DE_FORA_DA_TABELA = `
   convite_ja_aceito falta_exige_medida ja_oculto ja_respondida justificativa_insuficiente motivo_revela nao_oculto previa_mudou sem_medida
   ultimo_administrador vaga_nao_se_oculta
 `;
-const RECUSAS = new Set(`${DO_CONTRATO} ${DE_FORA_DA_TABELA}`.trim().split(/\s+/));
+// Os da guarda que roda antes de toda função (`requisicao.conferir_limite`) e não estão no catálogo. Recusados ali, a
+// função nem começa; para onde a pessoa vai está em `recusa-da-guarda.ts`.
+const RECUSAS = new Set(`${DO_CONTRATO} ${DE_FORA_DA_TABELA} ${RECUSAS_DA_GUARDA.join(" ")}`.trim().split(/\s+/));
 
 export function semConclusao(response: Response, data: unknown, error: unknown): boolean {
   if (response.ok) return data === undefined || data === null;
