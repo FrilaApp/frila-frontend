@@ -1,7 +1,7 @@
-import { Fragment, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Form, Link, redirect, redirectDocument, useNavigation } from "react-router";
 
-import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
+import { emDuvida, EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
@@ -52,22 +52,25 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
   const formulario = await request.formData();
-  // Sem `pausa_antes` e `chamadas_antes`, a tela é de antes desta versão: gravar daqui poderia repor uma pausa ou mudar
-  // a chave das chamadas sem a pessoa ver. O código dela não sabe dizer isso, então a página é carregada inteira
-  // (endereço completo, como em `volta-ao-inicio`).
-  if (!formulario.has("pausa_antes") || !formulario.has("chamadas_antes")) {
+  // Sem os campos que dizem o que a tela mostrava, ela é de antes desta versão: gravar daqui poderia repor o que a pessoa
+  // mudou em outro aparelho. O código dela não sabe dizer isso, então a página é carregada inteira (endereço completo,
+  // como em `volta-ao-inicio`).
+  if (["pausa_antes", "chamadas_antes", "de_quem_antes", "antecedencia_antes"].some((campo) => !formulario.has(campo))) {
     throw redirectDocument(new URL(`${BASE}/preferencias?velha=1`, request.url).toString());
   }
   const antecedencia = Number(formulario.get("antecedencia"));
+  const deQuemAgora = formulario.get("de_quem_ja_trabalhou") === "sim";
+  const deQuemAntes = formulario.get("de_quem_antes") === "sim";
+  const mexeuNaAntecedencia = formulario.get("antecedencia") !== formulario.get("antecedencia_antes");
   const aceitaAgora = formulario.get("aceita_chamadas") === "sim";
   const aceitavaAntes = formulario.get("chamadas_antes") === "sim";
   const pausaAgora = formulario.get("pausar") === "sim" ? String(formulario.get("pausado_ate") ?? "") : null;
   const pausaDaTela = String(formulario.get("pausa_antes") ?? "") || null;
   const envio = acompanharEnvio(apiDoUsuario(sessao));
   const resultado = await salvarPreferencias(envio.api, {
-    aceitaDeQuemJaTrabalhou: formulario.get("de_quem_ja_trabalhou") === "sim",
-    antecedenciaMinimaH: (ANTECEDENCIAS as readonly number[]).includes(antecedencia) ? (antecedencia as Antecedencia) : 6,
-    // Também a pausa só vai quando mexida: uma tela velha, salva por outro motivo, não mexe na do telefone.
+    // Cada campo só vai quando mexido: uma tela velha, salva por outro motivo, não mexe no que está no telefone.
+    aceitaDeQuemJaTrabalhou: deQuemAgora === deQuemAntes ? null : deQuemAgora,
+    antecedenciaMinimaH: mexeuNaAntecedencia && (ANTECEDENCIAS as readonly number[]).includes(antecedencia) ? (antecedencia as Antecedencia) : null,
     pausadoAte: pausaAgora === pausaDaTela ? undefined : pausaAgora,
     // Só manda a chave quando a pessoa mexeu nela: cada vez que liga, o servidor registra o pedido.
     aceitaChamadas: aceitaAgora === aceitavaAntes ? null : aceitaAgora,
@@ -89,6 +92,9 @@ const AVISO_DO_ESTADO = {
 export default function PreferenciasDeChamadas({ loaderData, actionData }: Route.ComponentProps) {
   const { estado, preferencias, velha } = loaderData;
   const salvando = useNavigation().state !== "idle";
+  // O que se marcou vale para um envio: a cada resposta os campos são refeitos com o que está gravado.
+  const [envios, setEnvios] = useState({ resposta: actionData, volta: 0 });
+  if (envios.resposta !== actionData) setEnvios({ resposta: actionData, volta: envios.volta + 1 });
   // Mostrado uma vez: o aviso de página velha sai do endereço sem recarregar, e recarregar ou voltar não o repetem.
   useEffect(() => {
     if (velha) window.history.replaceState(window.history.state, "", window.location.pathname);
@@ -100,7 +106,11 @@ export default function PreferenciasDeChamadas({ loaderData, actionData }: Route
       <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.preferencias} para="tela" />
       {velha && !actionData ? <ErroGeral focar={loaderData}>{t.paginaVelha}</ErroGeral> : null}
       {actionData?.erro ? (
-        semDuvida(actionData) ? <ErroGeral focar={actionData}>{t.resultado[actionData.erro]}</ErroGeral> : null
+        semDuvida(actionData) ? (
+          <ErroGeral focar={actionData}>
+            {t.resultado[actionData.erro]} {t.nadaFoiSalvo}
+          </ErroGeral>
+        ) : null
       ) : semDuvida(actionData) ? (
         <p role="status">{t.salvas}</p>
       ) : null}
@@ -115,24 +125,28 @@ export default function PreferenciasDeChamadas({ loaderData, actionData }: Route
         </>
       ) : (
         /* `action` sem consulta: o roteador ainda tem o `velha=1`, e um envio para o endereço atual o traria de volta. */
-        <Form method="post" action="/preferencias" className="flex flex-col gap-5">
-          {/* A chave refaz a caixa quando o que está gravado muda: sem isso ela guarda o valor da montagem, e o segundo
-              salvar de uma aba velha desfazia a mudança feita no telefone. */}
-          <Fragment key={preferencias.aceitaChamadas ? "chamadas-ligadas" : "chamadas-desligadas"}>
-            <input type="hidden" name="chamadas_antes" value={preferencias.aceitaChamadas ? "sim" : "nao"} />
-            <label className={classeDaCaixa}>
-              <input type="checkbox" name="aceita_chamadas" value="sim" defaultChecked={preferencias.aceitaChamadas} className="mt-1 size-5 shrink-0" aria-describedby="explicacao-da-busca" />
-              <span className="flex flex-col gap-1">
-                <strong>{t.aceitoChamadas}</strong>
-                <span id="explicacao-da-busca" className="text-tinta-suave">
-                  {t.aceitoChamadasExplicacao}
-                </span>
+        <Form
+          /* Muda a cada envio e quando o gravado muda: caixa não controlada guarda o valor da montagem, e um envio
+             seguinte levaria junto o que se marcou antes. */
+          key={[envios.volta, preferencias.aceitaChamadas, preferencias.deQuemJaTrabalhou, preferencias.antecedencia, preferencias.pausadoAte].join("|")}
+          method="post"
+          action="/preferencias"
+          className="flex flex-col gap-5"
+        >
+          <input type="hidden" name="chamadas_antes" value={preferencias.aceitaChamadas ? "sim" : "nao"} />
+          <label className={classeDaCaixa}>
+            <input type="checkbox" name="aceita_chamadas" value="sim" defaultChecked={preferencias.aceitaChamadas} className="mt-1 size-5 shrink-0" aria-describedby="explicacao-da-busca" />
+            <span className="flex flex-col gap-1">
+              <strong>{t.aceitoChamadas}</strong>
+              <span id="explicacao-da-busca" className="text-tinta-suave">
+                {t.aceitoChamadasExplicacao}
               </span>
-            </label>
-          </Fragment>
+            </span>
+          </label>
           {preferencias.semAparelho ? <p className="font-semibold">{t.semAparelho}</p> : null}
           {preferencias.semServicoComPreco ? <p className="font-semibold">{t.semServicoComPreco}</p> : null}
           {preferencias.semRegiao ? <p className="font-semibold">{t.semRegiao}</p> : null}
+          <input type="hidden" name="de_quem_antes" value={preferencias.deQuemJaTrabalhou ? "sim" : "nao"} />
           <label className={classeDaCaixa}>
             <input type="checkbox" name="de_quem_ja_trabalhou" value="sim" defaultChecked={preferencias.deQuemJaTrabalhou} className="mt-1 size-5 shrink-0" aria-describedby="sub-de-quem" />
             <span className="flex flex-col gap-1">
@@ -142,6 +156,7 @@ export default function PreferenciasDeChamadas({ loaderData, actionData }: Route
               </span>
             </span>
           </label>
+          <input type="hidden" name="antecedencia_antes" value={preferencias.antecedencia} />
           <label className="flex flex-col gap-2 font-semibold" htmlFor="antecedencia">
             {t.antecedencia}
             <select id="antecedencia" name="antecedencia" defaultValue={preferencias.antecedencia} className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-lg">
@@ -152,20 +167,18 @@ export default function PreferenciasDeChamadas({ loaderData, actionData }: Route
               ))}
             </select>
           </label>
-          {/* A chave refaz os dois campos quando a pausa muda no servidor: o que se vê e `pausa_antes` não se separam. */}
-          <Fragment key={preferencias.pausadoAte ?? "sem-pausa"}>
-            <input type="hidden" name="pausa_antes" value={preferencias.pausadoAte ?? ""} />
-            <label className={classeDaCaixa}>
-              <input type="checkbox" name="pausar" value="sim" defaultChecked={preferencias.pausadoAte !== null} className="mt-1 size-5 shrink-0" />
-              <strong>{t.pausar}</strong>
-            </label>
-            <label className="flex flex-col gap-2 font-semibold" htmlFor="pausado_ate">
-              {t.pausarAte}
-              <input id="pausado_ate" name="pausado_ate" type="date" defaultValue={preferencias.pausadoAte ?? ""} className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-lg" />
-            </label>
-          </Fragment>
+          <input type="hidden" name="pausa_antes" value={preferencias.pausadoAte ?? ""} />
+          <label className={classeDaCaixa}>
+            <input type="checkbox" name="pausar" value="sim" defaultChecked={preferencias.pausadoAte !== null} className="mt-1 size-5 shrink-0" />
+            <strong>{t.pausar}</strong>
+          </label>
+          <label className="flex flex-col gap-2 font-semibold" htmlFor="pausado_ate">
+            {t.pausarAte}
+            <input id="pausado_ate" name="pausado_ate" type="date" defaultValue={preferencias.pausadoAte ?? ""} className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-lg" />
+          </label>
           <p className="text-sm text-tinta-suave">{t.avisoChamadasExistentes}</p>
-          <button type="submit" disabled={salvando} className={classeDoBotao}>
+          {/* Sem saber se o envio valeu, só se salva de novo depois de ler a tela outra vez ("Atualizar a tela", acima). */}
+          <button type="submit" disabled={salvando || emDuvida(actionData)} className={classeDoBotao}>
             {salvando ? t.salvando : t.salvar}
           </button>
         </Form>

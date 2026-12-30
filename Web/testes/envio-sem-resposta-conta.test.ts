@@ -75,7 +75,7 @@ const preferenciasDaTela = { estado: "ok", preferencias: { aceitaChamadas: false
 
 const TELAS = [
   ["convite", convite, { entrou: true }, "/convite", { token: TOKEN }, duvidaNaCasa.convite, textos.contratanteMembros.convite.erros.indisponivel],
-  ["preferências de chamadas", preferencias, preferenciasDaTela, "/preferencias", { antecedencia: "6", aceita_chamadas: "sim", chamadas_antes: "nao", pausa_antes: "" }, duvidaNaConta.preferencias, textos.profissional.preferencias.resultado.indisponivel],
+  ["preferências de chamadas", preferencias, preferenciasDaTela, "/preferencias", { antecedencia: "6", aceita_chamadas: "sim", chamadas_antes: "nao", pausa_antes: "", de_quem_antes: "nao", antecedencia_antes: "24" }, duvidaNaConta.preferencias, textos.profissional.preferencias.resultado.indisponivel],
   ["contestação", suspensa, suspensao, "/conta/suspensa", { relato: "Relato sintético com mais de vinte letras." }, duvidaNaConta.contestacao, textos.suspensao.resultado.indisponivel],
 ] as const;
 

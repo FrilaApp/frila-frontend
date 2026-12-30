@@ -85,11 +85,13 @@ describe("tela de preferências", () => {
     expect((await carregar(argumentos(null))).preferencias).toEqual({ aceitaChamadas: false, deQuemJaTrabalhou: true, antecedencia: 6, pausadoAte: null, semAparelho: false, semServicoComPreco: false, semRegiao: false });
   });
 
-  it("só manda a chave quando ela mudou; ligar leva a versão", async () => {
-    await salvar(argumentos({ pausa_antes: "", chamadas_antes: "nao", aceita_chamadas: "sim", de_quem_ja_trabalhou: "sim", antecedencia: "48" }));
-    expect(api.POST.mock.calls[0]?.[1].body).toMatchObject({ aceita_chamadas: true, versao_texto_busca: "busca-1", antecedencia_minima_h: 48 });
-    await salvar(argumentos({ pausa_antes: "", chamadas_antes: "sim", aceita_chamadas: "sim", antecedencia: "999" }));
-    expect(api.POST.mock.calls[1]?.[1].body).toEqual({ aceita_de_quem_ja_trabalhou: false, antecedencia_minima_h: 6 });
+  it("cada campo só vai quando mudou; ligar leva a versão", async () => {
+    const mostrava = { pausa_antes: "", de_quem_antes: "sim", antecedencia_antes: "6" };
+    await salvar(argumentos({ ...mostrava, chamadas_antes: "nao", aceita_chamadas: "sim", de_quem_ja_trabalhou: "sim", antecedencia: "48" }));
+    expect(api.POST.mock.calls[0]?.[1].body).toEqual({ aceita_chamadas: true, versao_texto_busca: "busca-1", antecedencia_minima_h: 48 });
+    // Desmarcar "quem já trabalhou" vai; antecedência fora da lista não vai.
+    await salvar(argumentos({ ...mostrava, chamadas_antes: "sim", aceita_chamadas: "sim", antecedencia: "999" }));
+    expect(api.POST.mock.calls[1]?.[1].body).toEqual({ aceita_de_quem_ja_trabalhou: false });
   });
 
   // `null` tira a pausa no servidor: uma aba velha, salva por outro motivo, não pode tirar a que foi posta no telefone.
@@ -101,7 +103,7 @@ describe("tela de preferências", () => {
     ["mudar o dia", { pausa_antes: "2030-01-10", pausar: "sim", pausado_ate: "2030-02-01" }, "2030-02-01"],
     ["desmarcar a pausa", { pausa_antes: "2030-01-10", pausado_ate: "2030-01-10" }, null],
   ])("pausa: %s", async (_caso, campos, enviado) => {
-    await salvar(argumentos({ antecedencia: "6", chamadas_antes: "nao", ...campos }));
+    await salvar(argumentos({ antecedencia: "6", antecedencia_antes: "24", chamadas_antes: "nao", de_quem_antes: "nao", ...campos }));
     const corpo = api.POST.mock.calls[0]?.[1].body as Record<string, unknown>;
     expect("pausado_ate" in corpo).toBe(enviado !== undefined);
     expect(corpo.pausado_ate).toBe(enviado);
@@ -112,6 +114,7 @@ describe("tela de preferências", () => {
     ["desmarcando a pausa", { pausado_ate: "2030-01-10", antecedencia: "6" }],
     ["sem nada de pausa", { antecedencia: "6", aceita_chamadas: "sim", aceita_chamadas_antes: "nao" }],
     ["a tela que mandava a chave pelo campo antigo", { antecedencia: "6", pausa_antes: "", aceita_chamadas: "sim", aceita_chamadas_antes: "nao" }],
+    ["a tela que ainda não dizia a antecedência mostrada", { antecedencia: "6", pausa_antes: "", chamadas_antes: "nao", de_quem_antes: "sim" }],
   ])("tela aberta antes desta versão, %s: não grava, e a página é carregada de novo", async (_caso, campos) => {
     const volta = (await salvar(argumentos(campos)).then(
       () => null,
@@ -202,7 +205,7 @@ describe("tela de preferências", () => {
   });
 
   it("marcar a pausa sem escolher o dia segue avisando, sem gravar", async () => {
-    expect(await salvar(argumentos({ antecedencia: "6", pausa_antes: "", chamadas_antes: "nao", pausar: "sim", pausado_ate: "" }))).toMatchObject({ erro: "pausa_no_passado" });
+    expect(await salvar(argumentos({ antecedencia: "6", antecedencia_antes: "6", pausa_antes: "", chamadas_antes: "nao", de_quem_antes: "sim", pausar: "sim", pausado_ate: "" }))).toMatchObject({ erro: "pausa_no_passado" });
     expect(api.POST).not.toHaveBeenCalled();
   });
 
