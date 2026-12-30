@@ -77,6 +77,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     chaves: { repetir: crypto.randomUUID(), restantes: crypto.randomUUID(), publicar: crypto.randomUUID() },
     dataMinima: dataNoDf(agora),
     dataMaxima: dataMaximaInicioVaga(agora),
+    ...semRepetir(sessao),
   } as const;
 }
 

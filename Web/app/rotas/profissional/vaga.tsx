@@ -1,5 +1,6 @@
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { semRepetir } from "../../servidor/sessao";
 import { falhaAoLer } from "../../textos/falha-ao-ler";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { NaoDeuParaConferir, TentarDeNovo } from "../../componentes/tentar-de-novo";
@@ -115,6 +116,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
     // Com o turno em mãos não falta nada a conferir.
     naoConferida: naoConferida && !turnoId,
     aceitaSemLeitura,
+    ...semRepetir(sessao),
   };
 }
 

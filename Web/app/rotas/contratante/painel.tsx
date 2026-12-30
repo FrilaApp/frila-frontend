@@ -52,6 +52,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     conferir: endereco.searchParams.get("conferir") === "1",
     abertas: dobrasDoEndereco(endereco.searchParams.get("abertas")),
     profissionaisLigado: profissionaisDaCasaLigado(),
+    // Depois das chamadas: a recusa delas também tira o "Tentar de novo", se nada mais falhou só por agora.
+    ...semRepetir(sessao),
   } as const;
 }
 
@@ -275,7 +277,7 @@ export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
       </Link>
 
       {grupos.length === 0 ? <p>{t.vazio}</p> : null}
-      {Object.values(porChamada).some((vaga) => vaga.naoLida) ? <NaoDeuParaConferir frase={textos.contratanteChamadas.erros.carregar} /> : null}
+      {Object.values(porChamada).some((vaga) => vaga.naoLida) ? <NaoDeuParaConferir frase={loaderData.semRepetir ? t.porChamada.naoConferidas : textos.contratanteChamadas.erros.carregar} /> : null}
       <Grupos key={casa.id} grupos={grupos} casaId={casa.id} porChamada={porChamada} abertasNoEndereco={loaderData.abertas} />
 
       {outrasCasas.length > 0 ? (

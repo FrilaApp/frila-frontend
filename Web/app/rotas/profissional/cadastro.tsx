@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef } from "react";
 import { Form, Link, redirect, type ShouldRevalidateFunctionArgs, useNavigation } from "react-router";
 
+import { semRepetir } from "../../servidor/sessao";
 import { emDuvida, EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { AvisoDeMudanca, useMudouDepoisDaDuvida } from "../../componentes/mudou-depois-da-duvida";
 import { incertasDoFormulario } from "../../identidade-do-envio";
@@ -63,6 +64,7 @@ export async function loader({ context }: Route.LoaderArgs) {
     funcoes: funcoes.estado === "ok" ? porCategoria(funcoes.funcoes).map((grupo) => ({ categoria: grupo.categoria, funcoes: grupo.funcoes.map(({ id, nome }) => ({ id, nome })) })) : [],
     // O centro de cada região fica no servidor: ao navegador vai só se ela serve de ponto base.
     regioes: (regioes ?? []).map(({ id, nome }) => ({ id, nome, comCentro: centroDaRegiao(id) !== null })),
+    ...semRepetir(sessao),
   };
 }
 
@@ -402,7 +404,7 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
       <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 p-6">
         <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
         <p role={loaderData.situacao === "indisponivel" ? "alert" : "status"}>{t.avisos[loaderData.situacao]}</p>
-        {loaderData.situacao === "indisponivel" ? (
+        {loaderData.situacao === "indisponivel" && !loaderData.semRepetir ? (
           // Página inteira de novo: funciona também sem JavaScript.
           <Link to="/perfil/cadastro" reloadDocument className={classeDoLink}>
             {t.avisos.tentarDeNovo}
