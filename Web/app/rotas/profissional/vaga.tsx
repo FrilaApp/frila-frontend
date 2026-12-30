@@ -65,7 +65,10 @@ export async function loader({ context, params }: Route.LoaderArgs) {
           .filter((c) => c.vaga.id === vaga.id)
           .sort((a, b) => b.criada_em.localeCompare(a.criada_em))[0] ?? null)
       : null;
-  const situacao = candidatura ? (await situacoesDasCandidaturas(api, [candidatura])).get(candidatura.id) : undefined;
+  // Aceita e os turnos sem leitura: a frase dela já diz que não deu para conferir; falta oferecer ler de novo.
+  let aceitaSemLeitura = false;
+  const situacoes = candidatura ? await situacoesDasCandidaturas(api, [candidatura], () => (aceitaSemLeitura = true)) : null;
+  const situacao = candidatura ? situacoes?.get(candidatura.id) : undefined;
   const aberta = aceitaCandidatura(vaga);
   let turnoId: string | null = situacao === "aceita" ? (candidatura?.turno_id ?? null) : null;
   let turnoCanceladoId: string | null = situacao?.startsWith("cancelada") ? (candidatura?.turno_id ?? null) : null;
@@ -110,6 +113,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
     turnoCanceladoId,
     // Com o turno em mãos não falta nada a conferir.
     naoConferida: naoConferida && !turnoId,
+    aceitaSemLeitura,
   };
 }
 
@@ -164,6 +168,7 @@ export default function DetalheDaVaga({ loaderData, actionData }: Route.Componen
   const turnoId = "turnoId" in loaderData ? loaderData.turnoId : null;
   const turnoCanceladoId = "turnoCanceladoId" in loaderData ? loaderData.turnoCanceladoId : null;
   const naoConferida = "naoConferida" in loaderData && loaderData.naoConferida;
+  const aceitaSemLeitura = "aceitaSemLeitura" in loaderData && loaderData.aceitaSemLeitura;
   const enviando = useNavigation().state !== "idle";
   const certa = semDuvida(actionData);
   const pendente = candidatura?.estado === "pendente";
@@ -230,6 +235,7 @@ export default function DetalheDaVaga({ loaderData, actionData }: Route.Componen
           ) : candidatura ? (
             <>
               <p>{t.suaCandidatura[candidatura.situacao]}</p>
+              {aceitaSemLeitura ? <TentarDeNovo /> : null}
               {turnoCanceladoId ? (
                 <Link to={`/turnos/${turnoCanceladoId}`} className={classeDoLink}>
                   {textos.profissional.chamadas.verTurno}

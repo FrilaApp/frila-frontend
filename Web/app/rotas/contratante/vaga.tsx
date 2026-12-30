@@ -5,7 +5,7 @@ import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { EscreverAoSuporte } from "../../componentes/escrever-ao-suporte";
 import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
-import { NaoDeuParaConferir, TentarDeNovo } from "../../componentes/tentar-de-novo";
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { escolherCandidato, lerCandidatos, candidatosParaATela } from "../../servidor/contratante/candidatos";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerVagasPorChamada, publicarParaTodos } from "../../servidor/contratante/chamadas";
@@ -20,7 +20,7 @@ import { contratanteTurno } from "../../textos/contratante-turno";
 import { textos } from "../../textos/pt-BR";
 import { PUBLICAR_VAGA_NOVA, SEM_ENDERECO_OU_RESPONSAVEL } from "../../textos/vaga-sem-endereco";
 import type { Route } from "./+types/vaga";
-import { comDobras, dobrasDoEndereco, enderecoDaVaga, enviandoEste, fraseDaChamada, fraseForaDeOferta, instanteDoEndereco, oQueFazerSemNinguem, preencher, rotuloDosRestantes } from "./comum";
+import { comDobras, dobrasDoEndereco, enderecoDaVaga, enviandoEste, fraseDaChamada, fraseForaDeOferta, historicoDaChamada, instanteDoEndereco, oQueFazerSemNinguem, preencher, rotuloDosRestantes } from "./comum";
 
 const t = textos.contratante.vaga;
 const tp = textos.contratante.painel;
@@ -171,6 +171,8 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
   }
 
   const { vaga, porChamada, candidatos, casaId } = loaderData;
+  // Sem saber o que espera resposta, o título é o aviso, e o que foi lido da chamada vem depois.
+  const historico = porChamada?.naoLida ? historicoDaChamada(porChamada, vaga.saida) : null;
   // Em dúvida, `actionData` guarda só os dados (chave e motivo): os avisos de erro não saem, nem os do endereço.
   const certa = semDuvida(actionData);
   const avisar = certa === actionData;
@@ -204,8 +206,9 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
           <h2 id="titulo-chamada" className="font-titulo text-xl font-bold">
             {fraseDaChamada(porChamada, vaga.saida)}
           </h2>
+          {porChamada?.naoLida ? <TentarDeNovo /> : null}
+          {historico ? <p>{historico}</p> : null}
           <p>{oQueFazerSemNinguem(porChamada) ?? tp.porChamada.explicacao}</p>
-          {porChamada?.naoLida ? (vaga.saida ? <NaoDeuParaConferir frase={textos.contratanteChamadas.erros.carregar} /> : <TentarDeNovo />) : null}
           {porChamada?.podePublicar ? (
             <Form method="post" className="flex flex-col gap-3">
               <input type="hidden" name="intencao" value="publicar" />

@@ -55,7 +55,7 @@ export type VagaPorChamada = {
   andamento: AndamentoDaChamada;
   /** Certeza de que não há chamada aberta. Se as chamadas não foram lidas, é `false`: a tela não afirma o que não sabe. */
   ninguemVe: boolean;
-  /** Uma leitura falhou e não se sabe se há chamada aberta: a tela diz que não conferiu e não oferece chamar. */
+  /** Não se sabe quantas chamadas esperam resposta: a tela diz que não conferiu, antes do histórico, e não oferece chamar. */
   naoLida: boolean;
   podeChamar: boolean;
   podePublicar: boolean;
@@ -63,19 +63,27 @@ export type VagaPorChamada = {
 
 /**
  * As chamadas que esperam resposta, numa leitura só: na lista geral elas podem estar numa página de trás. Uma casa tem no
- * máximo 10 abertas; `completa: false` se a conta, com muitas casas, passar da página. `null`: não deu para ler.
+ * máximo 10 abertas; `completa: false` se a conta, com muitas casas, passar da página. Sem leitura, o motivo: recurso
+ * desligado no servidor ou falha.
  */
-export async function lerAbertas(api: Api | null): Promise<{ itens: ChamadaResumo[]; completa: boolean } | null> {
+export async function lerAbertas(api: Api | null): Promise<Abertas> {
   const leitura = await listarChamadas(api, null, "aberta");
-  return leitura.estado === "ok" ? { itens: leitura.itens.filter((chamada) => chamada.estado === "aberta"), completa: !leitura.proximoCursor } : null;
+  if (leitura.estado !== "ok") return { motivo: leitura.estado === "recurso_desligado" ? "desligado" : "falha" };
+  return { itens: leitura.itens.filter((chamada) => chamada.estado === "aberta"), completa: !leitura.proximoCursor };
 }
+
+export type AbertasLidas = { itens: ChamadaResumo[]; completa: boolean };
+export type Abertas = AbertasLidas | { motivo: "desligado" | "falha" };
+
+/** A leitura das abertas, quando houve; `null` sem ela. */
+export const abertasLidas = (abertas: Abertas): AbertasLidas | null => ("itens" in abertas ? abertas : null);
 
 /**
  * As abertas mais o que a lista geral trouxe, sem repetir. Com a leitura das abertas inteira, só vale a aberta que está
  * nela: a da lista geral pode ter sido respondida entre as duas leituras. Incompleta (mais de 20 abertas na conta) ou
  * perdida, uma aberta pode vir só na lista geral.
  */
-export function juntarChamadas(abertas: { itens: ChamadaResumo[]; completa: boolean } | null, geral: ChamadaResumo[]): ChamadaResumo[] {
+export function juntarChamadas(abertas: AbertasLidas | null, geral: ChamadaResumo[]): ChamadaResumo[] {
   if (!abertas) return geral;
   const jaVeio = new Set(abertas.itens.map((chamada) => chamada.id));
   return [...abertas.itens, ...geral.filter((chamada) => !jaVeio.has(chamada.id) && !(abertas.completa && chamada.estado === "aberta"))];
@@ -91,34 +99,41 @@ export async function lerVagasPorChamada(
   if (porChamada.length === 0) return {};
   const lendoAbertas = lerAbertas(api);
   const chamadas: ChamadaResumo[] = [];
-  const achou = (vaga: { id: string }) => chamadas.some((chamada) => chamada.vaga_id === vaga.id);
+  const daVaga = (lista: ChamadaResumo[], vagaId: string) => lista.filter((chamada) => chamada.vaga_id === vagaId);
+  /** Com três abertas em mãos a vaga está cheia, venha o que vier depois. */
+  const cheia = (lista: ChamadaResumo[], vagaId: string) => daVaga(lista, vagaId).filter((chamada) => chamada.estado === "aberta").length >= CHAMADAS_ABERTAS_POR_VAGA;
   let cursor: string | null = null;
   let leuTudo = false;
-  let falhou = false;
-  let desligado = false;
+  let geralDesligada = false;
   for (let pagina = 0; pagina < PAGINAS_DE_CHAMADAS; pagina++) {
     const leitura = await listarChamadas(api, cursor);
     if (leitura.estado !== "ok") {
-      desligado = leitura.estado === "recurso_desligado";
-      falhou = !desligado;
+      geralDesligada = leitura.estado === "recurso_desligado";
       break;
     }
     chamadas.push(...leitura.itens);
     cursor = leitura.proximoCursor;
     leuTudo = !cursor;
-    if (leuTudo || porChamada.every(achou)) break;
+    const lidas = abertasLidas(await lendoAbertas);
+    // Com todas as abertas em mãos, a lista geral só serve para o histórico: basta chegar à vaga. Sem isso, achar uma
+    // chamada dela não prova nada, e a leitura segue.
+    const basta = ({ id }: { id: string }) => (lidas?.completa ? daVaga(chamadas, id).length > 0 : cheia(juntarChamadas(lidas, chamadas), id));
+    if (leuTudo || porChamada.every(basta)) break;
   }
   const abertas = await lendoAbertas;
-  const todas = juntarChamadas(abertas, chamadas);
+  const lidas = abertasLidas(abertas);
+  const todas = juntarChamadas(lidas, chamadas);
+  // Desligado é quando as duas dizem. Uma desligada e a outra com falha continua sendo não ter lido.
+  const desligado = !lidas && "motivo" in abertas && abertas.motivo === "desligado" && geralDesligada;
   return Object.fromEntries(
     porChamada.map((vaga) => {
       const andamento = andamentoDaChamada(todas, vaga.id);
-      const ninguemVe = (abertas ? abertas.completa : leuTudo || achou(vaga)) && andamento?.situacao !== "aberta";
-      const cheia = andamento?.situacao === "aberta" && andamento.nomes.length >= CHAMADAS_ABERTAS_POR_VAGA;
-      // Basta uma das duas ter trazido o que há da vaga. Lista que só não chegou até ela, sem falha, não conta.
-      const conferida = abertas?.completa || leuTudo || todas.some((chamada) => chamada.vaga_id === vaga.id);
-      const naoLida = !desligado && !conferida && (abertas === null || falhou);
-      return [vaga.id, { andamento, ninguemVe, naoLida, podeChamar: !naoLida && !cheia && aindaPodeChamar(vaga.inicioEm, agora), podePublicar: aindaPodePublicar(vaga.inicioEm, vaga.fimEm, agora) }];
+      const lotada = cheia(todas, vaga.id);
+      // Só há três provas do que espera resposta: todas as abertas, a lista geral inteira ou a vaga já cheia.
+      const conferida = Boolean(lidas?.completa) || leuTudo || lotada;
+      const ninguemVe = conferida && andamento?.situacao !== "aberta";
+      const naoLida = !desligado && !conferida;
+      return [vaga.id, { andamento, ninguemVe, naoLida, podeChamar: !naoLida && !lotada && aindaPodeChamar(vaga.inicioEm, agora), podePublicar: aindaPodePublicar(vaga.inicioEm, vaga.fimEm, agora) }];
     }),
   );
 }

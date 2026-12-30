@@ -82,3 +82,28 @@ describe("a vaga aberta, com uma leitura secundária que falha", () => {
     expect(html).not.toContain(t.situacaoNaoConferida);
   });
 });
+
+/** Candidatura aceita: a situação dela depende do turno, lido por dentro. Falhar não é o mesmo que não achar. */
+describe("a candidatura aceita, sem o turno", () => {
+  const aceita = ok([{ id: "c1", estado: "aceita", criada_em: "2099-11-01T10:00:00Z", turno_id: TURNO, vaga: { id: VAGA } }]);
+  const frase = t.suaCandidatura.aceita_sem_conferir;
+
+  it("com a leitura dos turnos falhando: a frase dela e tentar de novo, sem o aviso geral", async () => {
+    servidor({ candidaturas: aceita, turnos: recusa(500) });
+    const { html } = await tela();
+    expect(html).toContain(frase);
+    expect(html).toContain("Tentar de novo");
+    expect(html).not.toContain(t.situacaoNaoConferida);
+    expect(html).not.toContain(t.candidatarSelecao);
+  });
+
+  it.each([
+    ["a leitura deu certo e o turno não está nela", ok([])],
+    ["a conta está suspensa", recusa(403)],
+  ])("quando %s: a frase, sem tentar de novo", async (_caso, turnos) => {
+    servidor({ candidaturas: aceita, turnos });
+    const { html } = await tela();
+    expect(html).toContain(frase);
+    expect(html).not.toContain("Tentar de novo");
+  });
+});

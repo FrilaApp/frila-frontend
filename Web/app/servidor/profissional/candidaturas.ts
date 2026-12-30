@@ -113,8 +113,14 @@ export type SituacaoDaCandidatura = Candidatura["estado"] | (typeof SITUACAO_DA_
  * quem diz se ele está de pé é o próprio turno. Só com alguma aceita os turnos são pedidos. Sem conseguir conferir, a
  * tela não afirma que a pessoa está escolhida.
  */
-export async function situacoesDasCandidaturas(api: Api | null, candidaturas: Candidatura[]): Promise<Map<string, SituacaoDaCandidatura>> {
+export async function situacoesDasCandidaturas(
+  api: Api | null,
+  candidaturas: Candidatura[],
+  /** Chamada quando os turnos não vieram e ler de novo pode dar certo: não é o mesmo que ler e não achar o turno. */
+  semLeitura?: () => void,
+): Promise<Map<string, SituacaoDaCandidatura>> {
   const leitura = candidaturas.some((c) => c.estado === "aceita") ? await listarMeusTurnos(api) : null;
+  if (leitura?.estado === "indisponivel") semLeitura?.();
   const turnos = new Map(leitura?.estado === "ok" ? leitura.turnos.map((turno) => [turno.id, turno]) : []);
   return new Map(
     candidaturas.map((c) => {

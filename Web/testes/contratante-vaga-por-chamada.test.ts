@@ -5,7 +5,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createRoutesStub } from "react-router";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import Painel, { loader as carregarPainel } from "../app/rotas/contratante/painel";
 import VagaDaCasa, { action as agirNaVaga, loader as carregarVaga } from "../app/rotas/contratante/vaga";
@@ -117,10 +117,13 @@ it("a chamada antiga é achada nas páginas seguintes, sem ler além do que prec
     api.GET.mockClear().mockImplementation(async (caminho: string, opcoes: { params: { query: { cursor?: string } } }) => (caminho === "/rpc/minhas_chamadas" ? paginas[opcoes.params.query.cursor ?? "1"] : resto?.(caminho)));
     return tela("painel");
   };
+  // Há mais abertas do que cabe numa página: achar a recusa não basta, a lista geral vai até o fim.
   expect(await abrir({ 1: pagina("2", deOutra), 2: pagina("3", chamada("recusada")), 3: pagina(null) })).toContain("Ana Sintética recusou a chamada.");
-  expect(lidas()).toEqual([null, "2"]);
-  // Conta com muitas chamadas: para na terceira página e fica no que é verdade.
-  expect(await abrir({ 1: pagina("2", deOutra), 2: pagina("3", deOutra), 3: pagina("4", deOutra), 4: pagina(null, chamada("recusada")) })).toContain("Ninguém confirmado.");
+  expect(lidas()).toEqual([null, "2", "3"]);
+  // Conta com muitas chamadas: para na terceira página com o que há para ler ainda por vir, e não afirma nada.
+  const noLimite = await abrir({ 1: pagina("2", deOutra), 2: pagina("3", deOutra), 3: pagina("4", deOutra), 4: pagina(null, chamada("recusada")) });
+  expect(noLimite).toContain(textos.contratante.painel.porChamada.naoConferidas);
+  expect(noLimite).not.toContain("Ninguém confirmado.");
   expect(lidas()).toEqual([null, "2", "3"]);
   // Há mais abertas do que cabe numa página e a seguinte falha, sem chegar à vaga: não dá para afirmar nada dela.
   expect(await abrir({ 1: pagina("2", deOutra), 2: recusa(500) })).toContain(textos.contratante.painel.porChamada.naoConferidas);
@@ -295,11 +298,12 @@ it.each(["painel", "vaga"] as const)("com as chamadas sem leitura, %s diz que n�
   if (qual === "painel") expect(html).toContain(textos.contratanteChamadas.erros.carregar);
 });
 
-it("com quem saiu e as chamadas sem leitura, diz a saída e o que não conseguiu carregar", async () => {
+it("com quem saiu e as chamadas sem leitura, o aviso vem antes da saída, com ler de novo", async () => {
   servidor([saiu("profissional")], recusa(500));
   const html = await tela("vaga");
-  expect(titulos(html)[0]).toBe("A pessoa saiu do turno.");
-  expect(html).toContain(textos.contratanteChamadas.erros.carregar);
+  expect(titulos(html)[0]).toBe(textos.contratante.painel.porChamada.naoConferidas);
+  expect(html.indexOf("A pessoa saiu do turno.")).toBeGreaterThan(html.indexOf(textos.contratante.painel.porChamada.naoConferidas));
+  expect(html).toContain("Tentar de novo");
   expect(html).not.toContain("/casa/busca");
 });
 
@@ -312,4 +316,65 @@ it.each([
   expect(titulos(html)[0]).toBe("Ninguém confirmado.");
   expect(html).toContain("/casa/busca");
   expect(html).not.toContain("Tentar de novo");
+});
+
+/** Achar uma chamada da vaga não prova que se leu tudo: pode haver três abertas numa página que não veio. */
+describe("sem saber quantas chamadas esperam resposta, não se oferece chamar", () => {
+  const pagina = (cursor: string | null, ...itens: unknown[]) => ok({ itens, proximo_cursor: cursor });
+  const t = textos.contratante.painel.porChamada;
+  const desligado = recusa(403, "sem_permissao", "recurso_desligado");
+  const tresAbertas = [chamada("aberta", "Bia Sintética"), chamada("aberta", "Caio Sintético"), chamada("aberta", "Dora Sintética")];
+  /** As abertas com uma resposta; a lista geral, uma por página. */
+  function paginado(abertas: unknown, gerais: Record<string, unknown>) {
+    servidor([vaga(DIRETA, "chamada_direta")], null);
+    const resto = api.GET.getMockImplementation() as (caminho: string) => Promise<unknown>;
+    api.GET.mockImplementation(async (caminho: string, opcoes?: { params?: { query?: { estado?: string; cursor?: string } } }) => {
+      if (caminho !== "/rpc/minhas_chamadas") return resto(caminho);
+      return opcoes?.params?.query?.estado === "aberta" ? abertas : gerais[opcoes?.params?.query?.cursor ?? "1"];
+    });
+  }
+  const paginasLidas = () => api.GET.mock.calls.filter(([caminho, opcoes]) => caminho === "/rpc/minhas_chamadas" && !opcoes.params.query.estado).length;
+
+  it("as abertas falham e a primeira página só traz uma recusa: segue até as três abertas", async () => {
+    paginado(recusa(500), { 1: pagina("2", chamada("recusada")), 2: pagina(null, ...tresAbertas) });
+    const html = await tela("vaga");
+    expect(paginasLidas()).toBe(2);
+    expect(titulos(html)[0]).toBe("Esperando a resposta de Bia Sintética, Caio Sintético e Dora Sintética.");
+    expect(html).not.toContain("/casa/busca");
+  });
+
+  it.each<[string, unknown, Record<string, unknown>, string]>([
+    ["a geral só traz uma das três e o resto não chega", recusa(500), { 1: pagina("2", chamada("aberta", "Bia Sintética")), 2: recusa(500) }, "Esperando a resposta de Bia Sintética."],
+    ["a geral traz uma recusa e a página seguinte falha", recusa(500), { 1: pagina("2", chamada("recusada")), 2: recusa(500) }, "Ana Sintética recusou a chamada."],
+    ["há mais abertas do que cabe na página e a geral falha depois", pagina("x", chamada("aberta", "Bia Sintética")), { 1: pagina("2", chamada("recusada")), 2: recusa(500) }, "Esperando a resposta de Bia Sintética."],
+    ["as três páginas acabam com cursor", recusa(500), { 1: pagina("2", chamada("recusada")), 2: pagina("3"), 3: pagina("4") }, "Ana Sintética recusou a chamada."],
+    ["as abertas dizem desligado e a geral falha", desligado, { 1: recusa(500) }, ""],
+  ])("%s: o aviso vem antes do histórico, sem chamar", async (_caso, abertas, gerais, historico) => {
+    for (const qual of ["painel", "vaga"] as const) {
+      paginado(abertas, gerais);
+      const html = await tela(qual);
+      expect(html).toContain(t.naoConferidas);
+      expect(html).toContain("Tentar de novo");
+      expect(html).not.toContain("Ninguém está vendo");
+      expect(html).not.toContain("Ninguém confirmado.");
+      expect(html).not.toContain(`vaga=${DIRETA}&amp;`);
+      expect(html).not.toContain(`&amp;vaga=${DIRETA}`);
+      if (historico) expect(html.indexOf(historico)).toBeGreaterThan(html.indexOf(t.naoConferidas));
+    }
+  });
+
+  it("as abertas falham, mas a geral é lida inteira: há prova, e a tela segue normal", async () => {
+    paginado(recusa(500), { 1: pagina("2", chamada("recusada")), 2: pagina(null) });
+    const html = await tela("vaga");
+    expect(titulos(html)[0]).toBe("Ana Sintética recusou a chamada.");
+    expect(html).toContain("/casa/busca");
+    expect(html).not.toContain(t.naoConferidas);
+  });
+
+  it("com as duas leituras desligadas, fica como era", async () => {
+    paginado(desligado, { 1: desligado });
+    const html = await tela("painel");
+    expect(html).toContain("Ninguém confirmado.");
+    expect(html).not.toContain("Tentar de novo");
+  });
 });

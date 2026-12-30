@@ -44,12 +44,18 @@ export function fraseForaDeOferta({ naoOferecida: fora, ocupadas, posicoes }: { 
 }
 
 /** O que houve por último: a espera por uma resposta, quem aceitou e saiu, ou a chamada enviada depois dessa saída. */
-export function fraseDaChamada(vaga: VagaPorChamada | null, saida: SaidaDaVaga | null): string {
+export function historicoDaChamada(vaga: VagaPorChamada | null, saida: SaidaDaVaga | null): string | null {
   const t = textos.contratante.painel.porChamada;
   const andamento = vaga?.andamento;
   if (saida && (!andamento || (andamento.situacao !== "aberta" && Date.parse(andamento.enviadaEm) < Date.parse(saida.em)))) return t.saiu[saida.causa];
-  if (andamento) return preencher(t[andamento.situacao], { nomes: new Intl.ListFormat("pt-BR").format(andamento.nomes) });
-  return vaga?.naoLida ? t.naoConferidas : t.semNinguem;
+  return andamento ? preencher(t[andamento.situacao], { nomes: new Intl.ListFormat("pt-BR").format(andamento.nomes) }) : null;
+}
+
+/** A frase principal. Sem saber o que espera resposta, o aviso vem antes; o histórico, se houver, depois dele. */
+export function fraseDaChamada(vaga: VagaPorChamada | null, saida: SaidaDaVaga | null): string {
+  const t = textos.contratante.painel.porChamada;
+  if (vaga?.naoLida) return t.naoConferidas;
+  return historicoDaChamada(vaga, saida) ?? t.semNinguem;
 }
 
 /** Sem ninguém vendo a vaga, diz isso e só manda fazer o que o servidor ainda aceita. `null`: há chamada aberta, ou não deu para saber. */
