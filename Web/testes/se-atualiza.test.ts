@@ -57,6 +57,9 @@ async function web({ aCada, respostas, primeira: aPrimeira, fragmento = "" }: { 
   let conta = "conta-a";
   let soltar: () => void = () => {};
   let acoes = 0;
+  let acoesNaPaginaSeguinte = 0;
+  /** Quantas passagens pelo middleware começaram e não terminaram. */
+  let penduradas = 0;
   let naTela: Dados | undefined;
   function Tela() {
     const dados = useLoaderData() as Dados;
@@ -72,7 +75,16 @@ async function web({ aCada, respostas, primeira: aPrimeira, fragmento = "" }: { 
       {
         id: "root",
         path: "/",
-        middleware: [segurarReleitura as never],
+        middleware: [
+          (async (...[pedido, seguir]: Parameters<typeof segurarReleitura>) => {
+            penduradas++;
+            try {
+              return await segurarReleitura(pedido, seguir);
+            } finally {
+              penduradas--;
+            }
+          }) as never,
+        ],
         loader: () => ({ conta }),
         element: createElement(Raiz),
         children: [
@@ -99,7 +111,7 @@ async function web({ aCada, respostas, primeira: aPrimeira, fragmento = "" }: { 
               return resposta;
             },
           },
-          { path: "painel", element: createElement("p", null, "painel") },
+          { path: "painel", element: createElement("p", null, "painel"), action: () => void acoesNaPaginaSeguinte++ },
           { path: "entrar", element: createElement("p", null, "entrar") },
         ],
       },
@@ -121,6 +133,8 @@ async function web({ aCada, respostas, primeira: aPrimeira, fragmento = "" }: { 
     recargas: () => recarregar.mock.calls,
     recargasComFragmento: () => recarregarComFragmento.mock.calls,
     acoes: () => acoes,
+    acoesNaPaginaSeguinte: () => acoesNaPaginaSeguinte,
+    penduradas: () => penduradas,
     lerLocalizacao: (lendo: boolean) => (lendoLocalizacao = lendo),
     inertes: () => inertesDe(corpo),
     /** O navegador dispara `submit` antes de enviar qualquer formulário. */
@@ -503,6 +517,22 @@ describe("entre o pedido de recarga e a página nova", () => {
     expect([w.recargas().length, w.leituras(), w.inertes().length, w.ligacao("Recarregar")]).toEqual([1, 1, 1, "/tela"]);
     await act(async () => void (await w.rota.navigate("/painel")));
     expect([w.inertes().length, w.enviarFormulario(), w.texto().includes(PAROU)]).toEqual([0, false, false]);
+    await w.fechar();
+  });
+
+  it("o envio barrado não fica pendurado: termina ao sair da tela, sem chegar à ação, e o seguinte funciona", async () => {
+    const w = await web({ respostas: () => recusada });
+    await w.passar(60_000);
+    await w.enviar();
+    expect([w.penduradas(), w.acoes()]).toEqual([1, 0]);
+    // Sair aborta o pedido retido e desmonta a tela.
+    await act(async () => void (await w.rota.navigate("/painel")));
+    await w.passar(1_000);
+    expect([w.penduradas(), w.acoes(), w.caminho(), w.texto()]).toEqual([0, 0, "/painel", expect.stringContaining("painel")]);
+    expect(w.rota.state.errors).toBeNull();
+    await w.enviar("/painel");
+    await w.passar(1_000);
+    expect([w.acoesNaPaginaSeguinte(), w.acoes(), w.penduradas()]).toEqual([1, 0, 0]);
     await w.fechar();
   });
 

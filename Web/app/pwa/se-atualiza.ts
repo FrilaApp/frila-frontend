@@ -76,6 +76,20 @@ let recarregando = false;
 export const paginaRecarregando = () => recarregando;
 const barrarEnvio = (evento: Event) => evento.preventDefault();
 
+/** Os envios retidos, até o pedido ser abortado ou a tela sair. */
+const retidos = new Set<() => void>();
+const ateSoltar = (sinal: AbortSignal) =>
+  new Promise<void>((seguir) => {
+    if (sinal.aborted) return seguir();
+    const soltar = () => {
+      retidos.delete(soltar);
+      sinal.removeEventListener("abort", soltar);
+      seguir();
+    };
+    retidos.add(soltar);
+    sinal.addEventListener("abort", soltar);
+  });
+
 /** Página inteira de novo, no mesmo endereço e sem entrada nova no histórico. Se ela abrir recusada, para ali. */
 function abrirDeNovo() {
   recarregando = true;
@@ -91,6 +105,7 @@ function abrirDeNovo() {
 function soltarPagina() {
   recarregando = false;
   document.removeEventListener("submit", barrarEnvio, { capture: true });
+  retidos.forEach((soltar) => soltar());
   marcarAntiga(undefined);
 }
 
@@ -133,7 +148,11 @@ function mudouOAcesso(releitura: Releitura, rota: string, { type, result }: Data
 /** Middleware do navegador (raiz): a releitura automática vale inteira ou não vale. */
 export async function segurarReleitura({ request }: { request: Request }, next: () => Promise<Record<string, DataStrategyResult>>) {
   // Com a recarga pedida, nenhum envio sai desta página, nem o que não passa por um formulário.
-  if (recarregando && request.method !== "GET") await new Promise<never>(() => {});
+  if (recarregando && request.method !== "GET") {
+    await ateSoltar(request.signal);
+    // Só voltar faria o roteador chamar `next` por conta própria, e o envio sairia.
+    throw request.signal.reason ?? new DOMException("Envio barrado.", "AbortError");
+  }
   const resultados = await next();
   const releitura = emCurso;
   if (!releitura || request.method !== "GET" || request.signal.aborted) return resultados;
