@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { falhaAoLer } from "../../textos/falha-ao-ler";
 import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
+import { comoFoiALeitura } from "../../servidor/sessao";
 import { exigirSessao } from "../../servidor/guarda";
 import { listarMinhasCandidaturas, situacoesDasCandidaturas } from "../../servidor/profissional/candidaturas";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
@@ -21,12 +22,11 @@ export async function loader({ context }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const api = apiDoUsuario(sessao);
   const leitura = await listarMinhasCandidaturas(api);
-  if (leitura.estado !== "ok") return { estado: leitura.estado, candidaturas: [] };
-  let incompleta = false;
-  const situacoes = await situacoesDasCandidaturas(api, leitura.candidaturas, () => (incompleta = true));
+  if (leitura.estado !== "ok") return { estado: leitura.estado, candidaturas: [], ...comoFoiALeitura(sessao) };
+  const situacoes = await situacoesDasCandidaturas(api, leitura.candidaturas);
   return {
+    ...comoFoiALeitura(sessao),
     estado: "ok" as const,
-    incompleta,
     candidaturas: leitura.candidaturas.map((c) => ({
       id: c.id,
       vagaId: c.vaga.id,
@@ -47,26 +47,8 @@ const AVISO_DO_ESTADO = {
 } as const;
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
-type Lidas = { incompleta?: boolean; candidaturas?: Array<{ id: string; estado: string }> } | undefined;
-/** Os estados que a candidatura já diz sozinha; os outros vêm do turno dela. */
-const SEM_O_TURNO = new Set(["pendente", "recusada", "retirada", "expirada", "aceita_sem_conferir"]);
-/** A situação de uma aceita vem dos turnos: sem eles, fica a que já tinha sido lida, e o resto atualiza. */
-function comAsSituacoes(novo: unknown, antes: unknown) {
-  const [lidas, anteriores] = [novo as Lidas, antes as Lidas];
-  if (!lidas?.incompleta) return null;
-  const ja = new Map(anteriores?.candidaturas?.map((c) => [c.id, c.estado]));
-  let aproveitou = false;
-  const candidaturas = lidas.candidaturas?.map((c) => {
-    const estado = ja.get(c.id);
-    if (c.estado !== "aceita_sem_conferir" || !estado || SEM_O_TURNO.has(estado)) return c;
-    aproveitou = true;
-    return { ...c, estado };
-  });
-  return aproveitou ? { ...lidas, candidaturas } : null;
-}
-
 export default function Candidaturas({ loaderData }: Route.ComponentProps) {
-  useSeAtualiza({ remendar: comAsSituacoes });
+  useSeAtualiza();
   const { estado, candidaturas } = loaderData;
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">

@@ -3,7 +3,7 @@ import { Link, redirect, useLocation } from "react-router";
 
 import { FraseDeFalha } from "../../componentes/frase-de-falha";
 import { NaoDeuParaConferir, TentarDeNovo } from "../../componentes/tentar-de-novo";
-import { semRepetir } from "../../servidor/sessao";
+import { comoFoiALeitura, semRepetir } from "../../servidor/sessao";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerVagasPorChamada } from "../../servidor/contratante/chamadas";
 import { lerPainel, porSituacao, type Situacao, type VagaNaTela, vagasParaATela } from "../../servidor/contratante/painel";
@@ -32,14 +32,14 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 
   const leitura = await lerMinhasCasas(api);
   if (leitura.estado === "sem_sessao") throw redirect("/entrar");
-  if (leitura.estado !== "ok") return { estado: leitura.estado, ...semRepetir(sessao) } as const;
+  if (leitura.estado !== "ok") return { estado: leitura.estado, ...semRepetir(sessao), ...comoFoiALeitura(sessao) } as const;
   const casa = escolherCasa(leitura.casas, endereco.searchParams.get("casa"));
   if (!casa) return { estado: "sem_casa" } as const;
 
   const agora = new Date();
   const painel = await lerPainel(api, casa.id, agora);
   if (painel.estado === "sem_sessao") throw redirect("/entrar");
-  if (painel.estado !== "ok") return { estado: painel.estado, ...semRepetir(sessao) } as const;
+  if (painel.estado !== "ok") return { estado: painel.estado, ...semRepetir(sessao), ...comoFoiALeitura(sessao) } as const;
 
   const vagas = vagasParaATela(painel.painel, agora);
   return {
@@ -55,6 +55,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     profissionaisLigado: profissionaisDaCasaLigado(),
     // Depois das chamadas: a recusa delas também tira o "Tentar de novo", se nada mais falhou só por agora.
     ...semRepetir(sessao),
+    ...comoFoiALeitura(sessao),
   } as const;
 }
 
@@ -215,16 +216,8 @@ function CartaoDaVaga({ vaga, casaId, porChamada, abertas }: { vaga: VagaNaTela;
 }
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
-/** Cada vaga por chamada que não foi lida agora fica com o que já se sabia dela; o resto do painel atualiza. */
-function comAsChamadas(novo: unknown, antes: unknown) {
-  const lido = novo as { porChamada?: PorChamada } | undefined;
-  const ja = (antes as { porChamada?: PorChamada } | undefined)?.porChamada ?? {};
-  const voltam = Object.entries(lido?.porChamada ?? {}).flatMap(([id, vaga]) => (vaga.naoLida && ja[id] && !ja[id].naoLida ? [[id, ja[id]] as const] : []));
-  return voltam.length ? { ...lido, porChamada: { ...lido?.porChamada, ...Object.fromEntries(voltam) } } : null;
-}
-
 export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
-  useSeAtualiza({ remendar: comAsChamadas });
+  useSeAtualiza();
   if (loaderData.estado !== "ok") {
     return (
       <main className="mx-auto flex min-h-dvh max-w-2xl flex-col justify-center gap-6 p-6">

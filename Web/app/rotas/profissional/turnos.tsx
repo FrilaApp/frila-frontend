@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { falhaAoLer } from "../../textos/falha-ao-ler";
 import { FraseDeFalha } from "../../componentes/frase-de-falha";
 import { TentarDeNovo } from "../../componentes/tentar-de-novo";
-import { semRepetir } from "../../servidor/sessao";
+import { comoFoiALeitura, semRepetir } from "../../servidor/sessao";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
@@ -22,8 +22,9 @@ export function meta() {
 export async function loader({ context }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const leitura = await listarMeusTurnos(apiDoUsuario(sessao));
-  if (leitura.estado !== "ok") return { estado: leitura.estado, turnos: [], ...semRepetir(sessao) };
+  if (leitura.estado !== "ok") return { estado: leitura.estado, turnos: [], ...semRepetir(sessao), ...comoFoiALeitura(sessao) };
   return {
+    ...comoFoiALeitura(sessao),
     estado: "ok" as const,
     turnos: leitura.turnos.map((turno) => ({
       id: turno.id,

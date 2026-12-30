@@ -38,15 +38,22 @@ export function emUso(documento: Document): boolean {
   return [...documento.querySelectorAll<Campo>("main input, main textarea, main select")].some(mexido);
 }
 
-/** Junta o que veio com o que já estava, quando uma parte não veio. `null`: veio tudo, ou não há o que aproveitar. */
-export type Remendar = (novo: unknown, antes: unknown) => object | null;
-type Releitura = { antes: Record<string, unknown>; tela: string; remendar?: Remendar; falhou: boolean; deixada: boolean };
+type Releitura = {
+  antes: Record<string, unknown>;
+  tela: string;
+  /** Uma parte não veio. */
+  falhou: boolean;
+  /** Não veio inteira, e mesmo assim foi à tela, porque o acesso mudou. */
+  pelaMetade: boolean;
+  /** Veio inteira e ficou de fora, porque a pessoa estava a meio de alguma coisa. */
+  deixada: boolean;
+};
 let emCurso: Releitura | null = null;
 
-/** Desde quando é o que está na tela, se a última leitura não veio inteira. */
-let antigaDesde: number | null = null;
+/** De quando é o que está na tela, se a última leitura não veio inteira (`null`: nunca foi lida inteira). `undefined`: sem aviso. */
+let antigaDesde: number | null | undefined;
 const ouvintes = new Set<() => void>();
-function marcarAntiga(desde: number | null) {
+function marcarAntiga(desde: number | null | undefined) {
   if (desde === antigaDesde) return;
   antigaDesde = desde;
   ouvintes.forEach((ouvir) => ouvir());
@@ -57,81 +64,83 @@ export function assinarInformacaoAntiga(ouvir: () => void) {
   return () => void ouvintes.delete(ouvir);
 }
 
-/** O desvio que o servidor marca quando não deu para ler agora (`?falha=1`). Os outros dizem o que mudou. */
-const DESVIO_DE_FALHA = /[?&]falha=1(&|$)/;
+/** O desvio para o painel que o servidor marca quando não deu para ler agora. Os outros dizem o que mudou. */
+function desvioDeFalha(destino: string): boolean {
+  const { pathname, searchParams } = new URL(destino, "http://local");
+  return pathname.endsWith("/painel") && searchParams.get("falha") === "1";
+}
 
 /** O que o loader devolveu, também quando veio com um código (`data(...)`). */
 const corpo = (resultado: unknown): unknown => {
   const embrulho = resultado as { type?: string; data?: unknown } | null;
   return embrulho?.type === "DataWithResponseInit" ? embrulho.data : resultado;
 };
-type Lido = { estado?: string; conta?: string; semSessao?: boolean; casaId?: string | null; casa?: { id?: string } | null } | null | undefined;
+/** `incompleta` e `recusada` são o que o loader diz da própria leitura (`comoFoiALeitura`, no servidor). */
+type Lido = { estado?: string; incompleta?: boolean; recusada?: boolean; semRepetir?: boolean; conta?: string; semSessao?: boolean; casaId?: string | null; casa?: { id?: string } | null } | null | undefined;
+const inteira = (lido: Lido) => lido?.estado !== "indisponivel" && !lido?.incompleta;
 const casaDe = (lido: Lido) => lido?.casaId ?? lido?.casa?.id;
 const desvioDe = (resultado: unknown) => (resultado instanceof Response && resultado.status >= 300 && resultado.status < 400 ? (resultado.headers.get("Location") ?? resultado.headers.get("X-Remix-Redirect") ?? "") : null);
+
+function naoVeio(releitura: Releitura, rota: string, { type, result }: DataStrategyResult): boolean {
+  const desvio = desvioDe(result);
+  if (desvio !== null) return desvioDeFalha(desvio);
+  return type === "error" || (rota === releitura.tela && !inteira(corpo(result) as Lido));
+}
 
 /** A sessão, a conta ou o acesso mudou: o que veio vale, com ou sem a pessoa a meio de alguma coisa. */
 function mudouOAcesso(releitura: Releitura, rota: string, { type, result }: DataStrategyResult): boolean {
   const desvio = desvioDe(result);
-  if (desvio !== null) return !DESVIO_DE_FALHA.test(desvio);
+  if (desvio !== null) return !desvioDeFalha(desvio);
   if (type !== "data") return false;
   const antes = releitura.antes[rota] as Lido;
   const novo = corpo(result) as Lido;
   if (antes?.conta && (novo?.conta !== antes.conta || novo?.semSessao)) return true;
-  if (rota !== releitura.tela || novo?.estado === "indisponivel") return false;
+  if (rota !== releitura.tela) return false;
+  // A recusa que se repete é a que já está na tela.
+  if (novo?.recusada && !antes?.recusada) return true;
+  if (novo?.estado === "indisponivel") return false;
   if (novo?.estado && novo.estado !== "ok" && novo.estado !== antes?.estado) return true;
   return Boolean(casaDe(antes) && casaDe(novo) !== casaDe(antes));
 }
 
-/** Middleware do navegador (raiz): numa releitura automática, o que não veio não toma o lugar do que está na tela. */
+/** Middleware do navegador (raiz): a releitura automática vale inteira ou não vale. */
 export async function segurarReleitura({ request }: { request: Request }, next: () => Promise<Record<string, DataStrategyResult>>) {
   const resultados = await next();
   const releitura = emCurso;
   if (!releitura || request.method !== "GET" || request.signal.aborted) return resultados;
   const lidos = Object.entries(resultados);
-  if (lidos.some(([rota, resultado]) => mudouOAcesso(releitura, rota, resultado))) return resultados;
-  const trocas = new Map<string, unknown>();
-  for (const [rota, { type, result }] of lidos) {
-    const daTela = rota === releitura.tela;
-    if (type === "error" || desvioDe(result) !== null || (daTela && (corpo(result) as Lido)?.estado === "indisponivel")) {
-      releitura.falhou = true;
-      trocas.set(rota, releitura.antes[rota]);
-    } else if (daTela) {
-      const junto = releitura.remendar?.(corpo(result), releitura.antes[rota]);
-      if (junto) {
-        releitura.falhou = true;
-        trocas.set(rota, junto);
-      }
-    }
+  releitura.falhou = lidos.some(([rota, resultado]) => naoVeio(releitura, rota, resultado));
+  if (lidos.some(([rota, resultado]) => mudouOAcesso(releitura, rota, resultado))) {
+    releitura.pelaMetade = releitura.falhou;
+    return resultados;
   }
-  // Quem começou a escrever, ou pôs o foco num botão, com a leitura no ar também fica com a tela como estava.
-  if (emUso(document)) {
+  if (!releitura.falhou) {
+    // Quem começou a escrever, ou pôs o foco num botão, com a leitura no ar também fica com a tela como estava.
+    if (!emUso(document)) return resultados;
     releitura.deixada = true;
-    for (const [rota] of lidos) trocas.set(rota, releitura.antes[rota]);
   }
-  if (trocas.size === 0) return resultados;
-  return { ...resultados, ...Object.fromEntries([...trocas].filter(([rota]) => rota in releitura.antes).map(([rota, result]) => [rota, { type: "data" as const, result }])) };
+  const mantidos = lidos.filter(([rota]) => rota in releitura.antes).map(([rota]) => [rota, { type: "data" as const, result: releitura.antes[rota] }]);
+  return { ...resultados, ...Object.fromEntries(mantidos) };
 }
 
 type Opcoes = {
   /** A resposta do envio que está na tela. Com um envio em dúvida, nada é relido. */
   envio?: unknown;
   aCada?: number;
-  /** Quando uma parte da leitura não vem: a que já estava na tela fica, e o resto atualiza. */
-  remendar?: Remendar;
 };
 
 /** Põe a tela na atualização automática. Uma por tela. */
-export function useSeAtualiza({ envio, aCada = A_CADA_MS, remendar }: Opcoes = {}): void {
+export function useSeAtualiza({ envio, aCada = A_CADA_MS }: Opcoes = {}): void {
   const releitura = useRevalidator();
   const navegando = useNavigation().state !== "idle";
   const enviando = useFetchers().some((fetcher) => fetcher.state !== "idle");
   const telas = useMatches();
   const { key: endereco } = useLocation();
-  const agora = useRef({ releitura, ocupada: false, telas, aCada, remendar });
+  const agora = useRef({ releitura, ocupada: false, telas, aCada });
   useEffect(() => {
     // Em dúvida (`emDuvida`, em `componentes/envio-em-duvida.tsx`, que a raiz não carrega): a chave contra repetição é a da tela.
     const duvida = Boolean((envio as { duvida?: boolean } | undefined)?.duvida);
-    agora.current = { releitura, ocupada: navegando || enviando || releitura.state !== "idle" || duvida, telas, aCada, remendar };
+    agora.current = { releitura, ocupada: navegando || enviando || releitura.state !== "idle" || duvida, telas, aCada };
     // Uma troca de tela ou um envio interrompem a releitura: o que vier é deles.
     if (navegando) emCurso = null;
   });
@@ -143,8 +152,8 @@ export function useSeAtualiza({ envio, aCada = A_CADA_MS, remendar }: Opcoes = {
     let falhas = 0;
     let lendo = false;
     let fim = false;
-    /** A última vez em que a tela veio inteira: a abertura conta. */
-    let completa = lida;
+    /** A última vez em que a tela foi lida inteira; `null`: ainda não foi. */
+    let completa = inteira(agora.current.telas.at(-1)?.loaderData as Lido) ? lida : null;
     const aVista = () => document.visibilityState === "visible";
     const parar = () => {
       clearTimeout(relogio);
@@ -160,14 +169,14 @@ export function useSeAtualiza({ envio, aCada = A_CADA_MS, remendar }: Opcoes = {
       // O limite sem toque vale aqui também: com falhas, o relógio foi posto antes de ele passar.
       if (fim || lendo || !aVista() || Date.now() - tocada >= PARADA_APOS_MS) return;
       if (!navigator.onLine) return marcarAntiga(completa);
-      const { releitura, ocupada, telas, remendar } = agora.current;
+      const { releitura, ocupada, telas } = agora.current;
       const tela = telas.at(-1);
       // Sem a leitura principal, e com o servidor dizendo que repetir não muda.
-      const lido = tela?.loaderData as { estado?: string; semRepetir?: boolean } | undefined;
+      const lido = tela?.loaderData as Lido;
       if (!tela || (lido?.semRepetir && lido.estado !== "ok")) return;
       if (ocupada || emUso(document)) return agendar();
       lendo = true;
-      const esta: Releitura = { antes: Object.fromEntries(telas.map((t) => [t.id, t.loaderData])), tela: tela.id, remendar, falhou: false, deixada: false };
+      const esta: Releitura = { antes: Object.fromEntries(telas.map((t) => [t.id, t.loaderData])), tela: tela.id, falhou: false, pelaMetade: false, deixada: false };
       emCurso = esta;
       try {
         await releitura.revalidate();
@@ -179,7 +188,9 @@ export function useSeAtualiza({ envio, aCada = A_CADA_MS, remendar }: Opcoes = {
         // Deixada de lado porque a pessoa estava a meio de algo: nem falhou, nem chegou à tela.
         if (!fim && !esta.deixada) {
           if (!esta.falhou) completa = lida;
-          marcarAntiga(esta.falhou ? completa : null);
+          else if (esta.pelaMetade) completa = null;
+          // Só uma leitura inteira tira o aviso.
+          marcarAntiga(esta.falhou ? completa : undefined);
         }
         agendar();
       }
@@ -209,7 +220,7 @@ export function useSeAtualiza({ envio, aCada = A_CADA_MS, remendar }: Opcoes = {
     return () => {
       fim = true;
       parar();
-      marcarAntiga(null);
+      marcarAntiga(undefined);
       toques.forEach((evento) => window.removeEventListener(evento, tocar));
       window.removeEventListener("focus", voltar);
       window.removeEventListener("online", naRede);

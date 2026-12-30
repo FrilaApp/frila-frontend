@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { loader as carregarCandidaturas } from "../app/rotas/profissional/candidaturas";
 import Candidaturas from "../app/rotas/profissional/candidaturas";
 import Chamadas from "../app/rotas/profissional/chamadas";
 import Turnos from "../app/rotas/profissional/turnos";
@@ -25,7 +24,7 @@ vi.mock("../app/servidor/deste-ambiente", async (original) => ({ ...(await origi
 const casa = { id: "0a1b2c3d-0000-4000-8000-000000000001", nome: "Bar Sintético" };
 const falhou = { estado: "indisponivel" };
 
-type Opcoes = { aCada?: number; envio?: unknown; remendar?: (novo: unknown, antes: unknown) => unknown };
+type Opcoes = { aCada?: number; envio?: unknown };
 function opcoesDe(Tela: unknown, loaderData: unknown, actionData?: unknown): Opcoes {
   usar.mockClear();
   const rota = createMemoryRouter([{ path: "/", element: createElement(Tela as ComponentType<Record<string, unknown>>, { loaderData, actionData }) }]);
@@ -51,59 +50,8 @@ describe("as telas que se atualizam sozinhas", () => {
     expect(opcoesDe(Tela, dados).aCada).toBeUndefined();
   });
 
-  type Juntar = (novo: unknown, antes: unknown) => unknown;
-  const juntarDe = (Tela: unknown, dados: unknown) => opcoesDe(Tela, dados).remendar as Juntar;
-
   it("turno da casa, onde se espera na porta: de 30 em 30 segundos", () => {
     expect(opcoesDe(TurnoDaCasa, { ...falhou, casaId: casa.id, turno: null }, { codigo: "482913" })).toMatchObject({ aCada: 30_000, envio: { codigo: "482913" } });
-  });
-
-  it("turno da casa: sem conferir o cancelar ou a reabertura, a presença atualiza e o que já se sabia fica", () => {
-    const juntar = juntarDe(TurnoDaCasa, { ...falhou, casaId: casa.id, turno: null });
-    const antes = { turno: { chegada: null, podeCancelar: true, cancelamentoNaoConferido: false, reaberturaIncerta: false, buscaEncerrada: false, atraso: { pode: true, reabre: true } } };
-    const novo = { turno: { chegada: "pendente", podeCancelar: false, cancelamentoNaoConferido: true, reaberturaIncerta: true, buscaEncerrada: false, atraso: { pode: true, reabre: false } } };
-    expect(juntar(novo, antes)).toEqual({ turno: { chegada: "pendente", podeCancelar: true, cancelamentoNaoConferido: false, reaberturaIncerta: false, buscaEncerrada: false, atraso: { pode: true, reabre: true } } });
-    expect(juntar(antes, antes)).toBeNull();
-    expect(juntar({ turno: null }, antes)).toBeNull();
-  });
-
-  it("painel: cada vaga guarda a parte boa que tinha, mesmo que outra já viesse faltando", () => {
-    const juntar = juntarDe(PainelDaCasa, falhou);
-    const antes = { porChamada: { a: { naoLida: true }, b: { naoLida: false, andamento: "antes" } } };
-    const novo = { porChamada: { a: { naoLida: false, andamento: "novo" }, b: { naoLida: true } } };
-    expect(juntar(novo, antes)).toEqual({ porChamada: { a: { naoLida: false, andamento: "novo" }, b: { naoLida: false, andamento: "antes" } } });
-    expect(juntar(antes, antes)).toBeNull();
-  });
-
-  it("vaga da casa: os candidatos e a chamada que não vieram ficam como estavam", () => {
-    const juntar = juntarDe(VagaDaCasa, { ...falhou, casaId: casa.id });
-    const antes = { vaga: 1, candidatos: ["a"], candidatosIndisponiveis: false, porChamada: { naoLida: false } };
-    expect(juntar({ vaga: 2, candidatos: null, candidatosIndisponiveis: true, porChamada: { naoLida: true } }, antes)).toEqual({ ...antes, vaga: 2 });
-    expect(juntar({ ...antes, vaga: 2 }, antes)).toBeNull();
-  });
-
-  it("chamadas da casa: sem o painel, cada chamada no mesmo estado guarda os botões que tinha", () => {
-    const juntar = juntarDe(ChamadasDaCasa, { ...falhou, casa, itens: [], proximoCursor: null, aviso: null });
-    const item = (id: string, estado: string, pode: boolean) => ({ id, estado, podeChamarOutra: pode, podePublicar: pode });
-    const antes = { incompleta: false, itens: [item("1", "Aberta", true), item("2", "Aberta", true)] };
-    const novo = { incompleta: true, itens: [item("1", "Aberta", false), item("2", "Aceita", false), item("3", "Aberta", false)] };
-    expect(juntar(novo, antes)).toEqual({ incompleta: false, itens: [item("1", "Aberta", true), item("2", "Aceita", false), item("3", "Aberta", false)] });
-    expect(juntar(novo, { ...antes, incompleta: true })).toBeNull();
-  });
-
-  it("candidaturas diz quando os turnos não vieram, e a situação já lida de uma aceita não volta atrás", async () => {
-    const candidatura = { id: "c1", estado: "aceita", turno_id: "t1", vaga: { id: "v1", funcao: "garçom", regiao_administrativa: "Gama", inicio_em: "2099-03-20T18:00:00Z", fim_em: "2099-03-20T23:00:00Z", valor_centavos: 15000 } };
-    const ler = async (turnos: unknown) => {
-      api.GET.mockImplementation((rota: string) => Promise.resolve(rota === "/rpc/meus_turnos" ? turnos : ok([candidatura])));
-      return (await carregarCandidaturas(argumentos("/candidaturas") as never)) as { incompleta?: boolean };
-    };
-    expect((await ler(recusa(500, "falha_sintetica"))).incompleta).toBe(true);
-    expect((await ler(ok([]))).incompleta).toBe(false);
-    const juntar = juntarDe(Candidaturas, { ...falhou, candidaturas: [] });
-    const de = (...estados: string[]) => ({ candidaturas: estados.map((estado, i) => ({ id: String(i), estado })) });
-    const semTurnos = { ...de("aceita_sem_conferir", "aceita_sem_conferir", "pendente"), incompleta: true };
-    expect(juntar(semTurnos, de("cancelada_pela_casa", "pendente", "pendente"))).toMatchObject(de("cancelada_pela_casa", "aceita_sem_conferir", "pendente"));
-    expect(juntar(semTurnos, de("aceita_sem_conferir", "pendente", "pendente"))).toBeNull();
   });
 });
 

@@ -8,16 +8,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { criarJanela } from "./dom-minimo";
 
-type Dados = { estado: string; valor: number; parte?: string; incompleta?: boolean; semRepetir?: true; casaId?: string | null };
-type Resposta = Dados | "queda" | "painel" | "painel-falha" | "entrar";
+type Dados = { estado: string; valor: number; incompleta?: boolean; recusada?: boolean; semRepetir?: true; casaId?: string | null };
+type Resposta = Dados | "queda" | "painel" | "painel-falha" | "entrar" | "entrar-falha";
 
-/** Junta a parte que não veio com a que já estava na tela. */
-const remendar = (novo: unknown, antes: unknown) => {
-  const [n, a] = [novo as Dados, antes as Dados];
-  return n.incompleta && !a.incompleta ? { ...n, parte: a.parte, incompleta: false } : null;
-};
-
-async function web({ aCada, respostas }: { aCada?: number; respostas?: () => Resposta | Promise<Resposta> } = {}) {
+async function web({ aCada, respostas, primeira: aPrimeira }: { aCada?: number; respostas?: () => Resposta | Promise<Resposta>; primeira?: Partial<Dados> } = {}) {
   const { useSeAtualiza, segurarReleitura } = await import("../app/pwa/se-atualiza");
   const { AvisoDeInformacaoAntiga } = await import("../app/componentes/aviso-de-informacao-antiga");
   const { janela, documento, corpo, aba, focar } = criarJanela("https://frilabr.com/app/tela", () => {});
@@ -44,7 +38,7 @@ async function web({ aCada, respostas }: { aCada?: number; respostas?: () => Res
   function Tela() {
     const dados = useLoaderData() as Dados;
     naTela = dados;
-    useSeAtualiza({ envio: useActionData(), aCada, remendar });
+    useSeAtualiza({ envio: useActionData(), aCada });
     return createElement("p", null, String(dados.valor));
   }
   function Raiz() {
@@ -68,13 +62,14 @@ async function web({ aCada, respostas }: { aCada?: number; respostas?: () => Res
               leituras++;
               if (primeira) {
                 primeira = false;
-                return { estado: "ok", valor: 1, parte: "boa", casaId: "casa-1" };
+                return { estado: "ok", valor: 1, casaId: "casa-1", ...aPrimeira };
               }
               const resposta = await ler();
               if (resposta === "queda") throw new TypeError("Failed to fetch");
               if (resposta === "painel") throw redirect("/painel");
               if (resposta === "painel-falha") throw redirect("/painel?falha=1");
               if (resposta === "entrar") throw redirect("/entrar");
+              if (resposta === "entrar-falha") throw redirect("/entrar?falha=1");
               return resposta;
             },
           },
@@ -95,7 +90,6 @@ async function web({ aCada, respostas }: { aCada?: number; respostas?: () => Res
     campos,
     leituras: () => leituras - 1,
     valor: () => naTela?.valor,
-    parte: () => naTela?.parte,
     texto: () => corpo.textContent,
     trocarDeConta: () => (conta = "conta-b"),
     abrirConfirmacao: (aberta: boolean) => (confirmacaoAberta = aberta),
@@ -266,6 +260,7 @@ describe("quando a leitura falha", () => {
     ["servidor indisponível", { estado: "indisponivel", valor: 0 }],
     ["rede caída", "queda"],
     ["casas que não deu para ler agora", "painel-falha"],
+    ["parte da leitura sem vir", { estado: "ok", valor: 0, incompleta: true, casaId: "casa-1" }],
   ])("%s: fica o que estava na tela, e a espera dobra", async (_caso, resposta) => {
     const w = await web({ respostas: () => resposta });
     await w.passar(60_000);
@@ -364,6 +359,8 @@ describe("sessão, conta e acesso vêm antes do que a pessoa está fazendo", () 
   });
 
   it.each<[string, Resposta]>([
+    ["uma parte foi recusada", { estado: "ok", valor: 5, recusada: true, casaId: "casa-1" }],
+    ["uma parte foi recusada e outra não veio", { estado: "ok", valor: 5, recusada: true, incompleta: true, casaId: "casa-1" }],
     ["sem permissão", { estado: "sem_permissao", valor: 5 }],
     ["sem casa", { estado: "sem_casa", valor: 5 }],
     ["outra casa no lugar", { estado: "ok", valor: 5, casaId: "casa-2" }],
@@ -374,6 +371,31 @@ describe("sessão, conta e acesso vêm antes do que a pessoa está fazendo", () 
     w.digitar(CAMPO);
     await leitura.soltar(resposta);
     expect(w.valor()).toBe(5);
+    await w.fechar();
+  });
+
+  it.each([403, 404])("a lista recusada (%i), sem nada em foco, também vai à tela", async (status) => {
+    const estado = status === 403 ? "sem_permissao" : "nao_encontrada";
+    const w = await web({ respostas: () => ({ estado, valor: 5, recusada: true, casaId: "casa-1" }) });
+    await w.passar(60_000);
+    expect([w.valor(), w.texto().includes("Não foi possível atualizar")]).toEqual([5, false]);
+    await w.fechar();
+  });
+
+  it("a recusa que já está na tela não passa por cima de quem está escrevendo", async () => {
+    const leitura = segurada();
+    const w = await web({ primeira: { recusada: true }, respostas: leitura.ler });
+    await w.passar(60_000);
+    w.digitar(CAMPO);
+    await leitura.soltar({ estado: "ok", valor: 5, recusada: true, casaId: "casa-1" });
+    expect(w.valor()).toBe(1);
+    await w.fechar();
+  });
+
+  it("a marca de falha só vale no desvio para o painel", async () => {
+    const w = await web({ respostas: () => "entrar-falha" });
+    await w.passar(60_000);
+    expect(w.caminho()).toBe("/entrar");
     await w.fechar();
   });
 
@@ -431,11 +453,41 @@ describe("informação antiga à vista", () => {
     await w.fechar();
   });
 
-  it("parte que não veio: fica a que estava, o resto atualiza, e a tela diz que há informação antiga", async () => {
-    const w = await web({ respostas: () => ({ estado: "ok", valor: 7, incompleta: true, casaId: "casa-1" }) });
+  const HORA = (instante: string) => `${FRASE} Informação das ${instante}.`;
+
+  it("completa, falha, parcial, falha e recuperação: a hora é a da última completa até outra chegar", async () => {
+    vi.setSystemTime(new Date("2026-11-20T17:00:00.000Z"));
+    let resposta: Resposta = { estado: "ok", valor: 2, casaId: "casa-1" };
+    const w = await web({ respostas: () => resposta });
+    // Completa, às 14:01.
     await w.passar(60_000);
-    expect([w.valor(), w.parte()]).toEqual([7, "boa"]);
+    expect([w.valor(), w.texto().includes(FRASE)]).toEqual([2, false]);
+    const passos: Array<[Resposta, number]> = [
+      ["queda", 60_000],
+      [{ estado: "ok", valor: 3, incompleta: true, casaId: "casa-1" }, 120_000],
+      [{ estado: "indisponivel", valor: 4 }, 240_000],
+    ];
+    for (const [lida, espera] of passos) {
+      resposta = lida;
+      await w.passar(espera);
+      expect([w.valor(), w.texto().includes(HORA("14:01"))]).toEqual([2, true]);
+    }
+    resposta = { estado: "ok", valor: 9, casaId: "casa-1" };
+    await w.passar(300_000);
+    expect([w.valor(), w.texto().includes(FRASE)]).toEqual([9, false]);
+    await w.fechar();
+  });
+
+  it("a primeira leitura da tela já veio pela metade: só uma completa a troca, e não há hora a dizer", async () => {
+    let resposta: Resposta = { estado: "ok", valor: 2, incompleta: true, casaId: "casa-1" };
+    const w = await web({ primeira: { incompleta: true }, respostas: () => resposta });
+    await w.passar(60_000);
+    expect(w.valor()).toBe(1);
     expect(w.texto()).toContain(FRASE);
+    expect(w.texto()).not.toContain("Informação das");
+    resposta = { estado: "ok", valor: 7, casaId: "casa-1" };
+    await w.passar(120_000);
+    expect([w.valor(), w.texto().includes(FRASE)]).toEqual([7, false]);
     await w.fechar();
   });
 

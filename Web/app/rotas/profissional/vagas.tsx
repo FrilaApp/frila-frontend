@@ -2,6 +2,7 @@ import { Form, Link } from "react-router";
 
 import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
+import { comoFoiALeitura } from "../../servidor/sessao";
 import { exigirSessao } from "../../servidor/guarda";
 import { formatarDistanciaDaVaga, formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { filtrosDaUrl, listarVagasAbertas, VAGAS_POR_PAGINA } from "../../servidor/profissional/vagas";
@@ -38,6 +39,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
         }))
       : [];
   return {
+    ...comoFoiALeitura(sessao),
     estado: leitura.estado,
     vagas,
     filtros,

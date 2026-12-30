@@ -12,7 +12,7 @@ import { listarChamadas } from "../../servidor/profissional/chamadas";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
-import { semRepetir } from "../../servidor/sessao";
+import { comoFoiALeitura, semRepetir } from "../../servidor/sessao";
 import { textos } from "../../textos/pt-BR";
 import { PUBLICAR_VAGA_NOVA } from "../../textos/vaga-sem-endereco";
 import { useSeAtualiza } from "../../pwa/se-atualiza";
@@ -40,12 +40,12 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   if (leitura.estado === "sem_sessao") throw redirect("/entrar");
   // Sem casa, conta de profissional ou servidor fora: o painel explica cada caso.
   const casa = leitura.estado === "ok" ? escolherCasa(leitura.casas, busca.get("casa")) : null;
-  if (!casa) throw redirect(leitura.estado === "indisponivel" ? "/painel?falha=1" : "/painel");
+  if (!casa) throw redirect(leitura.estado === "indisponivel" && !sessao.recusada ? "/painel?falha=1" : "/painel");
 
   const agora = new Date();
   const [chamadas, painel, abertas] = await Promise.all([listarChamadas(api, busca.get("cursor")), lerPainel(api, casa.id, agora), lerAbertas(api)]);
   const aviso = busca.get("cancelada") === "1" ? t.cancelada : busca.get("publicada") === "1" ? t.publicada : null;
-  if (chamadas.estado !== "ok") return { casa: { id: casa.id, nome: casa.nome }, estado: chamadas.estado, itens: [], proximoCursor: null, aviso };
+  if (chamadas.estado !== "ok") return { casa: { id: casa.id, nome: casa.nome }, estado: chamadas.estado, itens: [], proximoCursor: null, aviso, ...comoFoiALeitura(sessao) };
   // A chamada não diz se a vaga dela ainda está sem ninguém: quem sabe é o painel. Sem ele, vale o estado da chamada, e a
   // busca confere a vaga de novo antes de deixar chamar.
   const semNinguem = painel.estado === "ok" ? new Set(vagasParaATela(painel.painel).filter((vaga) => vaga.soPorChamada).map((vaga) => vaga.id)) : null;
@@ -86,9 +86,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       // Uma chave por vaga nesta tela; o servidor também devolve a mesma vaga nova pela vaga direta.
       chave: crypto.randomUUID(),
     }));
-  // Sem o painel ou sem as abertas, os botões de cada chamada saem de menos provas.
-  const incompleta = painel.estado !== "ok" || !abertasLidas(abertas);
-  return { casa: { id: casa.id, nome: casa.nome }, estado: "ok" as const, itens, proximoCursor: chamadas.proximoCursor, aviso, naoConferidas, incompleta, semRepetir: semRepetir(sessao).semRepetir };
+  return { casa: { id: casa.id, nome: casa.nome }, estado: "ok" as const, itens, proximoCursor: chamadas.proximoCursor, aviso, naoConferidas, semRepetir: semRepetir(sessao).semRepetir, ...comoFoiALeitura(sessao) };
 }
 
 export async function action({ request, context }: Route.ActionArgs): Promise<{ falha: Exclude<FalhaNaChamada, "sem_sessao"> }> {
@@ -121,22 +119,8 @@ const FRASE_DA_FALHA = {
 } as const;
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
-type Botoes = { id: string; estado: string; podeChamarOutra: boolean; podePublicar: boolean };
-type ChamadasLidas = { incompleta?: boolean; itens?: Botoes[] } | undefined;
-/** Sem o painel ou sem as abertas, a chamada que segue no mesmo estado fica com os botões que tinha. */
-function comOsBotoes(novo: unknown, antes: unknown) {
-  const [lidas, ja] = [novo as ChamadasLidas, antes as ChamadasLidas];
-  if (!lidas?.incompleta || !ja || ja.incompleta) return null;
-  const anteriores = new Map(ja.itens?.map((item) => [item.id, item]));
-  const itens = lidas.itens?.map((item) => {
-    const antigo = anteriores.get(item.id);
-    return antigo && antigo.estado === item.estado ? { ...item, podeChamarOutra: antigo.podeChamarOutra, podePublicar: antigo.podePublicar } : item;
-  });
-  return { ...lidas, incompleta: false, itens };
-}
-
 export default function ChamadasDaCasa({ loaderData, actionData }: Route.ComponentProps) {
-  useSeAtualiza({ envio: actionData, remendar: comOsBotoes });
+  useSeAtualiza({ envio: actionData });
   const navegacao = useNavigation();
   const ocupado = navegacao.state !== "idle";
   const { casa, itens } = loaderData;

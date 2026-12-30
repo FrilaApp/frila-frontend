@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { falhaAoLer } from "../../textos/falha-ao-ler";
 import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
+import { comoFoiALeitura } from "../../servidor/sessao";
 import { exigirSessao } from "../../servidor/guarda";
 import { listarChamadas } from "../../servidor/profissional/chamadas";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
@@ -21,8 +22,9 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const cursor = new URL(request.url).searchParams.get("cursor");
   const leitura = await listarChamadas(apiDoUsuario(sessao), cursor && cursor.length <= 512 ? cursor : null);
-  if (leitura.estado !== "ok") return { estado: leitura.estado, chamadas: [], proximoCursor: null };
+  if (leitura.estado !== "ok") return { estado: leitura.estado, chamadas: [], proximoCursor: null, ...comoFoiALeitura(sessao) };
   return {
+    ...comoFoiALeitura(sessao),
     estado: "ok" as const,
     proximoCursor: leitura.proximoCursor,
     chamadas: leitura.itens.map((c) => ({

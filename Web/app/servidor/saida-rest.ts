@@ -29,7 +29,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export type ChavesDoIp = { segredo?: string | undefined; id?: string | undefined };
 
 /** O que a saída precisa da sessão: o token e o IP que o pedido trouxe (valores, lidos na hora de montar). */
-export type OrigemDaSaida = Pick<SessaoAtual, "acesso" | "visitante" | "recusaDaGuarda" | "recusouLeitura" | "falhaPassageira">;
+export type OrigemDaSaida = Pick<SessaoAtual, "acesso" | "visitante" | "recusaDaGuarda" | "recusouLeitura" | "falhaPassageira" | "recusada">;
 
 /** Lê as chaves das variáveis do Worker (`IP_VISITANTE_HMAC` é secret opcional; `IP_VISITANTE_HMAC_ID` é var). */
 export function chavesDoIp(variaveis: { IP_VISITANTE_HMAC?: string; IP_VISITANTE_HMAC_ID?: string }): ChavesDoIp {
@@ -131,6 +131,7 @@ export type OpcoesDaSaida = { chaves: ChavesDoIp; fetch?: typeof fetch };
 /** O que o servidor recusou (o que se resolve em outra tela e o que repetir não muda) e o que falhou por agora. */
 async function anotarResposta(sessao: OrigemDaSaida, response: Response): Promise<void> {
   if (response.status >= 500 || response.status === 408 || response.status === 429) sessao.falhaPassageira = true;
+  if (response.status === 401 || response.status === 403 || response.status === 404) sessao.recusada = true;
   if (response.status !== 401 && response.status !== 403 && response.status !== 422) return;
   const corpo = (await response.clone().json().catch(() => null)) as { code?: unknown } | null;
   if (ehRecusaDaGuarda(corpo?.code)) sessao.recusaDaGuarda = corpo.code;

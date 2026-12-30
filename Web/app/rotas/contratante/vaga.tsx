@@ -8,7 +8,7 @@ import { EscreverAoSuporte } from "../../componentes/escrever-ao-suporte";
 import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
 import { FraseDeFalha } from "../../componentes/frase-de-falha";
 import { TentarDeNovo } from "../../componentes/tentar-de-novo";
-import { semRepetir } from "../../servidor/sessao";
+import { comoFoiALeitura, semRepetir } from "../../servidor/sessao";
 import { escolherCandidato, lerCandidatos, candidatosParaATela } from "../../servidor/contratante/candidatos";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerVagasPorChamada, publicarParaTodos } from "../../servidor/contratante/chamadas";
@@ -47,19 +47,21 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   if (leitura.estado === "sem_sessao") throw redirect("/entrar");
   const casa = leitura.estado === "ok" ? escolherCasa(leitura.casas, endereco.searchParams.get("casa")) : null;
   // A marca separa a casa que não deu para ler agora da que a pessoa não tem mais.
-  if (!casa) throw redirect(leitura.estado === "indisponivel" ? "/painel?falha=1" : "/painel");
+  if (!casa) throw redirect(leitura.estado === "indisponivel" && !sessao.recusada ? "/painel?falha=1" : "/painel");
 
   const agora = new Date();
   const painel = await lerPainelDaVaga(api, casa.id, params.vagaId, instanteDoEndereco(endereco.searchParams.get("inicio")), agora);
   if (painel.estado === "sem_sessao") throw redirect("/entrar");
-  if (painel.estado !== "ok") return { estado: painel.estado, casaId: casa.id, ...semRepetir(sessao) } as const;
+  if (painel.estado !== "ok") return { estado: painel.estado, casaId: casa.id, ...semRepetir(sessao), ...comoFoiALeitura(sessao) } as const;
   const vaga = detalheDaVaga(painel.painel, params.vagaId, agora);
-  if (!vaga) return { estado: "nao_encontrada", casaId: casa.id } as const;
+  if (!vaga) return { estado: "nao_encontrada", casaId: casa.id, ...comoFoiALeitura(sessao) } as const;
 
   // Candidatos só no modo seleção e com a vaga aberta: no urgência quem aceita primeiro já fica com o lugar.
   const comCandidatos = vaga.modo === "selecao" && vaga.estado === "publicada";
   const candidatos = comCandidatos ? await lerCandidatos(api, vaga.id) : null;
   if (candidatos?.estado === "sem_sessao") throw redirect("/entrar");
+  // Recusa na lista é recusa da vaga; falha por agora só deixa os candidatos de fora.
+  if (candidatos?.estado === "sem_permissao" || candidatos?.estado === "nao_encontrada") return { estado: candidatos.estado, casaId: casa.id, ...comoFoiALeitura(sessao) } as const;
 
   return {
     estado: "ok",
@@ -80,6 +82,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     dataMinima: dataNoDf(agora),
     dataMaxima: dataMaximaInicioVaga(agora),
     ...semRepetir(sessao),
+    ...comoFoiALeitura(sessao),
   } as const;
 }
 
@@ -156,17 +159,8 @@ export async function action({ request, params, context }: Route.ActionArgs): Pr
 const MENSAGEM = { sem_permissao: tp.semPermissao, conta_suspensa: tp.contaSuspensa, indisponivel: falhaAoLer.vaga, nao_encontrada: t.naoEncontrada } as const;
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
-type ParteDaVaga = { candidatos?: unknown; candidatosIndisponiveis?: boolean; porChamada?: { naoLida?: boolean } | null } | undefined;
-/** Os candidatos e a chamada que não vieram ficam como estavam; a vaga atualiza. */
-function comAsPartesDaVaga(novo: unknown, antes: unknown) {
-  const [lido, ja] = [novo as ParteDaVaga, antes as ParteDaVaga];
-  const candidatos = lido?.candidatosIndisponiveis && ja?.candidatos ? { candidatos: ja.candidatos, candidatosIndisponiveis: false } : null;
-  const chamada = lido?.porChamada?.naoLida && ja?.porChamada && !ja.porChamada.naoLida ? { porChamada: ja.porChamada } : null;
-  return candidatos || chamada ? { ...lido, ...candidatos, ...chamada } : null;
-}
-
 export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentProps) {
-  useSeAtualiza({ envio: actionData, remendar: comAsPartesDaVaga });
+  useSeAtualiza({ envio: actionData });
   const navegacao = useNavigation();
   const enviando = navegacao.state !== "idle";
   const [busca] = useSearchParams();
