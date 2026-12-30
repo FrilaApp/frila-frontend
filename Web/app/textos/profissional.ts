@@ -57,6 +57,9 @@ export const profissional = {
     oculta: "Esta vaga foi tirada da lista pela Equipe Frila.",
     naoEncontradaTitulo: "Vaga não encontrada",
     naoEncontradaCorpo: "Ela pode ter sido cancelada ou não está mais disponível.",
+    naoConferidaTitulo: "Não deu para conferir",
+    naoConferidaCorpo: "Esta vaga não abriu, e não deu para conferir se você tem turno nela.",
+    situacaoNaoConferida: "Não deu para conferir se você já tem candidatura ou turno nesta vaga.",
     candidatarUrgencia: "Quero este turno",
     candidatarSelecao: "Candidatar-me",
     enviando: "Enviando…",
@@ -322,6 +325,7 @@ export const profissional = {
     removendo: "Removendo…",
     enviada: "Foto enviada. Ela está em análise.",
     removida: "Foto removida.",
+    removidaComOutra: "A foto que você viu foi removida. Há uma mais nova, que continua.",
     falhas: {
       sem_arquivo: "Escolha uma foto antes de enviar.",
       nao_e_imagem: "Não conseguimos abrir essa foto. Tente outra.",
@@ -463,6 +467,8 @@ export const profissional = {
     salvar: "Salvar preferências",
     salvando: "Salvando…",
     salvas: "Preferências atualizadas com sucesso.",
+    // Depois de uma recusa: os campos voltam ao gravado, e a pessoa precisa saber que a chave não mudou.
+    nadaFoiSalvo: "Nada foi salvo: as chamadas diretas ficaram como estavam.",
     resultado: {
       pausa_no_passado: "Escolha um dia de hoje em diante para a pausa.",
       recurso_desligado: "As chamadas diretas ainda não estão ligadas na web.",

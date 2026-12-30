@@ -15,6 +15,7 @@
  */
 import type { AmbienteDoSupabase } from "./ambiente";
 import { criarApi } from "./api";
+import { ehRecusaDaGuarda } from "./recusa-da-guarda";
 import { lerToken, type SessaoAtual } from "./sessao";
 
 export const CABECALHO_IP = "x-frila-ip-visitante";
@@ -28,7 +29,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export type ChavesDoIp = { segredo?: string | undefined; id?: string | undefined };
 
 /** O que a saída precisa da sessão: o token e o IP que o pedido trouxe (valores, lidos na hora de montar). */
-export type OrigemDaSaida = Pick<SessaoAtual, "acesso" | "visitante">;
+export type OrigemDaSaida = Pick<SessaoAtual, "acesso" | "visitante" | "recusaDaGuarda" | "recusouLeitura" | "falhaPassageira">;
 
 /** Lê as chaves das variáveis do Worker (`IP_VISITANTE_HMAC` é secret opcional; `IP_VISITANTE_HMAC_ID` é var). */
 export function chavesDoIp(variaveis: { IP_VISITANTE_HMAC?: string; IP_VISITANTE_HMAC_ID?: string }): ChavesDoIp {
@@ -127,6 +128,15 @@ async function assinar(request: Request, chaves: ChavesDoIp, visitante: string |
 
 export type OpcoesDaSaida = { chaves: ChavesDoIp; fetch?: typeof fetch };
 
+/** O que o servidor recusou (o que se resolve em outra tela e o que repetir não muda) e o que falhou por agora. */
+async function anotarResposta(sessao: OrigemDaSaida, response: Response): Promise<void> {
+  if (response.status >= 500 || response.status === 408 || response.status === 429) sessao.falhaPassageira = true;
+  if (response.status !== 401 && response.status !== 403 && response.status !== 422) return;
+  const corpo = (await response.clone().json().catch(() => null)) as { code?: unknown } | null;
+  if (ehRecusaDaGuarda(corpo?.code)) sessao.recusaDaGuarda = corpo.code;
+  else if (response.status !== 401) sessao.recusouLeitura = true;
+}
+
 /**
  * Cliente da API com o token da sessão e a assinatura do IP. O IP e o token são capturados AQUI (por valor): quem chama
  * `registrarEvento` depois da resposta (`waitUntil`) não depende de nada que mude depois. A assinatura sai no `onRequest`.
@@ -137,6 +147,12 @@ export function criarApiDoUsuario(ambiente: AmbienteDoSupabase, sessao: OrigemDa
   api.use({
     onRequest: async ({ request }) => {
       await assinar(request, opcoes.chaves, visitante);
+    },
+    // Fica anotado no pedido: o `middlewareDeSessao` leva a pessoa à tela que resolve, qualquer que seja a rota.
+    onResponse: async ({ response }) => anotarResposta(sessao, response),
+    // Sem resposta nenhuma: rede fora ou prazo estourado.
+    onError: async () => {
+      sessao.falhaPassageira = true;
     },
   });
   return api;
@@ -155,6 +171,11 @@ export function restDoUsuario(ambiente: AmbienteDoSupabase, sessao: OrigemDaSaid
     cabecalhos.set("Authorization", `Bearer ${acesso}`);
     const request = new Request(`${ambiente.url}/rest/v1${caminho}`, { ...inicio, headers: cabecalhos });
     await assinar(request, opcoes.chaves, visitante);
-    return base(request);
+    const resposta = await base(request).catch((erro: unknown) => {
+      sessao.falhaPassageira = true;
+      throw erro;
+    });
+    await anotarResposta(sessao, resposta);
+    return resposta;
   };
 }

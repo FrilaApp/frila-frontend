@@ -115,6 +115,6 @@ describe("tela do suporte", () => {
     expect(feito).toMatchObject({ numero: "6F1C2A4E", prazo: "24/11/2026", email: { assunto: "[Frila Suporte #6F1C2A4E] Garçom" } });
     expect(api.POST.mock.calls[0]?.[1]).toMatchObject({ body: { turno_id: TURNO_ID, categoria: "atraso", chave: expect.stringMatching(/^[0-9a-f-]{36}$/) } });
     api.POST.mockResolvedValueOnce(erro(503, "x"));
-    expect(await abrirChamado(argumentos(`/suporte/${TURNO_ID}`, { categoria: "atraso", chave: CHAVE }))).toEqual({ resultado: "indisponivel", chave: CHAVE });
+    expect(await abrirChamado(argumentos(`/suporte/${TURNO_ID}`, { categoria: "atraso", chave: CHAVE }))).toMatchObject({ resultado: "indisponivel", chave: CHAVE, duvida: true });
   });
 });

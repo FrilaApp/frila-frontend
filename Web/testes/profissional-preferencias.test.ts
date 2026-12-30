@@ -1,10 +1,10 @@
-import { act, createElement } from "react";
+import { act, createElement, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, RouterContextProvider, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao } from "../app/contexto";
-import Preferencias, { action as salvar, loader as carregar } from "../app/rotas/profissional/preferencias";
+import Preferencias, { action, loader as carregar } from "../app/rotas/profissional/preferencias";
 import { criarApi } from "../app/servidor/api";
 import { salvarPreferencias, VERSAO_DO_TEXTO_DA_BUSCA } from "../app/servidor/profissional/preferencias";
 import { textos } from "../app/textos/pt-BR";
@@ -59,6 +59,13 @@ describe("preferências (servidor)", () => {
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
+
+/** O sucesso sai por redirecionamento: aqui ele vira o retorno, e o resto segue como a ação devolve. */
+const salvar = (args: Parameters<typeof action>[0]) =>
+  action(args).catch((saida: unknown) => {
+    if (saida instanceof Response && saida.status === 303) return saida;
+    throw saida;
+  });
 const argumentos = (dados: Record<string, string> | null, logado = true) => {
   const context = new RouterContextProvider();
   context.set(contextoDaSessao, logado ? { acesso: "token-sintetico", usuarioId: "u1", email: "p@example.com", visitante: null } : null);
@@ -80,16 +87,23 @@ describe("tela de preferências", () => {
     await expect(salvar(argumentos({ antecedencia: "6" }, false))).rejects.toHaveProperty("status", 302);
   });
 
+  it("depois do sucesso vem outra página (303), e é ela que diz que salvou", async () => {
+    const saida = (await salvar(argumentos({ pausa_antes: "", chamadas_antes: "nao", de_quem_antes: "sim", antecedencia_antes: "6", antecedencia: "48", de_quem_ja_trabalhou: "sim" }))) as Response;
+    expect([saida.status, saida.headers.get("Location")]).toEqual([303, "/preferencias?salvas=1"]);
+  });
+
   it("sem preferência gravada, valem os padrões do contrato", async () => {
     api.GET.mockResolvedValue({ data: { funcoes: [], reputacao: {}, regioes: [], atende_todo_df: true, cursos: [], idiomas: [], servicos: [] }, response: new Response() });
     expect((await carregar(argumentos(null))).preferencias).toEqual({ aceitaChamadas: false, deQuemJaTrabalhou: true, antecedencia: 6, pausadoAte: null, semAparelho: false, semServicoComPreco: false, semRegiao: false });
   });
 
-  it("só manda a chave quando ela mudou; ligar leva a versão", async () => {
-    await salvar(argumentos({ pausa_antes: "", aceita_chamadas_antes: "nao", aceita_chamadas: "sim", de_quem_ja_trabalhou: "sim", antecedencia: "48" }));
-    expect(api.POST.mock.calls[0]?.[1].body).toMatchObject({ aceita_chamadas: true, versao_texto_busca: "busca-1", antecedencia_minima_h: 48 });
-    await salvar(argumentos({ pausa_antes: "", aceita_chamadas_antes: "sim", aceita_chamadas: "sim", antecedencia: "999" }));
-    expect(api.POST.mock.calls[1]?.[1].body).toEqual({ aceita_de_quem_ja_trabalhou: false, antecedencia_minima_h: 6 });
+  it("cada campo só vai quando mudou; ligar leva a versão", async () => {
+    const mostrava = { pausa_antes: "", de_quem_antes: "sim", antecedencia_antes: "6" };
+    await salvar(argumentos({ ...mostrava, chamadas_antes: "nao", aceita_chamadas: "sim", de_quem_ja_trabalhou: "sim", antecedencia: "48" }));
+    expect(api.POST.mock.calls[0]?.[1].body).toEqual({ aceita_chamadas: true, versao_texto_busca: "busca-1", antecedencia_minima_h: 48 });
+    // Desmarcar "quem já trabalhou" vai; antecedência fora da lista não vai.
+    await salvar(argumentos({ ...mostrava, chamadas_antes: "sim", aceita_chamadas: "sim", antecedencia: "999" }));
+    expect(api.POST.mock.calls[1]?.[1].body).toEqual({ aceita_de_quem_ja_trabalhou: false });
   });
 
   // `null` tira a pausa no servidor: uma aba velha, salva por outro motivo, não pode tirar a que foi posta no telefone.
@@ -101,7 +115,7 @@ describe("tela de preferências", () => {
     ["mudar o dia", { pausa_antes: "2030-01-10", pausar: "sim", pausado_ate: "2030-02-01" }, "2030-02-01"],
     ["desmarcar a pausa", { pausa_antes: "2030-01-10", pausado_ate: "2030-01-10" }, null],
   ])("pausa: %s", async (_caso, campos, enviado) => {
-    await salvar(argumentos({ antecedencia: "6", ...campos }));
+    await salvar(argumentos({ antecedencia: "6", antecedencia_antes: "24", chamadas_antes: "nao", de_quem_antes: "nao", ...campos }));
     const corpo = api.POST.mock.calls[0]?.[1].body as Record<string, unknown>;
     expect("pausado_ate" in corpo).toBe(enviado !== undefined);
     expect(corpo.pausado_ate).toBe(enviado);
@@ -111,6 +125,13 @@ describe("tela de preferências", () => {
     ["com pausa na tela, mudando só a antecedência", { pausar: "sim", pausado_ate: "2030-01-10", antecedencia: "48" }],
     ["desmarcando a pausa", { pausado_ate: "2030-01-10", antecedencia: "6" }],
     ["sem nada de pausa", { antecedencia: "6", aceita_chamadas: "sim", aceita_chamadas_antes: "nao" }],
+    ["a tela que mandava a chave pelo campo antigo", { antecedencia: "6", pausa_antes: "", aceita_chamadas: "sim", aceita_chamadas_antes: "nao" }],
+    ["a tela que ainda não dizia a antecedência mostrada", { antecedencia: "6", pausa_antes: "", chamadas_antes: "nao", de_quem_antes: "sim" }],
+    ["referência que não é sim nem não", { antecedencia: "6", pausa_antes: "", chamadas_antes: "talvez", de_quem_antes: "sim", antecedencia_antes: "6" }],
+    ["antecedência mostrada que não é número", { antecedencia: "6", pausa_antes: "", chamadas_antes: "nao", de_quem_antes: "sim", antecedencia_antes: "" }],
+    ["pausa mostrada que não é data", { antecedencia: "6", pausa_antes: "amanhã", chamadas_antes: "nao", de_quem_antes: "sim", antecedencia_antes: "6" }],
+    ["antecedência mostrada que a tela não oferece", { antecedencia: "6", pausa_antes: "", chamadas_antes: "nao", de_quem_antes: "sim", antecedencia_antes: "999" }],
+    ["pausa mostrada num dia que não existe", { antecedencia: "6", pausa_antes: "2026-02-31", chamadas_antes: "nao", de_quem_antes: "sim", antecedencia_antes: "6" }],
   ])("tela aberta antes desta versão, %s: não grava, e a página é carregada de novo", async (_caso, campos) => {
     const volta = (await salvar(argumentos(campos)).then(
       () => null,
@@ -120,6 +141,29 @@ describe("tela de preferências", () => {
     expect(volta?.headers.get("Location")).toBe("https://frilabr.com/app/preferencias?velha=1");
     expect(volta?.headers.get("X-Remix-Reload-Document")).toBe("true");
     expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it.each(["pausa_antes", "chamadas_antes", "de_quem_antes", "antecedencia_antes"])("referência repetida (%s): não grava", async (campo) => {
+    const certos = [["pausa_antes", ""], ["chamadas_antes", "nao"], ["de_quem_antes", "sim"], ["antecedencia_antes", "6"], ["antecedencia", "48"]];
+    const repetidos = [...certos, certos.find(([nome]) => nome === campo) as string[]];
+    const volta = (await salvar(argumentos(repetidos as never)).then(
+      () => null,
+      (lancado: unknown) => lancado,
+    )) as Response | null;
+    expect(volta?.headers.get("Location")).toBe("https://frilabr.com/app/preferencias?velha=1");
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("pausa num dia que não existe não é gravada: diz o erro da pausa", async () => {
+    const saida = await salvar(argumentos({ pausa_antes: "", chamadas_antes: "nao", de_quem_antes: "sim", antecedencia_antes: "6", antecedencia: "6", de_quem_ja_trabalhou: "sim", pausar: "sim", pausado_ate: "2030-02-31" }));
+    expect(saida).toEqual({ erro: "pausa_no_passado" });
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("antecedência que o servidor guardasse fora das quatro opções não prende a tela", async () => {
+    api.GET.mockResolvedValue({ data: { funcoes: [], reputacao: {}, regioes: [], atende_todo_df: true, cursos: [], idiomas: [], servicos: [], preferencia_chamadas: { ...em, antecedencia_minima_h: 12 } }, response: new Response() });
+    const loaderData = (await carregar(argumentos(null))) as { preferencias: { antecedencia: number } };
+    expect(loaderData.preferencias.antecedencia).toBe(6);
   });
 
   it("a página recarregada diz que ficou velha e não diz que salvou", async () => {
@@ -161,8 +205,47 @@ describe("tela de preferências", () => {
     }
   });
 
+  // Caixa não controlada não acompanha `defaultChecked` depois de montada: sem ser refeita, o segundo salvar de uma aba
+  // velha desfazia o que a pessoa mudou no telefone, e podia religar as chamadas sem ela tocar em nada.
+  it("a chave que mudou no servidor refaz a caixa junto do campo que diz o que ela mostrava", async () => {
+    const preferencias = { aceitaChamadas: true, deQuemJaTrabalhou: true, antecedencia: 6, pausadoAte: null, semAparelho: false, semServicoComPreco: false, semRegiao: false };
+    const { janela, documento, corpo } = criarJanela("https://frilabr.com/app/preferencias", () => {});
+    Object.assign(documento, { oninput: null });
+    vi.stubGlobal("window", janela);
+    vi.stubGlobal("document", documento);
+    vi.stubGlobal("HTMLIFrameElement", janela.HTMLIFrameElement);
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    let trocar: (gravada: boolean) => void = () => {};
+    const Tela = () => {
+      const [aceitaChamadas, setAceita] = useState(true);
+      trocar = setAceita;
+      return createElement(Preferencias as never, { loaderData: { estado: "ok", velha: false, preferencias: { ...preferencias, aceitaChamadas } } });
+    };
+    const router = createMemoryRouter([{ path: "/preferencias", element: createElement(Tela) }], { initialEntries: ["/preferencias"] });
+    const { createRoot } = await import("react-dom/client");
+    const raiz = createRoot(corpo as unknown as Element);
+    await act(async () => raiz.render(createElement(RouterProvider, { router })));
+    const campo = (nome: string, no: typeof corpo = corpo): typeof corpo | undefined =>
+      (no.atributos.get("name") ?? (no as unknown as { name?: string }).name) === nome && no.nodeName === "INPUT" ? no : (no.childNodes as (typeof corpo)[]).map((filho) => campo(nome, filho)).find(Boolean);
+    const caixa = campo("aceita_chamadas");
+    expect(caixa).toBeDefined();
+    for (const [gravada, mostrada] of [[false, "nao"], [true, "sim"]] as const) {
+      const anterior = campo("aceita_chamadas");
+      await act(async () => trocar(gravada));
+      expect(campo("aceita_chamadas")).not.toBe(anterior);
+      expect((campo("chamadas_antes") as unknown as { value: string }).value).toBe(mostrada);
+    }
+    // Sem mudança no servidor, a caixa fica como está: o que a pessoa marcou não se perde.
+    const parada = campo("aceita_chamadas");
+    await act(async () => trocar(true));
+    expect(campo("aceita_chamadas")).toBe(parada);
+    await act(async () => raiz.unmount());
+    router.dispose();
+    vi.unstubAllGlobals();
+  });
+
   it("marcar a pausa sem escolher o dia segue avisando, sem gravar", async () => {
-    expect(await salvar(argumentos({ antecedencia: "6", pausa_antes: "", pausar: "sim", pausado_ate: "" }))).toMatchObject({ erro: "pausa_no_passado" });
+    expect(await salvar(argumentos({ antecedencia: "6", antecedencia_antes: "6", pausa_antes: "", chamadas_antes: "nao", de_quem_antes: "sim", pausar: "sim", pausado_ate: "" }))).toMatchObject({ erro: "pausa_no_passado" });
     expect(api.POST).not.toHaveBeenCalled();
   });
 

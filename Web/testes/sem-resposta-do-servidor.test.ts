@@ -1,7 +1,7 @@
 /**
- * Só nega o que tem resposta do servidor. Sem ela (prazo, conexão, 5xx sem código, sucesso sem corpo), o pedido saiu e
- * pode ter sido gravado: a resposta de cada envio vai marcada `duvida`. Recusa com código, conhecido ou não, e envio que
- * nem saiu não vão. Dados sintéticos.
+ * Só nega o que tem recusa comprovada: um código que a própria operação devolve, abaixo de 500. O resto (prazo, conexão,
+ * 5xx mesmo com código, código desconhecido, corpo de intermediário, sucesso sem corpo) pode ter sido gravado: a resposta
+ * de cada envio vai marcada `duvida`. Envio que nem saiu não vai. Dados sintéticos.
  */
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -94,7 +94,7 @@ const ENVIOS: Envio[] = [
   ["transferir a administração", membros as Acao, { casa: CASA, intencao: "transferir", confirmado: "sim", membro_id: ID }],
   ["sair da equipe", porQueRecebo as Acao, { intencao: "sair", estabelecimento_id: ID }],
   ["pedir revisão do despacho", porQueRecebo as Acao, { relato: "Relato sintético do pedido" }],
-  ["remover a foto", foto as Acao, { intencao: "remover" }],
+  ["remover a foto", foto as Acao, { intencao: "remover", mostradas: ID }],
 ];
 
 const SEM_RESPOSTA: [string, () => Promise<unknown>][] = [
@@ -104,13 +104,13 @@ const SEM_RESPOSTA: [string, () => Promise<unknown>][] = [
   ["502 sem código", () => Promise.resolve({ error: "Bad Gateway", response: new Response(null, { status: 502 }) })],
   ["504 sem código", () => Promise.resolve({ error: "", response: new Response(null, { status: 504 }) })],
   ["sucesso sem corpo", () => Promise.resolve(ok(undefined))],
+  ["504 de intermediário com código", () => Promise.resolve(recusa(504, "PGRST003"))],
+  ["429 sem código", () => Promise.resolve({ error: "Too Many Requests", response: new Response(null, { status: 429 }) })],
+  ["403 de intermediário", () => Promise.resolve({ error: { message: "blocked" }, response: new Response(null, { status: 403 }) })],
 ];
 
-/**
- * Todos os códigos que o contrato lista, com o status de cada um (a tabela de erros e os exemplos das respostas), e
- * alguns que ele não lista. Cada operação passa por todos.
- */
-const CODIGOS = (() => {
+/** Todos os códigos que o contrato lista, com o status de cada um (a tabela de erros e os exemplos das respostas). */
+const DO_CONTRATO = (() => {
   const contrato = readFileSync(new URL("../contrato/openapi.yaml", import.meta.url), "utf8");
   const pares = new Map<string, number>();
   for (const [, status = "", celula = ""] of contrato.matchAll(/^\s*\| (\d{3}) \| (`[^|]*)\|/gm)) {
@@ -118,9 +118,18 @@ const CODIGOS = (() => {
     for (const [, codigo = ""] of (celula.split("+")[0] ?? "").matchAll(/`([A-Za-z0-9_]+)`/g)) pares.set(codigo, Number(status));
   }
   for (const [, codigo = ""] of contrato.matchAll(/^\s+code: ([A-Za-z0-9_]+)\s*$/gm)) if (!pares.has(codigo)) pares.set(codigo, 422);
-  const desconhecidos: [string, number][] = [400, 403, 404, 409, 422, 429, 500, 503].map((status) => [`codigo_novo_${status}`, status]);
-  return [...pares].map(([codigo, status]): [string, number] => [codigo, status]).concat(desconhecidos);
+  return [...pares].map(([codigo, status]): [string, number] => [codigo, status]);
 })();
+// O servidor devolve e o contrato da web não põe na tabela: os da guarda, os dos convites e da equipe da casa, e os da área.
+const FORA_DA_TABELA = ["senha_pendente", "dispositivo_nao_verificado", "convite_invalido", "convite_ja_aceito", "convite_expirado", "ultimo_administrador", "PGRST202", "PGRST303", "acao_nao_cabe", "automatico_pendente", "conta_ativa", "conta_excluida", "conta_ja_ativa", "conteudo_em_denuncia", "falta_exige_medida", "ja_oculto", "ja_respondida", "justificativa_insuficiente", "motivo_revela", "nao_oculto", "previa_mudou", "sem_medida", "vaga_nao_se_oculta"];
+const RECUSAS: [string, number][] = [...DO_CONTRATO.filter(([, status]) => status < 500), ...FORA_DA_TABELA.map((codigo): [string, number] => [codigo, 422])];
+/** Não provam nada: código que ninguém conhece, e 5xx mesmo com código conhecido (prazo do intermediário depois de gravar). */
+const SEM_PROVA: [string, number][] = [
+  ...[400, 403, 404, 408, 409, 422, 429, 500, 503].map((status): [string, number] => [`codigo_novo_${status}`, status]),
+  ["indisponivel", 503],
+  ["campo_invalido", 504],
+  ["limite_excedido", 502],
+];
 
 /** A resposta da ação: o objeto, o que veio dentro de `data()`, ou o redirecionamento (que não marca nada). */
 async function enviar([, acao, formulario, params = {}]: Envio): Promise<Record<string, unknown>> {
@@ -148,7 +157,7 @@ afterEach(() => {
 });
 
 it("a lista de códigos vem do contrato", () => {
-  const codigos = new Map(CODIGOS);
+  const codigos = new Map(DO_CONTRATO);
   expect(codigos.size).toBeGreaterThan(60);
   expect([codigos.get("checkin_ja_confirmado"), codigos.get("nao_encontrado"), codigos.get("limite_de_chamadas"), codigos.get("PGRST301")]).toEqual([409, 404, 422, 401]);
 });
@@ -162,15 +171,26 @@ describe.each(ENVIOS)("%s", (...envio) => {
     expect(api.POST).toHaveBeenCalled();
   });
 
-  it("com recusa que tem código, conhecido ou não, nunca há dúvida", async () => {
+  it("com recusa comprovada, nunca há dúvida", async () => {
     const emDuvida: string[] = [];
-    for (const [codigo, status] of CODIGOS) {
+    for (const [codigo, status] of RECUSAS) {
       api.POST.mockClear();
       api.POST.mockResolvedValue(recusa(status, codigo));
       if ((await enviar(envio as Envio)).duvida) emDuvida.push(`${status} ${codigo}`);
       expect(api.POST, codigo).toHaveBeenCalled();
     }
     expect(emDuvida).toEqual([]);
+  });
+
+  it("com 5xx ou código que ninguém conhece, fica em dúvida", async () => {
+    const negados: string[] = [];
+    for (const [codigo, status] of SEM_PROVA) {
+      api.POST.mockResolvedValue(recusa(status, codigo));
+      const resposta = await enviar(envio as Envio);
+      // Quem sai da tela (sessão, redirecionamento) não mostra frase nenhuma.
+      if (!resposta.duvida && !resposta.redirecionou) negados.push(`${status} ${codigo}`);
+    }
+    expect(negados).toEqual([]);
   });
 
   it("sem configuração, o pedido nem sai e não há dúvida", async () => {
@@ -194,13 +214,22 @@ describe("chamar da busca", () => {
     expect(await chamar()).toBe("incerto");
   });
 
-  it("com recusa que tem código, nunca fica incerto", async () => {
+  it("com recusa comprovada, nunca fica incerto", async () => {
     const incertos: string[] = [];
-    for (const [codigo, status] of CODIGOS) {
+    for (const [codigo, status] of RECUSAS) {
       api.POST.mockResolvedValue(recusa(status, codigo));
       if ((await chamar()) === "incerto") incertos.push(`${status} ${codigo}`);
     }
     expect(incertos).toEqual([]);
+  });
+
+  it("com 5xx ou código que ninguém conhece, fica incerto", async () => {
+    const certos: string[] = [];
+    for (const [codigo, status] of SEM_PROVA) {
+      api.POST.mockResolvedValue(recusa(status, codigo));
+      if ((await chamar()) !== "incerto") certos.push(`${status} ${codigo}`);
+    }
+    expect(certos).toEqual([]);
   });
 });
 

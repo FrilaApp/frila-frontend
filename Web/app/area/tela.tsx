@@ -8,6 +8,7 @@ import { Form, Link, useLocation, useNavigation } from "react-router";
 import { digitoSobrando, normalizarCodigoOtp } from "../componentes/codigo-otp";
 import { emDuvida, useUltimoEnvio } from "../componentes/envio-em-duvida";
 import { ErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
+import { useSemPaginaGuardada } from "../componentes/sem-pagina-guardada";
 import { CANAL_DA_SESSAO } from "../pwa/sessao-nas-abas";
 import type { CasoDecidido, CasoEncerradoNaFila, CasoSeparado } from "../servidor/area/aviso-de-passado";
 import type { DadosDaArea, RetornoDaArea } from "../servidor/area/rota";
@@ -128,27 +129,6 @@ function useToqueEmSair(resposta: RetornoDaArea | undefined) {
   return { tocou: tocou || saindo || respondeu, saindo, tocar };
 }
 
-/**
- * "Voltar" do navegador não pode trazer a página de antes da memória dele. O corpo é escondido antes de a página ser
- * guardada: ao voltar, ela reaparece vazia, sem piscar o que tinha, e se recarrega.
- */
-function useSemPaginaGuardada() {
-  useEffect(() => {
-    const aoSair = (evento: PageTransitionEvent) => {
-      if (evento.persisted) document.body.hidden = true;
-    };
-    const aoMostrar = (evento: PageTransitionEvent) => {
-      if (evento.persisted) window.location.reload();
-    };
-    window.addEventListener("pagehide", aoSair);
-    window.addEventListener("pageshow", aoMostrar);
-    return () => {
-      window.removeEventListener("pagehide", aoSair);
-      window.removeEventListener("pageshow", aoMostrar);
-    };
-  }, []);
-}
-
 function Topo({ aoSair }: { aoSair?: () => void }) {
   return (
     <header className="flex flex-wrap items-center justify-between gap-x-4">
@@ -206,13 +186,17 @@ function useEspera(segundos: number, dados: DadosDaArea) {
 
 function DigitarCodigo({ dados, reenviar, resposta, enviando }: { dados: DadosDaArea; reenviar: number; resposta?: RetornoDaArea; enviando: boolean }) {
   const erro = resposta?.erro;
-  const frase = erro === "codigo_errado" ? t.digitar.errado : erro === "limite" ? t.digitar.limite : erro === "sem_resposta" ? t.digitar.semResposta : null;
+  // `passo` só vem nas respostas da confirmação: sem ele, a falta de resposta e a falha são do pedido do código.
+  const doPedido = resposta?.passo === undefined && (erro === "sem_resposta" || erro === "nao_saiu");
+  const daConfirmacao = erro === "codigo_errado" ? t.digitar.errado : erro === "limite" ? t.digitar.limite : erro === "sem_resposta" ? t.digitar.semResposta : null;
+  const frase = doPedido ? (erro === "nao_saiu" ? t.pedir.naoSaiu : t.pedir.semResposta) : daConfirmacao;
   const faltam = useEspera(reenviar, dados);
   const tempo = `${Math.floor(faltam / 60)}:${String(faltam % 60).padStart(2, "0")}`;
   return (
     <>
       <h1 className="font-titulo text-3xl font-bold">{t.digitar.titulo}</h1>
-      <p className="text-tinta-suave">{t.digitar.corpo}</p>
+      {/* Sem saber se o e-mail saiu, a tela não diz que foi enviado. */}
+      {doPedido ? null : <p className="text-tinta-suave">{t.digitar.corpo}</p>}
       <Form method="post" action="/equipe" className="flex flex-col gap-5">
         <label className="flex flex-col gap-2 font-semibold">
           {t.digitar.campo}
@@ -222,7 +206,7 @@ function DigitarCodigo({ dados, reenviar, resposta, enviando }: { dados: DadosDa
             autoComplete="one-time-code"
             required
             aria-invalid={erro === "codigo_errado" ? true : undefined}
-            aria-describedby={frase ? "erro-codigo" : undefined}
+            aria-describedby={frase && !doPedido ? "erro-codigo" : undefined}
             onBeforeInput={(evento) => {
               if (digitoSobrando(evento.currentTarget, evento.data)) evento.preventDefault();
             }}
@@ -423,7 +407,7 @@ function trocarDePagina(evento: MouseEvent<HTMLAnchorElement>) {
 
 export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; resposta?: RetornoDaArea }) {
   const navegacao = useNavigation();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const enviando = navegacao.state === "submitting";
   const enviado = String(useUltimoEnvio()?.get("intencao") ?? "");
   // O envio caiu no navegador: não se sabe se chegou.
@@ -535,7 +519,7 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
             </ErroGeral>
           ) : null}
           <ErroGeral titulo={t.semLeitura.titulo}>
-            <Link to={pathname} reloadDocument className={link}>
+            <Link to={{ pathname, search }} reloadDocument className={link}>
               {t.semLeitura.atualizar}
             </Link>
           </ErroGeral>

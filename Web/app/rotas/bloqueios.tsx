@@ -4,6 +4,7 @@
  */
 import { Form, Link, redirect, useLocation, useNavigation } from "react-router";
 
+import { TentarDeNovo } from "../componentes/tentar-de-novo";
 import { AceiteDoBloqueio } from "../componentes/aceite-do-bloqueio";
 import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../componentes/envio-em-duvida";
 import { ErroGeral } from "../componentes/erro-de-formulario";
@@ -160,6 +161,7 @@ export function BlocoSoBloquear({
 /** Os bloqueios de quem chama, só do tipo que esta tela desfaz (o servidor guarda os dois sentidos). */
 export async function carregarBloqueios(api: Api | null, alvoTipo: TipoDeAlvo) {
   const leitura = await listarBloqueios(api);
+  if (leitura.estado === "sem_sessao") throw redirect("/entrar");
   if (leitura.estado !== "ok") {
     return { estado: leitura.estado === "conta_suspensa" ? ("conta_suspensa" as const) : ("indisponivel" as const), bloqueios: [] };
   }
@@ -203,6 +205,7 @@ export function TelaDeBloqueados({
       {certa?.erro ? <ErroGeral focar={certa}>{t.resultado[certa.erro]}</ErroGeral> : certa ? <p role="status">{t.desbloqueada}</p> : null}
       <EnvioEmDuvida resposta={resposta} frase={duvidaNaDenuncia.listaDepoisDeDesbloquear} para={{ endereco: local.pathname + local.search, rotulo: duvidaNaDenuncia.atualizarLista, semAviso: true }} />
       {estado !== "ok" ? <p role="alert">{t.resultado[estado]}</p> : null}
+      {estado === "indisponivel" ? <TentarDeNovo /> : null}
       {estado === "ok" && bloqueios.length === 0 && !emDuvida(resposta) ? <p role="status">{t.nenhumBloqueio}</p> : null}
       <ul className="flex flex-col gap-3">
         {bloqueios.map((b) => (

@@ -109,6 +109,8 @@ export async function chamarProfissional(api: Api | null, corpo: Corpo, identida
     const codigo = error?.code;
     const detalhe = error?.details ?? "";
     if (response.status === 401) return { ok: false, motivo: "sem_sessao" };
+    // Antes do status: um 403 ou 404 sem código da operação não prova que a chamada não foi criada.
+    if (semConclusao(response, data, error)) return { ok: false, motivo: "incerto" };
     if (response.status === 404) return { ok: false, motivo: "nao_encontrado" };
     if (response.status === 403) {
       if (detalhe === "recurso_desligado" || detalhe === "termos_pendentes" || detalhe === "conta_suspensa") return { ok: false, motivo: detalhe };
@@ -132,7 +134,7 @@ export async function chamarProfissional(api: Api | null, corpo: Corpo, identida
       if (codigo === "horario_invalido") return { ok: false, motivo: "horario" };
       if (codigo === "campo_obrigatorio" && detalhe === "local") return { ok: false, motivo: "casa_sem_endereco" };
     }
-    return { ok: false, motivo: semConclusao(response, data, error) ? "incerto" : "recusada" };
+    return { ok: false, motivo: "recusada" };
   } catch {
     return { ok: false, motivo: "incerto" };
   }

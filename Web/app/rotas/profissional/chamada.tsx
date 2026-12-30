@@ -1,5 +1,7 @@
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { falhaAoLer } from "../../textos/falha-ao-ler";
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
@@ -70,7 +72,7 @@ export async function action({ context, params, request }: Route.ActionArgs) {
   const chave = resultado.ok ? (resultado.aceita ? ("aceita" as const) : ("recusada" as const)) : resultado.motivo;
   if (chave === "sem_sessao") throw redirect("/entrar");
   // Chamada alheia ou inexistente: 404, como a leitura, para ninguém distinguir "existe e não é sua" de "não existe".
-  if (chave === "nao_encontrada") return data({ resultado: chave }, { status: 404 });
+  if (chave === "nao_encontrada") return data(envio.comDuvida({ resultado: chave }), { status: 404 });
   return envio.comDuvida({ resultado: chave });
 }
 
@@ -81,7 +83,7 @@ const AVISO_DO_ESTADO = {
   recurso_desligado: t.desligado,
   perfil_incompativel: textos.profissional.vagas.perfilIncompativel,
   conta_suspensa: textos.profissional.vagas.contaSuspensa,
-  indisponivel: textos.profissional.vagas.indisponivel,
+  indisponivel: falhaAoLer.chamada,
 } as const;
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
@@ -98,7 +100,10 @@ export default function DetalheDaChamada({ loaderData, actionData }: Route.Compo
           <p>{t.naoEncontradaCorpo}</p>
         </>
       ) : estado !== "ok" || !chamada ? (
-        <p role="status">{AVISO_DO_ESTADO[estado]}</p>
+        <>
+          <p role="status">{AVISO_DO_ESTADO[estado]}</p>
+          {estado === "indisponivel" ? <TentarDeNovo /> : null}
+        </>
       ) : (
         <>
           <h1 className="font-titulo text-3xl font-bold first-letter:uppercase">

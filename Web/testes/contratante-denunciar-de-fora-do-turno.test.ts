@@ -7,6 +7,7 @@ import { expect, it, vi } from "vitest";
 import BuscaDaCasa from "../app/rotas/contratante/busca";
 import Denunciar, { loader as carregarDenuncia } from "../app/rotas/contratante/moderacao/denunciar";
 import Perfil, { loader as carregarPerfil } from "../app/rotas/contratante/profissional";
+import { contratantePerfil } from "../app/textos/contratante-perfil";
 import { textos } from "../app/textos/pt-BR";
 import { argumentos, CASA, ok } from "./contratante-apoio";
 
@@ -38,7 +39,7 @@ it("pelo cartão da busca", async () => {
   const pagina = html(BuscaDaCasa, { loaderData: { casa: { id: CASA, nome: "Bar" }, grupos: [], regioes: [], catalogoIndisponivel: false }, actionData });
   const denuncia = await abrirDenuncia(destino(pagina, link));
   expect(denuncia).toMatchObject({ alvo: PESSOA, turno: null });
-  expect(destino(denuncia.pagina, textos.contratantePerfil.voltar)).toBe(`/casa/busca?casa=${CASA}`);
+  expect(destino(denuncia.pagina, contratantePerfil.voltar)).toBe(`/casa/busca?casa=${CASA}`);
 });
 
 it("pelo perfil, e o voltar devolve ao perfil com o caminho de antes", async () => {
@@ -47,7 +48,7 @@ it("pelo perfil, e o voltar devolve ao perfil com o caminho de antes", async () 
   const pedido = { ...(argumentos(`/casa/profissionais/${PESSOA}?volta=${encodeURIComponent(equipe)}`) as object), params: { profissionalId: PESSOA } };
   const denuncia = await abrirDenuncia(destino(html(Perfil, { loaderData: await carregarPerfil(pedido as never) }), link));
   expect(denuncia).toMatchObject({ alvo: PESSOA, turno: null });
-  expect(destino(denuncia.pagina, textos.contratantePerfil.voltar)).toBe(`/casa/profissionais/${PESSOA}?volta=${encodeURIComponent(equipe)}`);
+  expect(destino(denuncia.pagina, contratantePerfil.voltar)).toBe(`/casa/profissionais/${PESSOA}?volta=${encodeURIComponent(equipe)}`);
 });
 
 it("pelo turno segue como era; endereço de volta de fora não vira link", async () => {

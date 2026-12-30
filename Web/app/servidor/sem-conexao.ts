@@ -34,7 +34,7 @@ export async function paginaSemConexao(): Promise<Response> {
     '<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">' +
     `<title>${escapar(t.tituloDaAba)}</title><style>${ESTILO}</style><script>${SCRIPT}</script></head>` +
     `<body><main><p>${escapar(textos.marca)}</p><h1>${escapar(t.titulo)}</h1><p>${escapar(t.corpo)}</p>` +
-    `<p><a href="/app/">${escapar(t.tentarDeNovo)}</a></p></main></body></html>`;
+    `<p><a href="">${escapar(t.tentarDeNovo)}</a></p></main></body></html>`;
   return new Response(html, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",

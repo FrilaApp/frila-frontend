@@ -4,6 +4,7 @@
  */
 import type { components } from "../contrato/tipos.gerado";
 import { esquecerAparelhos } from "./push";
+import type { RecusaDaGuarda } from "./recusa-da-guarda";
 
 export type Sessao = components["schemas"]["Sessao"];
 
@@ -17,7 +18,17 @@ export type SessaoAtual = {
    * chamada ao Supabase (`saida-rest.ts`): NUNCA vai para o que o loader devolve, nem para log.
    */
   visitante: string | null;
+  /** Anotado pelo cliente da API quando a guarda de autenticação recusa uma chamada deste pedido. */
+  recusaDaGuarda?: RecusaDaGuarda;
+  /** Uma chamada deste pedido foi recusada de um jeito que repetir não muda (403 ou 422). */
+  recusouLeitura?: boolean;
+  /** Uma chamada deste pedido falhou de um jeito que repetir pode resolver (5xx, demora ou rede). */
+  falhaPassageira?: boolean;
 };
+
+/** Para a tela que falhou ao ler: sem "Tentar de novo" só quando houve recusa e nenhuma falha passageira. */
+export const semRepetir = (sessao: Pick<SessaoAtual, "recusouLeitura" | "falhaPassageira"> | null) =>
+  sessao?.recusouLeitura && !sessao.falhaPassageira ? { semRepetir: true as const } : {};
 
 const NOME_ACESSO = "frila-acesso";
 const NOME_RENOVACAO = "frila-renovacao";

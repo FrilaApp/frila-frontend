@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { falhaAoLer } from "../../textos/falha-ao-ler";
+import { FraseDeFalha } from "../../componentes/frase-de-falha";
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
+import { semRepetir } from "../../servidor/sessao";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { registrarEvento } from "../../servidor/eventos";
 import { exigirSessao } from "../../servidor/guarda";
@@ -38,7 +42,7 @@ export function meta() {
 export async function loader({ context, params }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const leitura = await listarMeusTurnos(apiDoUsuario(sessao));
-  if (leitura.estado !== "ok") return { estado: leitura.estado, turno: null };
+  if (leitura.estado !== "ok") return { estado: leitura.estado, turno: null, ...semRepetir(sessao) };
   const turno = leitura.turnos.find((item) => item.id === params.turnoId);
   if (!turno) return data({ estado: "nao_encontrado" as const, turno: null }, { status: 404 });
   const confirmado = turno.estado === "confirmada";
@@ -158,7 +162,7 @@ const classeDoBotaoSecundario = "min-h-12 w-full rounded-controle border border-
 const AVISO_DO_ESTADO = {
   perfil_incompativel: tv.perfilIncompativel,
   conta_suspensa: tv.contaSuspensa,
-  indisponivel: tv.indisponivel,
+  indisponivel: falhaAoLer.turno,
 } as const;
 
 /** O próprio lugar do toque mostra o resultado: o campo do código, "Presença confirmada", "Saída registrada", "Sua resposta". */
@@ -227,7 +231,10 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
           <p>{t.naoEncontradoCorpo}</p>
         </>
       ) : estado !== "ok" || !turno ? (
-        <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
+        <>
+          <p role="alert"><FraseDeFalha frase={AVISO_DO_ESTADO[estado]} /></p>
+          {estado === "indisponivel" ? <TentarDeNovo /> : null}
+        </>
       ) : (
         <>
           <h1 className="font-titulo text-3xl font-bold first-letter:uppercase">{turno.funcao}</h1>

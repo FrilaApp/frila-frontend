@@ -17,18 +17,19 @@ const FORA_DO_CATALOGO = "365ace5a-c202-4969-ad70-7f3f4dfa57ff";
 // Centro de Taguatinga (RA III) na tabela da web: é o ponto base de quem escolhe a região 3.
 const CENTRO_DE_TAGUATINGA = { latitude: -15.833333, longitude: -48.056944 };
 
-type Respostas = { conta?: unknown; perfil?: unknown; criar?: unknown; regioes?: unknown };
+type Respostas = { conta?: unknown; perfil?: unknown; criar?: unknown; regioes?: unknown; detalhado?: unknown; servicos?: unknown };
 
-function servidor({ conta = ok({ nome: "Pessoa Sintética", perfil: "profissional" }), perfil = recusa(404, "nao_encontrado"), criar = ok({ id: "p1" }), regioes = ok({ id: "p1" }) }: Respostas = {}) {
+function servidor({ conta = ok({ nome: "Pessoa Sintética", perfil: "profissional" }), perfil = recusa(404, "nao_encontrado"), criar = ok({ id: "p1" }), regioes = ok({ id: "p1" }), detalhado = recusa(500), servicos = ok({ id: "p1" }) }: Respostas = {}) {
   api.GET.mockImplementation(async (caminho: string) => {
     if (caminho === "/funcao") return ok([{ id: GARCOM, nome: "Garçom", categoria: "Salão" }, { id: COZINHEIRO, nome: "Cozinheiro", categoria: "Cozinha" }]);
     // A 98 (de mentira) existe no catálogo, mas a tabela de centros ainda não a tem: não serve de ponto base.
     if (caminho === "/regiao_administrativa") return ok([{ id: 1, numero: "I", nome: "Plano Piloto" }, { id: 3, numero: "III", nome: "Taguatinga" }, { id: 98, numero: "XCVIII", nome: "Região Futura" }]);
     if (caminho === "/rpc/minha_conta") return conta;
     if (caminho === "/rpc/meu_perfil_profissional") return perfil;
+    if (caminho === "/rpc/meu_perfil_detalhado") return detalhado;
     return recusa(500);
   });
-  api.POST.mockImplementation(async (caminho: string) => (caminho === "/rpc/criar_perfil_profissional" ? criar : caminho === "/rpc/definir_regioes_atendidas" ? regioes : recusa(500)));
+  api.POST.mockImplementation(async (caminho: string) => (caminho === "/rpc/criar_perfil_profissional" ? criar : caminho === "/rpc/definir_regioes_atendidas" ? regioes : caminho === "/rpc/definir_servicos" ? servicos : recusa(500)));
 }
 
 /** Formulário com campo repetido (funções e regiões são caixas de marcar). */
@@ -71,14 +72,19 @@ describe("cadastro do profissional: loader", () => {
     expect((await loader(argumentos("/perfil/cadastro"))).situacao).toBe("perfil_incompativel");
   });
 
-  it("sem sessão vai entrar; sem conta no produto vai criar a conta; catálogo fora do ar vira lista vazia", async () => {
+  it("sem sessão vai entrar; sem conta no produto vai criar a conta", async () => {
     await expect(loader(argumentos("/perfil/cadastro", undefined, false))).rejects.toHaveProperty("status", 302);
     servidor({ perfil: recusa(401) });
     expect(await redirecionamento(loader(argumentos("/perfil/cadastro")))).toBe("/entrar");
     servidor({ conta: recusa(404, "nao_encontrado") });
     expect(await redirecionamento(loader(argumentos("/perfil/cadastro")))).toBe("/cadastro");
+  });
+
+  it("leitura que falha (perfil ou listas) não vira formulário em branco", async () => {
+    servidor({ perfil: recusa(500) });
+    expect((await loader(argumentos("/perfil/cadastro"))).situacao).toBe("indisponivel");
     api.GET.mockImplementation(async (caminho: string) => (caminho === "/rpc/meu_perfil_profissional" ? recusa(404) : recusa(500)));
-    expect(await loader(argumentos("/perfil/cadastro"))).toEqual({ situacao: "pode_criar", funcoes: [], regioes: [] });
+    expect(await loader(argumentos("/perfil/cadastro"))).toEqual({ situacao: "indisponivel", funcoes: [], regioes: [] });
   });
 });
 
@@ -202,12 +208,6 @@ describe("cadastro do profissional: recusas do contrato viram texto do Frila", (
     expect(await redirecionamento(action(envio(COMPLETO)))).toBe("/entrar");
   });
 
-  it("perfil que já existe (o envio anterior gravou e a resposta se perdeu) segue para as regiões", async () => {
-    servidor({ criar: recusa(409, "perfil_ja_existe") });
-    expect(await redirecionamento(action(envio(COMPLETO)))).toBe("/vagas");
-    expect(corpos()[1]).toEqual(["/rpc/definir_regioes_atendidas", { regioes: [1, 3], atende_todo_df: false }]);
-  });
-
   it("recusas ao gravar as regiões: o perfil já existe, e a tela diz isso", async () => {
     expect(await com({ regioes: recusa(422, "campo_invalido", "regioes") })).toMatchObject({ passo: "servicos", erro: t.regioesNaoSalvas });
     expect(await com({ regioes: recusa(500) })).toMatchObject({ passo: "servicos", erro: t.regioesNaoSalvas });
@@ -225,5 +225,96 @@ describe("cadastro do profissional: recusas do contrato viram texto do Frila", (
     servidor();
     api.POST.mockRejectedValue(new Error("rede"));
     expect(await action(envio(COMPLETO))).toMatchObject({ passo: "servicos", erro: t.indisponivel });
+  });
+});
+
+describe("cadastro do profissional: o perfil já existe no envio final", () => {
+  const COM_SERVICO: Array<[string, string]> = [...COMPLETO, [`unidade:${GARCOM}`, "hora"], [`valor:${GARCOM}`, "30"]];
+  const SERVICO = { funcao_id: GARCOM, unidade: "hora", valor_centavos: 3000 };
+  const salvo = (mudancas: Record<string, unknown> = {}) =>
+    ok({ funcoes: [{ id: COZINHEIRO }, { id: GARCOM }], ponto_base: CENTRO_DE_TAGUATINGA, disponibilidades: [], regioes: [], atende_todo_df: false, servicos: [], ...mudancas });
+  const comRegioes = { regioes: [{ id: 3 }, { id: 1 }] };
+  const comServico = { servicos: [{ funcao: { id: GARCOM }, unidade: "hora", valor_centavos: 3000, especialidades: [] }] };
+  const enviar = async (detalhado: unknown, pares = COM_SERVICO, respostas: Respostas = {}) => {
+    servidor({ ...respostas, criar: recusa(409, "perfil_ja_existe"), detalhado });
+    api.POST.mockClear();
+    return redirecionamento(action(envio(pares)));
+  };
+  const gravados = () => corpos().slice(1);
+
+  it("reenvio depois de resposta perdida: grava o que o perfil ainda não tem e vai às vagas", async () => {
+    expect(await enviar(salvo())).toBe("/vagas");
+    expect(gravados()).toEqual([["/rpc/definir_regioes_atendidas", { regioes: [1, 3], atende_todo_df: false }], ["/rpc/definir_servicos", { servicos: [SERVICO] }]]);
+    expect(await enviar(salvo(comRegioes))).toBe("/vagas");
+    expect(gravados()).toEqual([["/rpc/definir_servicos", { servicos: [SERVICO] }]]);
+    expect(await enviar(salvo({ ...comRegioes, ...comServico }))).toBe("/vagas");
+    expect(gravados()).toEqual([]);
+  });
+
+  it("o que já está salvo e é diferente não é substituído, e a pessoa vê que já tem perfil", async () => {
+    const outro = { atende_todo_df: true, servicos: [{ funcao: { id: GARCOM }, unidade: "hora", valor_centavos: 9000 }] };
+    expect(await enviar(salvo(outro))).toBe("/perfil/cadastro");
+    expect(gravados()).toEqual([]);
+    // Só as regiões diferem: os serviços, que faltavam, entram.
+    expect(await enviar(salvo({ regioes: [{ id: 1 }] }))).toBe("/perfil/cadastro");
+    expect(gravados()).toEqual([["/rpc/definir_servicos", { servicos: [SERVICO] }]]);
+    // Sem nada marcado neste envio, o que está salvo continua.
+    expect(await enviar(salvo(comRegioes), COMPLETO.filter(([campo]) => campo !== "regioes"))).toBe("/perfil/cadastro");
+    expect(gravados()).toEqual([]);
+  });
+
+  it("perfil com outras funções, horários ou ponto não é o deste cadastro: nada é gravado", async () => {
+    for (const diferente of [{ funcoes: [{ id: GARCOM }] }, { disponibilidades: [{ dia_semana: 5, hora_inicio: "18:00", hora_fim: "02:00" }] }, { ponto_base: { latitude: -15.7942, longitude: -47.8822 } }]) {
+      expect(await enviar(salvo(diferente))).toBe("/perfil/cadastro");
+      expect(gravados(), JSON.stringify(diferente)).toEqual([]);
+    }
+  });
+
+  it("sem conseguir ler o que está salvo, nada é gravado e a tela pede para tentar de novo", async () => {
+    for (const detalhado of [recusa(500), recusa(404, "nao_encontrado")]) {
+      servidor({ criar: recusa(409, "perfil_ja_existe"), detalhado });
+      api.POST.mockClear();
+      expect(await action(envio(COM_SERVICO))).toMatchObject({ passo: "servicos", erro: t.naoDeuParaConferir });
+      expect(gravados()).toEqual([]);
+    }
+    expect(await enviar(recusa(401))).toBe("/entrar");
+  });
+
+  // Duas gravações do mesmo cadastro: entre uma escrita e outra, outra aba grava. A leitura é refeita antes de cada uma.
+  it("o que outra aba gravou depois das regiões não é substituído pelos serviços", async () => {
+    const deOutra = { ...comRegioes, servicos: [{ funcao: { id: GARCOM }, unidade: "hora", valor_centavos: 9000 }] };
+    servidor({ criar: recusa(409, "perfil_ja_existe") });
+    const outras = api.GET.getMockImplementation();
+    const leituras = [salvo(), salvo(deOutra)];
+    api.GET.mockImplementation(async (caminho: string) => (caminho === "/rpc/meu_perfil_detalhado" ? leituras.shift() : outras?.(caminho)));
+    expect(await redirecionamento(action(envio(COM_SERVICO)))).toBe("/perfil/cadastro");
+    expect(gravados()).toEqual([["/rpc/definir_regioes_atendidas", { regioes: [1, 3], atende_todo_df: false }]]);
+    expect(leituras).toEqual([]);
+  });
+
+  it("se a segunda leitura falha, os serviços não são gravados", async () => {
+    servidor({ criar: recusa(409, "perfil_ja_existe") });
+    const outras = api.GET.getMockImplementation();
+    const leituras = [salvo(), recusa(500)];
+    api.GET.mockImplementation(async (caminho: string) => (caminho === "/rpc/meu_perfil_detalhado" ? leituras.shift() : outras?.(caminho)));
+    const retorno = await action(envio(COM_SERVICO));
+    // As regiões foram: o aviso diz, e os campos continuam preenchidos.
+    expect(retorno).toMatchObject({ passo: "servicos", erro: t.regioesSalvasSemConferir });
+    expect(retorno.valores).toEqual(comValores({ funcoes: [GARCOM, COZINHEIRO], ponto_regiao: "3", regioes: ["1", "3"], servicos: { [GARCOM]: { unidade: "hora", valor: "30", horas: "", pessoas: "", pacote: "" } } }));
+    expect(gravados().map(([caminho]) => caminho)).toEqual(["/rpc/definir_regioes_atendidas"]);
+  });
+
+  it("com as regiões já salvas antes, a segunda leitura que falha não diz que acabou de salvar", async () => {
+    servidor({ criar: recusa(409, "perfil_ja_existe") });
+    const outras = api.GET.getMockImplementation();
+    const leituras = [salvo(comRegioes), recusa(500)];
+    api.GET.mockImplementation(async (caminho: string) => (caminho === "/rpc/meu_perfil_detalhado" ? leituras.shift() : outras?.(caminho)));
+    expect(await action(envio(COM_SERVICO))).toMatchObject({ erro: t.naoDeuParaConferir });
+    expect(gravados()).toEqual([]);
+  });
+
+  it("perfil completo desligado no servidor: não há região nem serviço a gravar", async () => {
+    expect(await enviar(recusa(403, "sem_permissao", "recurso_desligado"))).toBe("/vagas");
+    expect(gravados()).toEqual([]);
   });
 });

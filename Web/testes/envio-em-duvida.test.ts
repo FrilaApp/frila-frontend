@@ -176,7 +176,8 @@ const TELAS: Record<string, Tela> = {
     frase: daConta.perfil, abre: d.atualizar, perde: true,
     loader: { estado: "ok", perfil: { funcoes: ["Garçom"], regioes: null, total: 0, positivas: 0, apresentacao: "", ondeTrabalhei: "" }, mostrarFoto: false, linkDaAppStore: null },
     casos: [
-      { nome: "salvo", resposta: { resultado: "salvo", campo: null } },
+      // O "salvo" vem do endereço, pelo loader: não há resposta de sucesso guardada.
+      { nome: "salvo", resposta: {}, limpa: undefined, avisos: { salvo: true } },
       { nome: "recusa", resposta: { resultado: "indisponivel", campo: "apresentacao", valores: { apresentacao: "Texto", ondeTrabalhei: "" } }, limpa: { valores: { apresentacao: "Texto", ondeTrabalhei: "" } } },
     ],
   },
@@ -192,7 +193,7 @@ const TELAS: Record<string, Tela> = {
     frase: daConta.preferencias, abre: d.atualizar, perde: true,
     loader: { estado: "ok", preferencias: { aceitaChamadas: true, deQuemJaTrabalhou: false, antecedencia: null, semAparelho: false, semServicoComPreco: false, semRegiao: false } },
     casos: [
-      { nome: "salvas", resposta: { erro: null } },
+      { nome: "salvas", resposta: {}, avisos: { salvas: true } },
       { nome: "recusa", resposta: { erro: "indisponivel" } },
     ],
   },

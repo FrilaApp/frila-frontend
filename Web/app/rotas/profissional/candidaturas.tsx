@@ -1,5 +1,7 @@
 import { Link } from "react-router";
 
+import { falhaAoLer } from "../../textos/falha-ao-ler";
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { listarMinhasCandidaturas, situacoesDasCandidaturas } from "../../servidor/profissional/candidaturas";
@@ -38,7 +40,7 @@ const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline 
 const AVISO_DO_ESTADO = {
   perfil_incompativel: tv.perfilIncompativel,
   conta_suspensa: tv.contaSuspensa,
-  indisponivel: tv.indisponivel,
+  indisponivel: falhaAoLer.candidaturas,
 } as const;
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
@@ -49,6 +51,7 @@ export default function Candidaturas({ loaderData }: Route.ComponentProps) {
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       {estado !== "ok" ? <p role="alert">{AVISO_DO_ESTADO[estado]}</p> : null}
+      {estado === "indisponivel" ? <TentarDeNovo /> : null}
       {estado === "ok" && candidaturas.length === 0 ? <p role="status">{t.vazia}</p> : null}
       <ul className="flex flex-col gap-3">
         {candidaturas.map((c) => (

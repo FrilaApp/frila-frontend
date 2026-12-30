@@ -70,7 +70,7 @@ describe("publicar a vaga depois de um envio sem resposta", () => {
   });
 
   it("recusa com código não conta como envio sem resposta", async () => {
-    api.POST.mockResolvedValue({ error: { code: "codigo_novo" }, response: new Response(null, { status: 422 }) });
+    api.POST.mockResolvedValue({ error: { code: "campo_invalido" }, response: new Response(null, { status: 422 }) });
     expect(await enviar({})).not.toHaveProperty("incertas");
   });
 });

@@ -8,6 +8,7 @@ import { BYTES_MAXIMOS, conferirJpeg, limparMetadados, medidasFinais } from "../
 import Tela, { action as enviar, loader as carregar } from "../app/rotas/profissional/foto-de-perfil";
 import { clienteDaFoto, enviarFoto, lerFoto, removerFotos, temFoto } from "../app/servidor/profissional/foto";
 import { textos } from "../app/textos/pt-BR";
+import { telaDesatualizada } from "../app/textos/tela-desatualizada";
 import textoDoWrangler from "../wrangler.jsonc?raw";
 
 const t = textos.profissional.foto;
@@ -68,11 +69,11 @@ const ambiente = { url: BASE_DO_SUPABASE, chavePublicavel: "sb_publishable_teste
 const sessao = { acesso: "token-sintetico-da-sessao", visitante: null };
 const TOKEN_DO_ENVIO = "a".repeat(64);
 const TOKEN_DA_LEITURA = "b".repeat(64);
-const URL_DE_ENVIO = `${BASE_DO_SUPABASE}/functions/v1/enviar-midia?midia_id=m2`;
-const URL_DE_LEITURA = `${BASE_DO_SUPABASE}/functions/v1/ler-midia?midia_id=m1&token=${TOKEN_DA_LEITURA}`;
+const URL_DE_ENVIO = `${BASE_DO_SUPABASE}/functions/v1/enviar-midia?midia_id=0a1b2c3d-0000-4000-8000-000000000002`;
+const URL_DE_LEITURA = `${BASE_DO_SUPABASE}/functions/v1/ler-midia?midia_id=0a1b2c3d-0000-4000-8000-000000000001&token=${TOKEN_DA_LEITURA}`;
 const midia = (id: string, estado: string, extra: object = {}) => ({ id, tipo: "foto_perfil", estado, pode_pedir_nova_analise: false, enviada_em: "2026-12-01T10:00:00Z", ...extra });
-const aprovada = midia("m1", "aprovada", { url: URL_DE_LEITURA });
-const nova = midia("m2", "em_analise", { enviada_em: "2026-12-19T10:00:00Z" });
+const aprovada = midia("0a1b2c3d-0000-4000-8000-000000000001", "aprovada", { url: URL_DE_LEITURA });
+const nova = midia("0a1b2c3d-0000-4000-8000-000000000002", "em_analise", { enviada_em: "2026-12-19T10:00:00Z" });
 const daCasa = midia("c1", "aprovada", { estabelecimento_id: "e1" });
 
 type Pedido = { metodo: string; caminho: string; url: string; autorizacao: string | null; tokenDeEnvio: string | null; tipo: string | null; corpo: Uint8Array };
@@ -105,10 +106,10 @@ beforeEach(() => {
   mundo.respostas = {
     minhas_midias: () => Response.json([daCasa, aprovada]),
     "ler-midia": () => new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), { headers: { "Content-Type": "image/jpeg" } }),
-    solicitar_upload_midia_v2: () => Response.json({ midia_id: "m2", upload_url: URL_DE_ENVIO, upload_token: TOKEN_DO_ENVIO, expira_em: "2026-12-19T10:15:00Z" }),
+    solicitar_upload_midia_v2: () => Response.json({ midia_id: "0a1b2c3d-0000-4000-8000-000000000002", upload_url: URL_DE_ENVIO, upload_token: TOKEN_DO_ENVIO, expira_em: "2026-12-19T10:15:00Z" }),
     "enviar-midia": () => Response.json({ ok: true }),
     confirmar_upload_midia: () => Response.json(nova),
-    remover_midia: () => Response.json(midia("m1", "removida")),
+    remover_midia: () => Response.json(midia("0a1b2c3d-0000-4000-8000-000000000001", "removida")),
     configuracao_do_app: () => Response.json({ plataforma: "web", versao_minima: "1.0", versao_recomendada: "1.0", url_da_loja: "https://exemplo.com", recursos: { foto_de_perfil: true } }),
     meu_perfil_detalhado: () => Response.json({ id: "p1", funcoes: [] }),
   };
@@ -130,7 +131,7 @@ describe("enviar a foto (servidor)", () => {
     expect(put.tipo).toBe("image/jpeg");
     expect(put.autorizacao).toBeNull();
     expect(put.corpo).toEqual(foto);
-    expect(corpoDe("confirmar_upload_midia")).toEqual({ midia_id: "m2" });
+    expect(corpoDe("confirmar_upload_midia")).toEqual({ midia_id: "0a1b2c3d-0000-4000-8000-000000000002" });
   });
 
   it("o que não passa na conferência não chega ao servidor", async () => {
@@ -163,17 +164,17 @@ describe("enviar a foto (servidor)", () => {
     // Só a confirmação sem resposta pode ter gravado.
     expect(await enviarFoto(cliente(), jpeg())).toEqual({ ok: false, motivo, ...(nome === "rede fora ao confirmar" ? { semResposta: true } : {}) });
     expect(chamados().at(-1)).toBe("remover_midia");
-    expect(corpoDe("remover_midia")).toEqual({ midia_id: "m2" });
+    expect(corpoDe("remover_midia")).toEqual({ midia_id: "0a1b2c3d-0000-4000-8000-000000000002" });
   });
 
   it("upload_url com token na query (formato da v1) não recebe a foto", async () => {
-    mundo.respostas.solicitar_upload_midia_v2 = () => Response.json({ midia_id: "m2", upload_url: `${URL_DE_ENVIO}&token=${TOKEN_DO_ENVIO}`, upload_token: TOKEN_DO_ENVIO, expira_em: "2026-12-19T10:15:00Z" });
+    mundo.respostas.solicitar_upload_midia_v2 = () => Response.json({ midia_id: "0a1b2c3d-0000-4000-8000-000000000002", upload_url: `${URL_DE_ENVIO}&token=${TOKEN_DO_ENVIO}`, upload_token: TOKEN_DO_ENVIO, expira_em: "2026-12-19T10:15:00Z" });
     expect(await enviarFoto(cliente(), jpeg())).toEqual({ ok: false, motivo: "nao_gravada" });
     expect(chamados()).toEqual(["solicitar_upload_midia_v2", "remover_midia"]);
   });
 
   it("upload_url de outro endereço não recebe a foto", async () => {
-    mundo.respostas.solicitar_upload_midia_v2 = () => Response.json({ midia_id: "m2", upload_url: "https://outro.example/functions/v1/enviar-midia?token=x", expira_em: "2026-12-19T10:15:00Z" });
+    mundo.respostas.solicitar_upload_midia_v2 = () => Response.json({ midia_id: "0a1b2c3d-0000-4000-8000-000000000002", upload_url: "https://outro.example/functions/v1/enviar-midia?token=x", expira_em: "2026-12-19T10:15:00Z" });
     expect(await enviarFoto(cliente(), jpeg())).toEqual({ ok: false, motivo: "nao_gravada" });
     expect(chamados()).toEqual(["solicitar_upload_midia_v2", "remover_midia"]);
   });
@@ -183,7 +184,7 @@ describe("ver e remover (servidor)", () => {
   it("lê por POST, ignora a foto da casa e entrega a miniatura como data:, sem o link", async () => {
     mundo.respostas.minhas_midias = () => Response.json([daCasa, aprovada, nova]);
     const leitura = await lerFoto(cliente());
-    expect(leitura).toEqual({ estado: "ok", midia: { estado: "em_analise", motivo: null }, publicada: true, foto: "data:image/jpeg;base64,/9j/2Q==" });
+    expect(leitura).toEqual({ estado: "ok", midia: { estado: "em_analise", motivo: null }, publicada: true, foto: "data:image/jpeg;base64,/9j/2Q==", mostradas: ["0a1b2c3d-0000-4000-8000-000000000002", "0a1b2c3d-0000-4000-8000-000000000001"] });
     expect(mundo.pedidos[0]?.metodo).toBe("POST");
     expect(mundo.pedidos[1]?.autorizacao).toBeNull();
     expect(JSON.stringify(leitura)).not.toContain(TOKEN_DA_LEITURA);
@@ -205,15 +206,28 @@ describe("ver e remover (servidor)", () => {
   ])("%s ao ler ou remover", async (_nome, resposta, motivo) => {
     mundo.respostas.minhas_midias = resposta;
     expect(await lerFoto(cliente())).toEqual({ estado: motivo });
-    expect(await removerFotos(cliente())).toEqual({ ok: false, motivo });
+    expect(await removerFotos(cliente(), ["0a1b2c3d-0000-4000-8000-000000000001"])).toEqual({ ok: false, motivo });
     expect(chamados()).not.toContain("remover_midia");
   });
 
   it("remover tira todas as fotos do profissional, e a da casa fica", async () => {
-    mundo.respostas.minhas_midias = () => Response.json([daCasa, aprovada, nova, midia("m0", "removida")]);
-    expect(await removerFotos(cliente())).toEqual({ ok: true });
+    mundo.respostas.minhas_midias = () => Response.json([daCasa, aprovada, nova, midia("0a1b2c3d-0000-4000-8000-000000000000", "removida")]);
+    expect(await removerFotos(cliente(), ["0a1b2c3d-0000-4000-8000-000000000001", "0a1b2c3d-0000-4000-8000-000000000002", "0a1b2c3d-0000-4000-8000-000000000000"])).toEqual({ ok: true });
     const removidas = mundo.pedidos.filter((p) => p.caminho === "remover_midia").map((p) => JSON.parse(new TextDecoder().decode(p.corpo)) as { midia_id: string });
-    expect(removidas.map((r) => r.midia_id)).toEqual(["m2", "m1"]);
+    expect(removidas.map((r) => r.midia_id)).toEqual(["0a1b2c3d-0000-4000-8000-000000000002", "0a1b2c3d-0000-4000-8000-000000000001"]);
+  });
+
+  it("só sai o que a tela mostrou: a foto que chegou depois, de outro aparelho, fica", async () => {
+    mundo.respostas.minhas_midias = () => Response.json([daCasa, aprovada, nova]);
+    // "0a1b2c3d-0000-4000-8000-000000000001" era o que havia quando a tela abriu; "0a1b2c3d-0000-4000-8000-000000000002" veio depois, e "de-outra-conta" nem é desta.
+    expect(await removerFotos(cliente(), ["0a1b2c3d-0000-4000-8000-000000000001", "de-outra-conta"])).toEqual({ ok: true });
+    expect(mundo.pedidos.filter((p) => p.caminho === "remover_midia").map((p) => JSON.parse(new TextDecoder().decode(p.corpo)))).toEqual([{ midia_id: "0a1b2c3d-0000-4000-8000-000000000001" }]);
+  });
+
+  it("sem saber qual foto a tela mostrava, não remove nenhuma", async () => {
+    mundo.respostas.minhas_midias = () => Response.json([daCasa, nova]);
+    expect(await removerFotos(cliente(), [])).toEqual({ ok: true });
+    expect(chamados()).not.toContain("remover_midia");
   });
 
   it("temFoto é falso sem foto própria ou quando a leitura falha", async () => {
@@ -244,7 +258,8 @@ function formularioComFoto(bytes: Uint8Array<ArrayBuffer> = jpeg()): FormData {
   dados.set("foto", new Blob([bytes], { type: "image/jpeg" }), "foto.jpg");
   return dados;
 }
-const remover = () => new URLSearchParams({ intencao: "remover" });
+/** O que a tela manda: os identificadores das fotos que ela mostrou. */
+const remover = (...mostradas: string[]) => new URLSearchParams([["intencao", "remover"], ...(mostradas.length ? mostradas : ["0a1b2c3d-0000-4000-8000-000000000001"]).map((id) => ["mostradas", id])]);
 /** O que a action devolve ou lança: o destino do redirecionamento ou os dados. */
 async function resultado(promessa: Promise<unknown>) {
   try {
@@ -295,8 +310,8 @@ describe("rota perfil/foto", () => {
     for (
       const lista of [
         [aprovada],
-        [midia("m3", "recusada", { motivo_recusa: "foto_inadequada" })],
-        [midia("m4", "nao_publicada")],
+        [midia("0a1b2c3d-0000-4000-8000-000000000003", "recusada", { motivo_recusa: "foto_inadequada" })],
+        [midia("0a1b2c3d-0000-4000-8000-000000000004", "nao_publicada")],
         [],
       ]
     ) {
@@ -306,9 +321,9 @@ describe("rota perfil/foto", () => {
       expect(await html("?feito=enviada")).not.toContain(t.enviada);
     }
 
-    // ?feito=removida só aparece quando realmente não há foto atual.
+    // ?feito=removida com foto ainda lá: ela chegou depois de a tela ser aberta, e o aviso diz isso.
     mundo.respostas.minhas_midias = () => Response.json([aprovada]);
-    expect(await carregar(argumentos(null, { busca: "?feito=removida" }))).toMatchObject({ estado: "ok", aviso: null });
+    expect(await carregar(argumentos(null, { busca: "?feito=removida" }))).toMatchObject({ estado: "ok", aviso: t.removidaComOutra });
     mundo.respostas.minhas_midias = () => Response.json([]);
     expect(await carregar(argumentos(null, { busca: "?feito=removida" }))).toMatchObject({ estado: "ok", aviso: t.removida });
   });
@@ -329,7 +344,7 @@ describe("rota perfil/foto", () => {
   it("a confirmação sem resposta deixa em dúvida; a recusada com código, não", async () => {
     mundo.respostas.confirmar_upload_midia = () => new Response("gateway", { status: 502 });
     expect(await resultado(enviar(argumentos(formularioComFoto())))).toEqual({ de: "enviar", falha: "indisponivel", duvida: true });
-    mundo.respostas.confirmar_upload_midia = recusa(409, "codigo_que_a_tela_nao_conhece");
+    mundo.respostas.confirmar_upload_midia = recusa(409, "conta_ja_ativa");
     expect(await resultado(enviar(argumentos(formularioComFoto())))).toEqual({ de: "enviar", falha: "indisponivel" });
   });
 
@@ -388,12 +403,12 @@ describe("rota perfil/foto", () => {
 });
 
 describe("pedir nova análise da foto", () => {
-  const recusada = (extra: object = {}) => midia("m5", "recusada", { motivo_recusa: "foto_inadequada", enviada_em: "2026-12-20T10:00:00Z", pode_pedir_nova_analise: true, ...extra });
-  const pedir = (mostrada = "m5") => new URLSearchParams({ intencao: "nova_analise", mostrada });
+  const recusada = (extra: object = {}) => midia("0a1b2c3d-0000-4000-8000-000000000005", "recusada", { motivo_recusa: "foto_inadequada", enviada_em: "2026-12-20T10:00:00Z", pode_pedir_nova_analise: true, ...extra });
+  const pedir = (mostrada = "0a1b2c3d-0000-4000-8000-000000000005") => new URLSearchParams({ intencao: "nova_analise", mostrada });
   const pedidos = () => chamados().filter((c) => c === "pedir_nova_analise_midia").length;
   beforeEach(() => {
     mundo.respostas.minhas_midias = () => Response.json([aprovada, recusada()]);
-    mundo.respostas.pedir_nova_analise_midia = () => Response.json(midia("m5", "em_analise"));
+    mundo.respostas.pedir_nova_analise_midia = () => Response.json(midia("0a1b2c3d-0000-4000-8000-000000000005", "em_analise"));
   });
 
   /** O campo que o formulário de agora leva, lido do HTML como o navegador sem JavaScript enviaria. */
@@ -404,7 +419,7 @@ describe("pedir nova análise da foto", () => {
     const tela = await html();
     expect(tela).toContain(t.pedirNovaAnalise);
     expect(tela).toContain('name="intencao" value="nova_analise"');
-    expect(tela).toContain('name="mostrada" value="m5"');
+    expect(tela).toContain('name="mostrada" value="0a1b2c3d-0000-4000-8000-000000000005"');
     expect(tela).not.toContain(t.falarComSuporte);
     expect(tela.includes(t.naoPublicadaComNovaAnalise)).toBe(estado === "nao_publicada");
   });
@@ -438,12 +453,12 @@ describe("pedir nova análise da foto", () => {
   });
 
   it.each([
-    ["outra foto enviada de outro aparelho", () => [aprovada, recusada({ id: "m6", enviada_em: "2026-12-21T10:00:00Z" }), recusada()]],
+    ["outra foto enviada de outro aparelho", () => [aprovada, recusada({ id: "0a1b2c3d-0000-4000-8000-000000000006", enviada_em: "2026-12-21T10:00:00Z" }), recusada()]],
     ["outra conta entrou no mesmo navegador", () => [recusada({ id: "outra" })]],
     ["a foto foi removida", () => []],
   ])("%s entre abrir a tela e pedir: nada é gasto", async (_qual, lista) => {
     const daTelaAntiga = await mostradaNaTela();
-    expect(daTelaAntiga).toBe("m5");
+    expect(daTelaAntiga).toBe("0a1b2c3d-0000-4000-8000-000000000005");
     mundo.respostas.minhas_midias = () => Response.json(lista());
     expect(await enviar(argumentos(pedir(daTelaAntiga)))).toEqual({ de: "nova_analise", falha: "mudou" });
     expect(pedidos()).toBe(0);
@@ -465,7 +480,7 @@ describe("pedir nova análise da foto", () => {
 
   it("o fluxo inteiro: pede a da foto mostrada, volta com o aviso e a foto em análise", async () => {
     expect(await resultado(enviar(argumentos(pedir())))).toBe("/perfil/foto?feito=analise");
-    expect(corpoDe("pedir_nova_analise_midia")).toEqual({ midia_id: "m5" });
+    expect(corpoDe("pedir_nova_analise_midia")).toEqual({ midia_id: "0a1b2c3d-0000-4000-8000-000000000005" });
     mundo.respostas.minhas_midias = () => Response.json([aprovada, recusada({ estado: "em_analise", pode_pedir_nova_analise: false })]);
     expect(await carregar(argumentos(null, { busca: "?feito=analise" }))).toMatchObject({ aviso: t.novaAnalisePedida });
     const tela = await html("?feito=analise");
@@ -502,5 +517,38 @@ describe("a chave do envio no wrangler.jsonc", () => {
   it("ligada no dev e ausente em producao", () => {
     expect(config.vars.FOTO_ENVIAR).toBe("ligado");
     expect(config.env.producao.vars).not.toHaveProperty("FOTO_ENVIAR");
+  });
+});
+
+/** A aba aberta antes da publicação confirma "Remover" sem dizer qual foto mostrava: a que está lá pode ser outra. */
+describe("remover sem saber o que a tela mostrava", () => {
+  const antiga = () => new URLSearchParams({ intencao: "remover" });
+  const lancada = (corpo: URLSearchParams) => enviar(argumentos(corpo)).then(
+    () => null,
+    (erro: unknown) => erro,
+  ) as Promise<Response | null>;
+
+  it.each<[string, () => URLSearchParams]>([
+    ["o envio antigo", antiga],
+    ["identificador vazio", () => new URLSearchParams([["intencao", "remover"], ["mostradas", ""]])],
+    ["identificador repetido", () => new URLSearchParams([["intencao", "remover"], ["mostradas", "0a1b2c3d-0000-4000-8000-000000000002"], ["mostradas", "0a1b2c3d-0000-4000-8000-000000000002"]])],
+    ["um bom e um vazio", () => new URLSearchParams([["intencao", "remover"], ["mostradas", "0a1b2c3d-0000-4000-8000-000000000002"], ["mostradas", ""]])],
+    ["um bom e um fora do formato", () => new URLSearchParams([["intencao", "remover"], ["mostradas", "0a1b2c3d-0000-4000-8000-000000000002"], ["mostradas", "de-outra"]])],
+  ])("%s, com a foto nova já no servidor: nada sai, e a página é carregada de novo", async (_caso, corpo) => {
+    mundo.respostas.minhas_midias = () => Response.json([daCasa, nova]);
+    const volta = await lancada(corpo());
+    expect(volta?.status).toBe(302);
+    expect(volta?.headers.get("Location")).toBe(`${ENDERECO}?velha=1`);
+    expect(volta?.headers.get("X-Remix-Reload-Document")).toBe("true");
+    expect(chamados()).not.toContain("remover_midia");
+  });
+
+  it("a página recarregada pede para conferir a foto de agora, e o formulário dela já diz qual é", async () => {
+    mundo.respostas.minhas_midias = () => Response.json([daCasa, nova]);
+    const tela = await html("?velha=1");
+    expect(tela).toContain(telaDesatualizada.foto);
+    expect(tela).toContain('name="mostradas" value="0a1b2c3d-0000-4000-8000-000000000002"');
+    expect(tela).not.toContain(t.removida);
+    expect(await html()).not.toContain(telaDesatualizada.foto);
   });
 });

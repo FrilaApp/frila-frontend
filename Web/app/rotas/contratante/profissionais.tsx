@@ -1,6 +1,9 @@
 import { type MouseEvent, useEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation, useSearchParams } from "react-router";
 
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
+import { FraseDeFalha } from "../../componentes/frase-de-falha";
+import { semRepetir } from "../../servidor/sessao";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerEquipe } from "../../servidor/contratante/equipe";
 import { type ProfissionalDaCasa, somarPorProfissional } from "../../servidor/contratante/profissionais";
@@ -53,6 +56,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     profissionais: turnos.estado === "ok" ? somarPorProfissional(turnos.turnos, daEquipe, bloqueados, new Date()) : [],
     semEquipe: daEquipe === null,
     semPerfis: bloqueados === null,
+    ...semRepetir(sessao),
   };
 }
 
@@ -238,12 +242,8 @@ export default function ProfissionaisDaCasa({ loaderData }: Route.ComponentProps
 
       {estado !== "ok" ? (
         <>
-          <p role="alert">{t.erros[estado]}</p>
-          {estado === "indisponivel" ? (
-            <Link to={enderecoDosFiltros(casa.id, filtros)} reloadDocument className={classeDoLink}>
-              {t.tentarDeNovo}
-            </Link>
-          ) : null}
+          <p role="alert"><FraseDeFalha frase={t.erros[estado]} /></p>
+          {estado === "indisponivel" ? <TentarDeNovo /> : null}
         </>
       ) : total === 0 ? (
         <section className="flex flex-col gap-3">
@@ -258,8 +258,8 @@ export default function ProfissionaisDaCasa({ loaderData }: Route.ComponentProps
         </section>
       ) : (
         <>
-          {loaderData.semEquipe ? <p role="status">{t.avisoDaEquipe}</p> : null}
-          {loaderData.semPerfis ? <p role="status">{t.avisoDosPerfis}</p> : null}
+          {loaderData.semEquipe ? <p role="status"><FraseDeFalha frase={t.avisoDaEquipe} /></p> : null}
+          {loaderData.semPerfis ? <p role="status"><FraseDeFalha frase={t.avisoDosPerfis} /></p> : null}
           <Form
             {...SO_O_ENDERECO}
             method="get"

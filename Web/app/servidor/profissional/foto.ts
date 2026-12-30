@@ -61,6 +61,8 @@ export type FotoAtual = {
   publicada: boolean;
   /** A miniatura da aprovada como `data:`. */
   foto: string | null;
+  /** As fotos que existiam quando a tela foi lida. Voltam no "Remover", só para comparar. */
+  mostradas: string[];
 };
 export type LeituraDaFoto = FotoAtual | { estado: RecusaDaFoto };
 
@@ -87,6 +89,7 @@ export async function lerFoto(cliente: ClienteDaFoto): Promise<LeituraDaFoto> {
       estado: "ok",
       midia: atual ? { estado: atual.estado, motivo: atual.motivo_recusa ?? null, ...(cabeNovaAnalise(atual) ? { novaAnalise: atual.id } : {}) } : null,
       publicada: Boolean(aprovada),
+      mostradas: fotos.map(({ id }) => id),
       foto: aprovada?.url ? await baixarMiniatura(cliente.ambiente, aprovada.url, cliente.buscar) : null,
     };
   } catch {
@@ -163,14 +166,15 @@ export async function enviarFoto(cliente: ClienteDaFoto, jpeg: Uint8Array<ArrayB
 }
 
 /**
- * Remove todas as fotos do profissional: a publicada e a que ainda está em análise. "Remover" tira a foto de vista de
- * verdade, e nenhum identificador vem do navegador. Funciona com o recurso desligado.
+ * Remove as fotos do profissional que a tela mostrou: a publicada e a que ainda está em análise. A que chegou depois,
+ * de outro aparelho, fica. `mostradas` vem do navegador e só serve para comparar: o identificador que vai ao servidor é o
+ * da leitura. Vazio: nenhuma. Funciona com o recurso desligado.
  */
-export async function removerFotos(cliente: ClienteDaFoto): Promise<{ ok: true } | { ok: false; motivo: RecusaDaFoto }> {
+export async function removerFotos(cliente: ClienteDaFoto, mostradas: readonly string[]): Promise<{ ok: true } | { ok: false; motivo: RecusaDaFoto }> {
   try {
     const lidas = await cliente.api.GET("/rpc/minhas_midias", { signal: AbortSignal.timeout(5000) });
     if (!lidas.data) return { ok: false, motivo: recusaComum(lidas.response.status, lidas.error?.details) };
-    for (const midia of minhasFotos(lidas.data)) {
+    for (const midia of minhasFotos(lidas.data).filter(({ id }) => mostradas.includes(id))) {
       const { data, error, response } = await cliente.api.POST("/rpc/remover_midia", { body: { midia_id: midia.id }, signal: AbortSignal.timeout(8000) });
       if (!data && response.status !== 404) return { ok: false, motivo: recusaComum(response.status, error?.details) };
     }

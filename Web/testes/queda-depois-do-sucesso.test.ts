@@ -10,7 +10,9 @@ import * as equipe from "../app/rotas/contratante/equipe";
 import * as membros from "../app/rotas/contratante/membros";
 import * as vaga from "../app/rotas/contratante/vaga";
 import * as foto from "../app/rotas/profissional/foto-de-perfil";
+import * as perfil from "../app/rotas/profissional/perfil";
 import * as porQueRecebo from "../app/rotas/profissional/por-que-recebo-vagas";
+import * as preferencias from "../app/rotas/profissional/preferencias";
 import { envioEmDuvida } from "../app/textos/envio-em-duvida";
 import { duvidaNaCasa as daCasa } from "../app/textos/envio-em-duvida-casa";
 import { duvidaNaConta as daConta } from "../app/textos/envio-em-duvida-pessoa";
@@ -36,6 +38,8 @@ const TELAS: [string, Rota, object, string, string][] = [
   ["contratante/vaga.tsx", vaga, { ...loaderDaVaga, cancelada: true }, textos.contratante.acoes.cancelada, daCasa.vaga],
   ["contratante/vaga.tsx", vaga, { ...loaderDaVaga, escolhido: true }, textos.contratante.vaga.escolhido, daCasa.vaga],
   ["profissional/foto-de-perfil.tsx", foto, { estado: "ok", ligado: true, podeEnviar: true, midia: null, publicada: false, foto: null, aviso: AVISO }, AVISO, daConta.foto],
+  ["profissional/perfil.tsx", perfil, { estado: "ok", salvo: true, perfil: { funcoes: ["Garçom"], regioes: null, total: 0, positivas: 0, apresentacao: "", ondeTrabalhei: "" }, mostrarFoto: false, linkDaAppStore: null }, textos.profissional.perfil.resultado.salvo, daConta.perfil],
+  ["profissional/preferencias.tsx", preferencias, { estado: "ok", velha: false, salvas: true, preferencias: { aceitaChamadas: false, deQuemJaTrabalhou: true, antecedencia: 6, pausadoAte: null, semAparelho: false, semServicoComPreco: false, semRegiao: false } }, textos.profissional.preferencias.salvas, daConta.preferencias],
   ["profissional/por-que-recebo-vagas.tsx", porQueRecebo, { estado: "ok", aviso: AVISO, criterios }, AVISO, daConta.porQueRecebo],
 ];
 

@@ -8,6 +8,7 @@
 import type { components } from "../../contrato/tipos.gerado";
 import type { Api } from "../api";
 import { centroDaRegiao, type Coordenada } from "./cadastro-centros";
+import type { PerfilDetalhado } from "./perfil";
 
 export const PASSOS = ["funcoes", "ponto", "horarios", "regioes", "servicos"] as const;
 export type Passo = (typeof PASSOS)[number];
@@ -186,12 +187,13 @@ export async function lerSeTemPerfil(api: Api | null): Promise<LeituraDoPerfilCr
 
 export type ResultadoDaCriacao =
   | { ok: true }
+  /** O perfil é de antes deste envio: um envio anterior sem resposta, outro aparelho ou outra aba. */
+  | { ok: false; motivo: "ja_existe" }
   | { ok: false; motivo: "funcoes" | "ponto_base" | "perfil_incompativel" | "conta_suspensa" | "sem_sessao" | "indisponivel" };
 
 /**
  * Cria o perfil. Grade vazia é aceita pelo contrato (a tela avisa que, sem horário, o aviso de vaga não chega).
- * `409 perfil_ja_existe` conta como criado (o envio anterior gravou e só a resposta se perdeu): o contrato não
- * sobrescreve, e vale o que está gravado.
+ * `409 perfil_ja_existe`: o contrato não sobrescreve, e vale o que está gravado (`oQueFalta`).
  */
 export async function criarPerfil(api: Api | null, funcoes: string[], pontoBase: Coordenada, disponibilidades: Janela[]): Promise<ResultadoDaCriacao> {
   if (!api) return { ok: false, motivo: "indisponivel" };
@@ -201,7 +203,7 @@ export async function criarPerfil(api: Api | null, funcoes: string[], pontoBase:
       signal: AbortSignal.timeout(8000),
     });
     if (data) return { ok: true };
-    if (response.status === 409 && error?.code === "perfil_ja_existe") return { ok: true };
+    if (response.status === 409 && error?.code === "perfil_ja_existe") return { ok: false, motivo: "ja_existe" };
     if (response.status === 401) return { ok: false, motivo: "sem_sessao" };
     if (response.status === 403) return { ok: false, motivo: "conta_suspensa" };
     if (response.status === 422 && error) {
@@ -212,6 +214,55 @@ export async function criarPerfil(api: Api | null, funcoes: string[], pontoBase:
   } catch {
     return { ok: false, motivo: "indisponivel" };
   }
+}
+
+export type PerfilJaCriado = { estado: "ok"; perfil: PerfilDetalhado } | { estado: "recurso_desligado" | "sem_sessao" | "indisponivel" };
+
+/** O que está gravado num perfil que já existia, para não gravar por cima. */
+export async function lerPerfilJaCriado(api: Api | null): Promise<PerfilJaCriado> {
+  if (!api) return { estado: "indisponivel" };
+  try {
+    const { data, error, response } = await api.GET("/rpc/meu_perfil_detalhado", { signal: AbortSignal.timeout(5000) });
+    if (data) return { estado: "ok", perfil: data };
+    if (response.status === 401) return { estado: "sem_sessao" };
+    if (response.status === 403 && error?.details === "recurso_desligado") return { estado: "recurso_desligado" };
+    return { estado: "indisponivel" };
+  } catch {
+    return { estado: "indisponivel" };
+  }
+}
+
+/** Os mesmos itens, em qualquer ordem. Nenhum dos lados repete. */
+const mesmos = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((item) => b.includes(item));
+
+export type Cadastro = { funcoes: string[]; pontoBase: Coordenada; disponibilidades: Janela[]; atendidas: RegioesAtendidas; servicos: Servico[] };
+
+/**
+ * Num perfil que já existia só entra o que está vazio: o que a pessoa tem não é substituído. É o que completa o reenvio
+ * depois de uma resposta perdida, e só quando funções, ponto e horários são os deste cadastro.
+ * `completo: false`: algo daqui é diferente do que está salvo e ficou de fora.
+ */
+export function oQueFalta(perfil: PerfilDetalhado, envio: Cadastro): { regioes: RegioesAtendidas | null; servicos: Servico[]; completo: boolean } {
+  const mesmoCadastro =
+    mesmos(perfil.funcoes.map(({ id }) => id), envio.funcoes) &&
+    mesmos(perfil.disponibilidades.map(textoDaJanela), envio.disponibilidades.map(textoDaJanela)) &&
+    Math.abs(perfil.ponto_base.latitude - envio.pontoBase.latitude) < 1e-5 &&
+    Math.abs(perfil.ponto_base.longitude - envio.pontoBase.longitude) < 1e-5;
+  if (!mesmoCadastro) return { regioes: null, servicos: [], completo: false };
+
+  const temRegioes = perfil.atende_todo_df || perfil.regioes.length > 0;
+  const regioesIguais = perfil.atende_todo_df === envio.atendidas.atende_todo_df && (perfil.atende_todo_df || mesmos(perfil.regioes.map(({ id }) => id), envio.atendidas.regioes));
+  const temServicos = perfil.servicos.length > 0;
+  // Sem serviço marcado, o envio não toca neles. Marcado, cada campo enviado tem de ser o salvo.
+  const servicosIguais =
+    envio.servicos.length === 0 ||
+    (perfil.servicos.length === envio.servicos.length &&
+      envio.servicos.every(({ funcao_id, ...campos }) => perfil.servicos.some((salvo) => salvo.funcao.id === funcao_id && Object.entries(campos).every(([campo, valor]) => (salvo as Record<string, unknown>)[campo] === valor))));
+  return {
+    regioes: temRegioes ? null : envio.atendidas,
+    servicos: temServicos ? [] : envio.servicos,
+    completo: (!temRegioes || regioesIguais) && (!temServicos || servicosIguais),
+  };
 }
 
 export type ResultadoDasRegioes = { ok: true } | { ok: false; motivo: "recurso_desligado" | "sem_sessao" | "indisponivel" };
