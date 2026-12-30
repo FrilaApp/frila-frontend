@@ -7,39 +7,48 @@ import Testing
 /// Contrato 0.2.163: `checkin_confirmado_por` no turno e na posição do painel.
 @Suite("Quem confirmou a presença")
 struct QuemConfirmouPresencaTests {
-    private static let respostas: [(valor: String?, esperado: QuemConfirmouPresenca?)] = [
-        ("estabelecimento", .estabelecimento), ("equipe_frila", .equipeFrila), ("valor_novo", nil), (nil, nil),
+    /// O campo como chega na resposta: de fora, `null` escrito ou um texto.
+    enum CampoNaResposta: Sendable { case ausente, nulo, texto(String) }
+
+    private static let respostas: [(campo: CampoNaResposta, esperado: QuemConfirmouPresenca?)] = [
+        (.texto("estabelecimento"), .estabelecimento), (.texto("equipe_frila"), .equipeFrila),
+        (.texto("valor_novo"), nil), (.nulo, nil), (.ausente, nil),
     ]
 
-    /// A fixture com o check-in feito no primeiro item e o campo com o valor dado; `nil` deixa o campo de fora.
-    private func comCheckin(_ nome: String, caminho: (inout [String: Any], String?) throws -> Void, por: String?) throws -> Data {
+    /// A fixture com o check-in feito no primeiro item e o campo como foi pedido.
+    private func comCheckin(_ nome: String, caminho: (inout [String: Any], CampoNaResposta) throws -> Void,
+                            por: CampoNaResposta) throws -> Data {
         let raiz = try JSONSerialization.jsonObject(with: FixturesDoContrato.dados(nome))
         var envelope: [String: Any] = ["raiz": raiz]
         try caminho(&envelope, por)
         return try JSONSerialization.data(withJSONObject: try #require(envelope["raiz"]))
     }
 
-    private func preencher(_ item: inout [String: Any], por: String?) {
+    private func preencher(_ item: inout [String: Any], por: CampoNaResposta) {
         item["checkin_em"] = "2026-10-09T19:40:12Z"
         item["checkin_tipo"] = "manual"
         item["checkin_confirmado_em"] = "2026-10-09T19:50:00Z"
-        item["checkin_confirmado_por"] = por
+        switch por {
+        case .ausente: item["checkin_confirmado_por"] = nil
+        case .nulo: item["checkin_confirmado_por"] = NSNull()
+        case .texto(let valor): item["checkin_confirmado_por"] = valor
+        }
     }
 
     @Test("O turno lê quem confirmou, e valor desconhecido ou ausente não derruba a lista", arguments: respostas)
-    func turno(resposta: (valor: String?, esperado: QuemConfirmouPresenca?)) throws {
+    func turno(resposta: (campo: CampoNaResposta, esperado: QuemConfirmouPresenca?)) throws {
         let dados = try comCheckin("turnos", caminho: { envelope, por in
             var lista = try #require(envelope["raiz"] as? [[String: Any]])
             preencher(&lista[0], por: por)
             envelope["raiz"] = lista
-        }, por: resposta.valor)
+        }, por: resposta.campo)
         let turnos = try ContratoAPI.decodificador().decode([ContratoAPI.TurnoDTO].self, from: dados).map { try $0.dominio() }
         #expect(turnos.first?.checkin?.confirmadaPor == resposta.esperado)
         #expect(turnos.first?.checkin?.confirmadaEm != nil)
     }
 
     @Test("A posição do painel lê quem confirmou", arguments: respostas)
-    func painel(resposta: (valor: String?, esperado: QuemConfirmouPresenca?)) throws {
+    func painel(resposta: (campo: CampoNaResposta, esperado: QuemConfirmouPresenca?)) throws {
         let dados = try comCheckin("painel-com-presenca", caminho: { envelope, por in
             var painel = try #require(envelope["raiz"] as? [String: Any])
             var vagas = try #require(painel["vagas"] as? [[String: Any]])
@@ -48,7 +57,7 @@ struct QuemConfirmouPresencaTests {
             vagas[0]["posicoes"] = posicoes
             painel["vagas"] = vagas
             envelope["raiz"] = painel
-        }, por: resposta.valor)
+        }, por: resposta.campo)
         let painel = try ContratoAPI.decodificador().decode(ContratoAPI.PainelDTO.self, from: dados).dominio()
         #expect(painel.vagas.first?.posicoes.first?.checkinConfirmadoPor == resposta.esperado)
     }

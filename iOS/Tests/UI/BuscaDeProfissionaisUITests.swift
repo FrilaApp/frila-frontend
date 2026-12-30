@@ -407,6 +407,8 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
                      thenHoldForDuration: 0.3)
             _ = esperarParar(confirmo)
         }
+        // O meio só vale medido com a folha parada: se a última espera esgotar, a falha é esta, e não a do toque.
+        XCTAssertTrue(esperarParar(confirmo), "a folha assenta antes de medir o meio de Confirmo")
         XCTAssertTrue(meioAVista(), "o meio da linha Confirmo fica à vista: \(confirmo.frame)")
         XCTAssertTrue(app.keyboards.firstMatch.exists, "o teclado segue aberto para o 1º toque")
         ligarConfirmo(confirmo)
