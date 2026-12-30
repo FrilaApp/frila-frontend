@@ -14,6 +14,7 @@ import { formatarPeriodo, formatarValor } from "../../servidor/profissional/form
 import { avaliarACasa } from "../../servidor/profissional/avaliacao";
 import { distanciaDoFormulario, marcarChegada, marcarSaida, validarCodigo } from "../../servidor/profissional/presenca";
 import { avisarACaminho, cancelamentoDoTurno, desistirDoTurno, listarMeusTurnos } from "../../servidor/profissional/turnos";
+import { confirmadaPelaEquipe } from "../../servidor/presenca-pela-equipe";
 import { enderecoNaTela } from "../../servidor/removido";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
@@ -75,6 +76,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       // Até o fim previsto, como no app do iPhone: depois dele o servidor recusa o toque.
       podeChegarDeNovo: confirmado && turno.checkin_em !== null && turno.checkout_em === null && turno.verificacao === "pendente" && Date.now() <= Date.parse(turno.vaga.fim_em),
       verificado: turno.verificacao === "verificado",
+      pelaEquipe: confirmadaPelaEquipe(turno),
       // A saída só vale do início em diante: antes dele, um toque encerrava o turno sem a pessoa ter trabalhado.
       podeEncerrar: faltaSair && comecou,
       encerraDepois: faltaSair && !comecou,
@@ -270,7 +272,7 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
                 <dt className="font-semibold">{t.situacao}</dt>
                 <dd>
                   {turno.cancelamento ? `${tt.cancelamento[turno.cancelamento.causa]}. ${turno.cancelamento.falta ? tt.contouFalta : tt.naoContouFalta}` : tt.estado[turno.estado]}
-                  {turno.presenca ? ` · ${tt.presencaRegistrada}` : turno.aCaminho ? ` · ${tt.aCaminhoDesde}` : ""}
+                  {turno.pelaEquipe ? ` · ${t.confirmadaPelaEquipe}` : turno.presenca ? ` · ${tt.presencaRegistrada}` : turno.aCaminho ? ` · ${tt.aCaminhoDesde}` : ""}
                 </dd>
               </>
             ) : null}
@@ -350,7 +352,8 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
                   </button>
                 </FormularioDePresenca>
               ) : null}
-              {turno.verificado ? <p>{t.presencaConfirmada}</p> : null}
+              {/* Com a equipe, quem confirmou já está dito na situação, lá em cima. */}
+              {turno.verificado && !turno.pelaEquipe ? <p>{t.presencaConfirmada}</p> : null}
               {turno.encerraDepois ? <p className="text-sm">{t.encerrarDepois}</p> : null}
               {/* `<details>` pede a confirmação também sem JavaScript: abrir mostra o que acontece, fechar desiste. */}
               {turno.podeEncerrar ? (

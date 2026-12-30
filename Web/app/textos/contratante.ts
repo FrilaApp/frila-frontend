@@ -1,6 +1,7 @@
 import { semDadoDeSaude } from "./sem-dado-de-saude";
 import { TEXTO_RECUSADO_ENVIAR, TEXTO_RECUSADO_PUBLICAR } from "./texto-recusado";
 import { ENDERECO_DA_CASA_RECUSADO, SEM_ENDERECO_OU_RESPONSAVEL } from "./vaga-sem-endereco";
+import { PRESENCA_PELA_EQUIPE } from "./presenca-pela-equipe";
 
 /** Textos do lado do contratante (fase 2C). Entra no catálogo único por `textos.contratante`. */
 export const contratante = {
@@ -169,6 +170,7 @@ export const contratante = {
       verificado: "Presença confirmada",
       nao_verificado: "Presença não verificada",
     },
+    confirmadaPelaEquipe: PRESENCA_PELA_EQUIPE,
     motivoDoCancelamento: "Motivo: {motivo}",
     candidatos: "Candidatos",
     ordemDeChegada: "Em ordem de chegada.",

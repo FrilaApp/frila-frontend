@@ -1,5 +1,6 @@
 import { semDadoDeSaude } from "./sem-dado-de-saude";
 import { TEXTO_RECUSADO_ENVIAR } from "./texto-recusado";
+import { PRESENCA_PELA_EQUIPE } from "./presenca-pela-equipe";
 
 /**
  * Textos do dia do turno do lado da casa (lista dos turnos, código de chegada, confirmação manual, atraso e falta, avaliação).
@@ -37,6 +38,7 @@ export const contratanteTurno = {
     naoVerificada: "Presença não verificada.",
     saiu: "Saída registrada.",
   },
+  confirmadaPelaEquipe: `${PRESENCA_PELA_EQUIPE}.`,
   estado: {
     aberta: "Aberto",
     confirmada: "Confirmado",
