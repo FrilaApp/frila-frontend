@@ -122,4 +122,3 @@ function desenhar(Tela: unknown, loaderData: unknown, actionData?: unknown): str
   const roteador = createMemoryRouter([{ path: "/", element: createElement(Tela as never, { loaderData, actionData } as never) }]);
   return renderToStaticMarkup(createElement(RouterProvider, { router: roteador }));
 }
-

@@ -213,11 +213,12 @@ function Comparacao({ atual, meus }: { atual: NonNullable<ReturnType<typeof oSal
 
 function CartaoDoServico({ funcao, unico, actionData }: { funcao: Funcao; unico: boolean; actionData: Retorno }) {
   const salvando = useNavigation().state !== "idle";
-  // A marca é a de quando o cartão foi montado, ou a que a resposta trouxe: uma releitura não a troca por baixo.
+  // Os campos e as marcas são os de quando o cartão foi montado: uma releitura não os troca por baixo.
   const [montado] = useState(funcao);
   const resposta = actionData?.funcaoId === funcao.id ? actionData : undefined;
   const certa = semDuvida(resposta);
-  const lido = resposta?.lido ?? montado.lido;
+  // Cada formulário tem a própria marca, e só a resposta ao envio dele a troca: os campos do outro seguem como estavam.
+  const marcaDoFormulario = (intencao: "salvar" | "tirar") => (resposta?.intencao === intencao ? resposta.lido : montado.lido);
   const campos = resposta?.intencao === "salvar" ? resposta.campos : montado.campos;
   const conflito = certa?.falha === "mudou" ? certa : undefined;
   const ficar = (
@@ -225,10 +226,11 @@ function CartaoDoServico({ funcao, unico, actionData }: { funcao: Funcao; unico:
       {conflito && !conflito.atual ? ts.ficarSem : t.ficar}
     </Link>
   );
-  const escondidos = (
+  const escondidos = (intencao: "salvar" | "tirar") => (
     <>
+      <input type="hidden" name="intencao" value={intencao} />
       <input type="hidden" name="funcao_id" value={funcao.id} />
-      <input type="hidden" name="lido" value={lido} />
+      <input type="hidden" name="lido" value={marcaDoFormulario(intencao)} />
     </>
   );
   return (
@@ -241,8 +243,7 @@ function CartaoDoServico({ funcao, unico, actionData }: { funcao: Funcao; unico:
       <details open={resposta?.intencao === "salvar" ? true : undefined}>
         <summary className={classeDoSumario}>{funcao.resumo ? ts.mudar : ts.oferecer}</summary>
         <Form method="post" action="/perfil/servicos" noValidate className="group flex flex-col gap-3 pt-2">
-          <input type="hidden" name="intencao" value="salvar" />
-          {escondidos}
+          {escondidos("salvar")}
           <label className={classeDoRotulo}>
             {ts.unidade}
             <select name="unidade" defaultValue={campos.unidade} className={classeDoCampo}>
@@ -279,8 +280,7 @@ function CartaoDoServico({ funcao, unico, actionData }: { funcao: Funcao; unico:
         <details open={resposta?.intencao === "tirar" ? true : undefined}>
           <summary className={classeDoSumario}>{ts.tirar}</summary>
           <Form method="post" action="/perfil/servicos" className="flex flex-col gap-3 pt-2">
-            <input type="hidden" name="intencao" value="tirar" />
-            {escondidos}
+            {escondidos("tirar")}
             {funcao.resumo ? (
               <>
                 <p>{unico ? ts.confirmarUltimo : ts.confirmarTirar}</p>
@@ -338,6 +338,11 @@ export default function Servicos({ loaderData, actionData }: Route.ComponentProp
           <p className="text-tinta-suave">{ts.corpo}</p>
           <p className="text-sm text-tinta-suave">{ts.mantidos}</p>
           {funcoes.length === 0 ? <p>{ts.semFuncao}</p> : null}
+          {funcoes.length > 1 ? (
+            <noscript>
+              <p className="text-sm font-semibold">{ts.umPorVez}</p>
+            </noscript>
+          ) : null}
           <ul className="flex flex-col gap-3">
             {funcoes.map((funcao) => (
               <CartaoDoServico key={`${funcao.id}:${versoes[funcao.id] ?? ""}`} funcao={funcao} unico={total === 1} actionData={actionData} />

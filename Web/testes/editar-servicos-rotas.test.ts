@@ -4,7 +4,7 @@
  */
 import { act, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createMemoryRouter, redirect, RouterProvider, useActionData, useLoaderData } from "react-router";
+import { createMemoryRouter, RouterProvider, useActionData, useLoaderData } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Servicos, { action as salvarServico, loader as lerServicosDaTela } from "../app/rotas/profissional/servicos";
@@ -190,6 +190,7 @@ describe("serviços", () => {
 
   it("cada formulário funciona sem JavaScript: envia para a própria tela, com a marca do que leu", async () => {
     const pagina = desenhar(Servicos, await carregar(lerServicosDaTela, "/perfil/servicos"));
+    expect(pagina).toContain(`<noscript><p class="text-sm font-semibold">${textos.servicos.umPorVez}</p></noscript>`);
     expect(pagina.match(/<form/g)).toHaveLength(4); // salvar e tirar, nas duas funções
     expect(pagina).toContain(`value="${await lidoDe(GARCOM.id)}"`);
   });
@@ -200,33 +201,84 @@ function desenhar(Tela: unknown, loaderData: unknown, actionData?: unknown): str
   return renderToStaticMarkup(createElement(RouterProvider, { router: roteador }));
 }
 
-describe("o que foi digitado em outro cartão", () => {
+type No = { todos: (nome: string) => No[]; getAttribute: (nome: string) => string | null; name?: string; value?: string };
+
+/** A tela montada, com a ação de verdade: os formulários que ela mostra são os que continuam na página. */
+async function montar() {
+  const { janela, documento, corpo } = criarJanela("https://frilabr.com/app/perfil/servicos", () => {});
+  Object.assign(documento, { oninput: null });
+  vi.stubGlobal("window", janela);
+  vi.stubGlobal("document", documento);
+  vi.stubGlobal("HTMLIFrameElement", janela.HTMLIFrameElement);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const lida = await carregar<Record<string, unknown>>(lerServicosDaTela, "/perfil/servicos");
+  function Tela() {
+    return createElement(Servicos as never, { loaderData: useLoaderData(), actionData: useActionData() } as never);
+  }
+  const roteador = createMemoryRouter(
+    [
+      {
+        path: "/perfil/servicos",
+        element: createElement(Tela),
+        loader: ({ request }) => ({ ...lida, salvo: new URL(request.url).searchParams.get("salvo"), funcao: new URL(request.url).searchParams.get("funcao") }),
+        action: async ({ request }) => {
+          const pares = [...(await request.formData())].map(([nome, valor]) => [nome, String(valor)] as [string, string]);
+          return enviar(salvarServico, "/perfil/servicos", pares);
+        },
+      },
+    ],
+    { initialEntries: ["/perfil/servicos"] },
+  );
+  const { createRoot } = await import("react-dom/client");
+  const raiz = createRoot(corpo as unknown as Element);
+  await act(async () => raiz.render(createElement(RouterProvider, { router: roteador })));
+  return {
+    roteador,
+    /** Na ordem da página: salvar e tirar de cada função. */
+    formularios: () => (corpo as unknown as No).todos("FORM"),
+    escondido: (formulario: No, nome: string) => {
+      // O React grava `name` e `value` como propriedade ou como atributo, conforme o campo.
+      const campo = formulario.todos("INPUT").find((input) => (input.name ?? input.getAttribute("name")) === nome);
+      return campo?.value || campo?.getAttribute("value") || "";
+    },
+    fechar: async () => {
+      await act(async () => raiz.unmount());
+      roteador.dispose();
+    },
+  };
+}
+
+describe("o cartão montado", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("salvar um serviço monta de novo só o cartão dele", async () => {
-    const { janela, documento, corpo } = criarJanela("https://frilabr.com/app/perfil/servicos", () => {});
-    Object.assign(documento, { oninput: null });
-    vi.stubGlobal("window", janela);
-    vi.stubGlobal("document", documento);
-    vi.stubGlobal("HTMLIFrameElement", janela.HTMLIFrameElement);
-    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-    const lida = await carregar<Record<string, unknown>>(lerServicosDaTela, "/perfil/servicos");
-    function Tela() {
-      return createElement(Servicos as never, { loaderData: useLoaderData(), actionData: useActionData() } as never);
-    }
-    const roteador = createMemoryRouter(
-      [{ path: "/perfil/servicos", element: createElement(Tela), loader: ({ request }) => ({ ...lida, salvo: new URL(request.url).searchParams.get("salvo"), funcao: new URL(request.url).searchParams.get("funcao") }), action: () => redirect("/") }],
-      { initialEntries: ["/perfil/servicos"] },
-    );
-    const { createRoot } = await import("react-dom/client");
-    const raiz = createRoot(corpo as unknown as Element);
-    await act(async () => raiz.render(createElement(RouterProvider, { router: roteador })));
-    const formularios = () => corpo.todos("FORM");
-    const [doGarcom, , doBuffet] = formularios();
-    await act(async () => void (await roteador.navigate(`/perfil/servicos?salvo=salvar&funcao=${GARCOM.id}`)));
-    const depois = formularios();
+    const tela = await montar();
+    const [doGarcom, , doBuffet] = tela.formularios();
+    await act(async () => void (await tela.roteador.navigate(`/perfil/servicos?salvo=salvar&funcao=${GARCOM.id}`)));
+    const depois = tela.formularios();
     expect([depois[0] === doGarcom, depois[2] === doBuffet]).toEqual([false, true]);
-    await act(async () => raiz.unmount());
-    roteador.dispose();
+    await tela.fechar();
+  });
+
+  it.each<[string, () => unknown]>([
+    ["a descrição mudou", () => (perfil.servicos = [garcom, { ...buffet, descricao_pacote: "Buffet para 80 pessoas" }])],
+    ["o serviço foi tirado", () => (perfil.servicos = [garcom])],
+  ])("conflito ao tirar (%s), e depois salvar no mesmo cartão: nada vai", async (_caso, emOutroAparelho) => {
+    const tela = await montar();
+    const lidoNaAbertura = await lidoDe(BUFFET.id);
+    const tirarDoBuffet = () => tela.formularios()[3] as No;
+    const salvarDoBuffet = () => tela.formularios()[2] as No;
+    expect(tela.escondido(salvarDoBuffet(), "lido")).toBe(lidoNaAbertura);
+    emOutroAparelho();
+    const envio = new FormData();
+    for (const nome of ["intencao", "funcao_id", "lido"]) envio.set(nome, tela.escondido(tirarDoBuffet(), nome));
+    await act(async () => void (await tela.roteador.navigate("/perfil/servicos", { formMethod: "post", formData: envio })));
+    expect(tela.roteador.state.actionData).toBeTruthy();
+    // O formulário de salvar segue com o que foi lido na abertura, e por isso com a marca dela.
+    const marca = tela.escondido(salvarDoBuffet(), "lido");
+    expect(marca).toBe(lidoNaAbertura);
+    expect(await enviar(salvarServico, "/perfil/servicos", [["intencao", "salvar"], ["funcao_id", BUFFET.id], ["lido", marca], ["unidade", "pacote"], ["valor", "950"], ["valor_max", ""], ["pacote", "Buffet para 50 pessoas"]])).toMatchObject({ falha: "mudou" });
+    expect(enviados()).toEqual([]);
+    await tela.fechar();
   });
 });

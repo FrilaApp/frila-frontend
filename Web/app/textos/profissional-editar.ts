@@ -39,6 +39,8 @@ export const profissionalEditar = {
     mantidos: "O que está incluído, o material e as especialidades ficam como estão.",
     semFuncao: "O seu perfil não tem função cadastrada.",
     semServico: "Sem serviço nesta função.",
+    // Só aparece sem JavaScript, em que cada envio recarrega a página.
+    umPorVez: "Salve um serviço de cada vez: salvar apaga o que estiver digitado nos outros.",
     saiu: "Este serviço saiu do seu perfil em outro aparelho.",
     oferecerDeNovo: "Oferecer com o que está no formulário",
     ficarSem: "Ficar sem ele",
