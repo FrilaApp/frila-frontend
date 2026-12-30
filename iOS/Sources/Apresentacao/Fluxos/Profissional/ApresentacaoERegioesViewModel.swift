@@ -70,35 +70,52 @@ public final class ApresentacaoERegioesViewModel {
 
     public var regioesDisponiveis: [RegiaoAdministrativa] = []
 
+    /// A leitura deu certo ao menos uma vez (ou o servidor disse que ainda não há perfil). Sem ela a tela mostraria o
+    /// formulário vazio, e salvar apagaria o que o servidor tem.
+    public private(set) var leituraFeita = false
+    /// O que o servidor tinha na última leitura ou gravação que deu certo; só o que difere disto vai. Nulo sem perfil.
+    private var apresentacaoNoServidor: ApresentacaoDoProfissional?
+    private var regioesNoServidor: RegioesAtendidas?
+
     public init(api: any ApiCliente) {
         self.api = api
     }
 
     public func carregar() async {
+        guard !carregando else { return }
         carregando = true
         defer { carregando = false }
         limparErros()
 
+        let api = api
         do {
-            async let regioesAsync = api.regioesAdministrativas()
-            async let perfilAsync = api.meuPerfilDetalhado()
-
-            let (regioes, perfil) = try await (regioesAsync, perfilAsync)
+            let (regioes, perfil) = try await PrazoDaAbertura.esperar(.seconds(15)) {
+                async let regioes = api.regioesAdministrativas()
+                async let perfil = api.meuPerfilDetalhado()
+                return try await (regioes, perfil)
+            }
             self.regioesDisponiveis = regioes
             aplicarPerfil(perfil)
-        } catch let erro as ErroDaApi {
-            if erro.codigo == .naoEncontrado {
-                if let regioes = try? await api.regioesAdministrativas() {
-                    self.regioesDisponiveis = regioes
-                }
-            } else if erro.codigo == .semRede {
-                erroGeral = TextosApresentacaoERegioes.erroSemRede
-            } else {
-                erroGeral = TextosApresentacaoERegioes.erroCarregar
+        } catch let erro as ErroDaApi where erro.codigo == .naoEncontrado {
+            // Ainda não há perfil: não há o que apagar, e o formulário em branco vale. Sem o catálogo de regiões, não.
+            do {
+                regioesDisponiveis = try await PrazoDaAbertura.esperar(.seconds(15)) { try await api.regioesAdministrativas() }
+                apresentacaoNoServidor = nil
+                regioesNoServidor = nil
+                leituraFeita = true
+            } catch {
+                registrarFalhaDaLeitura(error)
             }
         } catch {
-            erroGeral = TextosApresentacaoERegioes.erroCarregar
+            // A releitura que falha não apaga o que está na tela.
+            registrarFalhaDaLeitura(error)
         }
+    }
+
+    private func registrarFalhaDaLeitura(_ erro: any Error) {
+        erroGeral = (erro as? ErroDaApi)?.codigo == .semRede
+            ? TextosApresentacaoERegioes.erroSemRede
+            : TextosApresentacaoERegioes.erroCarregar
     }
 
     public func aplicarPerfil(_ perfil: PerfilProfissionalDetalhado) {
@@ -109,6 +126,15 @@ public final class ApresentacaoERegioesViewModel {
         idiomasSelecionados = Set(perfil.idiomas)
         atendeTodoDF = perfil.atendeTodoDF
         regioesSelecionadas = Set(perfil.regioes.map(\.id))
+        apresentacaoNoServidor = ApresentacaoDoProfissional(
+            apresentacao: perfil.apresentacao,
+            ondeTrabalhei: perfil.ondeTrabalhei,
+            experienciaFaixa: perfil.experienciaFaixa,
+            cursos: perfil.cursos,
+            idiomas: perfil.idiomas
+        )
+        regioesNoServidor = RegioesAtendidas(regioes: perfil.regioes.map(\.id), atendeTodoDF: perfil.atendeTodoDF)
+        leituraFeita = true
     }
 
     public func adicionarCurso() {
@@ -165,6 +191,7 @@ public final class ApresentacaoERegioesViewModel {
 
     @discardableResult
     public func salvar() async -> Bool {
+        guard leituraFeita, !salvando else { return false }
         limparErros()
 
         if sobreMim.tamanhoNoServidor > Self.limiteSobreMim {
@@ -215,8 +242,17 @@ public final class ApresentacaoERegioesViewModel {
         )
 
         do {
-            _ = try await api.atualizarApresentacaoProfissional(payloadApresentacao)
-            _ = try await api.definirRegioesAtendidas(payloadRegioes)
+            // Só vai o que mudou desde a leitura: o resto pode ter sido escrito em outro aparelho.
+            var apresentacaoQueVai = payloadApresentacao
+            apresentacaoQueVai.manter = camposSemMudanca(em: payloadApresentacao)
+            if apresentacaoQueVai.manter.count < CampoDaApresentacaoDoProfissional.allCases.count {
+                _ = try await api.atualizarApresentacaoProfissional(apresentacaoQueVai)
+                apresentacaoNoServidor = payloadApresentacao
+            }
+            if !regioesSemMudanca(em: payloadRegioes) {
+                _ = try await api.definirRegioesAtendidas(payloadRegioes)
+                regioesNoServidor = payloadRegioes
+            }
             sucesso = true
             return true
         } catch let erro as ErroDaApi {
@@ -226,6 +262,22 @@ public final class ApresentacaoERegioesViewModel {
             erroGeral = TextosApresentacaoERegioes.erroSalvar
             return false
         }
+    }
+
+    private func camposSemMudanca(em novo: ApresentacaoDoProfissional) -> Set<CampoDaApresentacaoDoProfissional> {
+        guard let lido = apresentacaoNoServidor else { return [] }
+        var iguais: Set<CampoDaApresentacaoDoProfissional> = []
+        if novo.apresentacao == lido.apresentacao { iguais.insert(.apresentacao) }
+        if novo.ondeTrabalhei == lido.ondeTrabalhei { iguais.insert(.ondeTrabalhei) }
+        if novo.experienciaFaixa == lido.experienciaFaixa { iguais.insert(.experienciaFaixa) }
+        if novo.cursos == lido.cursos { iguais.insert(.cursos) }
+        if Set(novo.idiomas ?? []) == Set(lido.idiomas ?? []) { iguais.insert(.idiomas) }
+        return iguais
+    }
+
+    private func regioesSemMudanca(em novas: RegioesAtendidas) -> Bool {
+        guard let lidas = regioesNoServidor, lidas.atendeTodoDF == novas.atendeTodoDF else { return false }
+        return novas.atendeTodoDF || Set(novas.regioes) == Set(lidas.regioes)
     }
 
     private func tratarErroDaApi(_ erro: ErroDaApi) {

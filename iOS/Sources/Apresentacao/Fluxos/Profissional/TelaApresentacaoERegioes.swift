@@ -35,9 +35,16 @@ public struct TelaApresentacaoERegioes: View {
         ScrollViewReader { rolagem in
             ScrollView {
                 VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
-                    if viewModel.carregando {
+                    if viewModel.carregando || (!viewModel.leituraFeita && viewModel.erroGeral == nil) {
                         EstadoCarregando()
                             .padding(.top, FrilaEspaco.secao)
+                    } else if !viewModel.leituraFeita {
+                        // Sem a leitura não há formulário: ele apareceria vazio e salvar apagaria o que está guardado.
+                        avisoErroGeral(viewModel.erroGeral ?? TextosApresentacaoERegioes.erroCarregar)
+                        BotaoSecundario(verbatim: TextosDoProfissional.Perfil.tentarDeNovo) {
+                            Task { await viewModel.carregar() }
+                        }
+                        .accessibilityIdentifier("apresentacao-tentar-de-novo")
                     } else {
                         if let erroGeral = viewModel.erroGeral {
                             avisoErroGeral(erroGeral)
@@ -67,7 +74,7 @@ public struct TelaApresentacaoERegioes: View {
             .task {
                 await viewModel.carregar()
             }
-            .rodapeAncoradoDoPerfilSe(!viewModel.carregando) { rodape }
+            .rodapeAncoradoDoPerfilSe(viewModel.leituraFeita && !viewModel.carregando) { rodape }
             .frilaSegueAEscrita(rolagem, escrevendo: campoEmFoco != nil, texto: textoEmEdicao,
                                 alvo: campoEmFoco ?? .sobreMim, cursorSempreNoFim: campoEmFoco == .novoCurso)
             // Em todo campo da tela: a barra declarada e vazia ainda reserva a altura dela, e o rodapé subia essa altura a

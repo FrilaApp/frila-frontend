@@ -28,10 +28,14 @@ public final class PreferenciasChamadaViewModel {
     // TODO texto do Fabrício: troca a versão quando o texto da busca mudar.
     public static let versaoDoTextoDaBusca = "busca-1"
 
-    /// O que o servidor tinha na última leitura ou gravação que deu certo. A pausa e o aceite só vão quando a tela
-    /// termina diferente disto: reenviar o que não mudou desfaz o que foi posto em outro aparelho.
+    /// O que o servidor tinha na última leitura ou gravação que deu certo (sem preferências salvas, os padrões do
+    /// contrato). Cada campo só vai quando a tela termina diferente disto: reenviar o que não mudou desfaz o que foi
+    /// posto em outro aparelho.
     private var pausaNoServidor: Date?
     private var aceitaNoServidor = false
+    private var quemJaTrabalhouNoServidor = true
+    private var antecedenciaNoServidor = 6
+    private var aceitaDeNoServidor: QuemPodeChamar = .todos
     private let api: any ApiCliente
     private let agora: @Sendable () -> Date
     private let formatador = FormatadorFrila()
@@ -105,6 +109,9 @@ public final class PreferenciasChamadaViewModel {
         aceitaDe = preferencias.aceitaDe
         aceitaChamadas = preferencias.aceitaChamadas
         aceitaNoServidor = preferencias.aceitaChamadas
+        quemJaTrabalhouNoServidor = preferencias.aceitaDeQuemJaTrabalhou
+        antecedenciaNoServidor = preferencias.antecedenciaMinimaH
+        aceitaDeNoServidor = preferencias.aceitaDe
         pendenciasParaBusca = preferencias.pendenciasParaBusca
     }
 
@@ -119,14 +126,19 @@ public final class PreferenciasChamadaViewModel {
             let mandaPausa = pausaMudou
             let mandaAceite = aceitaChamadas != aceitaNoServidor
             let alteracao = AlteracaoPreferenciaChamadas(
-                aceitaDeQuemJaTrabalhou: aceitaDeQuemJaTrabalhou,
+                aceitaDeQuemJaTrabalhou: aceitaDeQuemJaTrabalhou == quemJaTrabalhouNoServidor ? nil : aceitaDeQuemJaTrabalhou,
                 pausadoAte: mandaPausa && pausarChamadas ? pausadoAte : nil,
                 removerPausa: mandaPausa && !pausarChamadas,
-                antecedenciaMinimaH: antecedenciaMinimaH,
-                aceitaDe: aceitaDe,
+                antecedenciaMinimaH: antecedenciaMinimaH == antecedenciaNoServidor ? nil : antecedenciaMinimaH,
+                aceitaDe: aceitaDe == aceitaDeNoServidor ? nil : aceitaDe,
                 aceitaChamadas: mandaAceite ? aceitaChamadas : nil,
                 versaoTextoBusca: mandaAceite && aceitaChamadas ? Self.versaoDoTextoDaBusca : nil
             )
+            // Nada mudou: não há o que gravar (o servidor recusa o corpo vazio).
+            guard alteracao != AlteracaoPreferenciaChamadas() else {
+                sucesso = true
+                return
+            }
             let atualizado = try await api.definirPreferenciaChamadas(alteracao)
             aplicar(atualizado)
             sucesso = true
