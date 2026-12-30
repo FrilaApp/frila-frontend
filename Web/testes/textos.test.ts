@@ -1,25 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { contratanteBusca } from "~/textos/contratante-busca";
-import { contratanteMembros } from "~/textos/contratante-membros";
-import { profissionalFoto } from "~/textos/profissional-foto";
-import { profissionalPreferencias } from "~/textos/profissional-preferencias";
-import { profissionalPorQueRecebo } from "~/textos/profissional-por-que-recebo";
-import { profissionalTurno } from "~/textos/profissional-turno";
 import { textos } from "~/textos/pt-BR";
-
-function folhas(no: unknown, caminho: string[] = []): Array<[string, unknown]> {
-  if (typeof no === "object" && no !== null) {
-    return Object.entries(no).flatMap(([chave, valor]) => folhas(valor, [...caminho, chave]));
-  }
-  return [[caminho.join("."), no]];
-}
+import { catalogoInteiro, folhas, modulosDeTexto } from "./catalogo-inteiro";
 
 describe("catálogo de textos", () => {
   it("só tem textos preenchidos", () => {
-    // Os módulos fora do catálogo comum entram na varredura do mesmo jeito.
-    const todos = { ...textos, fora: { contratanteBusca, contratanteMembros, profissionalFoto, profissionalPreferencias, profissionalPorQueRecebo, profissionalTurno } };
-    for (const [chave, valor] of folhas(todos)) {
+    const todos = catalogoInteiro();
+    // A varredura alcança o catálogo comum e o que fica fora dele.
+    expect(Object.keys(modulosDeTexto).length).toBeGreaterThan(30);
+    expect(todos.length).toBeGreaterThan(folhas(textos).length);
+    for (const [chave, valor] of todos) {
       expect(typeof valor, chave).toBe("string");
       expect((valor as string).trim().length, chave).toBeGreaterThan(0);
     }

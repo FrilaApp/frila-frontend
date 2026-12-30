@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import DaCasa, { loader as carregarDaCasa } from "../app/rotas/contratante/moderacao/denunciar";
 import DoProfissional, { loader as carregarDoProfissional } from "../app/rotas/profissional/denunciar";
 import { textos } from "../app/textos/pt-BR";
+import { catalogoInteiro } from "./catalogo-inteiro";
 import { argumentos, CASA, ok, OUTRA_CASA, recusa } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
@@ -159,5 +160,6 @@ describe("o recurso aceite_do_bloqueio", () => {
 
 /** Com o bloqueio, o servidor responde 404 à outra parte. "Não está disponível para você" contaria o que houve. */
 it("nenhuma recusa sugere à outra parte que o motivo é pessoal", () => {
-  expect(JSON.stringify(textos)).not.toMatch(/disponível para você/);
+  // O catálogo inteiro, e não só o comum: a frase pode estar num módulo que ficou fora dele.
+  expect(catalogoInteiro().map(([chave, valor]) => `${chave}: ${String(valor)}`).join("\n")).not.toMatch(/disponível para você/);
 });
