@@ -13,6 +13,7 @@ import rotas from "../app/routes";
 import { ISENTAS, marcarFormularios } from "../app/servidor/conta-da-tela";
 import { contextoDaSessao } from "../app/contexto";
 import { action as registro } from "../app/rotas/avisos-registro";
+import Raiz, { loader as carregarRaiz, shouldRevalidate as raizRele } from "../app/root";
 import TelaDaContaAberta, { loader as carregarContaAberta } from "../app/rotas/conta-mudou";
 import { action as enviarFotoPelaTela } from "../app/rotas/profissional/foto-de-perfil";
 import { LIMITE_DO_PEDIDO } from "../app/servidor/profissional/foto";
@@ -121,7 +122,9 @@ describe("o que a conferência não pode estragar", () => {
 
   it("corpo acima do teto, ilegível ou com o campo repetido: nada é feito", async () => {
     const grande = campos(DA_SESSAO, { texto: "x".repeat(6 * 1024 * 1024) });
-    expect((await enviar("/app/perfil", grande)).para).toBe("/app/conta-mudou?envio=1");
+    const recusado = await enviar("/app/perfil", grande);
+    expect(recusado.agiu).toBe(false);
+    expect(recusado.para).toBe("/app/conta-mudou?envio=1");
     expect((await enviar("/app/perfil", "isto não é um formulário", { cabecalhos: { "Content-Type": "application/json" } })).agiu).toBe(false);
     const repetido = campos(DA_SESSAO);
     repetido.append(CAMPO_DA_CONTA, DE_OUTRA);
@@ -291,5 +294,46 @@ describe("a página da conta aberta", () => {
 
   it("sem sessão, manda entrar", () => {
     expect(() => carregarContaAberta({ context: new RouterContextProvider(), request: new Request("https://frilabr.com/app/conta-mudou"), params: {} } as never)).toThrow();
+  });
+});
+
+// Telas que gravam na conta sem dizer qual: a raiz diz, no HTML do servidor, sem esperar o JavaScript.
+describe("a conta nas telas que gravam nela", () => {
+  async function raiz(caminho: string, cookies = cookiesDe("conta-b")) {
+    const pagina = await abrir(caminho, cookies);
+    return carregarRaiz({ context: pagina.context, request: new Request(`https://frilabr.com${caminho}`), params: {} } as never) as { contaDaRota?: string };
+  }
+  async function documento(caminho: string, tela: string) {
+    const loaderData = await raiz(`/app/${tela}`);
+    const Stub = createRoutesStub([{ id: "root", path: "/", Component: Raiz as ComponentType, children: [{ path: caminho, Component: () => createElement("main", null, "tela") }] }]);
+    return renderToStaticMarkup(createElement(Stub, { initialEntries: [`/${caminho}`], hydrationData: { loaderData: { root: loaderData } } }));
+  }
+
+  it.each(["/app/definir-senha", "/app/definir-senha.data?origem=pendente", "/app/Definir-Senha/", "/app/convite"])("%s: a raiz leva o e-mail da sessão", async (caminho) => {
+    expect((await raiz(caminho)).contaDaRota).toBe("conta-b@exemplo.com.br");
+  });
+
+  it.each(["/app/", "/app/perfil", "/app/conta", "/app/conta-mudou"])("%s: não leva", async (caminho) => {
+    expect(await raiz(caminho)).not.toHaveProperty("contaDaRota");
+  });
+
+  it("sem sessão, não leva", async () => {
+    expect(await raiz("/app/convite", "")).not.toHaveProperty("contaDaRota");
+  });
+
+  it.each([["definir-senha", t.definindoASenha], ["convite", t.aceitandoOConvite]])("%s: o HTML do servidor já diz a conta, acima da tela", async (tela, frase) => {
+    const html = await documento(tela, tela);
+    expect(html).toContain("conta-b@exemplo.com.br");
+    expect(html.indexOf(frase)).toBeGreaterThan(-1);
+    expect(html.indexOf(frase)).toBeLessThan(html.indexOf("<main"));
+  });
+
+  it("o e-mail que veio com uma tela não aparece em outra", async () => {
+    expect(await documento("perfil", "definir-senha")).not.toContain("conta-b@exemplo.com.br");
+  });
+
+  it("chegando a essas telas por um link de dentro do app, a raiz relê", () => {
+    const chega = (tela: string) => raizRele({ nextUrl: new URL(`https://frilabr.com/app/${tela}`), defaultShouldRevalidate: false } as never);
+    expect([chega("definir-senha"), chega("convite"), chega("perfil")]).toEqual([true, true, false]);
   });
 });

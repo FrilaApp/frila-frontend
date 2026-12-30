@@ -4,3 +4,9 @@ export const CAMPO_DA_CONTA = "de_conta";
 export const DO_SERVIDOR = "data-de-conta";
 /** A página que diz qual conta está aberta. As guardas de senha e de documento pendentes deixam passar. */
 export const TELA_DA_CONTA = "/conta-mudou";
+
+/** Telas que gravam na conta sem dizer qual: a raiz diz, acima delas. */
+const GRAVAM_SEM_DIZER = { "/definir-senha": "definindoASenha", "/convite": "aceitandoOConvite" } as const;
+
+/** A frase da tela deste caminho (sem o `/app`), ou nada. Maiúscula e barra no fim abrem a mesma tela. */
+export const fraseDaConta = (caminho: string) => (GRAVAM_SEM_DIZER as Partial<Record<string, (typeof GRAVAM_SEM_DIZER)[keyof typeof GRAVAM_SEM_DIZER]>>)[caminho.toLowerCase().replace(/\/+$/, "")];

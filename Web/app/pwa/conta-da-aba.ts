@@ -22,17 +22,38 @@ export function fixarMarca(nova: string | undefined): boolean {
   return marca === nova;
 }
 
-/** O evento `formdata`: todo envio montado a partir de um formulário, com ou sem o React Router. Nunca num `GET`. */
+/** O evento `formdata`: todo envio montado a partir de um formulário, com ou sem o React Router. */
 export function porAContaNoEnvio(evento: Event): void {
+  const formulario = envioDe(evento);
+  if (formulario && marca) (evento as FormDataEvent).formData.set(CAMPO_DA_CONTA, marca);
+}
+
+/** Navegador sem o `formdata`: o campo entra no próprio formulário, antes de o envio ser montado. */
+export function porAContaNoFormulario(evento: Event): void {
+  const formulario = envioDe(evento);
+  if (!formulario || !marca) return;
+  let campo = formulario.querySelector<HTMLInputElement>(`input[name="${CAMPO_DA_CONTA}"]`);
+  if (!campo) {
+    campo = formulario.ownerDocument.createElement("input");
+    campo.type = "hidden";
+    campo.name = CAMPO_DA_CONTA;
+    formulario.appendChild(campo);
+  }
+  campo.value = marca;
+}
+
+/** O formulário do evento, se ele envia. Num `GET` o campo iria para o endereço. */
+function envioDe(evento: Event): HTMLFormElement | null {
   const formulario = evento.target as HTMLFormElement | null;
-  if (formulario?.method !== "post") return;
+  if (formulario?.method !== "post") return null;
   entrandoAqui = ENTRADA.test(new URL(formulario.action, "https://frilabr.com").pathname);
-  if (marca) (evento as FormDataEvent).formData.set(CAMPO_DA_CONTA, marca);
+  return formulario;
 }
 
 /** Antes de o React assumir a página: o envio já passa a levar a conta, e os campos que o servidor escreveu saem. */
 export function prepararContaDaAba(janela: Pick<Window, "addEventListener">, documento: Pick<Document, "querySelectorAll">): void {
-  janela.addEventListener("formdata", porAContaNoEnvio, true);
+  if ("FormDataEvent" in janela) janela.addEventListener("formdata", porAContaNoEnvio, true);
+  else (janela as Pick<Window, "addEventListener">).addEventListener("submit", porAContaNoFormulario, true);
   const campos = [...documento.querySelectorAll<HTMLInputElement>(`input[${DO_SERVIDOR}]`)];
   fixarMarca(campos[0]?.value);
   for (const campo of campos) campo.remove();

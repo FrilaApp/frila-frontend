@@ -9,4 +9,6 @@ export const contaDaTela = {
   continuar: "Continuar com esta conta",
   confira: "Confira qual conta está aberta.",
   verConta: "Ver a conta",
+  definindoASenha: "Você está definindo a senha da conta",
+  aceitandoOConvite: "Você está aceitando o convite com a conta",
 };

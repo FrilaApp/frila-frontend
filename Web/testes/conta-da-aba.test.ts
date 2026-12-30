@@ -23,13 +23,33 @@ describe("o envio leva a conta do documento", () => {
     const campo = (nome: string) => ({ value: "marca-a", remove: () => tirados.push(nome) });
     const ouvidos: Array<[string, unknown, unknown]> = [];
     prepararContaDaAba(
-      { addEventListener: (tipo: string, ouvinte: unknown, captura: unknown) => void ouvidos.push([tipo, ouvinte, captura]) } as never,
+      { FormDataEvent: Event, addEventListener: (tipo: string, ouvinte: unknown, captura: unknown) => void ouvidos.push([tipo, ouvinte, captura]) } as never,
       { querySelectorAll: (seletor: string) => (seletor === "input[data-de-conta]" ? [campo("um"), campo("dois")] : []) } as never,
     );
     expect(ouvidos).toEqual([["formdata", porAContaNoEnvio, true]]);
     expect(tirados).toEqual(["um", "dois"]);
     expect(marcaDoDocumento()).toBe("marca-a");
     expect(montar(porAContaNoEnvio, "post")).toEqual([["de_conta", "marca-a"]]);
+  });
+
+  it("navegador sem o evento `formdata`: o campo entra no próprio formulário, na hora do envio", async () => {
+    const { prepararContaDaAba } = await carregar();
+    const ouvidos: Array<[string, (evento: Event) => void, unknown]> = [];
+    const tirados = vi.fn();
+    prepararContaDaAba(
+      { addEventListener: (tipo: string, ouvinte: (evento: Event) => void, captura: unknown) => void ouvidos.push([tipo, ouvinte, captura]) } as never,
+      { querySelectorAll: () => [{ value: "marca-a", remove: tirados }] } as never,
+    );
+    expect(ouvidos.map(([tipo, , captura]) => [tipo, captura])).toEqual([["submit", true]]);
+    expect(tirados).toHaveBeenCalledOnce();
+    const formulario = (method: string) => {
+      const postos: Array<Record<string, string>> = [];
+      return { method, action: "https://frilabr.com/app/perfil", postos, querySelector: () => postos[0] ?? null, ownerDocument: { createElement: () => ({}) as Record<string, string> }, appendChild: (campo: Record<string, string>) => void postos.push(campo) };
+    };
+    const [envio, busca] = [formulario("post"), formulario("get")];
+    for (const alvo of [envio, envio, busca]) ouvidos[0]?.[1]({ target: alvo } as unknown as Event);
+    expect(envio.postos).toEqual([{ type: "hidden", name: "de_conta", value: "marca-a" }]);
+    expect(busca.postos).toEqual([]);
   });
 
   it("nunca num GET, que iria para o endereço; e sem conta, nada", async () => {

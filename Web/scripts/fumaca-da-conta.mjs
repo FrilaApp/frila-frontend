@@ -45,9 +45,7 @@ const falso = http.createServer((pedido, resposta) => {
 });
 
 const guardado = existsSync(VARIAVEIS) ? readFileSync(VARIAVEIS) : null;
-writeFileSync(VARIAVEIS, `SUPABASE_URL=http://localhost:${PORTA_DO_SERVIDOR}\nSUPABASE_CHAVE_PUBLICAVEL=sb_publishable_fumaca\n`);
-await new Promise((resolver) => falso.listen(PORTA_DO_SERVIDOR, resolver));
-const servidor = spawn("npx", ["vite", "preview", "--port", String(PORTA), "--strictPort"], { stdio: "ignore" });
+let servidor;
 
 const semEntidades = (texto) => texto.replaceAll("&quot;", '"').replaceAll("&#x27;", "'").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
 const atributo = (marca, nome) => semEntidades(new RegExp(`\\s${nome}="([^"]*)"`).exec(marca)?.[1] ?? "");
@@ -64,6 +62,13 @@ function camposDe(formulario) {
 }
 
 try {
+  // Daqui em diante qualquer falha devolve as variáveis, inclusive a porta ocupada.
+  writeFileSync(VARIAVEIS, `SUPABASE_URL=http://localhost:${PORTA_DO_SERVIDOR}\nSUPABASE_CHAVE_PUBLICAVEL=sb_publishable_fumaca\n`);
+  await new Promise((resolver, recusar) => {
+    falso.once("error", recusar);
+    falso.listen(PORTA_DO_SERVIDOR, resolver);
+  });
+  servidor = spawn("npx", ["vite", "preview", "--port", String(PORTA), "--strictPort"], { stdio: "ignore" });
   for (let tentativa = 0; ; tentativa++) {
     if (servidor.exitCode !== null || tentativa > 120) throw new Error("o servidor local não subiu");
     if (await fetch(`${BASE}/app/saude`).then(() => true).catch(() => false)) break;
@@ -102,11 +107,23 @@ try {
 
   const pagina = await abrir("/app/conta-mudou?envio=1&outra=1", "conta-b");
   confere("a página da conta diz de quem ela é e não fica em cache", pagina.status === 200 && (await pagina.text()).includes("conta-b@exemplo.com.br") && (pagina.headers.get("cache-control") ?? "").includes("no-store"), pagina.headers.get("cache-control"));
+
+  // As telas que gravam na conta sem dizer qual: o HTML do servidor já diz, antes de qualquer JavaScript. O mesmo endereço
+  // pedido de novo com outra conta, como faz o voltar do navegador, diz a outra.
+  for (const [caminho, frase] of [["/app/definir-senha", "Você está definindo a senha da conta"], ["/app/convite", "Você está aceitando o convite com a conta"]]) {
+    for (const sub of ["conta-a", "conta-b"]) {
+      const resposta = await abrir(caminho, sub);
+      const html = await resposta.text();
+      const linha = new RegExp(`${frase}(?:<!-- -->| )*<strong[^>]*>${sub}@exemplo\\.com\\.br</strong>`).exec(html);
+      confere(`${caminho} com ${sub}: o HTML já diz a conta, acima da tela`, linha !== null && linha.index < html.indexOf("<main") && (resposta.headers.get("cache-control") ?? "").includes("no-store"), resposta.status);
+    }
+  }
+  confere("as outras telas não levam o e-mail", !(await (await abrir("/app/preferencias", "conta-a")).text()).includes("conta-a@exemplo.com.br"));
 } catch (erro) {
   falhas.push(String(erro));
   console.error("ERRO", erro);
 } finally {
-  servidor.kill();
+  servidor?.kill();
   falso.closeAllConnections();
   falso.close();
   if (guardado) writeFileSync(VARIAVEIS, guardado);
