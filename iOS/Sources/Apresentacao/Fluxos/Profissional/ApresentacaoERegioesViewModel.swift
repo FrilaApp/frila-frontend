@@ -112,10 +112,13 @@ public final class ApresentacaoERegioesViewModel {
         }
     }
 
+    /// Sem rede, a frase é a de conexão: a de salvar fala de um rascunho que aqui não existe.
     private func registrarFalhaDaLeitura(_ erro: any Error) {
-        erroGeral = (erro as? ErroDaApi)?.codigo == .semRede
-            ? TextosApresentacaoERegioes.erroSemRede
-            : TextosApresentacaoERegioes.erroCarregar
+        if let erro = erro as? ErroDaApi, erro.codigo == .semRede {
+            erroGeral = MensagemDoErroAPI.texto(erro)
+        } else {
+            erroGeral = TextosApresentacaoERegioes.erroCarregar
+        }
     }
 
     public func aplicarPerfil(_ perfil: PerfilProfissionalDetalhado) {
