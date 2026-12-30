@@ -164,13 +164,19 @@ function regraDoAtraso({ atraso, vagaDireta, buscaEncerrada, reaberturaIncerta }
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 /** Quem espera na porta: a chegada e a presença aparecem em meio minuto, o intervalo mínimo do iPhone. */
 const NO_TURNO_DA_CASA_MS = 30_000;
-const semConferir = (dados: unknown) => {
-  const turno = (dados as { turno?: { cancelamentoNaoConferido?: boolean; reaberturaIncerta?: boolean } | null } | undefined)?.turno;
-  return Boolean(turno?.cancelamentoNaoConferido || turno?.reaberturaIncerta);
-};
+type Conferido = { podeCancelar?: boolean; cancelamentoNaoConferido?: boolean; reaberturaIncerta?: boolean; buscaEncerrada?: boolean; atraso?: { reabre: boolean } };
+/** O que não deu para conferir do cancelamento e da reabertura fica como estava; a chegada e a presença atualizam. */
+function comOQueJaSeSabia(novo: unknown, antes: unknown) {
+  const lido = novo as { turno?: Conferido | null } | undefined;
+  const [turno, ja] = [lido?.turno, (antes as { turno?: Conferido | null } | undefined)?.turno];
+  if (!turno || !ja) return null;
+  const cancelar = turno.cancelamentoNaoConferido && !ja.cancelamentoNaoConferido ? { podeCancelar: ja.podeCancelar, cancelamentoNaoConferido: false } : null;
+  const reabertura = turno.reaberturaIncerta && !ja.reaberturaIncerta ? { reaberturaIncerta: false, buscaEncerrada: ja.buscaEncerrada, atraso: { ...turno.atraso, reabre: Boolean(ja.atraso?.reabre) } } : null;
+  return cancelar || reabertura ? { ...lido, turno: { ...turno, ...cancelar, ...reabertura } } : null;
+}
 
 export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentProps) {
-  useSeAtualiza({ envio: actionData, aCada: NO_TURNO_DA_CASA_MS, incompleta: semConferir });
+  useSeAtualiza({ envio: actionData, aCada: NO_TURNO_DA_CASA_MS, remendar: comOQueJaSeSabia });
   const { estado, casaId, turno } = loaderData;
   const doAtraso = turno?.atraso.reabre === false ? t.atraso.encerrar : t.atraso;
   const enviando = useNavigation().state !== "idle";

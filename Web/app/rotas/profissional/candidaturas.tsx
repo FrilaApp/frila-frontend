@@ -47,11 +47,26 @@ const AVISO_DO_ESTADO = {
 } as const;
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
-/** A situação de uma aceita vem dos turnos: sem eles, a releitura não troca a que já foi lida. */
-const semOsTurnos = (dados: unknown) => Boolean((dados as { incompleta?: boolean } | undefined)?.incompleta);
+type Lidas = { incompleta?: boolean; candidaturas?: Array<{ id: string; estado: string }> } | undefined;
+/** Os estados que a candidatura já diz sozinha; os outros vêm do turno dela. */
+const SEM_O_TURNO = new Set(["pendente", "recusada", "retirada", "expirada", "aceita_sem_conferir"]);
+/** A situação de uma aceita vem dos turnos: sem eles, fica a que já tinha sido lida, e o resto atualiza. */
+function comAsSituacoes(novo: unknown, antes: unknown) {
+  const [lidas, anteriores] = [novo as Lidas, antes as Lidas];
+  if (!lidas?.incompleta) return null;
+  const ja = new Map(anteriores?.candidaturas?.map((c) => [c.id, c.estado]));
+  let aproveitou = false;
+  const candidaturas = lidas.candidaturas?.map((c) => {
+    const estado = ja.get(c.id);
+    if (c.estado !== "aceita_sem_conferir" || !estado || SEM_O_TURNO.has(estado)) return c;
+    aproveitou = true;
+    return { ...c, estado };
+  });
+  return aproveitou ? { ...lidas, candidaturas } : null;
+}
 
 export default function Candidaturas({ loaderData }: Route.ComponentProps) {
-  useSeAtualiza({ incompleta: semOsTurnos });
+  useSeAtualiza({ remendar: comAsSituacoes });
   const { estado, candidaturas } = loaderData;
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">

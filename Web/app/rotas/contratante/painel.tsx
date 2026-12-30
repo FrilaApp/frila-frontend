@@ -215,10 +215,16 @@ function CartaoDaVaga({ vaga, casaId, porChamada, abertas }: { vaga: VagaNaTela;
 }
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
-const semAsChamadas = (dados: unknown) => Object.values((dados as { porChamada?: PorChamada } | undefined)?.porChamada ?? {}).some((vaga) => vaga.naoLida);
+/** Cada vaga por chamada que não foi lida agora fica com o que já se sabia dela; o resto do painel atualiza. */
+function comAsChamadas(novo: unknown, antes: unknown) {
+  const lido = novo as { porChamada?: PorChamada } | undefined;
+  const ja = (antes as { porChamada?: PorChamada } | undefined)?.porChamada ?? {};
+  const voltam = Object.entries(lido?.porChamada ?? {}).flatMap(([id, vaga]) => (vaga.naoLida && ja[id] && !ja[id].naoLida ? [[id, ja[id]] as const] : []));
+  return voltam.length ? { ...lido, porChamada: { ...lido?.porChamada, ...Object.fromEntries(voltam) } } : null;
+}
 
 export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
-  useSeAtualiza({ incompleta: semAsChamadas });
+  useSeAtualiza({ remendar: comAsChamadas });
   if (loaderData.estado !== "ok") {
     return (
       <main className="mx-auto flex min-h-dvh max-w-2xl flex-col justify-center gap-6 p-6">

@@ -40,7 +40,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   if (leitura.estado === "sem_sessao") throw redirect("/entrar");
   // Sem casa, conta de profissional ou servidor fora: o painel explica cada caso.
   const casa = leitura.estado === "ok" ? escolherCasa(leitura.casas, busca.get("casa")) : null;
-  if (!casa) throw redirect("/painel");
+  if (!casa) throw redirect(leitura.estado === "indisponivel" ? "/painel?falha=1" : "/painel");
 
   const agora = new Date();
   const [chamadas, painel, abertas] = await Promise.all([listarChamadas(api, busca.get("cursor")), lerPainel(api, casa.id, agora), lerAbertas(api)]);
@@ -121,10 +121,22 @@ const FRASE_DA_FALHA = {
 } as const;
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
-const semOPainel = (dados: unknown) => Boolean((dados as { incompleta?: boolean } | undefined)?.incompleta);
+type Botoes = { id: string; estado: string; podeChamarOutra: boolean; podePublicar: boolean };
+type ChamadasLidas = { incompleta?: boolean; itens?: Botoes[] } | undefined;
+/** Sem o painel ou sem as abertas, a chamada que segue no mesmo estado fica com os botões que tinha. */
+function comOsBotoes(novo: unknown, antes: unknown) {
+  const [lidas, ja] = [novo as ChamadasLidas, antes as ChamadasLidas];
+  if (!lidas?.incompleta || !ja || ja.incompleta) return null;
+  const anteriores = new Map(ja.itens?.map((item) => [item.id, item]));
+  const itens = lidas.itens?.map((item) => {
+    const antigo = anteriores.get(item.id);
+    return antigo && antigo.estado === item.estado ? { ...item, podeChamarOutra: antigo.podeChamarOutra, podePublicar: antigo.podePublicar } : item;
+  });
+  return { ...lidas, incompleta: false, itens };
+}
 
 export default function ChamadasDaCasa({ loaderData, actionData }: Route.ComponentProps) {
-  useSeAtualiza({ envio: actionData, incompleta: semOPainel });
+  useSeAtualiza({ envio: actionData, remendar: comOsBotoes });
   const navegacao = useNavigation();
   const ocupado = navegacao.state !== "idle";
   const { casa, itens } = loaderData;

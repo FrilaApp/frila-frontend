@@ -46,7 +46,8 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   const leitura = await lerMinhasCasas(api);
   if (leitura.estado === "sem_sessao") throw redirect("/entrar");
   const casa = leitura.estado === "ok" ? escolherCasa(leitura.casas, endereco.searchParams.get("casa")) : null;
-  if (!casa) throw redirect("/painel");
+  // A marca separa a casa que não deu para ler agora da que a pessoa não tem mais.
+  if (!casa) throw redirect(leitura.estado === "indisponivel" ? "/painel?falha=1" : "/painel");
 
   const agora = new Date();
   const painel = await lerPainelDaVaga(api, casa.id, params.vagaId, instanteDoEndereco(endereco.searchParams.get("inicio")), agora);
@@ -155,13 +156,17 @@ export async function action({ request, params, context }: Route.ActionArgs): Pr
 const MENSAGEM = { sem_permissao: tp.semPermissao, conta_suspensa: tp.contaSuspensa, indisponivel: falhaAoLer.vaga, nao_encontrada: t.naoEncontrada } as const;
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
-const semParteDaVaga = (dados: unknown) => {
-  const lido = dados as { candidatosIndisponiveis?: boolean; porChamada?: { naoLida?: boolean } | null } | undefined;
-  return Boolean(lido?.candidatosIndisponiveis || lido?.porChamada?.naoLida);
-};
+type ParteDaVaga = { candidatos?: unknown; candidatosIndisponiveis?: boolean; porChamada?: { naoLida?: boolean } | null } | undefined;
+/** Os candidatos e a chamada que não vieram ficam como estavam; a vaga atualiza. */
+function comAsPartesDaVaga(novo: unknown, antes: unknown) {
+  const [lido, ja] = [novo as ParteDaVaga, antes as ParteDaVaga];
+  const candidatos = lido?.candidatosIndisponiveis && ja?.candidatos ? { candidatos: ja.candidatos, candidatosIndisponiveis: false } : null;
+  const chamada = lido?.porChamada?.naoLida && ja?.porChamada && !ja.porChamada.naoLida ? { porChamada: ja.porChamada } : null;
+  return candidatos || chamada ? { ...lido, ...candidatos, ...chamada } : null;
+}
 
 export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentProps) {
-  useSeAtualiza({ envio: actionData, incompleta: semParteDaVaga });
+  useSeAtualiza({ envio: actionData, remendar: comAsPartesDaVaga });
   const navegacao = useNavigation();
   const enviando = navegacao.state !== "idle";
   const [busca] = useSearchParams();
