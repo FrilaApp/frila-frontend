@@ -4,6 +4,7 @@
  */
 import { Form, Link, redirect, useLocation, useNavigation } from "react-router";
 
+import { TentarDeNovo } from "../componentes/tentar-de-novo";
 import { AceiteDoBloqueio } from "../componentes/aceite-do-bloqueio";
 import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../componentes/envio-em-duvida";
 import { ErroGeral } from "../componentes/erro-de-formulario";
@@ -203,6 +204,7 @@ export function TelaDeBloqueados({
       {certa?.erro ? <ErroGeral focar={certa}>{t.resultado[certa.erro]}</ErroGeral> : certa ? <p role="status">{t.desbloqueada}</p> : null}
       <EnvioEmDuvida resposta={resposta} frase={duvidaNaDenuncia.listaDepoisDeDesbloquear} para={{ endereco: local.pathname + local.search, rotulo: duvidaNaDenuncia.atualizarLista, semAviso: true }} />
       {estado !== "ok" ? <p role="alert">{t.resultado[estado]}</p> : null}
+      {estado === "indisponivel" ? <TentarDeNovo /> : null}
       {estado === "ok" && bloqueios.length === 0 && !emDuvida(resposta) ? <p role="status">{t.nenhumBloqueio}</p> : null}
       <ul className="flex flex-col gap-3">
         {bloqueios.map((b) => (

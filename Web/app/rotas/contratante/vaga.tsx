@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation, useSearchParams } from "react-router";
 
+import { falhaAoLer } from "../../textos/falha-ao-ler";
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { EscreverAoSuporte } from "../../componentes/escrever-ao-suporte";
@@ -146,7 +148,7 @@ export async function action({ request, params, context }: Route.ActionArgs): Pr
   return envio.comDuvida({ erro: t.erros[escolha.motivo], onde: "escolher" });
 }
 
-const MENSAGEM = { sem_permissao: tp.semPermissao, indisponivel: tp.indisponivel, nao_encontrada: t.naoEncontrada } as const;
+const MENSAGEM = { sem_permissao: tp.semPermissao, indisponivel: falhaAoLer.vaga, nao_encontrada: t.naoEncontrada } as const;
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentProps) {
@@ -165,6 +167,7 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
       <main className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-6 p-6">
         {voltar}
         <p role="status">{MENSAGEM[loaderData.estado]}</p>
+        {loaderData.estado === "indisponivel" ? <TentarDeNovo /> : null}
       </main>
     );
   }

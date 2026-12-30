@@ -1,5 +1,6 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
@@ -130,6 +131,7 @@ export default function ChamadasDaCasa({ loaderData, actionData }: Route.Compone
         </ErroGeral>
       ) : null}
       {loaderData.estado === "indisponivel" ? <p role="alert">{t.erros.carregar}</p> : null}
+      {loaderData.estado === "indisponivel" ? <TentarDeNovo /> : null}
       {loaderData.estado === "ok" && itens.length === 0 ? <p>{t.vazio}</p> : null}
 
       <ul className="flex flex-col gap-3">

@@ -1,13 +1,15 @@
 import type { ReactNode } from "react";
 import { data, Link } from "react-router";
 
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { caminhoDeVolta, lerPerfilDoProfissional } from "../../servidor/contratante/perfil-profissional";
 import { apiDoUsuario, fotoDoProfissional } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { contratantePerfil } from "../../textos/contratante-perfil";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/profissional";
 
-const t = textos.contratantePerfil;
+const t = contratantePerfil;
 const preencher = (modelo: string, valores: Record<string, number | string>) =>
   Object.entries(valores).reduce((texto, [chave, valor]) => texto.replace(`{${chave}}`, String(valor)), modelo);
 
@@ -79,7 +81,10 @@ export default function PerfilDoProfissional({ loaderData }: Route.ComponentProp
           <p>{t.indisponivelCorpo}</p>
         </>
       ) : estado !== "ok" || !perfil ? (
-        <p role="alert">{t.falhou}</p>
+        <>
+          <p role="alert">{t.falhou}</p>
+          {estado === "indisponivel" ? <TentarDeNovo /> : null}
+        </>
       ) : (
         <>
           {perfil.foto ? (

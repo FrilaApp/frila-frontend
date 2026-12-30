@@ -1,5 +1,7 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { falhaAoLer } from "../../textos/falha-ao-ler";
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
@@ -93,7 +95,7 @@ const AVISO_DO_ESTADO = {
   sem_perfil: t.semPerfil,
   perfil_incompativel: tv.perfilIncompativel,
   conta_suspensa: tv.contaSuspensa,
-  indisponivel: tv.indisponivel,
+  indisponivel: falhaAoLer.perfil,
 } as const;
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
@@ -109,6 +111,7 @@ export default function Perfil({ loaderData, actionData }: Route.ComponentProps)
       {estado !== "ok" || !perfil ? (
         <>
           <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
+          {estado === "indisponivel" ? <TentarDeNovo /> : null}
           {estado === "sem_perfil" ? (
             <Link to="/perfil/cadastro" className={`${classeDoBotao} inline-flex items-center justify-center`}>
               {profissionalCadastro.abrir}

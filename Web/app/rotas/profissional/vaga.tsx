@@ -1,5 +1,7 @@
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { falhaAoLer } from "../../textos/falha-ao-ler";
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { registrarEvento } from "../../servidor/eventos";
@@ -134,7 +136,7 @@ const classeDoBotaoSecundario = "min-h-12 w-full rounded-controle border border-
 const AVISO_DO_ESTADO = {
   perfil_incompativel: tv.perfilIncompativel,
   conta_suspensa: tv.contaSuspensa,
-  indisponivel: tv.indisponivel,
+  indisponivel: falhaAoLer.vaga,
 } as const;
 
 function Linha({ rotulo, valor, ajuda }: { rotulo: string; valor: string; ajuda?: string }) {
@@ -170,7 +172,10 @@ export default function DetalheDaVaga({ loaderData, actionData }: Route.Componen
           <p>{t.naoEncontradaCorpo}</p>
         </>
       ) : estado !== "ok" || !vaga ? (
-        <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
+        <>
+          <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
+          {estado === "indisponivel" ? <TentarDeNovo /> : null}
+        </>
       ) : (
         <>
           <h1 className="font-titulo text-3xl font-bold first-letter:uppercase">

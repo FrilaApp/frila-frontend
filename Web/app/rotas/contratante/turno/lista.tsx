@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 
+import { TentarDeNovo } from "../../../componentes/tentar-de-novo";
 import { casaDaTela, chegadaDo, emAndamento, listarMinhasCasas, listarTurnosDaCasa } from "../../../servidor/contratante/turno/turnos";
 import { apiDoUsuario } from "../../../servidor/deste-ambiente";
 import { exigirSessao } from "../../../servidor/guarda";
@@ -55,6 +56,7 @@ export default function TurnosDaCasa({ loaderData }: Route.ComponentProps) {
       <h1 className="font-titulo text-3xl font-bold">{t.lista.titulo}</h1>
       {casa ? <p className="text-lg font-semibold">{casa.nome}</p> : null}
       {estado === "sem_casa" ? <p role="status">{t.lista.semCasa}</p> : estado !== "ok" ? <p role="alert">{t.avisos[estado]}</p> : null}
+      {estado === "indisponivel" ? <TentarDeNovo /> : null}
       {estado === "ok" && turnos.length === 0 ? <p role="status">{t.lista.vazia}</p> : null}
       <ul className="flex flex-col gap-3">
         {turnos.map((turno) => (

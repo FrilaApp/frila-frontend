@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { Form, Link } from "react-router";
 
+import { TentarDeNovo } from "../componentes/tentar-de-novo";
 import { ErroGeral } from "../componentes/erro-de-formulario";
 import { FormDeSair } from "../componentes/form-de-sair";
 import { contextoDaSessao } from "../contexto";
@@ -102,6 +103,7 @@ export default function Inicio({ loaderData }: Route.ComponentProps) {
           ) : entrou.conta ? (
             <p>{textos.conta.estado[entrou.conta.estado]}</p>
           ) : null}
+          {entrou.conta?.estado === "indisponivel" ? <TentarDeNovo /> : null}
           {entrou.conta?.estado === "ok" && entrou.conta.perfil === "profissional" ? (
             <p className="flex flex-wrap items-center gap-x-4">
               <Link to="/vagas" className="inline-flex min-h-12 items-center rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao">

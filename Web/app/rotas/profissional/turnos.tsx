@@ -1,5 +1,7 @@
 import { Link } from "react-router";
 
+import { falhaAoLer } from "../../textos/falha-ao-ler";
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
@@ -37,7 +39,7 @@ export async function loader({ context }: Route.LoaderArgs) {
 const AVISO_DO_ESTADO = {
   perfil_incompativel: tv.perfilIncompativel,
   conta_suspensa: tv.contaSuspensa,
-  indisponivel: tv.indisponivel,
+  indisponivel: falhaAoLer.turnos,
 } as const;
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
@@ -48,6 +50,7 @@ export default function Turnos({ loaderData }: Route.ComponentProps) {
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       {estado !== "ok" ? <p role="alert">{AVISO_DO_ESTADO[estado]}</p> : null}
+      {estado === "indisponivel" ? <TentarDeNovo /> : null}
       {estado === "ok" && turnos.length === 0 ? <p role="status">{t.vazia}</p> : null}
       <ul className="flex flex-col gap-3">
         {turnos.map((turno) => (

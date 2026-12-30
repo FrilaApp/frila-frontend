@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { data, Link, redirect } from "react-router";
 
 import { contextoDaSessao } from "../../contexto";
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { ambienteDoSupabase } from "../../servidor/ambiente";
 import { criarApi } from "../../servidor/api";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
@@ -120,7 +121,10 @@ export default function VagaPeloLink({ loaderData }: Route.ComponentProps) {
           </Link>
         </>
       ) : estado !== "ok" || !vaga ? (
-        <p role="alert">{t.indisponivel}</p>
+        <>
+          <p role="alert">{t.indisponivel}</p>
+          {estado === "indisponivel" ? <TentarDeNovo /> : null}
+        </>
       ) : (
         <>
           <h1 className="font-titulo text-3xl font-bold first-letter:uppercase">

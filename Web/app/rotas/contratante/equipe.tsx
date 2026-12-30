@@ -1,5 +1,6 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
@@ -88,6 +89,7 @@ export default function EquipeDaCasa({ loaderData, actionData }: Route.Component
 
       {loaderData.estado === "sem_permissao" ? <p role="alert">{t.erros.semPermissao}</p> : null}
       {loaderData.estado === "indisponivel" ? <p role="alert">{t.erros.carregar}</p> : null}
+      {loaderData.estado === "indisponivel" ? <TentarDeNovo /> : null}
       {loaderData.estado === "ok" && membros.length === 0 ? (
         <section className="flex flex-col gap-1">
           <h2 className="font-semibold">{t.vazioTitulo}</h2>
