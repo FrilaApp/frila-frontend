@@ -52,12 +52,15 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
   const formulario = await request.formData();
-  // Sem `pausa_antes`, a tela é de antes desta versão: gravar daqui poderia repor ou manter uma pausa sem a pessoa ver.
-  // O código dela não sabe dizer isso, então a página é carregada inteira (endereço completo, como em `volta-ao-inicio`).
-  if (!formulario.has("pausa_antes")) throw redirectDocument(new URL(`${BASE}/preferencias?velha=1`, request.url).toString());
+  // Sem `pausa_antes` e `chamadas_antes`, a tela é de antes desta versão: gravar daqui poderia repor uma pausa ou mudar
+  // a chave das chamadas sem a pessoa ver. O código dela não sabe dizer isso, então a página é carregada inteira
+  // (endereço completo, como em `volta-ao-inicio`).
+  if (!formulario.has("pausa_antes") || !formulario.has("chamadas_antes")) {
+    throw redirectDocument(new URL(`${BASE}/preferencias?velha=1`, request.url).toString());
+  }
   const antecedencia = Number(formulario.get("antecedencia"));
   const aceitaAgora = formulario.get("aceita_chamadas") === "sim";
-  const aceitavaAntes = formulario.get("aceita_chamadas_antes") === "sim";
+  const aceitavaAntes = formulario.get("chamadas_antes") === "sim";
   const pausaAgora = formulario.get("pausar") === "sim" ? String(formulario.get("pausado_ate") ?? "") : null;
   const pausaDaTela = String(formulario.get("pausa_antes") ?? "") || null;
   const envio = acompanharEnvio(apiDoUsuario(sessao));
@@ -113,16 +116,20 @@ export default function PreferenciasDeChamadas({ loaderData, actionData }: Route
       ) : (
         /* `action` sem consulta: o roteador ainda tem o `velha=1`, e um envio para o endereço atual o traria de volta. */
         <Form method="post" action="/preferencias" className="flex flex-col gap-5">
-          <input type="hidden" name="aceita_chamadas_antes" value={preferencias.aceitaChamadas ? "sim" : "nao"} />
-          <label className={classeDaCaixa}>
-            <input type="checkbox" name="aceita_chamadas" value="sim" defaultChecked={preferencias.aceitaChamadas} className="mt-1 size-5 shrink-0" aria-describedby="explicacao-da-busca" />
-            <span className="flex flex-col gap-1">
-              <strong>{t.aceitoChamadas}</strong>
-              <span id="explicacao-da-busca" className="text-tinta-suave">
-                {t.aceitoChamadasExplicacao}
+          {/* A chave refaz a caixa quando o que está gravado muda: sem isso ela guarda o valor da montagem, e o segundo
+              salvar de uma aba velha desfazia a mudança feita no telefone. */}
+          <Fragment key={preferencias.aceitaChamadas ? "chamadas-ligadas" : "chamadas-desligadas"}>
+            <input type="hidden" name="chamadas_antes" value={preferencias.aceitaChamadas ? "sim" : "nao"} />
+            <label className={classeDaCaixa}>
+              <input type="checkbox" name="aceita_chamadas" value="sim" defaultChecked={preferencias.aceitaChamadas} className="mt-1 size-5 shrink-0" aria-describedby="explicacao-da-busca" />
+              <span className="flex flex-col gap-1">
+                <strong>{t.aceitoChamadas}</strong>
+                <span id="explicacao-da-busca" className="text-tinta-suave">
+                  {t.aceitoChamadasExplicacao}
+                </span>
               </span>
-            </span>
-          </label>
+            </label>
+          </Fragment>
           {preferencias.semAparelho ? <p className="font-semibold">{t.semAparelho}</p> : null}
           {preferencias.semServicoComPreco ? <p className="font-semibold">{t.semServicoComPreco}</p> : null}
           {preferencias.semRegiao ? <p className="font-semibold">{t.semRegiao}</p> : null}
