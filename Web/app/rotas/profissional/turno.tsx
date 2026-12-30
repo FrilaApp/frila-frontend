@@ -18,13 +18,14 @@ import { enderecoNaTela } from "../../servidor/removido";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
+import { profissionalTurno } from "../../textos/profissional-turno";
 import { textos } from "../../textos/pt-BR";
 import { FormularioDaAvaliacao } from "../avaliacao-do-turno";
 import { digitoSobrando, normalizarCodigoOtp } from "../../componentes/codigo-otp";
 import type { Route } from "./+types/turno";
 import { FormularioDePresenca } from "./localizacao";
 
-const t = textos.profissional.turno;
+const t = profissionalTurno;
 const tt = textos.profissional.turnos;
 const tv = textos.profissional.vagas;
 

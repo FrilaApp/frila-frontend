@@ -10,7 +10,7 @@ import MeusTurnos, { loader as carregarTurnos } from "../app/rotas/profissional/
 import { detalheDaVaga } from "../app/servidor/contratante/painel";
 import { criarApi } from "../app/servidor/api";
 import { avisarACaminho, desistirDoTurno, listarMeusTurnos } from "../app/servidor/profissional/turnos";
-import { textos } from "../app/textos/pt-BR";
+import { profissionalTurno } from "../app/textos/profissional-turno";
 
 const ambiente = { url: "https://exemplo.supabase.co", chavePublicavel: "sb_publishable_teste" };
 const TURNO_ID = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f0b8a7c6d";
@@ -193,7 +193,7 @@ describe("tela do turno: o aviso do código e a ação principal", () => {
 
   it.each(["codigo_invalido", "codigo_bloqueado"] as const)("%s: o aviso fica entre o campo e o botão, ligado ao campo, e não no topo", async (presenca) => {
     const tela = await html(chegou, { presenca });
-    const aviso = textos.profissional.turno.presenca[presenca];
+    const aviso = profissionalTurno.presenca[presenca];
     expect(tela.split(aviso)).toHaveLength(2);
     expect(/<input[^>]*id="codigo"[^>]*>/.exec(tela)?.[0]).toMatch(/aria-invalid="true".*aria-describedby="erro-do-codigo ajuda-do-codigo"/);
     expect(tela).toMatch(new RegExp(`id="codigo".*<p id="erro-do-codigo" role="alert"[^>]*><svg.*</svg><span>${aviso}</span></p><button`));
@@ -201,7 +201,7 @@ describe("tela do turno: o aviso do código e a ação principal", () => {
 
   it.each(["sem_localizacao", "fora_do_raio"] as const)("%s: recusa do código também fica junto do campo, sem marcar o código como errado", async (presenca) => {
     const tela = await html(chegou, { presenca });
-    const aviso = textos.profissional.turno.presenca[presenca];
+    const aviso = profissionalTurno.presenca[presenca];
     expect(tela.split(aviso)).toHaveLength(2);
     const campo = /<input[^>]*id="codigo"[^>]*>/.exec(tela)?.[0];
     expect(campo).toContain('aria-describedby="erro-do-codigo ajuda-do-codigo"');
@@ -211,12 +211,12 @@ describe("tela do turno: o aviso do código e a ação principal", () => {
 
   it("sem JavaScript, a nova chegada recusada volta ao topo da página: o aviso dela fica lá", async () => {
     const tela = await html(chegou, { presenca: "sem_localizacao", deNovo: true });
-    expect(tela.indexOf(textos.profissional.turno.presenca.sem_localizacao)).toBeLessThan(tela.indexOf("<dl"));
+    expect(tela.indexOf(profissionalTurno.presenca.sem_localizacao)).toBeLessThan(tela.indexOf("<dl"));
     expect(tela).not.toContain("erro-do-codigo");
   });
 
   it("chegada sem posição que voltou do servidor: o aviso e a escolha já vêm na página, sem depender de JavaScript", async () => {
-    const t = textos.profissional.turno;
+    const t = profissionalTurno;
     const tela = await html({}, { semPosicao: "chegar", presenca: "indisponivel" });
     const formulario = tela.split("</form>").find((parte) => parte.includes('name="intencao" value="chegar"')) ?? "";
     expect(formulario).toContain(t.chegadaNaoEnviada.sem_sinal);
@@ -230,7 +230,7 @@ describe("tela do turno: o aviso do código e a ação principal", () => {
   });
 
   it("saída sem posição que voltou do servidor: a confirmação já vem aberta, com o aviso dentro", async () => {
-    const t = textos.profissional.turno;
+    const t = profissionalTurno;
     const comecou = { ...chegou, verificacao: "verificado", vaga: { ...turno.vaga, inicio_em: new Date(Date.now() - 3_600_000).toISOString(), fim_em: new Date(Date.now() + 3_600_000).toISOString() } };
     const tela = await html(comecou, { semPosicao: "encerrar", presenca: "indisponivel" });
     expect(tela).not.toContain(t.presenca.indisponivel);
@@ -269,9 +269,9 @@ describe("tela do turno: o aviso do código e a ação principal", () => {
 
   it("os outros avisos continuam no topo; sem o campo do código na tela, o erro dele também", async () => {
     const tela = await html(chegou, { presenca: "chegada" });
-    expect(tela.indexOf(textos.profissional.turno.presenca.chegada)).toBeLessThan(tela.indexOf("<dl"));
+    expect(tela.indexOf(profissionalTurno.presenca.chegada)).toBeLessThan(tela.indexOf("<dl"));
     expect(tela).not.toContain("aria-invalid");
-    expect(await html({ ...chegou, verificacao: "verificado" }, { presenca: "codigo_invalido" })).toContain(textos.profissional.turno.presenca.codigo_invalido);
+    expect(await html({ ...chegou, verificacao: "verificado" }, { presenca: "codigo_invalido" })).toContain(profissionalTurno.presenca.codigo_invalido);
   });
 
   it("desistir: antes do campo, diz que a casa lê o motivo e leva a Denunciar com esta casa e este turno", async () => {
@@ -281,11 +281,11 @@ describe("tela do turno: o aviso do código e a ação principal", () => {
     expect(ajuda).toContain(`href="/denunciar?alvo=e1&amp;turno=${TURNO_ID}"`);
     expect(tela.indexOf("quem-le-o-motivo")).toBeLessThan(tela.indexOf("<textarea"));
     expect(/<textarea[^>]*>/.exec(tela)?.[0]).toMatch(/aria-describedby="[^"]*quem-le-o-motivo/);
-    expect(/<label[^>]*for="motivo"[^>]*>(.*?)<\/label>/.exec(tela)?.[1]).toBe(textos.profissional.turno.motivo);
+    expect(/<label[^>]*for="motivo"[^>]*>(.*?)<\/label>/.exec(tela)?.[1]).toBe(profissionalTurno.motivo);
   });
 
   it("com 'Cheguei' na tela, só ele é laranja", async () => {
-    const { cheguei, aCaminho } = textos.profissional.turno;
+    const { cheguei, aCaminho } = profissionalTurno;
     const tela = await html({});
     expect(botao(tela, cheguei)).toContain("bg-acao");
     expect(botao(tela, aCaminho)).not.toContain("bg-acao");

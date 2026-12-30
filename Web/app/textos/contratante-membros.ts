@@ -1,8 +1,10 @@
+import { atalhos } from "./atalhos";
+
 /** Textos dos membros da casa e do convite (3.16 e 5.7). */
 export const contratanteMembros = {
   tituloDaAba: "Pessoas da casa · Frila",
   titulo: "Pessoas da casa",
-  abrir: "Pessoas da casa",
+  abrir: atalhos.pessoasDaCasa,
   explicacao: "Quem você convidar entra com o próprio e-mail e passa a usar o Frila por esta casa, como administrador ou operador.",
   soAdministrador: "Só o administrador da casa gerencia as pessoas.",
   email: "E-mail de quem você vai convidar",

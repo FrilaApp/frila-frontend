@@ -16,7 +16,7 @@ vi.mock("react", async (original) => ({
 vi.mock("react-router", async (original) => ({ ...(await original<typeof import("react-router")>()), Form: "form", useSubmit: () => tela.enviar, useNavigation: () => tela.navegacao }));
 import { ErroGeral } from "../app/componentes/erro-de-formulario";
 import { FormularioDePresenca, type ExigePosicao } from "../app/rotas/profissional/localizacao";
-import { textos } from "../app/textos/pt-BR";
+import { profissionalTurno } from "../app/textos/profissional-turno";
 
 const CASA = { latitude: -15.79, longitude: -47.88 };
 const avisos = { permissao: "sem permissão", sem_sinal: "sem sinal", imprecisa: "sinal fraco", sem_endereco: "sem endereço" };
@@ -253,7 +253,7 @@ it("outro formulário da tela enviando (Estou a caminho) não cancela a leitura"
 });
 
 it("código recusado por falta de posição: a tela não afirma a causa, que pode ser permissão, sinal, vaga sem ponto ou falta de JavaScript", () => {
-  const frase = textos.profissional.turno.presenca.sem_localizacao;
+  const frase = profissionalTurno.presenca.sem_localizacao;
   expect(frase).toContain("Não deu para conferir a sua posição");
   expect(frase).not.toMatch(/está sem permissão|sinal fraco|libere/i);
   expect(frase).toContain("peça à casa para confirmar a sua presença");
@@ -277,7 +277,7 @@ it("recusa do código: o foco vai ao campo uma vez por resposta, e só depois de
 });
 
 it("todo aviso diz que nada foi enviado e dá a saída de quem já está no local", () => {
-  const { chegadaNaoEnviada, novaChegadaNaoEnviada, saidaNaoEnviada, registrarSemLocalizacao } = textos.profissional.turno;
+  const { chegadaNaoEnviada, novaChegadaNaoEnviada, saidaNaoEnviada, registrarSemLocalizacao } = profissionalTurno;
   for (const frase of Object.values(chegadaNaoEnviada)) {
     expect(frase).toContain("a chegada não foi enviada");
     expect(frase).toMatch(/sem localização: ela fica pendente até a casa confirmar/);

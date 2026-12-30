@@ -7,11 +7,11 @@ import { contextoDaSessao } from "../app/contexto";
 import { BYTES_MAXIMOS, conferirJpeg, limparMetadados, medidasFinais } from "../app/foto/jpeg";
 import Tela, { action as enviar, loader as carregar } from "../app/rotas/profissional/foto-de-perfil";
 import { clienteDaFoto, enviarFoto, lerFoto, removerFotos, temFoto } from "../app/servidor/profissional/foto";
-import { textos } from "../app/textos/pt-BR";
+import { profissionalFoto } from "../app/textos/profissional-foto";
 import { telaDesatualizada } from "../app/textos/tela-desatualizada";
 import textoDoWrangler from "../wrangler.jsonc?raw";
 
-const t = textos.profissional.foto;
+const t = profissionalFoto;
 
 // ---- JPEG sintético: só a estrutura que o leitor olha, sem imagem de ninguém. ----
 const segmento = (marcador: number, dados: number[]) => [0xff, marcador, (dados.length + 2) >> 8, (dados.length + 2) & 0xff, ...dados];

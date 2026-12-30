@@ -25,6 +25,8 @@ import { profissionalCadastro } from "../app/textos/profissional-cadastro";
 import { contaDados as contaDadosTextos } from "../app/textos/conta-dados";
 import { duvidaNaCasa } from "../app/textos/envio-em-duvida-casa";
 import { duvidaNaConta } from "../app/textos/envio-em-duvida-pessoa";
+import { contratanteMembros } from "../app/textos/contratante-membros";
+import { profissionalPreferencias } from "../app/textos/profissional-preferencias";
 import { textos } from "../app/textos/pt-BR";
 import { VAZIO } from "../app/servidor/profissional/cadastro";
 import { VERSAO_DOS_TERMOS } from "../app/versao";
@@ -74,8 +76,8 @@ const suspensao = { estado: "suspensa", motivo: "Motivo sintético", desde: "01/
 const preferenciasDaTela = { estado: "ok", preferencias: { aceitaChamadas: false, deQuemJaTrabalhou: true, antecedencia: 6, pausadoAte: null, semAparelho: false, semServicoComPreco: false, semRegiao: false } };
 
 const TELAS = [
-  ["convite", convite, { entrou: true }, "/convite", { token: TOKEN }, duvidaNaCasa.convite, textos.contratanteMembros.convite.erros.indisponivel],
-  ["preferências de chamadas", preferencias, preferenciasDaTela, "/preferencias", { antecedencia: "6", aceita_chamadas: "sim", chamadas_antes: "nao", pausa_antes: "", de_quem_antes: "nao", antecedencia_antes: "24" }, duvidaNaConta.preferencias, textos.profissional.preferencias.resultado.indisponivel],
+  ["convite", convite, { entrou: true }, "/convite", { token: TOKEN }, duvidaNaCasa.convite, contratanteMembros.convite.erros.indisponivel],
+  ["preferências de chamadas", preferencias, preferenciasDaTela, "/preferencias", { antecedencia: "6", aceita_chamadas: "sim", chamadas_antes: "nao", pausa_antes: "", de_quem_antes: "nao", antecedencia_antes: "24" }, duvidaNaConta.preferencias, profissionalPreferencias.resultado.indisponivel],
   ["contestação", suspensa, suspensao, "/conta/suspensa", { relato: "Relato sintético com mais de vinte letras." }, duvidaNaConta.contestacao, textos.suspensao.resultado.indisponivel],
 ] as const;
 
@@ -116,7 +118,7 @@ describe("convite usado", () => {
     const resposta = await enviar(convite.action, "/convite", { token: TOKEN });
     const pagina = desenhar(convite.default, { entrou: true }, resposta);
     expect(pagina).toContain("Veja no Painel se a casa já aparece; se não aparecer, peça um novo");
-    expect(pagina).toContain(textos.contratanteMembros.convite.abrirPainel);
+    expect(pagina).toContain(contratanteMembros.convite.abrirPainel);
     expect(pagina).toContain('href="/painel"');
   });
 });

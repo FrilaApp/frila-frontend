@@ -4,13 +4,13 @@ import { createRoutesStub } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import BuscaDaCasa, { action } from "../app/rotas/contratante/busca";
-import { textos } from "../app/textos/pt-BR";
+import { contratanteBusca } from "../app/textos/contratante-busca";
 import { argumentos, CASA, GARCOM, ok, recusa, redirecionamento, semResposta } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
 
-const tc = textos.contratanteBusca.chamada;
+const tc = contratanteBusca.chamada;
 const MARIA = "5d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 const JOAO = "6e2d3c4b-5f6a-4b7c-9d8e-0f1a2b3c4d5e";
 const CHAVE_MARIA = "7b84c3e2-8e3b-4f9e-a0e2-1a2b3c4d5e6f";

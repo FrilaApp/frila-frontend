@@ -4,14 +4,14 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import MembrosDaCasa, { action, loader, mensagemDoConvite } from "../app/rotas/contratante/membros";
-import { textos } from "../app/textos/pt-BR";
+import { contratanteMembros } from "../app/textos/contratante-membros";
 import { argumentos, CASA, ok, recusa, redirecionamento } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, cancelarConviteLigado: () => false }));
 const MEMBRO = "b027f000-0000-4000-8000-0000000000d1";
 const membro = { membro_id: MEMBRO, nome: "Ana Sintética", papel: "operador", desde: "2026-11-17T10:00:00Z", e_voce: false };
-const t = textos.contratanteMembros;
+const t = contratanteMembros;
 const pedido = (intencao: string, extra: Record<string, string> = {}) => argumentos("/casa/membros", { intencao, casa: CASA, membro_id: MEMBRO, confirmado: "sim", ...extra });
 
 function servidor(lista: unknown = ok([membro]), papel = "administrador") {
