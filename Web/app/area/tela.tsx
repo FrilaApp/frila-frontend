@@ -8,6 +8,7 @@ import { Form, Link, useLocation, useNavigation } from "react-router";
 import { digitoSobrando, normalizarCodigoOtp } from "../componentes/codigo-otp";
 import { emDuvida, useUltimoEnvio } from "../componentes/envio-em-duvida";
 import { ErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
+import { useSemPaginaGuardada } from "../componentes/sem-pagina-guardada";
 import { CANAL_DA_SESSAO } from "../pwa/sessao-nas-abas";
 import type { CasoDecidido, CasoEncerradoNaFila, CasoSeparado } from "../servidor/area/aviso-de-passado";
 import type { DadosDaArea, RetornoDaArea } from "../servidor/area/rota";
@@ -126,27 +127,6 @@ function useToqueEmSair(resposta: RetornoDaArea | undefined) {
   // Um instante depois do clique: o formulário precisa estar na página quando o navegador o envia.
   const tocar = () => void setTimeout(() => marcar(true), 0);
   return { tocou: tocou || saindo || respondeu, saindo, tocar };
-}
-
-/**
- * "Voltar" do navegador não pode trazer a página de antes da memória dele. O corpo é escondido antes de a página ser
- * guardada: ao voltar, ela reaparece vazia, sem piscar o que tinha, e se recarrega.
- */
-function useSemPaginaGuardada() {
-  useEffect(() => {
-    const aoSair = (evento: PageTransitionEvent) => {
-      if (evento.persisted) document.body.hidden = true;
-    };
-    const aoMostrar = (evento: PageTransitionEvent) => {
-      if (evento.persisted) window.location.reload();
-    };
-    window.addEventListener("pagehide", aoSair);
-    window.addEventListener("pageshow", aoMostrar);
-    return () => {
-      window.removeEventListener("pagehide", aoSair);
-      window.removeEventListener("pageshow", aoMostrar);
-    };
-  }, []);
 }
 
 function Topo({ aoSair }: { aoSair?: () => void }) {

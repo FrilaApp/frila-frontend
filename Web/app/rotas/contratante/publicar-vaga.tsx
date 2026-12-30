@@ -77,7 +77,8 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
   const casaId = String(formulario.get("casa") ?? "");
   const chave = String(formulario.get("chave") ?? "");
   let incertas = incertasDoFormulario(formulario);
-  const volta = (erros: Erros): Retorno => ({ erros, valores, chave, ...(incertas.length > 0 ? { incertas } : {}) });
+  // Toda saída passa pela marca: ela só aparece se o envio ficou sem prova do que aconteceu.
+  const volta = (erros: Erros): Retorno => envio.comDuvida({ erros, valores, chave, ...(incertas.length > 0 ? { incertas } : {}) });
 
   if (!ehUuid(casaId) || !ehUuid(chave)) return volta({ geral: t.erros.formularioVelho });
   const lido = lerFormularioDaVaga(valores, { limitarDataInicioEm: new Date() });
@@ -119,10 +120,8 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
       return volta({ geral: t.erros.semPermissao });
     case "conta_suspensa":
       return volta({ geral: t.erros.contaSuspensa });
-    default: {
-      const resposta = volta({ geral: t.erros.indisponivel });
-      return envio.comDuvida(resposta);
-    }
+    default:
+      return volta({ geral: t.erros.indisponivel });
   }
 }
 

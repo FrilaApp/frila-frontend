@@ -280,6 +280,27 @@ describe("cadastro do profissional: o perfil já existe no envio final", () => {
     expect(await enviar(recusa(401))).toBe("/entrar");
   });
 
+  // Duas gravações do mesmo cadastro: entre uma escrita e outra, outra aba grava. A leitura é refeita antes de cada uma.
+  it("o que outra aba gravou depois das regiões não é substituído pelos serviços", async () => {
+    const deOutra = { ...comRegioes, servicos: [{ funcao: { id: GARCOM }, unidade: "hora", valor_centavos: 9000 }] };
+    servidor({ criar: recusa(409, "perfil_ja_existe") });
+    const outras = api.GET.getMockImplementation();
+    const leituras = [salvo(), salvo(deOutra)];
+    api.GET.mockImplementation(async (caminho: string) => (caminho === "/rpc/meu_perfil_detalhado" ? leituras.shift() : outras?.(caminho)));
+    expect(await redirecionamento(action(envio(COM_SERVICO)))).toBe("/perfil/cadastro");
+    expect(gravados()).toEqual([["/rpc/definir_regioes_atendidas", { regioes: [1, 3], atende_todo_df: false }]]);
+    expect(leituras).toEqual([]);
+  });
+
+  it("se a segunda leitura falha, os serviços não são gravados", async () => {
+    servidor({ criar: recusa(409, "perfil_ja_existe") });
+    const outras = api.GET.getMockImplementation();
+    const leituras = [salvo(), recusa(500)];
+    api.GET.mockImplementation(async (caminho: string) => (caminho === "/rpc/meu_perfil_detalhado" ? leituras.shift() : outras?.(caminho)));
+    expect(await action(envio(COM_SERVICO))).toMatchObject({ passo: "servicos", erro: t.naoDeuParaConferir });
+    expect(gravados().map(([caminho]) => caminho)).toEqual(["/rpc/definir_regioes_atendidas"]);
+  });
+
   it("perfil completo desligado no servidor: não há região nem serviço a gravar", async () => {
     expect(await enviar(recusa(403, "sem_permissao", "recurso_desligado"))).toBe("/vagas");
     expect(gravados()).toEqual([]);

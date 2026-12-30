@@ -128,7 +128,8 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
   const passo = passoDoFormulario(formulario);
   let valores = valoresDoFormulario(formulario);
   const incertas = incertasDoFormulario(formulario);
-  const fica = (onde: Passo, erro: string | null, campo?: "pacote"): Retorno => ({ passo: onde, erro, valores, ...(campo ? { campo } : {}), ...(incertas.length > 0 ? { incertas } : {}) });
+  // Toda saída passa pela marca: ela só aparece se o último envio ficou sem prova do que aconteceu.
+  const fica = (onde: Passo, erro: string | null, campo?: "pacote"): Retorno => envio.comDuvida({ passo: onde, erro, valores, ...(campo ? { campo } : {}), ...(incertas.length > 0 ? { incertas } : {}) });
   const posicao = PASSOS.indexOf(passo);
   const ir = formulario.get("ir");
 
@@ -158,38 +159,48 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
 
   const janelas = lerJanelas(valores.janelas);
   const criado = await criarPerfil(api, funcoes, pontoBase, janelas);
-  let aGravar: { regioes: RegioesAtendidas | null; servicos: Servico[]; completo: boolean } = { regioes: atendidas, servicos, completo: true };
-  if (!criado.ok && criado.motivo === "ja_existe") {
-    const jaCriado = await lerPerfilJaCriado(api);
-    if (jaCriado.estado === "sem_sessao") throw redirect("/entrar");
-    // Com o perfil completo desligado no servidor, nem regiões nem serviços se gravam: não há o que conferir.
-    if (jaCriado.estado === "recurso_desligado") throw redirect("/vagas");
-    // Sem saber o que está salvo, nada é gravado.
-    if (jaCriado.estado !== "ok") return fica(passo, t.erros.naoDeuParaConferir);
-    aGravar = oQueFalta(jaCriado.perfil, { funcoes, pontoBase, disponibilidades: janelas, atendidas, servicos });
-  } else if (!criado.ok) {
+  const jaExistia = !criado.ok && criado.motivo === "ja_existe";
+  if (!criado.ok && criado.motivo !== "ja_existe") {
     if (criado.motivo === "sem_sessao") throw redirect("/entrar");
     if (criado.motivo === "funcoes") return fica("funcoes", t.erros.funcoes);
     if (criado.motivo === "ponto_base") return fica("ponto", t.erros.pontoBase);
-    return envio.comDuvida(fica(passo, t.erros[criado.motivo]));
+    return fica(passo, t.erros[criado.motivo]);
   }
+
+  // O que gravar: tudo, num perfil que acabou de nascer. Num que já existia, só o que estiver vazio numa leitura feita
+  // na hora, repetida antes de cada gravação para sobrar o mínimo de tempo para outra aba gravar no meio.
+  // `null`: não deu para ler, e sem saber o que está salvo nada é gravado.
+  const oQueGravar = async () => {
+    if (!jaExistia) return { regioes: atendidas, servicos, completo: true };
+    const salvo = await lerPerfilJaCriado(api);
+    if (salvo.estado === "sem_sessao") throw redirect("/entrar");
+    // Com o perfil completo desligado no servidor, nem regiões nem serviços se gravam: não há o que conferir.
+    if (salvo.estado === "recurso_desligado") throw redirect("/vagas");
+    return salvo.estado === "ok" ? oQueFalta(salvo.perfil, { funcoes, pontoBase, disponibilidades: janelas, atendidas, servicos }) : null;
+  };
 
   // Com as regiões ou os serviços desligados no servidor (chave do perfil rico), não há o que a pessoa refazer:
   // o perfil já vale, e ela segue.
+  let aGravar = await oQueGravar();
+  if (!aGravar) return fica(passo, t.erros.naoDeuParaConferir);
   if (aGravar.regioes) {
     const gravadas = await definirRegioes(api, aGravar.regioes);
     if (!gravadas.ok && gravadas.motivo === "sem_sessao") throw redirect("/entrar");
-    if (!gravadas.ok && gravadas.motivo !== "recurso_desligado") return envio.comDuvida(fica(passo, t.erros.regioesNaoSalvas));
+    if (!gravadas.ok && gravadas.motivo !== "recurso_desligado") return fica(passo, t.erros.regioesNaoSalvas);
   }
 
   // Sem serviço oferecido, nada é enviado: mandar a lista vazia apagaria os serviços de um perfil que já existia.
+  if (aGravar.servicos.length > 0) {
+    aGravar = await oQueGravar();
+    if (!aGravar) return fica(passo, t.erros.naoDeuParaConferir);
+  }
   if (aGravar.servicos.length > 0) {
     const salvos = await definirServicos(api, aGravar.servicos);
     if (!salvos.ok && salvos.motivo === "sem_sessao") throw redirect("/entrar");
     if (!salvos.ok && salvos.motivo === "campo") {
       return fica(passo, `${t.erros.servicosNaoSalvos} ${t.erros.servico[salvos.campo]}`, salvos.campo === "pacoteRecusado" ? "pacote" : undefined);
     }
-    if (!salvos.ok && salvos.motivo === "indisponivel") return envio.comDuvida(fica(passo, `${t.erros.servicosNaoSalvos} ${t.erros.tenteDeNovo}`));
+    if (!salvos.ok && salvos.motivo === "indisponivel") return fica(passo, `${t.erros.servicosNaoSalvos} ${t.erros.tenteDeNovo}`);
   }
   // Algo daqui ficou de fora: a tela diz que a pessoa já tem perfil e leva até ele.
   throw redirect(aGravar.completo ? "/vagas" : "/perfil/cadastro");

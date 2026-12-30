@@ -463,6 +463,8 @@ export const profissional = {
     salvar: "Salvar preferências",
     salvando: "Salvando…",
     salvas: "Preferências atualizadas com sucesso.",
+    // Depois de uma recusa: os campos voltam ao gravado, e a pessoa precisa saber que a chave não mudou.
+    nadaFoiSalvo: "Nada foi salvo: as chamadas diretas ficaram como estavam.",
     resultado: {
       pausa_no_passado: "Escolha um dia de hoje em diante para a pausa.",
       recurso_desligado: "As chamadas diretas ainda não estão ligadas na web.",

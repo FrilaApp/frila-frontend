@@ -75,7 +75,7 @@ const preferenciasDaTela = { estado: "ok", preferencias: { aceitaChamadas: false
 
 const TELAS = [
   ["convite", convite, { entrou: true }, "/convite", { token: TOKEN }, duvidaNaCasa.convite, textos.contratanteMembros.convite.erros.indisponivel],
-  ["preferências de chamadas", preferencias, preferenciasDaTela, "/preferencias", { antecedencia: "6", aceita_chamadas: "sim", aceita_chamadas_antes: "nao", pausa_antes: "" }, duvidaNaConta.preferencias, textos.profissional.preferencias.resultado.indisponivel],
+  ["preferências de chamadas", preferencias, preferenciasDaTela, "/preferencias", { antecedencia: "6", aceita_chamadas: "sim", chamadas_antes: "nao", pausa_antes: "", de_quem_antes: "nao", antecedencia_antes: "24" }, duvidaNaConta.preferencias, textos.profissional.preferencias.resultado.indisponivel],
   ["contestação", suspensa, suspensao, "/conta/suspensa", { relato: "Relato sintético com mais de vinte letras." }, duvidaNaConta.contestacao, textos.suspensao.resultado.indisponivel],
 ] as const;
 
@@ -91,8 +91,15 @@ describe.each(TELAS)("%s", (_nome, modulo, loaderData, caminho, campos, frase, f
   });
 
   it("recusa com código segue sendo recusa", async () => {
-    api.POST.mockResolvedValue(recusa(422, "outra_coisa"));
+    api.POST.mockResolvedValue(recusa(422, "campo_invalido"));
     expect((await enviar(modulo.action, caminho, campos)).duvida).toBeUndefined();
+  });
+
+  it("com código que ninguém conhece, ou 5xx com código, também é dúvida", async () => {
+    for (const resposta of [recusa(422, "codigo_novo"), recusa(504, "campo_invalido")]) {
+      api.POST.mockResolvedValue(resposta);
+      expect((await enviar(modulo.action, caminho, campos)).duvida).toBe(true);
+    }
   });
 
   it("a conexão cai no primeiro envio: a mesma caixa", async () => {
@@ -126,7 +133,7 @@ describe("meu perfil", () => {
   });
 
   it("recusa com código segue sendo recusa", async () => {
-    api.POST.mockResolvedValue(recusa(422, "outra_coisa"));
+    api.POST.mockResolvedValue(recusa(422, "campo_invalido"));
     expect((await enviar(perfil.action, "/perfil", { apresentacao: "Texto.", onde_trabalhei: "" })).duvida).toBeUndefined();
   });
 });
@@ -142,6 +149,17 @@ describe("criar conta e documento", () => {
     const pagina = desenhar(cadastro.default, { documentoLigado: false, email: null, indisponivel: false, termosVersao: VERSAO_DOS_TERMOS }, resposta);
     expect(pagina).toContain(duvidaNaConta.cadastro);
     expect(pagina).not.toContain(textos.cadastro.erros.indisponivel);
+  });
+
+  it("criar conta e documento com código que não prova nada: dúvida, também nas recusas que têm campo próprio", async () => {
+    for (const resposta of [recusa(422, "codigo_novo"), recusa(504, "documento_invalido"), recusa(504, "menor_de_idade"), recusa(504, "campo_invalido", "nome")]) {
+      api.POST.mockResolvedValue(resposta);
+      saida.auth = { documentoLigado: false };
+      expect((await enviar(cadastro.action, "/cadastro", dados)).duvida).toBe(true);
+      saida.auth = { documentoLigado: true };
+      api.GET.mockResolvedValue(ok({ tipo: "contratante" }));
+      expect((await enviar(documento.action, "/conta/documento", { documento: "sintetico" })).duvida).toBe(true);
+    }
   });
 
   it("documento com o servidor calado: a caixa, sem dizer que não salvou", async () => {
@@ -302,6 +320,15 @@ describe("cadastro do profissional", () => {
     );
     const resposta = await enviar(cadastroDoProfissional.action, "/perfil/cadastro", { passo: "servicos", ir: "avancar", funcoes: GARCOM, ponto_regiao: "3", atende_todo_df: "sim" });
     expect(api.POST).toHaveBeenCalledWith("/rpc/criar_perfil_profissional", expect.anything());
+    expect(resposta.duvida).toBe(true);
+  });
+
+  it("504 com código ao criar o perfil, também no de um campo: dúvida", async () => {
+    api.GET.mockImplementation(async (rota: string) =>
+      rota === "/funcao" ? ok([{ id: GARCOM, nome: "Garçom", categoria: "Salão" }]) : rota === "/regiao_administrativa" ? ok([{ id: 3, numero: "III", nome: "Taguatinga", centroide: { coordinates: [-48, -15.8] } }]) : ok([]),
+    );
+    api.POST.mockResolvedValue(recusa(504, "campo_invalido", "funcoes"));
+    const resposta = await enviar(cadastroDoProfissional.action, "/perfil/cadastro", { passo: "servicos", ir: "avancar", funcoes: GARCOM, ponto_regiao: "3", atende_todo_df: "sim" });
     expect(resposta.duvida).toBe(true);
   });
 });
