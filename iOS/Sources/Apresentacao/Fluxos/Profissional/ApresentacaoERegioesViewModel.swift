@@ -129,15 +129,60 @@ public final class ApresentacaoERegioesViewModel {
         idiomasSelecionados = Set(perfil.idiomas)
         atendeTodoDF = perfil.atendeTodoDF
         regioesSelecionadas = Set(perfil.regioes.map(\.id))
-        apresentacaoNoServidor = ApresentacaoDoProfissional(
-            apresentacao: perfil.apresentacao,
-            ondeTrabalhei: perfil.ondeTrabalhei,
+        apresentacaoNoServidor = Self.apresentacao(de: perfil)
+        regioesNoServidor = Self.regioes(de: perfil)
+        leituraFeita = true
+    }
+
+    /// O texto como ele vai no corpo: sem espaço nas pontas, e vazio é ausência. A base lida passa pela mesma regra, senão
+    /// um espaço gravado por outro cliente contaria como mudança sem a pessoa tocar.
+    private static func aparado(_ texto: String?) -> String? {
+        let limpo = texto?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return limpo.isEmpty ? nil : limpo
+    }
+
+    private static func apresentacao(de perfil: PerfilProfissionalDetalhado) -> ApresentacaoDoProfissional {
+        ApresentacaoDoProfissional(
+            apresentacao: aparado(perfil.apresentacao),
+            ondeTrabalhei: aparado(perfil.ondeTrabalhei),
             experienciaFaixa: perfil.experienciaFaixa,
             cursos: perfil.cursos,
             idiomas: perfil.idiomas
         )
-        regioesNoServidor = RegioesAtendidas(regioes: perfil.regioes.map(\.id), atendeTodoDF: perfil.atendeTodoDF)
-        leituraFeita = true
+    }
+
+    private static func regioes(de perfil: PerfilProfissionalDetalhado) -> RegioesAtendidas {
+        RegioesAtendidas(regioes: perfil.regioes.map(\.id), atendeTodoDF: perfil.atendeTodoDF)
+    }
+
+    /// O que a tela tinha quando a gravação saiu, para saber o que a pessoa mexeu enquanto ela corria.
+    private struct NaTela {
+        let sobreMim: String
+        let ondeTrabalhei: String
+        let experienciaFaixa: ExperienciaFaixa?
+        let cursos: [String]
+        let idiomas: Set<Idioma>
+        let atendeTodoDF: Bool
+        let regioes: Set<Int>
+    }
+
+    /// Depois de gravar, tela e base passam a ser o que o servidor devolveu, juntas. O que a pessoa mexeu enquanto a
+    /// gravação corria fica.
+    private func adotarApresentacao(_ perfil: PerfilProfissionalDetalhado, depoisDe enviado: NaTela) {
+        let lido = Self.apresentacao(de: perfil)
+        apresentacaoNoServidor = lido
+        if sobreMim == enviado.sobreMim { sobreMim = lido.apresentacao ?? "" }
+        if ondeTrabalhei == enviado.ondeTrabalhei { ondeTrabalhei = lido.ondeTrabalhei ?? "" }
+        if experienciaFaixa == enviado.experienciaFaixa { experienciaFaixa = lido.experienciaFaixa }
+        if cursos == enviado.cursos { cursos = perfil.cursos }
+        if idiomasSelecionados == enviado.idiomas { idiomasSelecionados = Set(perfil.idiomas) }
+    }
+
+    private func adotarRegioes(_ perfil: PerfilProfissionalDetalhado, depoisDe enviado: NaTela) {
+        regioesNoServidor = Self.regioes(de: perfil)
+        guard atendeTodoDF == enviado.atendeTodoDF, regioesSelecionadas == enviado.regioes else { return }
+        atendeTodoDF = perfil.atendeTodoDF
+        regioesSelecionadas = Set(perfil.regioes.map(\.id))
     }
 
     public func adicionarCurso() {
@@ -228,12 +273,13 @@ public final class ApresentacaoERegioesViewModel {
         salvando = true
         defer { salvando = false }
 
-        let sobre = sobreMim.trimmingCharacters(in: .whitespacesAndNewlines)
-        let onde = ondeTrabalhei.trimmingCharacters(in: .whitespacesAndNewlines)
-
+        let enviado = NaTela(
+            sobreMim: sobreMim, ondeTrabalhei: ondeTrabalhei, experienciaFaixa: experienciaFaixa, cursos: cursos,
+            idiomas: idiomasSelecionados, atendeTodoDF: atendeTodoDF, regioes: regioesSelecionadas
+        )
         let payloadApresentacao = ApresentacaoDoProfissional(
-            apresentacao: sobre.isEmpty ? nil : sobre,
-            ondeTrabalhei: onde.isEmpty ? nil : onde,
+            apresentacao: Self.aparado(sobreMim),
+            ondeTrabalhei: Self.aparado(ondeTrabalhei),
             experienciaFaixa: experienciaFaixa,
             cursos: cursos,
             idiomas: Array(idiomasSelecionados)
@@ -248,13 +294,17 @@ public final class ApresentacaoERegioesViewModel {
             // Só vai o que mudou desde a leitura: o resto pode ter sido escrito em outro aparelho.
             var apresentacaoQueVai = payloadApresentacao
             apresentacaoQueVai.manter = camposSemMudanca(em: payloadApresentacao)
+            let mandaRegioes = !regioesSemMudanca(em: payloadRegioes)
             if apresentacaoQueVai.manter.count < CampoDaApresentacaoDoProfissional.allCases.count {
-                _ = try await api.atualizarApresentacaoProfissional(apresentacaoQueVai)
-                apresentacaoNoServidor = payloadApresentacao
+                let perfil = try await api.atualizarApresentacaoProfissional(apresentacaoQueVai)
+                adotarApresentacao(perfil, depoisDe: enviado)
+                // Região que ainda vai ser mandada não é trocada pela resposta: seria perder o que a pessoa escolheu.
+                if !mandaRegioes { adotarRegioes(perfil, depoisDe: enviado) }
             }
-            if !regioesSemMudanca(em: payloadRegioes) {
-                _ = try await api.definirRegioesAtendidas(payloadRegioes)
-                regioesNoServidor = payloadRegioes
+            if mandaRegioes {
+                let perfil = try await api.definirRegioesAtendidas(payloadRegioes)
+                adotarRegioes(perfil, depoisDe: enviado)
+                adotarApresentacao(perfil, depoisDe: enviado)
             }
             sucesso = true
             return true

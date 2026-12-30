@@ -438,8 +438,9 @@ struct PerfilProfissionalViewModelTests {
         let ativa = vm.funcoesDisponiveis[0].id
         vm.alternarFuncao(ativa)
         #expect(await vm.salvar())
-        #expect(vm.funcoesSelecionadas.contains(inativa.id))
         #expect(api.alteracaoPerfilEnviada?.funcoes == [ativa])
+        // Gravado, a tela mostra o que o servidor devolveu, sem a função que não foi.
+        #expect(vm.funcoesSelecionadas == [ativa])
     }
 
     @Test("Edição posterior pelo perfil funciona sem novo login e usa meuPerfilProfissional (#98)")

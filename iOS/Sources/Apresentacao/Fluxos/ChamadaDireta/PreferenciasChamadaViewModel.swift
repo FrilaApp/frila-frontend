@@ -115,6 +115,38 @@ public final class PreferenciasChamadaViewModel {
         pendenciasParaBusca = preferencias.pendenciasParaBusca
     }
 
+    /// O que a tela mostra, para saber o que a pessoa mexeu enquanto a gravação corria.
+    private struct NaTela: Equatable {
+        let aceitaDeQuemJaTrabalhou: Bool
+        let pausarChamadas: Bool
+        let pausadoAte: Date
+        let antecedenciaMinimaH: Int
+        let aceitaDe: QuemPodeChamar
+        let aceitaChamadas: Bool
+    }
+
+    private var naTela: NaTela {
+        NaTela(
+            aceitaDeQuemJaTrabalhou: aceitaDeQuemJaTrabalhou, pausarChamadas: pausarChamadas, pausadoAte: pausadoAte,
+            antecedenciaMinimaH: antecedenciaMinimaH, aceitaDe: aceitaDe, aceitaChamadas: aceitaChamadas
+        )
+    }
+
+    /// Depois de gravar, tela e base passam a ser o que o servidor devolveu, juntas. O que a pessoa mexeu enquanto a
+    /// gravação corria fica.
+    private func adotar(_ preferencias: PreferenciaChamadas, depoisDe enviado: NaTela) {
+        let agora = naTela
+        aplicar(preferencias)
+        if agora.aceitaDeQuemJaTrabalhou != enviado.aceitaDeQuemJaTrabalhou { aceitaDeQuemJaTrabalhou = agora.aceitaDeQuemJaTrabalhou }
+        if agora.pausarChamadas != enviado.pausarChamadas || agora.pausadoAte != enviado.pausadoAte {
+            pausarChamadas = agora.pausarChamadas
+            pausadoAte = agora.pausadoAte
+        }
+        if agora.antecedenciaMinimaH != enviado.antecedenciaMinimaH { antecedenciaMinimaH = agora.antecedenciaMinimaH }
+        if agora.aceitaDe != enviado.aceitaDe { aceitaDe = agora.aceitaDe }
+        if agora.aceitaChamadas != enviado.aceitaChamadas { aceitaChamadas = agora.aceitaChamadas }
+    }
+
     public func salvar() async {
         guard podeSalvar else { return }
         salvando = true
@@ -139,8 +171,9 @@ public final class PreferenciasChamadaViewModel {
                 sucesso = true
                 return
             }
+            let enviado = naTela
             let atualizado = try await api.definirPreferenciaChamadas(alteracao)
-            aplicar(atualizado)
+            adotar(atualizado, depoisDe: enviado)
             sucesso = true
         } catch let apiErro as ErroDaApi {
             if apiErro.recursoDesligado {
