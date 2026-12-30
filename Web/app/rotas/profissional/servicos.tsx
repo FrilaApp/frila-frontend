@@ -217,10 +217,19 @@ function CartaoDoServico({ funcao, unico, actionData }: { funcao: Funcao; unico:
   const [montado] = useState(funcao);
   const resposta = actionData?.funcaoId === funcao.id ? actionData : undefined;
   const certa = semDuvida(resposta);
-  // Cada formulário tem a própria marca, e só a resposta ao envio dele a troca: os campos do outro seguem como estavam.
-  const marcaDoFormulario = (intencao: "salvar" | "tirar") => (resposta?.intencao === intencao ? resposta.lido : montado.lido);
+  // Sem JavaScript (ou antes de ele chegar), a página nasce com a resposta, e o que foi lido para desenhá-la pode já ser
+  // outra versão, que ela não mostra inteira.
+  const [nasceuCom] = useState(resposta);
+  // Cada formulário tem a própria marca, e a resposta ao envio dele a troca: os campos do outro seguem como estavam. Na
+  // página que nasceu de uma resposta, tirar leva a marca dela (a da comparação, num conflito), e não a da releitura.
+  const marcaDoFormulario = (intencao: "salvar" | "tirar") => {
+    if (resposta?.intencao === intencao) return resposta.lido;
+    return intencao === "tirar" && nasceuCom ? (resposta ?? nasceuCom).lido : montado.lido;
+  };
   const campos = resposta?.intencao === "salvar" ? resposta.campos : montado.campos;
   const conflito = certa?.falha === "mudou" ? certa : undefined;
+  // Um toque tira o que a comparação mostra: depois do conflito ao tirar, ou ao salvar na página que nasceu dele.
+  const tiraMesmoAssim = conflito && (conflito.intencao === "tirar" || (Boolean(nasceuCom) && Boolean(conflito.atual)));
   const ficar = (
     <Link to={`/perfil/servicos?funcao=${funcao.id}`} className={classeDoLink}>
       {conflito && !conflito.atual ? ts.ficarSem : t.ficar}
@@ -286,7 +295,7 @@ function CartaoDoServico({ funcao, unico, actionData }: { funcao: Funcao; unico:
                 <p>{unico ? ts.confirmarUltimo : ts.confirmarTirar}</p>
                 {unico ? <input type="hidden" name="ultimo" value="sim" /> : null}
                 <button type="submit" disabled={salvando} className={classeDoSecundario}>
-                  {conflito?.intencao === "tirar" ? ts.tirarMesmo : ts.sim}
+                  {tiraMesmoAssim ? ts.tirarMesmo : ts.sim}
                 </button>
               </>
             ) : null}
