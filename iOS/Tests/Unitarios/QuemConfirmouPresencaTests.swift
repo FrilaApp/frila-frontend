@@ -1,7 +1,7 @@
 import Foundation
 @testable import FrilaApresentacao
 @testable import FrilaDados
-import FrilaDominio
+@testable import FrilaDominio
 import Testing
 
 /// Contrato 0.2.163: `checkin_confirmado_por` no turno e na posição do painel.
@@ -53,7 +53,7 @@ struct QuemConfirmouPresencaTests {
         #expect(painel.vagas.first?.posicoes.first?.checkinConfirmadoPor == resposta.esperado)
     }
 
-    @Test("Os códigos novos do contrato não mudam o que o app faz")
+    @Test("Aparelho por confirmar só vira nao_autenticado quando a resposta traz o status; por RPC o evento fica guardado")
     func codigosNovos() {
         func resposta(_ status: Int, _ codigo: String) -> ErroDaApi {
             DecodificadorErroAPI.mapear(statusCode: status, dados: Data(#"{"code":"\#(codigo)","message":"x"}"#.utf8))
@@ -61,6 +61,10 @@ struct QuemConfirmouPresencaTests {
         let aparelho = resposta(401, "dispositivo_nao_verificado")
         #expect(aparelho.codigo == .naoAutenticado)
         #expect(aparelho.codigoOriginal == "dispositivo_nao_verificado")
+
+        let porRpc = DecodificadorErroAPI.mapear(codigo: "dispositivo_nao_verificado", detalhes: nil)
+        #expect(porRpc.codigo == .dispositivoNaoVerificado)
+        #expect(RegistradorDeTelemetria.deveGuardar(depoisDe: porRpc))
         #expect(MensagemDoErroAPI.texto(resposta(403, "senha_pendente"))
                 == MensagemDoErroAPI.texto(ErroDaApi(codigo: .desconhecido)))
     }
