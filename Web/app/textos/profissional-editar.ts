@@ -27,6 +27,7 @@ export const profissionalEditar = {
     nenhuma: "Nenhuma região marcada.",
     salvas: "Regiões salvas.",
     foraDaLista: "Uma das regiões marcadas não está na lista. Marque de novo.",
+    listaMudou: "A lista de regiões mudou, e nada foi salvo. Confira o que está marcado e salve de novo.",
     semCatalogo: "Não deu para carregar as regiões agora.",
     confirmarVazio: "Sem nenhuma região, a casa que busca um profissional não encontra você. Para salvar assim, marque a confirmação.",
     semRegiao: "Salvar sem nenhuma região",

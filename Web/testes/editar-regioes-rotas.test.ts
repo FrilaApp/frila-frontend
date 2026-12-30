@@ -122,3 +122,56 @@ function desenhar(Tela: unknown, loaderData: unknown, actionData?: unknown): str
   const roteador = createMemoryRouter([{ path: "/", element: createElement(Tela as never, { loaderData, actionData } as never) }]);
   return renderToStaticMarkup(createElement(RouterProvider, { router: roteador }));
 }
+
+describe("regiões: a confirmação vale para as regiões que a tela mostrou", () => {
+  const salvar = (pares: Array<[string, string]>) => enviar(salvarRegioes, "/perfil/regioes", pares);
+  /** As regiões que a lista de hoje não tem: o catálogo muda, o perfil não. */
+  const fora = (...ids: number[]) => api.GET.mockImplementation(async (caminho: string) => ok(caminho === "/regiao_administrativa" ? catalogo.filter(({ id }) => !ids.includes(id)) : perfil));
+  beforeEach(() => {
+    perfil.regioes = [catalogo[0], catalogo[1]];
+  });
+
+  it("o sim dado para uma região não vale para outra", async () => {
+    const lido = await lidoDasRegioes();
+    fora(1);
+    const primeira = await salvar([["lido", lido], ["regioes", "2"], ["regioes", "3"]]);
+    expect(primeira).toMatchObject({ falha: "confirmar_indisponiveis", indisponiveis: ["Plano Piloto"] });
+    // A primeira volta à lista e a segunda sai, com o perfil igual.
+    fora(2);
+    const segunda = await salvar([["lido", primeira.lido as string], ["regioes", "3"], ["tirar_indisponiveis", "sim"]]);
+    expect(segunda).toMatchObject({ falha: "confirmar_indisponiveis", indisponiveis: ["Gama"] });
+    expect(enviados()).toEqual([]);
+    expect(await salvar([["lido", segunda.lido as string], ["regioes", "3"], ["tirar_indisponiveis", "sim"]])).toMatchObject({ status: 303 });
+  });
+
+  it("no conflito, a resposta diz as regiões fora da lista de agora e pede o sim de novo", async () => {
+    fora(1);
+    const lido = await lidoDasRegioes();
+    perfil.regioes = [catalogo[0], catalogo[1], catalogo[2]];
+    fora(1, 3);
+    const conflito = await salvar([["lido", lido], ["regioes", "2"], ["tirar_indisponiveis", "sim"]]);
+    expect(conflito).toMatchObject({ falha: "mudou", indisponiveis: ["Plano Piloto", "Taguatinga"] });
+    // A marca do perfil já é a de agora; sem o sim para as duas, nada vai.
+    expect(await salvar([["lido", conflito.lido as string], ["regioes", "2"]])).toMatchObject({ falha: "confirmar_indisponiveis", indisponiveis: ["Plano Piloto", "Taguatinga"] });
+    expect(enviados()).toEqual([]);
+  });
+
+  it("região que voltou à lista: ganha caixa marcada antes de qualquer gravação", async () => {
+    fora(1);
+    const lido = await lidoDasRegioes();
+    fora();
+    const resposta = await salvar([["lido", lido], ["regioes", "2"]]);
+    expect(resposta).toMatchObject({ falha: "listaMudou", indisponiveis: [], marcado: { ids: [2, 1] }, catalogo: [{ id: 1 }, { id: 2 }, { id: 3 }] });
+    expect(enviados()).toEqual([]);
+    expect(await salvar([["lido", resposta.lido as string], ["regioes", "1"], ["regioes", "2"]])).toMatchObject({ status: 303 });
+    expect(enviados()).toEqual([["/rpc/definir_regioes_atendidas", { regioes: [1, 2], atende_todo_df: false }]]);
+  });
+
+  it("região que voltou junto com um conflito também ganha caixa", async () => {
+    fora(1);
+    const lido = await lidoDasRegioes();
+    perfil.regioes = [catalogo[0], catalogo[2]];
+    fora();
+    expect(await salvar([["lido", lido], ["regioes", "2"]])).toMatchObject({ falha: "mudou", marcado: { ids: [2, 1] }, catalogo: [{ id: 1 }, { id: 2 }, { id: 3 }] });
+  });
+});
