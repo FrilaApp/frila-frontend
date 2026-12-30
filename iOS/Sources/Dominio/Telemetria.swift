@@ -140,15 +140,15 @@ public actor RegistradorDeTelemetria {
         try? await fila.guardar(registro, em: agora, limite: Self.limiteDePendentes)
     }
 
-    /// Falha de rede, de servidor (5xx, 429), sessão em renovação (401) ou permissão/suspensão
-    /// temporária (403 `sem_permissao`, `conta_suspensa`) passa com o tempo/ação do usuário,
+    /// Falha de rede, de servidor (5xx, 429), sessão em renovação (401), aparelho por confirmar, senha por definir ou
+    /// permissão/suspensão temporária (403 `sem_permissao`, `conta_suspensa`) passa com o tempo/ação do usuário,
     /// então o evento analítico fica guardado. Recusa do servidor de validação (422 `campo_obrigatorio`,
     /// `campo_invalido`, `registro_no_futuro`, 400) é definitiva: reenviar o mesmo evento falharia sempre.
     static func deveGuardar(depoisDe erro: Error) -> Bool {
         guard let erro = erro as? ErroDaApi else { return true }
         if erro.codigoOriginal == "400" || erro.codigoOriginal == "http_400" { return false }
         switch erro.codigo {
-        case .semRede, .desconhecido, .respostaInvalida, .limiteExcedido, .naoAutenticado, .semPermissao, .contaSuspensa, .senhaPendente: return true
+        case .semRede, .desconhecido, .respostaInvalida, .limiteExcedido, .naoAutenticado, .semPermissao, .contaSuspensa, .senhaPendente, .dispositivoNaoVerificado: return true
         default: return false
         }
     }

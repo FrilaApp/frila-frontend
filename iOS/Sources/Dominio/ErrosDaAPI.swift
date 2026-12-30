@@ -71,8 +71,8 @@ public enum CodigoErroAPI: String, Codable, CaseIterable, Sendable {
     case cursorInvalido = "cursor_invalido"
     case semRede = "sem_rede"
     case respostaInvalida = "resposta_invalida"
-    /// `401` (0.2.161): o aparelho ainda não foi confirmado. Na leitura da resposta continua valendo como sessão
-    /// (`nao_autenticado`), com este código em `codigoOriginal`.
+    /// `401` (0.2.161): o aparelho ainda não foi confirmado. Nas Edge Functions, que respondem com o status, vira
+    /// `nao_autenticado`, com este código em `codigoOriginal`; por RPC chega sem status e fica este.
     case dispositivoNaoVerificado = "dispositivo_nao_verificado"
     /// `403` (0.2.161): a senha precisa ser definida antes de qualquer função.
     case senhaPendente = "senha_pendente"
