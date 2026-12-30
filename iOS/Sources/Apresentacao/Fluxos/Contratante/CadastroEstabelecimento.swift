@@ -433,6 +433,7 @@ private enum IDScroll: Hashable {
 public struct TelaCadastroEstabelecimento: View {
     @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
     @Environment(\.monitorDeConexao) private var monitor
+    @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
     @State private var model: CadastroEstabelecimentoViewModel
     @State private var posicaoMapa: MapCameraPosition = .automatic
     @State private var posicaoMarcador: CGPoint?
@@ -523,6 +524,12 @@ public struct TelaCadastroEstabelecimento: View {
                     secaoDoMapa
                     secaoResponsavel
                         .id(IDScroll.responsavel)
+                    // Com letra de acessibilidade o botão preso tomava quase metade de um iPhone SE, e o arraste que
+                    // começava nele salvava o cadastro: o grupo vai para o fim da rolagem.
+                    if tamanhoDoTexto.isAccessibilitySize {
+                        rodape
+                            .id(IDScroll.avisoGlobal)
+                    }
                 }
                 .padding(.horizontal, FrilaEspaco.grupo)
                 .padding(.top, FrilaEspaco.bloco)
@@ -532,9 +539,7 @@ public struct TelaCadastroEstabelecimento: View {
             .background(FrilaCor.fundo.ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
             .fundoSobORelogio()
-            .rodapeAncorado {
-                rodape
-            }
+            .modifier(RodapeAncoradoForaDeAX { rodape })
             .frilaKeyboardDismissScope()
             .onChange(of: tentativaDeEnvio) { _, _ in
                 rolarParaErro(proxy: proxy)
