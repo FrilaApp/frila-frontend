@@ -419,7 +419,11 @@ struct TelaTurnoDoContratante: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("chegada-do-turno")
             if viewModel.chegada(turno) == .manualPendente, let codigoDaCasa {
-                CartaoDoCodigoDaCasa(viewModel: codigoDaCasa, periodo: turno.vaga.periodo)
+                CartaoDoCodigoDaCasa(
+                    viewModel: codigoDaCasa, periodo: turno.vaga.periodo,
+                    turnoAberto: { [viewModel, turnoID] in viewModel.turno(turnoID: turnoID).map { $0.posicao.estado == .confirmada } ?? true },
+                    relerPainel: { [viewModel, turnoID] in await viewModel.atualizarEmSilencio(para: turnoID) }
+                )
                     .padding(.top, FrilaEspaco.item)
             }
         }
