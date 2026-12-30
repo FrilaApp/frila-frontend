@@ -15,6 +15,7 @@ import { contextoDaSessao, contextoDoAuth } from "./contexto";
 import { AvisoSemInternet, ehQuedaDaRede, segurarQuedaDaRede } from "./pwa/sem-internet";
 import { avisarFimDaSessao } from "./pwa/sessao-nas-abas";
 import { useContaDaAba } from "./pwa/conta-da-aba";
+import { AvisoDaContaAberta } from "./componentes/aviso-da-conta-aberta";
 import "./letra-grande.css";
 import "./botao-desligado.css";
 import { lerAparencia } from "./servidor/aparencia";
@@ -108,6 +109,7 @@ export default function App() {
     <>
       <AvisoSemInternet />
       <AvisoDoNavegadorEmbutido />
+      <AvisoDaContaAberta temConta={dados?.conta !== undefined} />
       <Outlet />
       <Carregando />
     </>

@@ -14,7 +14,6 @@ import { apiDoUsuario, paginaSemContaLigada } from "../servidor/deste-ambiente";
 import { condicoesPublicas } from "../servidor/publico";
 import { publico } from "../textos/publico";
 import { contaDados } from "../textos/conta-dados";
-import { contaDaTela } from "../textos/conta-da-tela";
 import { textos } from "../textos/pt-BR";
 import { VERSAO_DOS_TERMOS } from "../versao";
 import type { Route } from "./+types/inicio";
@@ -50,8 +49,6 @@ export async function loader({ context, request }: Route.LoaderArgs) {
     termosMudaramNaTela: url.searchParams.get("termos") === "mudou",
     // O sair não se confirmou no Auth: os cookies ficaram, e a pessoa tenta de novo.
     sairFalhou,
-    // O envio não conferia com a conta aberta neste navegador (`servidor/conta-da-tela.ts`): nada foi feito.
-    contaMudou: url.searchParams.get("conta") === "mudou",
   };
 }
 
@@ -83,7 +80,6 @@ export default function Inicio({ loaderData }: Route.ComponentProps) {
       {/* O corpo é só da página "em breve": com a web ligada, quem fica no início vê só o que falta resolver. */}
       {loaderData.webLigada ? null : <p className="text-tinta-suave">{textos.emBreve.corpo}</p>}
 
-      {loaderData.webLigada && loaderData.contaMudou ? <ErroGeral>{contaDaTela.nadaFoiEnviado}</ErroGeral> : null}
       {loaderData.webLigada && loaderData.sairFalhou ? (
         <div className="flex flex-col gap-3">
           <ErroGeral>

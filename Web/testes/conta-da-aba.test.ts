@@ -1,6 +1,6 @@
 /** O lado do navegador da conferência da conta: o que cada envio leva e quando a aba carrega de novo. Dados sintéticos. */
-import { act, createElement, useState } from "react";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { act, createElement } from "react";
+import { createMemoryRouter, Outlet, redirect, RouterProvider, useLoaderData } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { criarJanela } from "./dom-minimo";
@@ -49,30 +49,189 @@ describe("o envio leva a conta do documento", () => {
   });
 });
 
-it("na mesma aba: entrar só adota; sair e entrar com outra conta carrega tudo de novo", async () => {
-  const { useContaDaAba } = await carregar();
-  const { janela, documento, corpo } = criarJanela("https://frilabr.com/app/", () => {});
+/** Uma web mínima em `/app`: a raiz lê a conta, como a de verdade, e cada endereço é uma tela. */
+async function web(endereco = "/app/definir-senha") {
+  const { useContaDaAba, porAContaNoEnvio } = await carregar();
+  const url = new URL(`https://frilabr.com${endereco}`);
+  const { janela, documento, corpo } = criarJanela(url.href, () => {});
   const recarregar = vi.fn();
-  vi.stubGlobal("window", Object.assign(janela, { location: Object.assign(janela.location ?? {}, { reload: recarregar }) }));
+  const trocar = vi.fn();
+  vi.stubGlobal("window", Object.assign(janela, { location: Object.assign(janela.location ?? {}, { pathname: url.pathname, hash: url.hash, reload: recarregar, replace: trocar }) }));
   vi.stubGlobal("document", documento);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("HTMLIFrameElement", janela.HTMLIFrameElement);
-  vi.stubGlobal("BroadcastChannel", undefined);
-  let daRaiz: (conta: string | undefined) => void = () => {};
-  function Tela() {
-    const [conta, mudar] = useState<string | undefined>(undefined);
-    daRaiz = mudar;
-    useContaDaAba(conta);
-    return null;
+  const canais: Canal[] = [];
+  class Canal {
+    onmessage: (() => void) | null = null;
+    enviado: unknown[] = [];
+    constructor() {
+      canais.push(this);
+    }
+    postMessage(dado: unknown) {
+      this.enviado.push(dado);
+    }
+    close() {}
   }
+  vi.stubGlobal("BroadcastChannel", Canal);
+  let conta: string | undefined = "marca-a";
+  let soltar: () => void = () => {};
+  let pendencia = false;
+  function Raiz() {
+    useContaDaAba((useLoaderData() as { conta?: string }).conta);
+    return createElement(Outlet);
+  }
+  const rota = createMemoryRouter(
+    [
+      {
+        path: "/",
+        loader: ({ request }) => {
+          if (!pendencia || request.url.endsWith("/definir-senha")) return { conta };
+          return redirect("/definir-senha");
+        },
+        // Na web, cada troca de tela relê a raiz.
+        shouldRevalidate: () => true,
+        element: createElement(Raiz),
+        children: [{ path: "*", action: () => new Promise<null>((ok) => (soltar = () => ok(null))), element: createElement("p", null, "tela") }],
+      },
+    ],
+    { basename: "/app", initialEntries: [endereco.split("#")[0] ?? ""] },
+  );
   const { createRoot } = await import("react-dom/client");
   const raiz = createRoot(corpo as unknown as Element);
-  await act(async () => raiz.render(createElement(RouterProvider, { router: createMemoryRouter([{ path: "/", element: createElement(Tela) }]) })));
-  for (const conta of ["marca-a", undefined, "marca-a"]) await act(async () => daRaiz(conta));
-  expect(recarregar).not.toHaveBeenCalled();
-  await act(async () => daRaiz("marca-b"));
-  expect(recarregar).toHaveBeenCalledOnce();
-  await act(async () => raiz.unmount());
+  await act(async () => raiz.render(createElement(RouterProvider, { router: rota })));
+  return {
+    rota,
+    recarregar,
+    trocar,
+    canais,
+    soltar: () => act(async () => soltar()),
+    /** A sessão do navegador passa a ser esta, e a tela relê por si (`ir`) ou porque outra aba avisou. */
+    sessao: (nova: string | undefined) => (conta = nova),
+    /** A conta aberta agora tem pendência: a guarda desvia a releitura para a tela de definir senha. */
+    pendurar: () => (pendencia = true),
+    reler: () => act(async () => void (await rota.revalidate())),
+    aviso: () => act(async () => void canais.at(-1)?.onmessage?.()),
+    ir: (para: string | number) => act(async () => void (await rota.navigate(para as never))),
+    entrarPorAqui: () => porAContaNoEnvio({ target: { method: "post", action: "https://frilabr.com/app/entrar" }, formData: new FormData() } as unknown as Event),
+    fechar: () => act(async () => raiz.unmount()),
+  };
+}
+
+describe("a conta passou a ser outra", () => {
+  it("avisada por outra aba: vai à página da conta aberta, e não recarrega a mesma tela, nem a de definir senha", async () => {
+    const w = await web("/app/definir-senha");
+    expect(w.canais.at(-1)?.enviado).toEqual(["entrou"]);
+    w.sessao("marca-b");
+    await w.aviso();
+    expect(w.trocar).toHaveBeenCalledExactlyOnceWith("/app/conta-mudou?outra=1");
+    expect(w.recarregar).not.toHaveBeenCalled();
+    await w.fechar();
+  });
+
+  it("no convite, a página diz para abrir o link de novo", async () => {
+    const w = await web(`/app/convite#${"a".repeat(64)}`);
+    w.sessao("marca-b");
+    await w.aviso();
+    expect(w.trocar).toHaveBeenCalledExactlyOnceWith("/app/conta-mudou?outra=1&convite=1");
+    await w.fechar();
+  });
+
+  it("no convite, com a guarda desviando a releitura antes: o convite continua lembrado", async () => {
+    const w = await web(`/app/convite#${"a".repeat(64)}`);
+    w.sessao("marca-b");
+    w.pendurar();
+    await w.aviso();
+    expect(w.trocar).toHaveBeenCalledExactlyOnceWith("/app/conta-mudou?outra=1&convite=1");
+    await w.fechar();
+  });
+
+  it("saiu do convite antes: nada de convite na página", async () => {
+    const w = await web("/app/convite");
+    await w.ir("/perfil");
+    w.sessao("marca-b");
+    await w.aviso();
+    expect(w.trocar).toHaveBeenCalledExactlyOnceWith("/app/conta-mudou?outra=1");
+    await w.fechar();
+  });
+
+  it("percebida no voltar ou numa releitura da própria tela: a mesma página", async () => {
+    const w = await web("/app/perfil");
+    await w.ir("/preferencias");
+    w.sessao("marca-b");
+    await w.ir(-1);
+    expect(w.trocar).toHaveBeenCalledExactlyOnceWith("/app/conta-mudou?outra=1");
+    expect(w.recarregar).not.toHaveBeenCalled();
+    await w.fechar();
+  });
+
+  it("quem entrou por esta aba segue para onde ia, com tudo carregado de novo", async () => {
+    const w = await web("/app/entrar");
+    w.sessao(undefined);
+    await w.reler();
+    w.entrarPorAqui();
+    w.sessao("marca-b");
+    await w.ir("/painel");
+    expect(w.recarregar).toHaveBeenCalledOnce();
+    expect(w.trocar).not.toHaveBeenCalled();
+    await w.fechar();
+  });
+
+  it("com envio no ar, espera ele terminar", async () => {
+    const w = await web("/app/perfil");
+    await act(async () => void w.rota.navigate("/perfil", { formMethod: "post", formData: new FormData() }));
+    w.sessao("marca-b");
+    await w.aviso();
+    expect(w.trocar).not.toHaveBeenCalled();
+    await w.soltar();
+    expect(w.trocar).toHaveBeenCalledExactlyOnceWith("/app/conta-mudou?outra=1");
+    await w.fechar();
+  });
+
+  it("a mesma conta, e sair sem outra entrar, não mexem na tela", async () => {
+    const w = await web("/app/perfil");
+    await w.aviso();
+    w.sessao(undefined);
+    await w.reler();
+    w.sessao("marca-a");
+    await w.reler();
+    expect(w.trocar).not.toHaveBeenCalled();
+    expect(w.recarregar).not.toHaveBeenCalled();
+    await w.fechar();
+  });
+});
+
+describe("documento que volta do histórico", () => {
+  async function abrir(tipo: string, descartado: boolean, temConta = true, caminho = "/perfil") {
+    const { AvisoDaContaAberta } = await import("../app/componentes/aviso-da-conta-aberta");
+    const { janela, documento, corpo } = criarJanela(`https://frilabr.com/app${caminho}`, () => {});
+    vi.stubGlobal("window", janela);
+    vi.stubGlobal("document", Object.assign(documento, descartado ? { wasDiscarded: true } : {}));
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal("HTMLIFrameElement", janela.HTMLIFrameElement);
+    vi.stubGlobal("performance", Object.assign(Object.create(performance), { getEntriesByType: () => [{ type: tipo }], now: () => 0 }));
+    const rota = createMemoryRouter([{ path: "*", element: createElement(AvisoDaContaAberta, { temConta }) }], { initialEntries: [caminho] });
+    const { createRoot } = await import("react-dom/client");
+    const raiz = createRoot(corpo as unknown as Element);
+    await act(async () => raiz.render(createElement(RouterProvider, { router: rota })));
+    return { texto: () => corpo.textContent, ir: (para: string) => act(async () => void (await rota.navigate(para))), fechar: () => act(async () => raiz.unmount()) };
+  }
+  const CONFIRA = "Confira qual conta está aberta.";
+
+  it.each([["pelo voltar ou avançar", "back_forward", false], ["reaberto depois de a aba ser descartada", "navigate", true]] as const)("%s: pede para conferir, até a troca de tela", async (_caso, tipo, descartado) => {
+    const tela = await abrir(tipo, descartado);
+    expect(tela.texto()).toContain(CONFIRA);
+    await tela.ir("/preferencias");
+    expect(tela.texto()).not.toContain(CONFIRA);
+    await tela.ir("/perfil");
+    expect(tela.texto()).not.toContain(CONFIRA);
+    await tela.fechar();
+  });
+
+  it.each([["navegação comum", "navigate", true, "/perfil"], ["recarga", "reload", true, "/perfil"], ["sem sessão", "back_forward", false, "/perfil"], ["a própria página da conta", "back_forward", true, "/conta-mudou"]] as const)("nada em %s", async (_caso, tipo, temConta, caminho) => {
+    const tela = await abrir(tipo, false, temConta, caminho);
+    expect(tela.texto()).not.toContain(CONFIRA);
+    await tela.fechar();
+  });
 });
 
 // Um envio montado por fora de um formulário não passa pelo evento `formdata`: quem criar um novo cai aqui.

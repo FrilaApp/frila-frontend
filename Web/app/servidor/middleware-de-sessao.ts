@@ -1,5 +1,6 @@
 import type { MiddlewareFunction } from "react-router";
 
+import { TELA_DA_CONTA } from "../conta-da-tela";
 import { contextoDaSessao, contextoDoAuth, contextoDoEnvio } from "../contexto";
 import { destinoDocumentoPendente } from "./pendencia-documento";
 import { marcarFormularios, recusaDaOutraConta } from "./conta-da-tela";
@@ -14,11 +15,15 @@ const PERMITIDOS_COM_SENHA_PENDENTE = new Set([
   `${BASE}/definir-senha.data`,
   `${BASE}/sair`,
   `${BASE}/sair.data`,
+  `${BASE}${TELA_DA_CONTA}`,
+  `${BASE}${TELA_DA_CONTA}.data`,
   `${BASE}/saude`,
   `${BASE}/sem-conexao`,
   `${BASE}/avisos/texto-neutro`,
   `${BASE}/avisos/registro`,
 ]);
+
+const SO_LEITURA = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /**
  * Roda uma vez por pedido, na raiz: decide a sessão pelo Auth (conferindo ou renovando, uma chamada só), deixa no contexto para loaders e
@@ -35,8 +40,9 @@ export const middlewareDeSessao: MiddlewareFunction<Response> = async ({ request
   context.set(contextoDoAuth, respostaDoAuth);
   context.set(contextoDoEnvio, request.method === "POST");
 
-  // Antes de tudo o que age pela sessão, inclusive com senha ou documento pendente: a tela é desta conta?
-  if (sessao && request.method === "POST") {
+  // Antes de tudo o que age pela sessão, inclusive com senha ou documento pendente: a tela é desta conta? Vale para o que
+  // não é leitura: o roteador roda a ação em `PUT`, `PATCH` e `DELETE` também.
+  if (sessao && !SO_LEITURA.has(request.method)) {
     const recusa = await recusaDaOutraConta(request, sessao.conta, cookies);
     if (recusa) return recusa;
   }
