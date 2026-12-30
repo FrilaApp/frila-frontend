@@ -55,6 +55,7 @@ private enum TextosDoDetalheDaVaga {
 public struct TelaDetalheVaga<Acao: View>: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
     @Environment(BloqueiosDaSessao.self) private var bloqueiosDaSessao: BloqueiosDaSessao?
     @State private var bloqueiosLocais = BloqueiosDaSessao()
     private var bloqueios: BloqueiosDaSessao { bloqueiosDaSessao ?? bloqueiosLocais }
@@ -99,7 +100,20 @@ public struct TelaDetalheVaga<Acao: View>: View {
         #endif
     }
 
+    private static var idDosAvisos: String { "avisos-do-detalhe" }
+
     private var corpo: some View {
+        ScrollViewReader { rolagem in
+            rolagemDoDetalhe
+                // Na letra grande o aviso vem no fim da rolagem: leva a tela até o começo dele.
+                .onChange(of: avisosDaAcao.avisos) { _, avisos in
+                    guard tamanhoDoTexto.isAccessibilitySize, !avisos.isEmpty else { return }
+                    rolagem.scrollTo(Self.idDosAvisos, anchor: .top)
+                }
+        }
+    }
+
+    private var rolagemDoDetalhe: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
                 switch viewModel.estado {
@@ -117,6 +131,17 @@ public struct TelaDetalheVaga<Acao: View>: View {
                     estadoSemConexaoView
                 case .falha:
                     estadoErroView
+                }
+                // Em texto de acessibilidade o aviso no pé preso ficava mais alto que a tela, com o começo atrás da barra e o
+                // botão para fora: ele vai para o fim da rolagem, logo acima do botão.
+                if tamanhoDoTexto.isAccessibilitySize, !avisosDaAcao.avisos.isEmpty {
+                    VStack(alignment: .leading, spacing: FrilaEspaco.item) {
+                        ForEach(avisosDaAcao.avisos) { aviso in
+                            MensagemJuntoAoBotao(verbatim: aviso.texto)
+                                .accessibilityIdentifier(aviso.id)
+                        }
+                    }
+                    .id(Self.idDosAvisos)
                 }
             }
             .padding(.horizontal, FrilaEspaco.grupo)
@@ -525,14 +550,18 @@ private struct RodapeDoDetalhe<Rodape: View>: ViewModifier {
     let ativo: Bool
     let avisos: AvisosDoDetalhe
     @ViewBuilder let rodape: () -> Rodape
+    @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
 
     func body(content: Content) -> some View {
         if ativo {
             content.safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(alignment: .leading, spacing: FrilaEspaco.item) {
-                    ForEach(avisos.avisos) { aviso in
-                        MensagemJuntoAoBotao(verbatim: aviso.texto)
-                            .accessibilityIdentifier(aviso.id)
+                    // Em texto de acessibilidade os avisos vêm no fim da rolagem (ver `TelaDetalheVaga`).
+                    if !tamanhoDoTexto.isAccessibilitySize {
+                        ForEach(avisos.avisos) { aviso in
+                            MensagemJuntoAoBotao(verbatim: aviso.texto)
+                                .accessibilityIdentifier(aviso.id)
+                        }
                     }
                     rodape()
                 }

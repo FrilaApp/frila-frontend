@@ -215,10 +215,22 @@ final class CheckinPorCodigoUITests: XCTestCase {
         let confirmar = app.buttons["confirmar-codigo-checkin"]
         XCTAssertTrue(confirmar.waitForExistence(timeout: Espera.aparecer))
         let janela = app.windows.firstMatch
-        let meio = janela.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.40))
-        let alto = janela.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.18))
-        for _ in 0..<6 where !confirmar.isHittable { meio.press(forDuration: 0.05, thenDragTo: alto) }
-        XCTAssertTrue(confirmar.isHittable, "o botão se alcança com o teclado aberto")
+        let barra = app.navigationBars["Código da casa"]
+        let teclado = app.keyboards.firstMatch
+        // O XCUITest diz "tocável" para o que ainda está sob o teclado: a prova é o quadro inteiro acima da barra do "Ok",
+        // que fica uns 64 pt acima do teclado.
+        var visivelAte: CGFloat { teclado.frame.minY - 64 }
+        var aVista: Bool { confirmar.frame.maxY <= visivelAte + 0.5 && confirmar.frame.minY >= barra.frame.maxY - 1 }
+        for _ in 0..<16 where !aVista {
+            let falta = confirmar.frame.maxY > visivelAte ? visivelAte - confirmar.frame.maxY : barra.frame.maxY - confirmar.frame.minY
+            let passo = max(-120, min(120, falta + (falta < 0 ? -10 : 10)))
+            let inicio = app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: janela.frame.midX, dy: barra.frame.maxY + (passo > 0 ? 30 : 160)))
+            inicio.press(forDuration: 0.05, thenDragTo: inicio.withOffset(CGVector(dx: 0, dy: passo)),
+                         withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        XCTAssertTrue(aVista, "o botão se alcança com o teclado aberto (\(confirmar.frame), teclado \(teclado.frame))")
+        let alturaDoTeclado = janela.frame.maxY - teclado.frame.minY
         confirmar.tap()
 
         let erro = app.descendants(matching: .any)["codigo-invalido"]
@@ -226,8 +238,9 @@ final class CheckinPorCodigoUITests: XCTestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(1.0))
         let quadro = erro.frame
         XCTAssertTrue(erro.isHittable, "o erro fica à vista: \(quadro)")
-        XCTAssertGreaterThanOrEqual(quadro.minY, app.navigationBars.firstMatch.frame.maxY - 1, "o erro não fica sob a barra: \(quadro)")
-        XCTAssertLessThanOrEqual(quadro.maxY, janela.frame.maxY * 0.6, "o erro fica no alto, longe do teclado: \(quadro)")
+        XCTAssertGreaterThanOrEqual(quadro.minY, barra.frame.maxY - 1, "o erro não fica sob a barra: \(quadro)")
+        XCTAssertLessThanOrEqual(quadro.maxY, janela.frame.maxY - alturaDoTeclado, "o erro fica acima de onde o teclado estava: \(quadro)")
+        XCTAssertLessThanOrEqual(quadro.minY, barra.frame.maxY + 16, "o erro fica no alto, logo abaixo da barra: \(quadro)")
     }
 
     func testSemAChaveOProfissionalNaoVeALeituraDoCodigo() {

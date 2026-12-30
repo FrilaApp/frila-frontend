@@ -303,11 +303,12 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         conferir("teclado-fechado")
     }
 
-    func testPassarDoRecadoParaOResponsavelMostraACaixaInteira() {
+    // Estes dois passam com ou sem a rolagem do app: o que descobre o campo é a barra do "Ok" sair e o rodapé descer.
+    func testSairDoRecadoBaixaORodapeEDescobreOResponsavel() {
         passarParaOResponsavelComOTecladoAberto(de: "chamada-recado")
     }
 
-    func testPassarDoValorParaOResponsavelMostraACaixaInteira() {
+    func testSairDoValorBaixaORodapeEDescobreOResponsavel() {
         passarParaOResponsavelComOTecladoAberto(de: "total-chamada-centavos")
     }
 
@@ -360,7 +361,8 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         passarParaOResponsavelEmAX5(de: "chamada-recado")
     }
 
-    func testPassarDoValorParaOResponsavelEmAX5MostraACaixaInteira() {
+    // Do valor o próprio sistema rola: o teste guarda isso.
+    func testEmAX5SairDoValorDeixaOResponsavelInteiro() {
         passarParaOResponsavelEmAX5(de: "total-chamada-centavos")
     }
 
@@ -389,10 +391,13 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         let ok = app.buttons.matching(NSPredicate(format: "label ==[c] 'ok'")).firstMatch
         // A barra do "Ok" do SwiftUI (a do recado) não entra na árvore do XCTest: ela começa uns 92 pt acima do teclado.
         let coberto = ok.waitForExistence(timeout: 3) ? ok.frame.minY : teclado.frame.minY - 92
-        var comPeCoberto: Bool { campo.frame.minY > coberto - 66 && campo.frame.minY < coberto - 14 }
+        // A mesma régua do fim: a faixa de sugestões fica 44 pt acima do que o XCUITest chama de teclado.
+        var visivelAte: CGFloat { teclado.frame.minY - 44 }
+        // O pé passa da régua e o alto continua tocável, acima da barra do "Ok".
+        var comPeCoberto: Bool { campo.frame.maxY > visivelAte && campo.frame.minY < coberto - 8 }
         for _ in 0..<40 where !comPeCoberto {
-            let falta = (coberto - 40) - campo.frame.minY
-            let passo = falta < 0 ? max(-120, min(-30, falta)) : min(120, max(30, falta))
+            let falta = (visivelAte - campo.frame.height + coberto - 8) / 2 - campo.frame.minY
+            let passo = max(-120, min(120, falta + (falta < 0 ? -10 : 10)))
             let inicio = app.coordinate(withNormalizedOffset: .zero)
                 .withOffset(CGVector(dx: app.windows.firstMatch.frame.midX, dy: barra.frame.maxY + (passo > 0 ? 30 : 160)))
             inicio.press(forDuration: 0.05, thenDragTo: inicio.withOffset(CGVector(dx: 0, dy: passo)),
@@ -400,17 +405,17 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         }
         XCTAssertTrue(teclado.exists, "o teclado continua aberto")
-        XCTAssertTrue(comPeCoberto, "a preparação deixa o pé do campo coberto (\(campo.frame), coberto a partir de \(coberto))")
+        XCTAssertGreaterThan(campo.frame.maxY, visivelAte, "antes do toque o campo está coberto (\(campo.frame))")
+        XCTAssertLessThan(campo.frame.minY, coberto - 8, "e o alto continua tocável (\(campo.frame), coberto a partir de \(coberto))")
         anexar(app, "responsavel-ax5-antes-da-passagem-de-\(origem)")
 
         app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: campo.frame.midX, dy: campo.frame.minY + 8)).tap()
+            .withOffset(CGVector(dx: campo.frame.midX, dy: campo.frame.minY + 4)).tap()
         XCTAssertTrue(esperarFocoDoTeclado(campo, timeout: 5), "o toque na parte à vista dá o foco (\(campo.frame))")
         RunLoop.current.run(until: Date().addingTimeInterval(1.5))
         anexar(app, "responsavel-ax5-depois-da-passagem-de-\(origem)")
         XCTAssertGreaterThanOrEqual(campo.frame.height, 47.5)
-        // A faixa de sugestões fica 44 pt acima do que o XCUITest chama de teclado.
-        XCTAssertLessThanOrEqual(campo.frame.maxY, teclado.frame.minY - 44, "o campo passa por baixo do teclado (\(campo.frame))")
+        XCTAssertLessThanOrEqual(campo.frame.maxY, visivelAte, "o campo passa por baixo do teclado (\(campo.frame))")
         XCTAssertGreaterThanOrEqual(campo.frame.minY, barra.frame.maxY - 1, "o campo passa por baixo da barra (\(campo.frame))")
         print("MEDIDA passagem ax5 de \(origem): coberto=\(coberto) campo=\(campo.frame.minY)..\(campo.frame.maxY) teclado=\(teclado.frame.minY) barra=\(barra.frame.maxY)")
     }
@@ -429,8 +434,8 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
 
         let valor = app.textFields["total-chamada-centavos"]
         XCTAssertTrue(valor.waitForExistence(timeout: 10))
-        rolarAte(valor, em: app)
-        valor.tap()
+        // Com a letra no máximo a rolagem rápida passa do campo e o deixa fora da tela: o toque usa o arrasto curto.
+        tocarNoVisivel(valor, em: app)
         XCTAssertTrue(esperarFocoDoTeclado(valor, timeout: 5))
         valor.typeText("30")
         let aviso = app.staticTexts["aviso-valor-chamada"]
