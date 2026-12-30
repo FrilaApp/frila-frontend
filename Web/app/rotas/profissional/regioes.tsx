@@ -33,7 +33,10 @@ const salvasDe = (perfil: PerfilDetalhado): Marcado => ({ todoDF: perfil.atende_
 
 /** As regiões salvas que a lista de hoje não tem: gravar qualquer marcação as tira. */
 const foraDoCatalogo = (perfil: PerfilDetalhado, catalogo: readonly { id: number }[]) =>
-  perfil.atende_todo_df ? [] : perfil.regioes.filter(({ id }) => !catalogo.some((regiao) => regiao.id === id)).map(({ nome }) => nome);
+  perfil.atende_todo_df ? [] : perfil.regioes.filter(({ id }) => !catalogo.some((regiao) => regiao.id === id)).sort((a, b) => a.id - b.id);
+
+/** O que o formulário leu: a marca do salvo e, à parte, quais regiões ele mostrou como fora da lista. */
+const lidoDe = (marca: string, fora: readonly { id: number }[]) => `${marca}:${fora.map(({ id }) => id).join(",")}`;
 
 export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
@@ -43,20 +46,21 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   if (leitura.estado !== "ok") return { ...falhou, estado: leitura.estado, ...semRepetir(sessao) };
   if (!catalogo) return { ...falhou, estado: "sem_catalogo" as const, ...semRepetir(sessao) };
   const salvas = salvasDe(leitura.perfil);
+  const fora = foraDoCatalogo(leitura.perfil, catalogo);
   const busca = new URL(request.url).searchParams;
   return {
     estado: "ok" as const,
     salvo: busca.has("salvo"),
     ficar: busca.has("ficar"),
-    indisponiveis: foraDoCatalogo(leitura.perfil, catalogo),
+    indisponiveis: fora.map(({ nome }) => nome),
     catalogo: catalogo.map(({ id, nome }) => ({ id, nome })),
     salvas,
     // A marca do que este formulário leu: é contra ela que se vê se mudou em outro aparelho.
-    lido: await marcaDe(salvas),
+    lido: lidoDe(await marcaDe(salvas), fora),
   };
 }
 
-type Falha = "mudou" | "confirmar_vazio" | "confirmar_indisponiveis" | "foraDaLista" | "incompleto" | "indisponivel" | "recurso_desligado";
+type Falha = "mudou" | "confirmar_vazio" | "confirmar_indisponiveis" | "listaMudou" | "foraDaLista" | "incompleto" | "indisponivel" | "recurso_desligado";
 
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
@@ -66,20 +70,33 @@ export async function action({ context, request }: Route.ActionArgs) {
   const texto = formulario.getAll("regioes").map(String);
   const lido = String(formulario.get("lido") ?? "");
   // O que foi marcado volta para a tela em toda falha.
-  const fica = (falha: Falha, mais: { lido?: string; atual?: string; indisponiveis?: string[] } = {}) => envio.comDuvida({ falha, lido, marcado: { todoDF, ids: texto.map(Number) }, ...mais });
+  const fica = (falha: Falha, mais: { lido?: string; atual?: string; indisponiveis?: string[]; marcado?: Marcado; catalogo?: { id: number; nome: string }[] } = {}) => envio.comDuvida({ falha, lido, marcado: { todoDF, ids: texto.map(Number) }, ...mais });
   if (formulario.getAll("lido").length !== 1) return fica("incompleto");
 
   const [leitura, catalogo] = await Promise.all([lerMeuPerfil(envio.api), lerRegioes(envio.api)]);
   if (leitura.estado !== "ok" || !catalogo) return fica("indisponivel");
   const atendidas = lerRegioesAtendidas({ atende_todo_df: todoDF, regioes: texto } as Parameters<typeof lerRegioesAtendidas>[0], catalogo.map(({ id }) => id));
   if (!atendidas) return fica("foraDaLista");
-  const marca = await marcaDe(salvasDe(leitura.perfil));
-  if (marca !== lido) {
+  const salvas = salvasDe(leitura.perfil);
+  const marca = await marcaDe(salvas);
+  const fora = foraDoCatalogo(leitura.perfil, catalogo);
+  const [marcaLida, vistas = ""] = lido.split(":");
+  const lidoAgora = lidoDe(marca, fora);
+  // Região que a tela deu por fora da lista e voltou: o formulário não tinha caixa para ela. Volta marcada, na lista nova.
+  const voltaram = vistas.split(",").map(Number).filter((id) => salvas.ids.includes(id) && catalogo.some((regiao) => regiao.id === id) && !texto.includes(String(id)));
+  const relido = {
+    lido: lidoAgora,
+    indisponiveis: fora.map(({ nome }) => nome),
+    ...(voltaram.length > 0 ? { marcado: { todoDF, ids: [...texto.map(Number), ...voltaram] }, catalogo: catalogo.map(({ id, nome }) => ({ id, nome })) } : {}),
+  };
+  if (marca !== marcaLida) {
     const { atende_todo_df, regioes } = leitura.perfil;
-    return fica("mudou", { lido: marca, atual: atende_todo_df ? tr.todoDF : regioes.map(({ nome }) => nome).join(", ") });
+    return fica("mudou", { ...relido, atual: atende_todo_df ? tr.todoDF : regioes.map(({ nome }) => nome).join(", ") });
   }
-  const indisponiveis = foraDoCatalogo(leitura.perfil, catalogo);
-  if (indisponiveis.length > 0 && formulario.get("tirar_indisponiveis") !== "sim") return fica("confirmar_indisponiveis", { indisponiveis });
+  // O sim vale para as regiões que a tela mostrou: se hoje são outras, ou nenhuma, a escolha é de novo.
+  const mudouALista = lidoAgora !== lido;
+  if (fora.length > 0 && (mudouALista || formulario.get("tirar_indisponiveis") !== "sim")) return fica("confirmar_indisponiveis", relido);
+  if (mudouALista) return fica("listaMudou", relido);
   // Lista vazia nunca sai por acidente.
   if (!atendidas.atende_todo_df && atendidas.regioes.length === 0 && formulario.get("sem_regiao") !== "sim") return fica("confirmar_vazio");
   // A versão lida vai aqui, junto da lista, quando a gravação a aceitar.
@@ -99,7 +116,7 @@ const AVISO_DO_ESTADO = {
   indisponivel: falhaAoLer.perfil,
   sem_catalogo: tr.semCatalogo,
 } as const;
-const FRASE = { mudou: t.mudou, confirmar_vazio: tr.confirmarVazio, confirmar_indisponiveis: tr.faltaConfirmar, foraDaLista: tr.foraDaLista, incompleto: t.incompleto, indisponivel: t.indisponivel, recurso_desligado: t.recurso_desligado } as const;
+const FRASE = { mudou: t.mudou, confirmar_vazio: tr.confirmarVazio, confirmar_indisponiveis: tr.faltaConfirmar, listaMudou: tr.listaMudou, foraDaLista: tr.foraDaLista, incompleto: t.incompleto, indisponivel: t.indisponivel, recurso_desligado: t.recurso_desligado } as const;
 
 type Lido = Route.ComponentProps["loaderData"];
 
@@ -109,7 +126,13 @@ function Formulario({ loaderData, actionData }: { loaderData: Lido; actionData: 
   const [montado] = useState(loaderData);
   const marcado = actionData?.marcado ?? montado.salvas;
   const certa = semDuvida(actionData);
-  const indisponiveis = actionData?.indisponiveis ?? montado.indisponiveis;
+  const lido = actionData?.lido ?? montado.lido;
+  // A lista e as regiões fora dela: as de quando o formulário foi montado, ou as da última resposta que as releu.
+  const [mostrado, setMostrado] = useState({ catalogo: montado.catalogo, indisponiveis: montado.indisponiveis, vez: 0, resposta: undefined as typeof actionData });
+  if (actionData?.indisponiveis && actionData !== mostrado.resposta) {
+    setMostrado({ catalogo: actionData.catalogo ?? mostrado.catalogo, indisponiveis: actionData.indisponiveis, vez: mostrado.vez + (actionData.catalogo ? 1 : 0), resposta: actionData });
+  }
+  const { catalogo, indisponiveis } = mostrado;
   const conflito = certa?.falha === "mudou";
   return (
     <Form method="post" action="/perfil/regioes" className="flex flex-col gap-4">
@@ -120,17 +143,18 @@ function Formulario({ loaderData, actionData }: { loaderData: Lido; actionData: 
           <dt className="font-semibold">{t.salvoAgora}</dt>
           <dd className="mb-2">{certa.atual || tr.nenhuma}</dd>
           <dt className="font-semibold">{tr.marcacao}</dt>
-          <dd>{(marcado.todoDF ? tr.todoDF : montado.catalogo.filter(({ id }) => marcado.ids.includes(id)).map(({ nome }) => nome).join(", ")) || tr.nenhuma}</dd>
+          <dd>{(marcado.todoDF ? tr.todoDF : catalogo.filter(({ id }) => marcado.ids.includes(id)).map(({ nome }) => nome).join(", ")) || tr.nenhuma}</dd>
         </dl>
       ) : null}
-      <input type="hidden" name="lido" value={actionData?.lido ?? montado.lido} />
+      <input type="hidden" name="lido" value={lido} />
       <label className={`${classeDaCaixa} font-semibold`}>
         <input type="checkbox" name="atende_todo_df" value="sim" defaultChecked={marcado.todoDF} className="size-5 shrink-0" />
         {tr.todoDF}
       </label>
-      <fieldset className="flex flex-col">
+      {/* Lista nova: as caixas são montadas de novo, com o que a resposta marcou. */}
+      <fieldset key={mostrado.vez} className="flex flex-col">
         <legend className="font-semibold">{tr.lista}</legend>
-        {montado.catalogo.map(({ id, nome }) => (
+        {catalogo.map(({ id, nome }) => (
           <label key={id} className={classeDaCaixa}>
             <input type="checkbox" name="regioes" value={id} defaultChecked={marcado.ids.includes(id)} className="size-5 shrink-0" />
             {nome}
@@ -149,7 +173,8 @@ function Formulario({ loaderData, actionData }: { loaderData: Lido; actionData: 
             {indisponiveis.join(", ")}: {tr.indisponivel}.
           </p>
           <label className={`${classeDaCaixa} font-semibold`}>
-            <input type="checkbox" name="tirar_indisponiveis" value="sim" className="size-5 shrink-0" />
+            {/* Outras regiões fora da lista: a caixa é outra, e vem desmarcada. */}
+            <input key={lido.split(":")[1]} type="checkbox" name="tirar_indisponiveis" value="sim" className="size-5 shrink-0" />
             {tr.confirmarIndisponiveis}
           </label>
         </div>
