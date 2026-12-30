@@ -26,6 +26,13 @@ public struct SecaoDePresenca: View {
     }
 
     public var body: some View {
+        // Sem nada para mostrar nem botão (o turno passou sem registro), o título some junto.
+        if RegrasDeTelaDaPresenca.temOQueMostrar(viewModel, turno: turno) || confirmandoCheckout || mostrarEntradaDoCodigo {
+            secao
+        }
+    }
+
+    private var secao: some View {
         BlocoComRotuloDeGrupo(Textos.titulo) {
             VStack(alignment: .leading, spacing: FrilaEspaco.bloco) {
                 situacoes
@@ -56,14 +63,6 @@ public struct SecaoDePresenca: View {
         // Check-in manual à espera da casa: a tela relê o turno em intervalos curtos até a casa confirmar. A tarefa
         // recomeça quando a espera começa ou acaba e para com a tela.
         .task(id: viewModel.aguardandoConfirmacao) { await turno?.acompanharConfirmacaoDaCasa() }
-        // Aberta antes do início, a tela mostra o check-out sozinha quando o turno começa.
-        .task { await viewModel.esperarOInicio() }
-        // Com o check-out guardado, o texto troca sozinho quando o limite de envio passa.
-        .task(id: viewModel.limiteDoCheckoutGuardado) { await viewModel.acompanharOPrazoDoCheckout() }
-        // Relógio acertado com a tela aberta: o prazo é recalculado na hora.
-        .onReceive(NotificationCenter.default.publisher(for: .NSSystemClockDidChange).receive(on: RunLoop.main)) { _ in
-            viewModel.conferirPrazoDoCheckout()
-        }
         .sheet(isPresented: $mostrarEntradaDoCodigo) { EntradaDoCodigo(presenca: viewModel) }
         // Encerrar o turno não tem volta: a mesma pergunta e os mesmos botões do Android.
         .alert(Textos.confirmarCheckoutTitulo, isPresented: $confirmandoCheckout) {
@@ -75,15 +74,16 @@ public struct SecaoDePresenca: View {
         // Voltando dos Ajustes, a permissão pode ter mudado; voltando do segundo plano, a casa pode ter confirmado.
         .onChange(of: fase) { _, nova in
             guard nova == .active else { return }
-            viewModel.conferirInicio()
-            viewModel.conferirPrazoDoCheckout()
             Task { await viewModel.atualizarPermissaoDaLocalizacao() }
             if viewModel.aguardandoConfirmacao { Task { await turno?.atualizar() } }
         }
         .onChange(of: turno?.aCaminhoEm) { _, _ in anunciar(situacaoACaminho?.texto) }
         .onChange(of: viewModel.checkin) { _, _ in anunciar(situacaoDoCheckin?.texto) }
         .onChange(of: viewModel.checkout) { _, _ in anunciar(situacaoDoCheckout?.texto) }
-        .onChange(of: viewModel.prazoDoCheckoutGuardadoEncerrado) { _, encerrado in
+        .onChange(of: viewModel.prazoGuardadoEncerrado(.checkin)) { _, encerrado in
+            if encerrado { anunciar(situacaoDoCheckin?.texto) }
+        }
+        .onChange(of: viewModel.prazoGuardadoEncerrado(.checkout)) { _, encerrado in
             if encerrado { anunciar(situacaoDoCheckout?.texto) }
         }
     }
@@ -302,7 +302,7 @@ public struct SecaoDePresenca: View {
         case .naoFeito:
             return nil
         case let .naFila(feito):
-            return LinhaDeSituacao(texto: Textos.checkinNaFila(formatador.hora(feito.instante), manual: feito.manual), icone: "wifi.slash")
+            return linhaGuardada(.checkin, feito)
         case let .registrado(feito):
             let hora = formatador.hora(feito.instante)
             if viewModel.verificacao == .verificado {
@@ -323,14 +323,20 @@ public struct SecaoDePresenca: View {
         case .naoFeito:
             nil
         case let .naFila(feito):
-            LinhaDeSituacao(
-                texto: Textos.checkoutGuardado(toque: feito.instante, limite: viewModel.limiteDoCheckoutGuardado,
-                                               encerrado: viewModel.prazoDoCheckoutGuardadoEncerrado),
-                icone: viewModel.prazoDoCheckoutGuardadoEncerrado ? "exclamationmark.triangle" : "wifi.slash"
-            )
+            linhaGuardada(.checkout, feito)
         case let .registrado(feito):
             LinhaDeSituacao(texto: Textos.checkoutRegistrado(formatador.hora(feito.instante), metros: feito.distanciaMetros), icone: "checkmark.circle.fill")
         }
+    }
+
+    private func linhaGuardada(_ registro: PresencaDoTurnoViewModel.Registro,
+                               _ feito: PresencaDoTurnoViewModel.RegistroFeito) -> LinhaDeSituacao {
+        let encerrado = viewModel.prazoGuardadoEncerrado(registro)
+        return LinhaDeSituacao(
+            texto: Textos.guardado(registro, toque: feito.instante, limite: viewModel.limiteGuardado(registro),
+                                   encerrado: encerrado, manual: feito.manual),
+            icone: encerrado ? "exclamationmark.triangle" : "wifi.slash"
+        )
     }
 
     private func texto(_ motivo: PresencaDoTurnoViewModel.MotivoSemGPS) -> String {
@@ -372,8 +378,38 @@ private struct BotaoDePresenca: View {
     }
 }
 
+/// O relógio da presença, relido enquanto a tela do turno está aberta. Fica na tela, fora da seção: a seção some quando
+/// não tem o que mostrar, e o que está nela para junto.
+struct RelogioDaPresenca: ViewModifier {
+    let presenca: PresencaDoTurnoViewModel?
+    @Environment(\.scenePhase) private var fase
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: presenca != nil) { await presenca?.acompanharORelogio() }
+            // Relógio acertado ou volta do segundo plano: relê na hora.
+            .onReceive(NotificationCenter.default.publisher(for: .NSSystemClockDidChange).receive(on: RunLoop.main)) { _ in
+                presenca?.conferirPrazos()
+            }
+            .onChange(of: fase) { _, nova in
+                if nova == .active { presenca?.conferirPrazos() }
+            }
+    }
+}
+
 /// Condições de tela da presença que valem testar sem desenhar a view.
 enum RegrasDeTelaDaPresenca {
+    /// Há o que mostrar na seção: um registro, um aviso, uma mensagem ou um botão.
+    @MainActor
+    static func temOQueMostrar(_ presenca: PresencaDoTurnoViewModel, turno: MeuTurnoViewModel?) -> Bool {
+        let registro = presenca.checkin != .naoFeito || presenca.checkout != .naoFeito || turno?.aCaminhoEm != nil
+        let aviso = presenca.verificacao == .naoVerificado || presenca.checkinAntecipadoDemais
+            || presenca.mensagemDeErro != nil || turno?.mensagemErroACaminho != nil
+        let acao = presenca.etapa != .parada || presenca.podeFazerCheckin || presenca.podeFazerCheckout
+            || presenca.podeLerOCodigo || turno?.podeExibirBotaoACaminho == true
+        return registro || aviso || acao
+    }
+
     /// O "Tentar de novo" do aviso "a caminho": com o erro na tela e o ViewModel dizendo que dá para tentar, em qualquer
     /// etapa da presença (na main ele ficava fora do `switch` das etapas). `estado` fica na assinatura para o teste provar isso.
     static func mostraTentarDeNovoDoACaminho(estado: PresencaDoTurnoViewModel.Etapa, erro: String?, podeTentar: Bool) -> Bool {

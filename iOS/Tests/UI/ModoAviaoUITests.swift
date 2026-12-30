@@ -98,6 +98,6 @@ final class ModoAviaoUITests: XCTestCase {
         manual.tap()
         let checkin = semRede.descendants(matching: .any)["checkin-situacao"]
         XCTAssertTrue(checkin.waitForExistence(timeout: 10))
-        XCTAssertTrue(checkin.label.contains("será enviado quando a internet voltar"), checkin.label)
+        XCTAssertTrue(checkin.label.contains("precisa chegar ao Frila até as "), checkin.label)
     }
 }

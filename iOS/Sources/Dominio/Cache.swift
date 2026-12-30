@@ -66,6 +66,12 @@ public struct AcaoPendente: Codable, Equatable, Identifiable, Sendable {
     public let alvoID: UUID?
     /// O motivo do cancelamento, já no texto que vai ao servidor (pelo menos 3 caracteres).
     public let motivo: String?
+    /// Check-in e check-out: quando abre a janela em que o servidor aceita o toque. É o que permite ler uma recusa sem
+    /// detalhe. `nil` nas ações guardadas antes.
+    public let janelaAbreEm: Date?
+    /// No check-out guardado antes de a chegada entrar: o `id` do check-in na fila de que ele depende. `nil` quando não há
+    /// um só, ou nas ações guardadas antes.
+    public let entradaID: UUID?
 
     public init(
         id: UUID = UUID(),
@@ -79,7 +85,9 @@ public struct AcaoPendente: Codable, Equatable, Identifiable, Sendable {
         publicacao: PublicacaoVaga? = nil,
         republicacao: RepublicacaoVaga? = nil,
         alvoID: UUID? = nil,
-        motivo: String? = nil
+        motivo: String? = nil,
+        janelaAbreEm: Date? = nil,
+        entradaID: UUID? = nil
     ) {
         self.id = id
         self.tipo = tipo
@@ -93,13 +101,15 @@ public struct AcaoPendente: Codable, Equatable, Identifiable, Sendable {
         self.republicacao = republicacao
         self.alvoID = alvoID
         self.motivo = motivo
+        self.janelaAbreEm = janelaAbreEm
+        self.entradaID = entradaID
     }
 
     public func com(contaID: UUID) -> AcaoPendente {
         AcaoPendente(id: id, tipo: tipo, turnoID: turnoID, contaID: contaID,
                      instanteDoToque: instanteDoToque, chave: chave, distanciaMetros: distanciaMetros,
                      resposta: resposta, publicacao: publicacao, republicacao: republicacao,
-                     alvoID: alvoID, motivo: motivo)
+                     alvoID: alvoID, motivo: motivo, janelaAbreEm: janelaAbreEm, entradaID: entradaID)
     }
 }
 
@@ -170,16 +180,29 @@ public protocol MonitorDeConexao: Sendable {
     func estados() -> AsyncStream<Bool>
 }
 
-/// Por que o servidor recusou um registro de presença por fora da janela, lido da resposta na hora em que ela chega.
+/// Por que o servidor recusou um registro de presença por fora da janela, lido da resposta na hora em que ela chega. Só
+/// há motivo quando a resposta permite afirmá-lo; o resto fica sem motivo e mostra o aviso genérico.
 public enum MotivoDaRecusa: String, Codable, Equatable, Sendable {
-    /// `fora_da_janela` sem detalhe: passou o limite.
+    /// Passou o limite.
     case prazo
-    /// `fora_da_janela` com `antes_do_inicio` (contrato 0.2.130).
+    /// `fora_da_janela` com `antes_do_inicio` no check-out (contrato 0.2.130).
     case antesDoInicio
+    /// O check-out recusado porque falta o check-in (`checkin_pendente`), com o check-in guardado recusado pelo prazo.
+    case chegadaForaDoPrazo
 
-    public init?(tipo: TipoAcaoPendente, erro: ErroDaApi) {
-        guard tipo == .checkin || tipo == .checkout, erro.codigo == .foraDaJanela else { return nil }
-        self = erro.detalhes == "antes_do_inicio" ? .antesDoInicio : .prazo
+    public init?(acao: AcaoPendente, erro: ErroDaApi) {
+        guard acao.tipo == .checkin || acao.tipo == .checkout, erro.codigo == .foraDaJanela else { return nil }
+        switch erro.detalhes {
+        case "antes_do_inicio" where acao.tipo == .checkout:
+            self = .antesDoInicio
+        case nil:
+            // Sem detalhe, a mesma recusa serve a um toque feito antes de a janela abrir. Com o toque já dentro dela (ou
+            // depois), o que resta é ter passado do limite.
+            guard let abertura = acao.janelaAbreEm, acao.instanteDoToque >= abertura else { return nil }
+            self = .prazo
+        default:
+            return nil
+        }
     }
 }
 

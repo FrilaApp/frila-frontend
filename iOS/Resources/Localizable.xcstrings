@@ -10871,6 +10871,26 @@
         }
       }
     },
+    "O check-in guardado neste aparelho não foi registrado porque o prazo para enviar terminou. Se precisar, fale com o Frila em Ajuda no turno.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O check-in guardado neste aparelho não foi registrado porque o prazo para enviar terminou. Se precisar, fale com o Frila em Ajuda no turno."
+          }
+        }
+      }
+    },
+    "O check-out guardado neste aparelho não foi registrado porque o check-in não chegou a tempo. Se precisar, fale com o Frila em Ajuda no turno.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O check-out guardado neste aparelho não foi registrado porque o check-in não chegou a tempo. Se precisar, fale com o Frila em Ajuda no turno."
+          }
+        }
+      }
+    },
     "O check-out guardado neste aparelho não foi registrado porque o prazo para enviar terminou. Se precisar, fale com o Frila em Ajuda no turno.": {
       "localizations": {
         "pt-BR": {
@@ -10888,6 +10908,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "O prazo para a exclusão completa das cópias de backup é de até 15 dias."
+          }
+        }
+      }
+    },
+    "O prazo para enviar o check-in das %@ terminou às %@. Se ele não chegou ao Frila até lá, não será registrado. Se precisar, fale com o Frila em Ajuda no turno.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O prazo para enviar o check-in das %1$@ terminou às %2$@. Se ele não chegou ao Frila até lá, não será registrado. Se precisar, fale com o Frila em Ajuda no turno."
+          }
+        }
+      }
+    },
+    "O prazo para enviar o check-in das %@ terminou às %@ de %@. Se ele não chegou ao Frila até lá, não será registrado. Se precisar, fale com o Frila em Ajuda no turno.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O prazo para enviar o check-in das %1$@ terminou às %2$@ de %3$@. Se ele não chegou ao Frila até lá, não será registrado. Se precisar, fale com o Frila em Ajuda no turno."
           }
         }
       }
@@ -13716,6 +13756,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sem conexão. O check-in manual das %@ está guardado neste aparelho e será enviado quando a internet voltar, com esse horário. Depois ele aguarda a confirmação do contratante."
+          }
+        }
+      }
+    },
+    "Sem conexão. O check-in das %@ está guardado neste aparelho e precisa chegar ao Frila até as %@. Abra o app com internet antes disso.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sem conexão. O check-in das %1$@ está guardado neste aparelho e precisa chegar ao Frila até as %2$@. Abra o app com internet antes disso."
+          }
+        }
+      }
+    },
+    "Sem conexão. O check-in das %@ está guardado neste aparelho e precisa chegar ao Frila até as %@ de %@. Abra o app com internet antes disso.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sem conexão. O check-in das %1$@ está guardado neste aparelho e precisa chegar ao Frila até as %2$@ de %3$@. Abra o app com internet antes disso."
+          }
+        }
+      }
+    },
+    "Sem conexão. O check-in manual das %@ está guardado neste aparelho e precisa chegar ao Frila até as %@. Abra o app com internet antes disso. Depois ele aguarda a confirmação do contratante.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sem conexão. O check-in manual das %1$@ está guardado neste aparelho e precisa chegar ao Frila até as %2$@. Abra o app com internet antes disso. Depois ele aguarda a confirmação do contratante."
+          }
+        }
+      }
+    },
+    "Sem conexão. O check-in manual das %@ está guardado neste aparelho e precisa chegar ao Frila até as %@ de %@. Abra o app com internet antes disso. Depois ele aguarda a confirmação do contratante.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sem conexão. O check-in manual das %1$@ está guardado neste aparelho e precisa chegar ao Frila até as %2$@ de %3$@. Abra o app com internet antes disso. Depois ele aguarda a confirmação do contratante."
           }
         }
       }
