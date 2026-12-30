@@ -5,6 +5,7 @@ import { ErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../componentes/foco-no-erro";
 import { FormDeSair } from "../componentes/form-de-sair";
 import { PRIVACIDADE, TERMOS } from "../paginas-publicas";
+import { semRepetir } from "../servidor/sessao";
 import { formatoDocumentoValido, normalizarDocumento, mascararDocumento } from "../servidor/documento";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
@@ -39,7 +40,7 @@ export async function loader({ context }: Route.LoaderArgs) {
     throw redirect("/");
   }
   // A versão dos termos vai no formulário: o aceite grava a versão que a pessoa viu, não a deste deploy.
-  return { documentoLigado: authDesteAmbiente()?.documentoLigado === true, email: sessao.email, indisponivel: conta.estado === "indisponivel", termosVersao: VERSAO_DOS_TERMOS };
+  return { documentoLigado: authDesteAmbiente()?.documentoLigado === true, email: sessao.email, indisponivel: conta.estado === "indisponivel", termosVersao: VERSAO_DOS_TERMOS, ...semRepetir(sessao) };
 }
 
 export async function action({ request, context }: Route.ActionArgs): Promise<Retorno> {

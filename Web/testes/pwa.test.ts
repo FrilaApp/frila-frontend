@@ -90,6 +90,7 @@ function serviceWorker(opcoes: {
   rede: (pedido: Request) => Promise<Response>;
   caches?: string[];
   janelas?: Array<{ url: string; focus: () => Promise<void> }>;
+  codigo?: string;
 }) {
   const ouvintes = new Map<string, (evento: unknown) => void>();
   const guardados = new Map<string, Map<string, Response>>((opcoes.caches ?? []).map((nome) => [nome, new Map()]));
@@ -144,7 +145,7 @@ function serviceWorker(opcoes: {
     return opcoes.rede(pedido);
   };
   // O código roda com estes nomes no lugar dos globais do service worker.
-  new Function("self", "caches", "fetch", "Request", "Response", codigoDoServiceWorker)(self, caches, rede, RequestDoSw, Response);
+  new Function("self", "caches", "fetch", "Request", "Response", opcoes.codigo ?? codigoDoServiceWorker)(self, caches, rede, RequestDoSw, Response);
 
   async function disparar(tipo: string, extra: Record<string, unknown> = {}) {
     const esperas: Promise<unknown>[] = [];
@@ -192,9 +193,17 @@ describe("service worker", () => {
   });
 
   it("ao ativar, apaga só os caches antigos do Frila, nunca os do site", async () => {
-    const sw = serviceWorker({ rede: paginaDaRede, caches: ["frila-casca-v2", "cache-do-site", "frila-aviso-v1", "frila-casca-v4"] });
+    const sw = serviceWorker({ rede: paginaDaRede, caches: ["frila-casca-v2", "frila-casca-v3", "cache-do-site", "frila-aviso-v1", "frila-casca-v4"] });
     await sw.disparar("activate");
     expect([...sw.guardados.keys()].sort()).toEqual(["cache-do-site", "frila-casca-v4"]);
+  });
+
+  it("de volta à versão anterior, o cache mais novo também sai", async () => {
+    const anterior = codigoDoServiceWorker.replaceAll("frila-casca-v4", "frila-casca-v3");
+    expect(anterior).not.toBe(codigoDoServiceWorker);
+    const sw = serviceWorker({ rede: paginaDaRede, codigo: anterior, caches: ["cache-do-site", "frila-casca-v3", "frila-casca-v4"] });
+    await sw.disparar("activate");
+    expect([...sw.guardados.keys()].sort()).toEqual(["cache-do-site", "frila-casca-v3"]);
   });
 });
 

@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Link, redirect, useLocation } from "react-router";
 
 import { NaoDeuParaConferir, TentarDeNovo } from "../../componentes/tentar-de-novo";
+import { semRepetir } from "../../servidor/sessao";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerVagasPorChamada } from "../../servidor/contratante/chamadas";
 import { lerPainel, porSituacao, type Situacao, type VagaNaTela, vagasParaATela } from "../../servidor/contratante/painel";
@@ -29,14 +30,14 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 
   const leitura = await lerMinhasCasas(api);
   if (leitura.estado === "sem_sessao") throw redirect("/entrar");
-  if (leitura.estado !== "ok") return { estado: leitura.estado } as const;
+  if (leitura.estado !== "ok") return { estado: leitura.estado, ...semRepetir(sessao) } as const;
   const casa = escolherCasa(leitura.casas, endereco.searchParams.get("casa"));
   if (!casa) return { estado: "sem_casa" } as const;
 
   const agora = new Date();
   const painel = await lerPainel(api, casa.id, agora);
   if (painel.estado === "sem_sessao") throw redirect("/entrar");
-  if (painel.estado !== "ok") return { estado: painel.estado } as const;
+  if (painel.estado !== "ok") return { estado: painel.estado, ...semRepetir(sessao) } as const;
 
   const vagas = vagasParaATela(painel.painel, agora);
   return {

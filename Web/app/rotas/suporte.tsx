@@ -5,6 +5,7 @@ import { TentarDeNovo } from "../componentes/tentar-de-novo";
 import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../componentes/envio-em-duvida";
 import { AvisoDeMudanca, useMudouDepoisDaDuvida } from "../componentes/mudou-depois-da-duvida";
 import { identidadeDoSuporte, incertasDoFormulario } from "../identidade-do-envio";
+import { semRepetir } from "../servidor/sessao";
 import { acompanharEnvio } from "../servidor/sem-resposta";
 import { ErroGeral } from "../componentes/erro-de-formulario";
 import { apiDoUsuario } from "../servidor/deste-ambiente";
@@ -40,7 +41,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
   const casa = casaDoEndereco(request);
   const turno = await lerTurnoDoSuporte(apiDoUsuario(sessao), params.turnoId, casa);
   if (turno === "nao_encontrado") return data({ estado: "nao_encontrado" as const, turno: null, casa, chave: "" }, { status: 404 });
-  if (turno === "indisponivel") return { estado: "indisponivel" as const, turno: null, casa, chave: "" };
+  if (turno === "indisponivel") return { estado: "indisponivel" as const, turno: null, casa, chave: "", ...semRepetir(sessao) };
   // A chave nasce aqui e volta no reenvio: o mesmo chamado não abre duas vezes.
   return { estado: "ok" as const, turno: { id: turno.id, ...resumo(turno) }, casa, chave: crypto.randomUUID() };
 }

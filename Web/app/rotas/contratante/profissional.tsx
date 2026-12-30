@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { data, Link } from "react-router";
 
 import { TentarDeNovo } from "../../componentes/tentar-de-novo";
+import { semRepetir } from "../../servidor/sessao";
 import { caminhoDeVolta, lerPerfilDoProfissional } from "../../servidor/contratante/perfil-profissional";
 import { apiDoUsuario, fotoDoProfissional } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
@@ -30,7 +31,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
     fotoDoProfissional(sessao, params.profissionalId),
   ]);
   if (leitura.estado === "nao_encontrado") return data({ estado: "nao_encontrado" as const, volta, perfil: null }, { status: 404 });
-  if (leitura.estado !== "ok") return { estado: "indisponivel" as const, volta, perfil: null };
+  if (leitura.estado !== "ok") return { estado: "indisponivel" as const, volta, perfil: null, ...semRepetir(sessao) };
   const p = leitura.perfil;
   const r = p.reputacao;
   return {

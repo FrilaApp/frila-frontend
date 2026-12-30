@@ -4,6 +4,7 @@ import { Form, Link, redirect, useNavigation, useRevalidator } from "react-route
 import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
+import { semRepetir } from "../../servidor/sessao";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { type Cancelamento, cancelarConvite, type Convite, convidarMembro, lerConvites, lerMembros, type MudancaDeMembro, mudarMembro, PAPEIS, type Papel } from "../../servidor/contratante/membros";
 import { ehUuid } from "../../servidor/contratante/publicar-vaga";
@@ -47,6 +48,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const convites = casa.papel === "administrador" && cancelarConviteLigado() ? await lerConvites(apiDoUsuario(sessao), casa.id) : null;
   if (convites?.estado === "sem_sessao") throw redirect("/entrar");
   return {
+    ...semRepetir(sessao),
     casa: { id: casa.id, nome: casa.nome, administrador: casa.papel === "administrador" },
     ...lista,
     estado,

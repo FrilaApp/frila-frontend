@@ -5,6 +5,7 @@ import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
+import { semRepetir } from "../../servidor/sessao";
 import { aceiteDoBloqueioLigado } from "../../servidor/configuracao";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
@@ -72,7 +73,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const confirmar = new URL(request.url).searchParams.get("confirmar") ?? "";
   const [leitura, aceite] = await Promise.all([carregarBloqueios(apiDoUsuario(sessao), "estabelecimento"), aceiteDoBloqueioLigado(apiDoUsuario(sessao))]);
-  return { ...leitura, confirmar: ehUuid(confirmar) ? confirmar : null, aceite };
+  return { ...leitura, confirmar: ehUuid(confirmar) ? confirmar : null, aceite, ...semRepetir(sessao) };
 }
 
 /**

@@ -37,7 +37,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
     if (sessao) await redirecionarSeTemTurno(sessao, params.vagaId);
     return data({ estado: "nao_encontrada" as const, vaga: null, entrou }, { status: 404 });
   }
-  if (leitura.estado !== "ok") return { estado: "indisponivel" as const, vaga: null, entrou };
+  if (leitura.estado !== "ok") return { estado: "indisponivel" as const, vaga: null, entrou, ...(leitura.definitiva ? { semRepetir: true as const } : {}) };
   const v = leitura.vaga;
   // Cancelada, encerrada ou já começada: 410, para o buscador tirar o link (e quem chega vê que não está mais disponível).
   if (vagaRemovida(v)) {

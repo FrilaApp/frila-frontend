@@ -3,6 +3,7 @@ import { Form, Link, redirect, useNavigation } from "react-router";
 import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
+import { semRepetir } from "../../servidor/sessao";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { type FalhaNaEquipe, lerEquipe, mudarEquipe } from "../../servidor/contratante/equipe";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
@@ -36,6 +37,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   if (equipe.estado === "sem_sessao") throw redirect("/entrar");
   const aviso = busca.get("incluido") === "1" ? t.incluido : busca.get("removido") === "1" ? t.removido : null;
   return {
+    ...semRepetir(sessao),
     casa: { id: casa.id, nome: casa.nome, administrador: casa.papel === "administrador" },
     estado: equipe.estado,
     membros: equipe.estado === "ok" ? equipe.membros.map((m) => ({ id: m.id, nome: m.nome, funcoes: m.funcoes ?? [] })) : [],
