@@ -13,10 +13,13 @@ import * as foto from "../app/rotas/profissional/foto-de-perfil";
 import * as perfil from "../app/rotas/profissional/perfil";
 import * as porQueRecebo from "../app/rotas/profissional/por-que-recebo-vagas";
 import * as preferencias from "../app/rotas/profissional/preferencias";
+import * as regioes from "../app/rotas/profissional/regioes";
+import * as servicos from "../app/rotas/profissional/servicos";
 import { envioEmDuvida } from "../app/textos/envio-em-duvida";
 import { duvidaNaCasa as daCasa } from "../app/textos/envio-em-duvida-casa";
 import { duvidaNaConta as daConta } from "../app/textos/envio-em-duvida-pessoa";
 import { contratanteMembros } from "../app/textos/contratante-membros";
+import { profissionalEditar } from "../app/textos/profissional-editar";
 import { profissionalPreferencias } from "../app/textos/profissional-preferencias";
 import { textos } from "../app/textos/pt-BR";
 import { abrir, fecharTela, type Rota } from "./queda-apoio";
@@ -42,6 +45,8 @@ const TELAS: [string, Rota, object, string, string][] = [
   ["profissional/foto-de-perfil.tsx", foto, { estado: "ok", ligado: true, podeEnviar: true, midia: null, publicada: false, foto: null, aviso: AVISO }, AVISO, daConta.foto],
   ["profissional/perfil.tsx", perfil, { estado: "ok", salvo: true, perfil: { funcoes: ["Garçom"], regioes: null, total: 0, positivas: 0, apresentacao: "", ondeTrabalhei: "" }, mostrarFoto: false, linkDaAppStore: null }, textos.profissional.perfil.resultado.salvo, daConta.perfil],
   ["profissional/preferencias.tsx", preferencias, { estado: "ok", velha: false, salvas: true, preferencias: { aceitaChamadas: false, deQuemJaTrabalhou: true, antecedencia: 6, pausadoAte: null, semAparelho: false, semServicoComPreco: false, semRegiao: false } }, profissionalPreferencias.salvas, daConta.preferencias],
+  ["profissional/regioes.tsx", regioes, { estado: "ok", salvo: true, catalogo: [], salvas: { todoDF: true, ids: [] }, lido: "m" }, profissionalEditar.regioes.salvas, profissionalEditar.duvida],
+  ["profissional/servicos.tsx", servicos, { estado: "ok", salvo: "salvar", impedimento: null, total: 0, funcoes: [] }, profissionalEditar.servicos.salvo, profissionalEditar.duvida],
   ["profissional/por-que-recebo-vagas.tsx", porQueRecebo, { estado: "ok", aviso: AVISO, criterios }, AVISO, daConta.porQueRecebo],
 ];
 
@@ -62,7 +67,7 @@ describe.each(TELAS)("%s", (_arquivo, rota, loaderData, aviso, frase) => {
 it("toda tela que volta com aviso no endereço está na tabela", () => {
   const fontes = import.meta.glob<string>("../app/rotas/**/*.tsx", { query: "?raw", import: "default", eager: true });
   const comAviso = Object.entries(fontes)
-    .filter(([, fonte]) => /redirect\([`"][^\n]*(=1\b|\}=1|saiu=|feito=)/.test(fonte))
+    .filter(([, fonte]) => /redirect\([`"][^\n]*(=1\b|\}=1|saiu=|feito=|salvo=)/.test(fonte))
     .map(([arquivo]) => arquivo.replace("../app/rotas/", ""));
   // Publicar vaga volta ao painel, que não envia nada.
   expect(comAviso.sort()).toEqual([...new Set(TELAS.map(([arquivo]) => arquivo)), "contratante/publicar-vaga.tsx"].sort());

@@ -1,0 +1,169 @@
+import { useState } from "react";
+import { Form, Link, redirect, useLocation, useNavigation } from "react-router";
+
+import { emDuvida, EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
+import { ErroGeral } from "../../componentes/erro-de-formulario";
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
+import { lerRegioes } from "../../servidor/contratante/busca";
+import { apiDoUsuario } from "../../servidor/deste-ambiente";
+import { exigirSessao } from "../../servidor/guarda";
+import { definirRegioes, lerRegioesAtendidas } from "../../servidor/profissional/cadastro";
+import { marcaDe } from "../../servidor/profissional/editar-servicos";
+import { lerMeuPerfil, type PerfilDetalhado } from "../../servidor/profissional/perfil";
+import { acompanharEnvio } from "../../servidor/sem-resposta";
+import { semRepetir } from "../../servidor/sessao";
+import { falhaAoLer } from "../../textos/falha-ao-ler";
+import { profissionalEditar } from "../../textos/profissional-editar";
+import { textos } from "../../textos/pt-BR";
+import type { Route } from "./+types/regioes";
+
+const t = profissionalEditar;
+const tr = profissionalEditar.regioes;
+const tv = textos.profissional.vagas;
+
+export function meta() {
+  return [{ title: tr.tituloDaAba }, { name: "robots", content: "noindex" }];
+}
+
+/** As regiões podem ter sido salvas sem a resposta chegar. */
+export const handle = { duvidaSemResposta: true };
+
+type Marcado = { todoDF: boolean; ids: number[] };
+const salvasDe = (perfil: PerfilDetalhado): Marcado => ({ todoDF: perfil.atende_todo_df, ids: perfil.atende_todo_df ? [] : perfil.regioes.map(({ id }) => id).sort((a, b) => a - b) });
+
+export async function loader({ context, request }: Route.LoaderArgs) {
+  const sessao = exigirSessao(context);
+  const api = apiDoUsuario(sessao);
+  const [leitura, catalogo] = await Promise.all([lerMeuPerfil(api), lerRegioes(api)]);
+  const falhou = { salvo: false, catalogo: [], salvas: { todoDF: false, ids: [] } as Marcado, lido: "" };
+  if (leitura.estado !== "ok") return { ...falhou, estado: leitura.estado, ...semRepetir(sessao) };
+  if (!catalogo) return { ...falhou, estado: "sem_catalogo" as const, ...semRepetir(sessao) };
+  const salvas = salvasDe(leitura.perfil);
+  return {
+    estado: "ok" as const,
+    salvo: new URL(request.url).searchParams.has("salvo"),
+    catalogo: catalogo.map(({ id, nome }) => ({ id, nome })),
+    salvas,
+    // A marca do que este formulário leu: é contra ela que se vê se mudou em outro aparelho.
+    lido: await marcaDe(salvas),
+  };
+}
+
+type Falha = "mudou" | "confirmar_vazio" | "foraDaLista" | "indisponivel" | "recurso_desligado";
+
+export async function action({ context, request }: Route.ActionArgs) {
+  const sessao = exigirSessao(context);
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
+  const formulario = await request.formData();
+  const todoDF = formulario.get("atende_todo_df") === "sim";
+  const texto = formulario.getAll("regioes").map(String);
+  const lido = String(formulario.get("lido") ?? "");
+  // O que foi marcado volta para a tela em toda falha.
+  const fica = (falha: Falha, marca = lido) => envio.comDuvida({ falha, lido: marca, marcado: { todoDF, ids: texto.map(Number) } });
+
+  const [leitura, catalogo] = await Promise.all([lerMeuPerfil(envio.api), lerRegioes(envio.api)]);
+  if (leitura.estado !== "ok" || !catalogo) return fica("indisponivel");
+  const atendidas = lerRegioesAtendidas({ atende_todo_df: todoDF, regioes: texto } as Parameters<typeof lerRegioesAtendidas>[0], catalogo.map(({ id }) => id));
+  if (!atendidas) return fica("foraDaLista");
+  const marca = await marcaDe(salvasDe(leitura.perfil));
+  if (marca !== lido) return fica("mudou", marca);
+  // Lista vazia nunca sai por acidente.
+  if (!atendidas.atende_todo_df && atendidas.regioes.length === 0 && formulario.get("sem_regiao") !== "sim") return fica("confirmar_vazio");
+  const gravadas = await definirRegioes(envio.api, atendidas);
+  if (gravadas.ok) throw redirect("/perfil/regioes?salvo=1", 303);
+  if (gravadas.motivo === "sem_sessao") throw redirect("/entrar");
+  return fica(gravadas.motivo);
+}
+
+const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao disabled:opacity-60";
+const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
+const classeDaCaixa = "flex min-h-11 items-center gap-3";
+const AVISO_DO_ESTADO = {
+  sem_perfil: t.semPerfil,
+  perfil_incompativel: tv.perfilIncompativel,
+  conta_suspensa: tv.contaSuspensa,
+  indisponivel: falhaAoLer.perfil,
+  sem_catalogo: tr.semCatalogo,
+} as const;
+const FRASE = { mudou: t.mudou, confirmar_vazio: tr.confirmarVazio, foraDaLista: tr.foraDaLista, indisponivel: t.indisponivel, recurso_desligado: t.recurso_desligado } as const;
+
+type Lido = Route.ComponentProps["loaderData"];
+
+function Formulario({ loaderData, actionData }: { loaderData: Lido; actionData: Route.ComponentProps["actionData"] }) {
+  const salvando = useNavigation().state !== "idle";
+  // A marca é a de quando o formulário foi montado, ou a que a resposta trouxe: uma releitura não a troca por baixo.
+  const [montado] = useState(loaderData);
+  const marcado = actionData?.marcado ?? montado.salvas;
+  const certa = semDuvida(actionData);
+  return (
+    <Form method="post" action="/perfil/regioes" className="flex flex-col gap-4">
+      <EnvioEmDuvida resposta={actionData} frase={t.duvida} para="tela" avisos={["salvo"]} />
+      {certa ? <ErroGeral focar={certa}>{FRASE[certa.falha]}</ErroGeral> : null}
+      <input type="hidden" name="lido" value={actionData?.lido ?? montado.lido} />
+      <label className={`${classeDaCaixa} font-semibold`}>
+        <input type="checkbox" name="atende_todo_df" value="sim" defaultChecked={marcado.todoDF} className="size-5 shrink-0" />
+        {tr.todoDF}
+      </label>
+      <fieldset className="flex flex-col">
+        <legend className="font-semibold">{tr.lista}</legend>
+        {montado.catalogo.map(({ id, nome }) => (
+          <label key={id} className={classeDaCaixa}>
+            <input type="checkbox" name="regioes" value={id} defaultChecked={marcado.ids.includes(id)} className="size-5 shrink-0" />
+            {nome}
+          </label>
+        ))}
+      </fieldset>
+      {certa?.falha === "confirmar_vazio" ? (
+        <label className={`${classeDaCaixa} font-semibold`}>
+          <input type="checkbox" name="sem_regiao" value="sim" className="size-5 shrink-0" />
+          {tr.semRegiao}
+        </label>
+      ) : null}
+      <button type="submit" disabled={salvando} className={classeDoBotao}>
+        {salvando ? t.salvando : t.salvar}
+      </button>
+    </Form>
+  );
+}
+
+// TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
+export default function Regioes({ loaderData, actionData }: Route.ComponentProps) {
+  const { estado, salvas, catalogo } = loaderData;
+  const local = useLocation();
+  // Depois de salvar, o formulário é montado de novo com o gravado.
+  const [salvou, setSalvou] = useState("aberta");
+  if (loaderData.salvo && salvou !== local.key) setSalvou(local.key);
+  const nomes = salvas.todoDF ? tr.todoDF : catalogo.filter(({ id }) => salvas.ids.includes(id)).map(({ nome }) => nome).join(", ");
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
+      <Link to="/perfil" className={classeDoLink}>
+        {t.voltar}
+      </Link>
+      <h1 className="font-titulo text-3xl font-bold">{tr.titulo}</h1>
+      {loaderData.salvo && !emDuvida(actionData) && !actionData?.falha ? (
+        <p role="status" className="font-semibold">
+          {tr.salvas}
+        </p>
+      ) : null}
+      {estado === "ok" ? (
+        <>
+          <p>
+            <span className="font-semibold">{tr.salvoAgora}: </span>
+            {nomes || tr.nenhuma}
+          </p>
+          <Formulario key={salvou} loaderData={loaderData} actionData={actionData} />
+        </>
+      ) : (
+        <>
+          <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
+          {estado === "indisponivel" || estado === "sem_catalogo" ? <TentarDeNovo /> : null}
+          {estado === "sem_perfil" ? (
+            <Link to="/perfil/cadastro" className={classeDoLink}>
+              {textos.profissional.perfil.titulo}
+            </Link>
+          ) : null}
+        </>
+      )}
+    </main>
+  );
+}

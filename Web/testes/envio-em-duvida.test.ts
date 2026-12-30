@@ -12,6 +12,7 @@ import { envioEmDuvida as d } from "../app/textos/envio-em-duvida";
 import { profissionalTurno } from "../app/textos/profissional-turno";
 import { textos } from "../app/textos/pt-BR";
 import { duvidaNaCasa as daCasa } from "../app/textos/envio-em-duvida-casa";
+import { profissionalEditar } from "../app/textos/profissional-editar";
 import { duvidaNaConta as daConta } from "../app/textos/envio-em-duvida-pessoa";
 import { duvidaAoPublicar as aoPublicar } from "../app/textos/envio-em-duvida-publicar";
 import { VAZIO } from "../app/servidor/profissional/cadastro";
@@ -53,6 +54,8 @@ const lista = { estado: "ok", filtros, cartoes: [cartao], proximoCursor: null, t
 const vagaDoProfissional = { id: "v1", funcao: "Garçom", casa: "Bar Sintético", casaId: "c1", periodo: "domingo", valor: "R$ 150,00", local: "Rua 1", regiao: "Plano Piloto", distancia: null, responsavel: "Pessoa Sintética", traje: "", observacoes: "", inclusos: [], modo: "urgencia", posicoes: 1, oculta: false, aceitaCandidatura: true };
 const chamada = { id: "ch1", funcao: "Garçom", casa: "Bar Sintético", casaId: "c1", periodo: "domingo", valor: "R$ 150,00", regiao: "Plano Piloto", distancia: null, local: null, recado: null, inclusos: [], estado: "enviada", respondaAte: "18:00", turnoId: null };
 const meuTurno = { id: "t1", posicaoId: "p1", funcao: "Garçom", casa: "Bar Sintético", casaId: "c1", periodo: "domingo", fim: "2027-01-10T23:00:00Z", local: "Rua 1", valor: "R$ 150,00", estado: "confirmada", cancelamento: null, aCaminho: false, presenca: false, podeAvisar: true, podeDesistir: true, ponto: null, podeChegar: false, precisaDoCodigo: true, podeChegarDeNovo: false, verificado: false, podeEncerrar: false, encerraDepois: false, saiu: false, podeAvaliar: true, respostaDada: null };
+
+const camposDoServico = { unidade: "diaria", valor: "150", valor_max: "", horas: "8", minimo_horas: "", duracao: "", ate_pessoas: "", pessoas: "", pacote: "" };
 
 const TELAS: Record<string, Tela> = {
   "cadastro.tsx": {
@@ -182,6 +185,22 @@ const TELAS: Record<string, Tela> = {
       { nome: "recusa", resposta: { resultado: "indisponivel", campo: "apresentacao", valores: { apresentacao: "Texto", ondeTrabalhei: "" } }, limpa: { valores: { apresentacao: "Texto", ondeTrabalhei: "" } } },
     ],
   },
+  "profissional/regioes.tsx": {
+    frase: profissionalEditar.duvida, abre: d.atualizar, perde: true,
+    loader: { estado: "ok", salvo: false, catalogo: [{ id: 3, nome: "Taguatinga" }], salvas: { todoDF: false, ids: [3] }, lido: "m" },
+    casos: [
+      { nome: "recusa", resposta: { falha: "indisponivel", lido: "m", marcado: { todoDF: false, ids: [3] } }, limpa: { lido: "m", marcado: { todoDF: false, ids: [3] } } },
+      { nome: "salvas", resposta: {}, limpa: undefined, avisos: { salvo: true } },
+    ],
+  },
+  "profissional/servicos.tsx": {
+    frase: profissionalEditar.duvida, abre: d.atualizar, perde: true,
+    loader: { estado: "ok", salvo: null, impedimento: null, total: 1, funcoes: [{ id: "f1", nome: "Garçom", lido: "m", campos: camposDoServico, resumo: "R$ 150,00 · Diária", faixa: null }] },
+    casos: [
+      { nome: "campo recusado", resposta: { falha: "campo", campo: "valor", funcaoId: "f1", intencao: "salvar", campos: camposDoServico, lido: "m" }, limpa: { funcaoId: "f1", intencao: "salvar", campos: camposDoServico, lido: "m" } },
+      { nome: "salvo", resposta: {}, limpa: undefined, avisos: { salvo: "salvar" } },
+    ],
+  },
   "profissional/por-que-recebo-vagas.tsx": {
     frase: daConta.porQueRecebo, abre: d.atualizar, perde: true,
     loader: { estado: "ok", aviso: null, criterios: { funcoes: [], horarios: [], distancia: "10 km", equipes: [], frequencia: "A cada 10 minutos", contestacao: null } },
@@ -301,6 +320,8 @@ it.each([
   ["profissional/foto-de-perfil.tsx", "/perfil/foto?feito=enviada", "/perfil/foto"],
   ["profissional/por-que-recebo-vagas.tsx", "/por-que-recebo-vagas?saiu=ja", "/por-que-recebo-vagas"],
   ["profissional/perfil.tsx", "/perfil?origem=aviso", "/perfil?origem=aviso"],
+  ["profissional/regioes.tsx", "/perfil/regioes?salvo=1", "/perfil/regioes"],
+  ["profissional/servicos.tsx", "/perfil/servicos?salvo=salvar", "/perfil/servicos"],
 ])("%s: atualizar mantém a página e os filtros, e tira só os avisos antigos", (arquivo, endereco, esperado) => {
   expect(linkDeConferir(arquivo, endereco)).toBe(esperado);
 });

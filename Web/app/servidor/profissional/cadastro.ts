@@ -121,14 +121,14 @@ export type CampoDoServico = "valor" | "horas" | "pessoas" | "pacote";
 export const LIMITE_DE_SERVICOS = 10;
 
 /** "25" ou "25,50" em centavos, dentro da faixa do contrato (R$ 10 a R$ 10.000). Fora disso, nulo. */
-function centavos(texto: string): number | null {
+export function centavos(texto: string): number | null {
   const partes = /^(\d{1,5})(?:,(\d{1,2}))?$/.exec(texto);
   if (!partes) return null;
   const valor = Number(partes[1]) * 100 + Number((partes[2] ?? "").padEnd(2, "0"));
   return valor >= 1000 && valor <= 1000000 ? valor : null;
 }
 
-const inteiro = (texto: string, minimo: number, maximo: number): number | null => {
+export const inteiro = (texto: string, minimo: number, maximo: number): number | null => {
   const numero = /^\d{1,4}$/.test(texto) ? Number(texto) : Number.NaN;
   return numero >= minimo && numero <= maximo ? numero : null;
 };
