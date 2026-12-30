@@ -273,12 +273,46 @@ describe("o cartão montado", () => {
     const envio = new FormData();
     for (const nome of ["intencao", "funcao_id", "lido"]) envio.set(nome, tela.escondido(tirarDoBuffet(), nome));
     await act(async () => void (await tela.roteador.navigate("/perfil/servicos", { formMethod: "post", formData: envio })));
-    expect(tela.roteador.state.actionData).toBeTruthy();
+    expect(Object.values(tela.roteador.state.actionData ?? {})[0]).toMatchObject({ falha: "mudou", intencao: "tirar" });
     // O formulário de salvar segue com o que foi lido na abertura, e por isso com a marca dela.
     const marca = tela.escondido(salvarDoBuffet(), "lido");
     expect(marca).toBe(lidoNaAbertura);
     expect(await enviar(salvarServico, "/perfil/servicos", [["intencao", "salvar"], ["funcao_id", BUFFET.id], ["lido", marca], ["unidade", "pacote"], ["valor", "950"], ["valor_max", ""], ["pacote", "Buffet para 50 pessoas"]])).toMatchObject({ falha: "mudou" });
     expect(enviados()).toEqual([]);
+    await tela.fechar();
+  });
+
+  /** Envia o formulário que está na página, com a marca que ele tem, e devolve a resposta. */
+  const enviarDaPagina = async (tela: Awaited<ReturnType<typeof montar>>, formulario: No, digitado: Record<string, string> = {}) => {
+    const envio = new FormData();
+    for (const nome of ["intencao", "funcao_id", "lido"]) envio.set(nome, tela.escondido(formulario, nome));
+    for (const [nome, valor] of Object.entries(digitado)) envio.set(nome, valor);
+    await act(async () => void (await tela.roteador.navigate("/perfil/servicos", { formMethod: "post", formData: envio })));
+    return Object.values(tela.roteador.state.actionData ?? {})[0] as { falha?: string; status?: number } | undefined;
+  };
+  const digitado = { unidade: "pacote", valor: "950", valor_max: "", pacote: "Buffet para 50 pessoas" };
+
+  it("a ordem inversa: conflito ao salvar, e depois tirar no mesmo cartão: nada vai", async () => {
+    const tela = await montar();
+    const lidoNaAbertura = await lidoDe(BUFFET.id);
+    perfil.servicos = [garcom, { ...buffet, descricao_pacote: "Buffet para 80 pessoas" }];
+    expect(await enviarDaPagina(tela, tela.formularios()[2] as No, digitado)).toMatchObject({ falha: "mudou" });
+    const tirar = tela.formularios()[3] as No;
+    expect(tela.escondido(tirar, "lido")).toBe(lidoNaAbertura);
+    expect(await enviarDaPagina(tela, tirar)).toMatchObject({ falha: "mudou" });
+    expect(enviados()).toEqual([]);
+    await tela.fechar();
+  });
+
+  it("depois do conflito, gravar o que está no formulário grava, com o cartão montado", async () => {
+    const tela = await montar();
+    perfil.servicos = [garcom, { ...buffet, descricao_pacote: "Buffet para 80 pessoas" }];
+    await enviarDaPagina(tela, tela.formularios()[2] as No, digitado);
+    expect(enviados()).toEqual([]);
+    const salvar = tela.formularios()[2] as No;
+    expect(salvar.todos("BUTTON").map((botao) => (botao as unknown as { textContent: string }).textContent)).toEqual([textos.gravarMinha]);
+    expect(await enviarDaPagina(tela, salvar, digitado)).toMatchObject({ status: 303 });
+    expect(enviados()).toEqual([["/rpc/definir_servicos", { servicos: [expect.objectContaining({ funcao_id: GARCOM.id }), { funcao_id: BUFFET.id, unidade: "pacote", valor_centavos: 95000, descricao_pacote: "Buffet para 50 pessoas" }] }]]);
     await tela.fechar();
   });
 });
