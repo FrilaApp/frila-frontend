@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Horarios, { action as salvarHorarios, loader as lerHorarios } from "../app/rotas/profissional/horarios";
 import Ponto, { action as salvarPonto, loader as lerPonto } from "../app/rotas/profissional/ponto";
 import { centroDaRegiao } from "../app/servidor/profissional/cadastro-centros";
+import { profissionalCadastro as cadastro } from "../app/textos/profissional-cadastro";
 import { profissionalEditar as textos } from "../app/textos/profissional-editar";
 import { argumentos, ok, recusa, semResposta } from "./contratante-apoio";
 import { criarJanela } from "./dom-minimo";
@@ -70,10 +71,24 @@ describe("horários", () => {
     expect(enviados()).toEqual([]);
   });
 
-  it("salvar com um horário marcado e não adicionado: avisa, e não grava sem ele", async () => {
-    const resposta = await salvar(await comoEsta([["dias", "0"], ["inicio", "09:00"], ["fim", "10:00"]]));
-    expect(resposta).toMatchObject({ falha: "pendente", novo: { dias: ["0"], inicio: "09:00", fim: "10:00" } });
-    expect(desenhar(Horarios, await tela(), resposta)).toContain(textos.horarios.pendente.replaceAll('"', "&quot;"));
+  it("o horário marcado e não adicionado entra ao salvar", async () => {
+    await salvar(await comoEsta([["dias", "0"], ["inicio", "09:00"], ["fim", "10:00"]]));
+    expect(enviados()).toEqual([["/rpc/atualizar_perfil_profissional", { disponibilidades: [...grade, janela(0, "09:00", "10:00")] }]]);
+  });
+
+  it("salvar que não grava mostra o horário marcado já na lista, e desmarcado", async () => {
+    const antes = await comoEsta([["dias", "0"], ["inicio", "09:00"], ["fim", "10:00"]]);
+    perfil.disponibilidades = [janela(2, "10:00", "14:00")];
+    const resposta = await salvar(antes);
+    expect(resposta).toMatchObject({ falha: "mudou", novo: { dias: [], inicio: "09:00", fim: "10:00" }, adicionou: true });
+    expect(resposta.janelas.at(-1)).toBe("0-09:00-10:00");
+    expect(enviados()).toEqual([]);
+  });
+
+  it("salvar com um horário marcado inválido: explica, e nada vai", async () => {
+    const resposta = await salvar(await comoEsta([["dias", "0"], ["inicio", "09:00"], ["fim", "09:00"]]));
+    expect(resposta).toMatchObject({ falha: "igual", novo: { dias: ["0"] } });
+    expect(desenhar(Horarios, await tela(), resposta)).toContain(cadastro.erros.horarioIgual);
     expect(enviados()).toEqual([]);
   });
 

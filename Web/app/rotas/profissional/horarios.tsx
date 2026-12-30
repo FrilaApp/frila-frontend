@@ -49,33 +49,35 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   };
 }
 
-type Falha = ProblemaDoHorario | "pendente" | "incompleto" | "mudou" | "confirmar_vazio" | "impedido" | "campo" | "indisponivel";
+type Falha = ProblemaDoHorario | "incompleto" | "mudou" | "confirmar_vazio" | "impedido" | "campo" | "indisponivel";
 
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
   const envio = acompanharEnvio(apiDoUsuario(sessao));
   const formulario = await request.formData();
   const pedido = lerEnvioDaGrade(formulario);
-  const novo = lerNovoHorario(formulario);
+  let novo = lerNovoHorario(formulario);
+  let adicionou: true | undefined;
   // O salvo que a tela mostrou num conflito segue com o formulário, para a escolha não sumir ao adicionar ou remover.
   const jaMostrado = formulario.get("conflito") === "sim" ? formulario.getAll("atual").map(String) : undefined;
   let janelas = pedido?.janelas ?? formulario.getAll("janelas").map(String);
   const lido = pedido?.lido ?? String(formulario.get("lido") ?? "");
-  const fica = (falha: Falha | null, mais: { lido?: string; atual?: string[]; novo?: typeof novo; adicionou?: true } = {}) => envio.comDuvida({ falha, janelas, lido, atual: jaMostrado, novo, ...mais });
+  const fica = (falha: Falha | null, mais: { lido?: string; atual?: string[] } = {}) => envio.comDuvida({ falha, janelas, lido, atual: jaMostrado, novo, adicionou, ...mais });
   if (!pedido) return fica("incompleto");
   if (pedido.tirar !== null) {
     janelas = janelas.filter((_janela, indice) => indice !== pedido.tirar);
     return fica(null);
   }
-  if (!pedido.salvar) {
+  // O horário marcado entra no "Adicionar" e também no "Salvar", como no cadastro.
+  if (!pedido.salvar || novo.dias.length > 0) {
     const comNovo = adicionarHorario({ janelas: [], novo_horario: novo } as unknown as Valores);
     if (!comNovo.ok) return fica(comNovo.problema);
     janelas = [...janelas, ...comNovo.janelas.filter((janela) => !janelas.includes(janela))];
     // Só o que entrou na lista é desmarcado.
-    return fica(null, { novo: { ...novo, dias: [] }, adicionou: true });
+    novo = { ...novo, dias: [] };
+    adicionou = true;
+    if (!pedido.salvar) return fica(null);
   }
-  // Salvar não leva o que está marcado sem estar na lista, nem o deixa para trás calado.
-  if (novo.dias.length > 0) return fica("pendente");
   const enviadas = janelas.map(janelaDe);
   if (enviadas.includes(null)) return fica("campo");
 
@@ -102,7 +104,6 @@ const classeDaCaixa = "flex min-h-11 items-center gap-3";
 
 const AVISO_DO_ESTADO = { sem_perfil: t.semPerfil, perfil_incompativel: tv.perfilIncompativel, conta_suspensa: tv.contaSuspensa, indisponivel: falhaAoLer.perfil } as const;
 const FRASE: Record<Falha, string> = {
-  pendente: th.pendente,
   sem_dia: profissionalCadastro.erros.horarioSemDia,
   invalido: profissionalCadastro.erros.horarioInvalido,
   igual: profissionalCadastro.erros.horarioIgual,
