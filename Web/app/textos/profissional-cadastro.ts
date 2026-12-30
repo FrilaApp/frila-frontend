@@ -86,6 +86,7 @@ export const profissionalCadastro = {
     conta_suspensa: "A sua conta está suspensa e não pode criar o perfil.",
     indisponivel: "Não deu para criar o perfil agora. Tente de novo em instantes.",
     naoDeuParaConferir: "Você já tem um perfil, mas não deu para conferir o que está salvo. Toque em \"Criar o meu perfil\" de novo.",
+    regioesSalvasSemConferir: "Suas regiões foram salvas. Não deu para conferir os serviços. Toque em \"Criar o meu perfil\" de novo.",
     regioesNaoSalvas: "O seu perfil foi criado, mas as regiões não foram salvas. Toque em \"Criar o meu perfil\" de novo para salvar.",
     horarioSemDia: "Marque ao menos um dia para o horário.",
     horarioInvalido: "Horário inválido. Use o formato HH:mm.",

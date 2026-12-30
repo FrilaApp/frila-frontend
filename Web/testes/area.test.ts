@@ -325,10 +325,20 @@ describe("telas", () => {
   it("entrada: o e-mail não saiu, sem espera e com espera", () => {
     const sem = html({ titulo, tela: "codigo", reenviar: 0 }, { erro: "nao_saiu" });
     for (const texto of [t.pedir.falhouTitulo, t.pedir.naoSaiu, t.pedir.botao]) expect(sem).toContain(texto);
-    // Com espera, o servidor não desfez o código: a pessoa segue em digitar, sem a tela garantir nada sobre o envio.
+    // Com espera, o servidor não desfez o código: a pessoa segue em digitar, com o que houve e sem "enviamos".
     const com = html({ titulo, tela: "codigo", reenviar: 48 }, { erro: "nao_saiu" });
-    for (const texto of [t.digitar.campo, "Reenviar código em 0:48"]) expect(com).toContain(texto);
-    expect(com).not.toContain(t.pedir.naoSaiu);
+    for (const texto of [t.pedir.naoSaiu, t.digitar.campo, "Reenviar código em 0:48"]) expect(com).toContain(texto);
+    expect(com).not.toContain(t.digitar.corpo);
+  });
+
+  it("entrada com espera: a falta de resposta do pedido não fala da confirmação", () => {
+    const pedido = html({ titulo, tela: "codigo", reenviar: 48 }, { erro: "sem_resposta" });
+    expect(pedido).toContain(t.pedir.semResposta);
+    expect(pedido).not.toContain(t.digitar.semResposta);
+    expect(pedido).not.toContain(t.digitar.corpo);
+    const confirmacao = html({ titulo, tela: "codigo", reenviar: 48 }, { passo: "digitar", erro: "sem_resposta" });
+    for (const texto of [t.digitar.semResposta, t.digitar.corpo]) expect(confirmacao).toContain(texto);
+    expect(confirmacao).not.toContain(t.pedir.semResposta);
   });
 
   it("termo: o texto inteiro, a caixa e o aviso de marcar; versão que a página não tem não se aceita", () => {
