@@ -68,7 +68,7 @@ async function web({ aCada, respostas, primeira: aPrimeira, fragmento = "" }: { 
     return createElement("p", null, String(dados.valor));
   }
   function Raiz() {
-    return createElement("div", null, createElement(AvisoDeInformacaoAntiga), createElement(ConteudoDaTela, null, createElement(Outlet)));
+    return createElement("div", null, createElement(ConteudoDaTela, null, createElement(Outlet)), createElement(AvisoDeInformacaoAntiga));
   }
   const rota = createMemoryRouter(
     [

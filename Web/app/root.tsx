@@ -121,13 +121,13 @@ export default function App() {
   return (
     <>
       <AvisoSemInternet />
-      <AvisoDeInformacaoAntiga />
       <AvisoDoNavegadorEmbutido />
       <AvisoDaContaAberta temConta={dados?.conta !== undefined} />
       <ContaDaTelaQueGrava email={dados?.contaDaRota} />
       <ConteudoDaTela>
         <Outlet />
       </ConteudoDaTela>
+      <AvisoDeInformacaoAntiga />
       <Carregando />
     </>
   );

@@ -19,7 +19,8 @@ export function ConteudoDaTela({ children }: { children: ReactNode }) {
 
 /**
  * Depois de uma leitura automática que não veio inteira, de quando é o que está na tela; e, se a atualização parou, que
- * parou. Sempre com o caminho para recarregar. Embaixo, sem empurrar nada.
+ * parou. Sempre com o caminho para recarregar. Vem depois do conteúdo e gruda embaixo: no fim da página ocupa o próprio
+ * lugar, sem tampar o último item.
  */
 export function AvisoDeInformacaoAntiga() {
   const desde = useSyncExternalStore(assinarInformacaoAntiga, informacaoAntigaDesde, () => undefined);
@@ -33,9 +34,9 @@ export function AvisoDeInformacaoAntiga() {
   }, [recarregando]);
   // A região fica sempre na página, para o leitor de tela anunciar o texto quando ele chega.
   return (
-    <div role="status">
+    <div role="status" className="sticky bottom-0 z-10">
       {desde === undefined && !parou ? null : (
-        <p ref={caixa} tabIndex={-1} className="fixed inset-x-0 bottom-0 z-10 border-t border-borda bg-superficie p-3 text-center text-sm font-semibold">
+        <p ref={caixa} tabIndex={-1} className="border-t border-borda bg-superficie p-3 text-center text-sm font-semibold">
           {desde === undefined ? null : `${textos.pwa.informacaoAntiga} `}
           {typeof desde === "number" ? `${textos.pwa.informacaoDas.replace("{hora}", hora.format(desde))} ` : null}
           {parou ? `${textos.pwa.parouDeAtualizar} ` : null}
