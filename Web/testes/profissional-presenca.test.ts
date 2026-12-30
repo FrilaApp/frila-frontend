@@ -104,7 +104,12 @@ const argumentos = (dados: Record<string, string>, logado = true) => {
 };
 const ok = (corpo: unknown) => ({ data: corpo, response: new Response(null, { status: 200 }) });
 
-beforeEach(() => api.POST.mockReset());
+const turnoSemChegada = { id: TURNO_ID, checkin_em: null, verificacao: "pendente" };
+beforeEach(() => {
+  api.POST.mockReset();
+  // Antes de enviar a chegada, o turno é relido: aqui, ele existe e não tem chegada.
+  api.GET.mockResolvedValue(ok([turnoSemChegada]));
+});
 
 describe("tela do turno: presença", () => {
   it("sem sessão, nada sai", async () => {
@@ -196,6 +201,7 @@ describe("tela do turno: tocou em Cheguei longe do local ou cedo demais", () => 
     }
     expect(api.POST).not.toHaveBeenCalled();
     // A primeira chegada pode ir sem distância, se a pessoa escolher: ela registra a hora, e a casa confirma à mão.
+    api.GET.mockResolvedValue(ok([turnoSemChegada]));
     api.POST.mockResolvedValueOnce(ok({ ...registro("pendente"), codigo_exigido: true }));
     await agirNoTurno(argumentos({ intencao: "chegar", turno_id: TURNO_ID, distancia_m: "", sem_localizacao: "sim" }));
     expect(api.POST).toHaveBeenCalledTimes(1);
