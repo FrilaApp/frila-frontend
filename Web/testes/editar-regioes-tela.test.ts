@@ -17,9 +17,11 @@ const catalogo = [
   { id: 3, numero: "III", nome: "Taguatinga" },
 ];
 let foraDaLista: number[];
+/** O servidor de mentira não responde na hora: a tela só aparece depois, como numa máquina lenta. */
+const demora = () => new Promise<object>((pronto) => setTimeout(() => pronto({}), 20));
 beforeEach(() => {
   foraDaLista = [];
-  api.GET.mockReset().mockImplementation(async (caminho: string) => ({ data: caminho === "/regiao_administrativa" ? catalogo.filter(({ id }) => !foraDaLista.includes(id)) : { funcoes: [], regioes: [catalogo[0], catalogo[1]], atende_todo_df: false, servicos: [] }, response: new Response() }));
+  api.GET.mockReset().mockImplementation(async (caminho: string) => ({ ...(await demora()), data: caminho === "/regiao_administrativa" ? catalogo.filter(({ id }) => !foraDaLista.includes(id)) : { funcoes: [], regioes: [catalogo[0], catalogo[1]], atende_todo_df: false, servicos: [] }, response: new Response() }));
   api.POST.mockReset().mockResolvedValue({ data: {}, response: new Response() });
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -47,7 +49,9 @@ async function abrirPagina() {
   const { createRoot } = await import("react-dom/client");
   const raiz = createRoot(corpo as unknown as Element);
   await act(async () => raiz.render(createElement(RouterProvider, { router })));
-  await act(async () => vi.waitFor(() => expect(corpo.todos("FORM")).toHaveLength(1)));
+  // Um `act` por volta: o React só aplica o que chegou quando o `act` termina, e esperar dentro dele travaria.
+  for (let volta = 0; volta < 500 && corpo.todos("FORM").length === 0; volta += 1) await act(async () => void (await new Promise((pronto) => setTimeout(pronto, 10))));
+  expect(corpo.todos("FORM")).toHaveLength(1);
 
   const campos = (nome: string) => corpo.todos("INPUT").filter((no) => (no.getAttribute("name") ?? (no as Campo).name) === nome) as Campo[];
   const enviar = async () => {
