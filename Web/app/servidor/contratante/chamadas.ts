@@ -55,6 +55,8 @@ export type VagaPorChamada = {
   andamento: AndamentoDaChamada;
   /** Certeza de que não há chamada aberta. Se as chamadas não foram lidas, é `false`: a tela não afirma o que não sabe. */
   ninguemVe: boolean;
+  /** Uma leitura falhou e não se sabe se há chamada aberta: a tela diz que não conferiu e não oferece chamar. */
+  naoLida: boolean;
   podeChamar: boolean;
   podePublicar: boolean;
 };
@@ -79,7 +81,7 @@ export function juntarChamadas(abertas: { itens: ChamadaResumo[]; completa: bool
   return [...abertas.itens, ...geral.filter((chamada) => !jaVeio.has(chamada.id) && !(abertas.completa && chamada.estado === "aberta"))];
 }
 
-/** Só consulta se houver alguma vaga por chamada; se a leitura falhar, a tela segue sem o detalhe. */
+/** Só consulta se houver alguma vaga por chamada; se a leitura falhar, a tela segue e diz o que não foi lido (`naoLida`). */
 export async function lerVagasPorChamada(
   api: Api | null,
   vagas: Array<{ id: string; soPorChamada: boolean; inicioEm: string; fimEm: string }>,
@@ -92,9 +94,15 @@ export async function lerVagasPorChamada(
   const achou = (vaga: { id: string }) => chamadas.some((chamada) => chamada.vaga_id === vaga.id);
   let cursor: string | null = null;
   let leuTudo = false;
+  let falhou = false;
+  let desligado = false;
   for (let pagina = 0; pagina < PAGINAS_DE_CHAMADAS; pagina++) {
     const leitura = await listarChamadas(api, cursor);
-    if (leitura.estado !== "ok") break;
+    if (leitura.estado !== "ok") {
+      desligado = leitura.estado === "recurso_desligado";
+      falhou = !desligado;
+      break;
+    }
     chamadas.push(...leitura.itens);
     cursor = leitura.proximoCursor;
     leuTudo = !cursor;
@@ -107,7 +115,10 @@ export async function lerVagasPorChamada(
       const andamento = andamentoDaChamada(todas, vaga.id);
       const ninguemVe = (abertas ? abertas.completa : leuTudo || achou(vaga)) && andamento?.situacao !== "aberta";
       const cheia = andamento?.situacao === "aberta" && andamento.nomes.length >= CHAMADAS_ABERTAS_POR_VAGA;
-      return [vaga.id, { andamento, ninguemVe, podeChamar: !cheia && aindaPodeChamar(vaga.inicioEm, agora), podePublicar: aindaPodePublicar(vaga.inicioEm, vaga.fimEm, agora) }];
+      // Basta uma das duas ter trazido o que há da vaga. Lista que só não chegou até ela, sem falha, não conta.
+      const conferida = abertas?.completa || leuTudo || todas.some((chamada) => chamada.vaga_id === vaga.id);
+      const naoLida = !desligado && !conferida && (abertas === null || falhou);
+      return [vaga.id, { andamento, ninguemVe, naoLida, podeChamar: !naoLida && !cheia && aindaPodeChamar(vaga.inicioEm, agora), podePublicar: aindaPodePublicar(vaga.inicioEm, vaga.fimEm, agora) }];
     }),
   );
 }

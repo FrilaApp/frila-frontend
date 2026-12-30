@@ -5,6 +5,7 @@ import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { EscreverAoSuporte } from "../../componentes/escrever-ao-suporte";
 import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
+import { NaoDeuParaConferir, TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { escolherCandidato, lerCandidatos, candidatosParaATela } from "../../servidor/contratante/candidatos";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerVagasPorChamada, publicarParaTodos } from "../../servidor/contratante/chamadas";
@@ -204,6 +205,7 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
             {fraseDaChamada(porChamada, vaga.saida)}
           </h2>
           <p>{oQueFazerSemNinguem(porChamada) ?? tp.porChamada.explicacao}</p>
+          {porChamada?.naoLida ? (vaga.saida ? <NaoDeuParaConferir frase={textos.contratanteChamadas.erros.carregar} /> : <TentarDeNovo />) : null}
           {porChamada?.podePublicar ? (
             <Form method="post" className="flex flex-col gap-3">
               <input type="hidden" name="intencao" value="publicar" />

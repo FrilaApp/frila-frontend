@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, redirect, useLocation } from "react-router";
 
+import { NaoDeuParaConferir } from "../../componentes/tentar-de-novo";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerVagasPorChamada } from "../../servidor/contratante/chamadas";
 import { lerPainel, porSituacao, type Situacao, type VagaNaTela, vagasParaATela } from "../../servidor/contratante/painel";
@@ -266,6 +267,7 @@ export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
       </Link>
 
       {grupos.length === 0 ? <p>{t.vazio}</p> : null}
+      {Object.values(porChamada).some((vaga) => vaga.naoLida) ? <NaoDeuParaConferir frase={textos.contratanteChamadas.erros.carregar} /> : null}
       <Grupos key={casa.id} grupos={grupos} casaId={casa.id} porChamada={porChamada} abertasNoEndereco={loaderData.abertas} />
 
       {outrasCasas.length > 0 ? (

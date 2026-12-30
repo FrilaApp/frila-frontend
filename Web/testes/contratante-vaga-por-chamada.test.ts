@@ -122,8 +122,8 @@ it("a chamada antiga é achada nas páginas seguintes, sem ler além do que prec
   // Conta com muitas chamadas: para na terceira página e fica no que é verdade.
   expect(await abrir({ 1: pagina("2", deOutra), 2: pagina("3", deOutra), 3: pagina("4", deOutra), 4: pagina(null, chamada("recusada")) })).toContain("Ninguém confirmado.");
   expect(lidas()).toEqual([null, "2", "3"]);
-  // A segunda página falha: vale o que a primeira trouxe.
-  expect(await abrir({ 1: pagina("2", deOutra), 2: recusa(500) })).toContain("Ninguém confirmado.");
+  // Há mais abertas do que cabe numa página e a seguinte falha, sem chegar à vaga: não dá para afirmar nada dela.
+  expect(await abrir({ 1: pagina("2", deOutra), 2: recusa(500) })).toContain(textos.contratante.painel.porChamada.naoConferidas);
 });
 
 it("a menos de 1 hora do fim, o servidor recusaria: sem o botão, e o resto continua", async () => {
@@ -269,4 +269,47 @@ it("chamada respondida entre as duas leituras: a lista geral ainda diz aberta, e
     expect(titulos(cheia)[0]).toBe("Esperando a resposta de Ana Sintética, Bia Sintética e Caio Sintético.");
     expect(cheia).not.toContain("/casa/busca");
   }
+});
+
+/** A leitura das abertas e a lista geral são chamadas separadas: cada uma com a sua resposta. */
+function servidorDasChamadas(vagas: unknown[], abertas: unknown, geral: unknown) {
+  servidor(vagas, geral);
+  const resto = api.GET.getMockImplementation() as (caminho: string) => Promise<unknown>;
+  api.GET.mockImplementation(async (caminho: string, opcoes?: { params?: { query?: { estado?: string } } }) =>
+    caminho === "/rpc/minhas_chamadas" && opcoes?.params?.query?.estado === "aberta" ? abertas : resto(caminho),
+  );
+}
+
+it.each(["painel", "vaga"] as const)("com as chamadas sem leitura, %s diz que não conferiu, oferece ler de novo e não oferece chamar", async (qual) => {
+  servidor([vaga(DIRETA, "chamada_direta")], recusa(500));
+  const html = await tela(qual);
+  expect(html).toContain(textos.contratante.painel.porChamada.naoConferidas);
+  expect(html).toContain("Tentar de novo");
+  expect(html).not.toContain("Ninguém confirmado.");
+  expect(html).not.toContain("Ninguém está vendo");
+  // O link da vaga para chamar; o do topo do painel, para buscar profissionais, continua.
+  expect(html).not.toContain(`vaga=${DIRETA}&amp;`);
+  expect(html).not.toContain(`&amp;vaga=${DIRETA}`);
+  // O que só depende das datas continua.
+  if (qual === "vaga") expect(html).toContain("Publicar para todos</button>");
+  if (qual === "painel") expect(html).toContain(textos.contratanteChamadas.erros.carregar);
+});
+
+it("com quem saiu e as chamadas sem leitura, diz a saída e o que não conseguiu carregar", async () => {
+  servidor([saiu("profissional")], recusa(500));
+  const html = await tela("vaga");
+  expect(titulos(html)[0]).toBe("A pessoa saiu do turno.");
+  expect(html).toContain(textos.contratanteChamadas.erros.carregar);
+  expect(html).not.toContain("/casa/busca");
+});
+
+it.each([
+  ["só a lista geral falha", lista(), recusa(500)],
+  ["só a leitura das abertas falha", recusa(500), lista()],
+])("quando %s, a outra basta para conferir", async (_qual, abertas, geral) => {
+  servidorDasChamadas([vaga(DIRETA, "chamada_direta")], abertas, geral);
+  const html = await tela("vaga");
+  expect(titulos(html)[0]).toBe("Ninguém confirmado.");
+  expect(html).toContain("/casa/busca");
+  expect(html).not.toContain("Tentar de novo");
 });

@@ -48,7 +48,8 @@ export function fraseDaChamada(vaga: VagaPorChamada | null, saida: SaidaDaVaga |
   const t = textos.contratante.painel.porChamada;
   const andamento = vaga?.andamento;
   if (saida && (!andamento || (andamento.situacao !== "aberta" && Date.parse(andamento.enviadaEm) < Date.parse(saida.em)))) return t.saiu[saida.causa];
-  return andamento ? preencher(t[andamento.situacao], { nomes: new Intl.ListFormat("pt-BR").format(andamento.nomes) }) : t.semNinguem;
+  if (andamento) return preencher(t[andamento.situacao], { nomes: new Intl.ListFormat("pt-BR").format(andamento.nomes) });
+  return vaga?.naoLida ? t.naoConferidas : t.semNinguem;
 }
 
 /** Sem ninguém vendo a vaga, diz isso e só manda fazer o que o servidor ainda aceita. `null`: há chamada aberta, ou não deu para saber. */

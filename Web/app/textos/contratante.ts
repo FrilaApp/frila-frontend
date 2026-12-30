@@ -69,6 +69,7 @@ export const contratante = {
       publique: "Ninguém está vendo esta vaga. Publique para todos: já não dá tempo de chamar outra pessoa.",
       ninguemVe: "Ninguém está vendo esta vaga, e já não dá tempo de chamar nem de publicar.",
       semNinguem: "Ninguém confirmado.",
+      naoConferidas: "Não deu para conferir as chamadas.",
       explicacao: "Os outros profissionais não veem esta vaga: ela só existe para quem você chama.",
     },
     semCasa: "Sua conta ainda não tem uma casa cadastrada. Cadastre a casa para publicar vagas.",
