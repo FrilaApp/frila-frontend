@@ -50,7 +50,7 @@ const TELAS: [string, Rota, object, string, string][] = [
   ["profissional/regioes.tsx", regioes, { estado: "ok", salvo: true, indisponiveis: [], catalogo: [], salvas: { todoDF: true, ids: [] }, lido: "m" }, profissionalEditar.regioes.salvas, profissionalEditar.duvida],
   ["profissional/servicos.tsx", servicos, { estado: "ok", salvo: "salvar", impedimento: null, total: 0, funcoes: [] }, profissionalEditar.servicos.salvo, profissionalEditar.duvida],
   ["profissional/horarios.tsx", horarios, { estado: "ok", salvo: true, ficar: false, impedido: false, janelas: [], lido: "m" }, profissionalEditar.horarios.salvos, profissionalEditar.duvida],
-  ["profissional/ponto.tsx", ponto, { estado: "ok", salvo: true, ficar: false, atual: "Centro de Gama", lido: "m", regioes: [] }, profissionalEditar.ponto.salvo, profissionalEditar.duvida],
+  ["profissional/ponto.tsx", ponto, { estado: "ok", salvo: true, ficar: false, atual: "Centro da Região: Gama", lido: "m", regioes: [] }, profissionalEditar.ponto.salvo, profissionalEditar.duvida],
   ["profissional/por-que-recebo-vagas.tsx", porQueRecebo, { estado: "ok", aviso: AVISO, criterios }, AVISO, daConta.porQueRecebo],
 ];
 

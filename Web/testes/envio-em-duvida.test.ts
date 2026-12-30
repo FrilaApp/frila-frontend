@@ -211,7 +211,7 @@ const TELAS: Record<string, Tela> = {
   },
   "profissional/ponto.tsx": {
     frase: profissionalEditar.duvida, abre: d.atualizar, perde: true,
-    loader: { estado: "ok", salvo: false, ficar: false, atual: "Centro de Gama", lido: "m", regioes: [{ id: 2, nome: "Gama" }] },
+    loader: { estado: "ok", salvo: false, ficar: false, atual: "Centro da Região: Gama", lido: "m", regioes: [{ id: 2, nome: "Gama" }] },
     casos: [
       { nome: "recusa", resposta: { falha: "indisponivel", regiao: "2", lido: "m" }, limpa: { regiao: "2", lido: "m" } },
       { nome: "salvo", resposta: {}, limpa: undefined, avisos: { salvo: true } },

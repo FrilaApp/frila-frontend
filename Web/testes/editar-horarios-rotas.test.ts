@@ -176,7 +176,7 @@ describe("ponto de partida", () => {
   const trocar = async (regiao: string, lido?: string): Promise<Pares> => [["lido", lido ?? (await tela()).lido], ["intencao", "salvar"], ["ponto_regiao", regiao]];
 
   it("diz o salvo pela Região, sem coordenada", async () => {
-    expect((await tela()).atual).toBe("Centro de Gama");
+    expect((await tela()).atual).toBe("Centro da Região: Gama");
     perfil.ponto_base = { latitude: (centroDaRegiao(2)?.latitude ?? 0) + 0.004, longitude: centroDaRegiao(2)?.longitude ?? 0 };
     const perto = await tela();
     expect(perto.atual).toBe(textos.ponto.pertoDe.replace("{regiao}", "Gama"));
@@ -201,9 +201,9 @@ describe("ponto de partida", () => {
     const lido = (await tela()).lido;
     perfil.ponto_base = centroDaRegiao(1);
     const resposta = await salvar(await trocar("2", lido));
-    expect(resposta).toMatchObject({ falha: "mudou", atual: "Centro de Plano Piloto" });
+    expect(resposta).toMatchObject({ falha: "mudou", atual: "Centro da Região: Plano Piloto" });
     const pagina = desenhar(Ponto, await tela(), resposta);
-    for (const pedaco of ["Centro de Plano Piloto", "Centro de Gama", textos.gravarMinha, textos.ficar, "/perfil/ponto?ficar=1"]) expect(pagina).toContain(pedaco);
+    for (const pedaco of ["Centro da Região: Plano Piloto", "Centro da Região: Gama", textos.gravarMinha, textos.ficar, "/perfil/ponto?ficar=1"]) expect(pagina).toContain(pedaco);
     expect(enviados()).toEqual([]);
     expect(await salvar(await trocar("2", resposta.lido))).toMatchObject({ status: 303 });
   });
