@@ -489,8 +489,9 @@ final class CadastroEstabelecimentoUITests: XCTestCase {
         let margem: CGFloat = 16
         let topoMinimo: CGFloat = 100 // abaixo da barra de status e da barra de navegação
 
+        // Em letra de acessibilidade o botão rola com o formulário e pode estar abaixo da janela: o que vale é o menor dos dois.
         func limiteInferior() -> CGFloat {
-            rodape.exists ? rodape.frame.minY - margem : janela.frame.maxY - margem
+            min(rodape.exists ? rodape.frame.minY : .infinity, janela.frame.maxY) - margem
         }
         func cabe() -> Bool {
             campo.exists && campo.frame.minY >= topoMinimo && campo.frame.maxY <= limiteInferior()
