@@ -95,6 +95,20 @@ struct MeusTurnosSemLeituraTests {
         #expect(viewModel.faltaRede)
     }
 
+    @Test("Servidor respondendo erro ao atualizar não troca a lista boa pela tela de erro")
+    func erroDoServidorNaoTiraALista() async throws {
+        let turno = try await umTurno()
+        let comTurno: Result<LeituraDeTurnos, ErroDaApi> = .success(LeituraDeTurnos(turnos: [turno], origem: .rede))
+        let viewModel = MeusTurnosViewModel(
+            repositorio: TurnosEmFila([comTurno, .failure(ErroDaApi(codigo: .desconhecido))]), monitor: RedeDeTeste(false)
+        )
+        await viewModel.carregar()
+
+        await viewModel.atualizar()
+        #expect(viewModel.estado == .carregada(turnos: [turno], origem: .cache))
+        #expect(!viewModel.faltaRede, "o servidor respondeu: não é falta de conexão")
+    }
+
     @Test("Quando a rede volta, só a resposta do servidor troca a tela")
     func voltaDaRede() async throws {
         let turno = try await umTurno()

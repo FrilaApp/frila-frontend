@@ -56,11 +56,11 @@ public final class MeusTurnosViewModel {
     private func buscar() async {
         do {
             let leitura = try await repositorio.ler()
-            if semCopia(leitura) { await naoDeuParaSaber() } else { await mostrar(leitura) }
+            if semCopia(leitura) { await naoDeuParaSaber(semRede: RedeDaTela.falta(em: monitor)) } else { await mostrar(leitura) }
         } catch let erro as ErroDaApi where erro.codigo == .semRede {
-            await naoDeuParaSaber()
+            await naoDeuParaSaber(semRede: RedeDaTela.falta(em: monitor))
         } catch {
-            self.estado = .falha(TextosDoProfissional.Turnos.erroAoCarregar)
+            naoDeuParaSaber(semRede: false)
         }
     }
 
@@ -77,8 +77,7 @@ public final class MeusTurnosViewModel {
     }
 
     /// Só o servidor, respondendo, autoriza dizer que não há. Com turnos já à vista, eles ficam, marcados como cópia.
-    private func naoDeuParaSaber() async {
-        let semRede = await RedeDaTela.falta(em: monitor)
+    private func naoDeuParaSaber(semRede: Bool) {
         if case let .carregada(antes, _) = estado, !antes.isEmpty {
             faltaRede = semRede
             origem = .cache
