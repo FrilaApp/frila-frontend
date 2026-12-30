@@ -19,6 +19,7 @@ public final class PerfilProfissionalViewModel {
     /// Por que a última busca não trouxe endereço. Some quando o texto muda.
     public private(set) var avisoDaBusca: AvisoDaBusca?
     @ObservationIgnored public var monitor: (any MonitorDeConexao)?
+    @ObservationIgnored private var buscaMaisNova = 0
     public private(set) var pontoBase: Coordenada?
     public private(set) var descricaoPontoBase: String?
     /// Unidade federativa e país que o geocodificador deu ao endereço escolhido na busca. Sem eles
@@ -127,8 +128,10 @@ public final class PerfilProfissionalViewModel {
             sugestoes = []
             return
         }
+        buscaMaisNova += 1
+        let esta = buscaMaisNova
         carregandoBusca = true
-        defer { carregandoBusca = false }
+        defer { if esta == buscaMaisNova { carregandoBusca = false } }
         avisoDaBusca = nil
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = texto
@@ -136,9 +139,10 @@ public final class PerfilProfissionalViewModel {
             if let buscarPontoBase { return try await buscarPontoBase(texto) }
             return try await ConsultaAoServicoDeMapas.buscar(request)
         }
+        // Só a busca mais nova grava, e só se o que foi perguntado ainda é o que está no campo.
+        guard esta == buscaMaisNova, perguntado == enderecoTexto else { return }
         sugestoes = resposta.itens
-        // Só com a resposta em mãos, e só se o que foi perguntado ainda é o que está no campo.
-        if perguntado == enderecoTexto { avisoDaBusca = resposta.aviso }
+        avisoDaBusca = resposta.aviso
     }
 
     public func selecionarSugestao(_ item: MKMapItem) {

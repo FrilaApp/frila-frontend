@@ -13,7 +13,8 @@ public enum AvisoDaBusca: Equatable, Sendable {
         switch self {
         case .nadaEncontrado: String(localized: "Nenhum endereço encontrado. Confira o que digitou.", bundle: bundleApresentacao)
         case .semRede: MensagemDoErroAPI.texto(ErroDaApi(codigo: .semRede))
-        case .falha: String(localized: "Não foi possível buscar agora. Verifique sua conexão e tente novamente.", bundle: bundleApresentacao)
+        // Só com rede no aparelho: a frase não manda conferir a conexão.
+        case .falha: String(localized: "Não foi possível concluir agora. Tente novamente em instantes.", bundle: bundleApresentacao)
         }
     }
 }

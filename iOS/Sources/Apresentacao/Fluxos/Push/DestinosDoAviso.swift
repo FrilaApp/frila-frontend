@@ -236,6 +236,11 @@ enum BuscaDoTurnoDoAviso: Equatable {
             return .falha
         }
     }
+
+    /// A releitura da volta da rede troca só o que ainda não se sabia: "sem conexão" ou a falha.
+    func comARedeDeVolta(_ lida: BuscaDoTurnoDoAviso) -> BuscaDoTurnoDoAviso {
+        self == .semConexao || self == .falha ? lida : self
+    }
 }
 
 /// O turno de um aviso (#8). O aviso só traz o id, então o turno é procurado entre os da conta que
@@ -308,11 +313,8 @@ struct DestinoDoTurnoDoAviso<Conteudo: View>: View {
     /// A rede voltou: sem carregamento por cima, e só uma resposta do servidor troca o que está na tela.
     private func relerComRede() async {
         guard estado == .semConexao || estado == .falha else { return }
-        switch await procurar() {
-        case let .achou(turno): estado = .achou(turno)
-        case .naoEncontrado: estado = .naoEncontrado
-        case .carregando, .semConexao, .falha: break
-        }
+        let lida = await procurar()
+        estado = estado.comARedeDeVolta(lida)
     }
 
     private func procurar() async -> BuscaDoTurnoDoAviso {

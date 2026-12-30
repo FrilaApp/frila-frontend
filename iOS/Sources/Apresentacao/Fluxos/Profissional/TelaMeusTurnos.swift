@@ -112,9 +112,8 @@ public struct TelaMeusTurnos: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: FrilaEspaco.bloco) {
-                if case let .carregada(_, origem) = viewModel.estado, origem == .cache {
-                    AvisoFrila(verbatim: viewModel.faltaRede ? TextosDoProfissional.Turnos.avisoCache : TextosDoProfissional.Turnos.erroAoCarregar,
-                               tom: .informativo)
+                if let aviso = viewModel.avisoDaLista {
+                    AvisoFrila(verbatim: aviso, tom: .informativo)
                         .accessibilityIdentifier("aviso-cache-turnos")
                 }
 

@@ -67,6 +67,7 @@ public final class CadastroEstabelecimentoViewModel {
     /// Por que a última busca não trouxe endereço. Some quando o texto muda.
     public private(set) var avisoDaBusca: AvisoDaBusca?
     @ObservationIgnored public var monitor: (any MonitorDeConexao)?
+    @ObservationIgnored private var buscaMaisNova = 0
     /// Região Administrativa do DF, obrigatória desde o contrato 0.2.20. Texto livre: quem informa é a casa.
     public var regiaoAdministrativa = ""
     public var ponto: CLLocationCoordinate2D?
@@ -140,17 +141,20 @@ public final class CadastroEstabelecimentoViewModel {
     public func buscarEndereco() async {
         let perguntado = endereco
         guard !perguntado.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        buscaMaisNova += 1
+        let esta = buscaMaisNova
         carregandoBusca = true
-        defer { carregandoBusca = false }
+        defer { if esta == buscaMaisNova { carregandoBusca = false } }
         avisoDaBusca = nil
         let request = Self.requisicaoDeBusca(para: perguntado)
         let resposta = await BuscaDeEndereco.perguntar(monitor: monitor, prazo: prazoDoMapa) { [buscarLugares] in
             if let buscarLugares { return try await buscarLugares(request) }
             return try await ConsultaAoServicoDeMapas.buscar(request)
         }
+        // Só a busca mais nova grava, e só se o que foi perguntado ainda é o que está no campo.
+        guard esta == buscaMaisNova, perguntado == endereco else { return }
         sugestoes = resposta.itens
-        // Só com a resposta em mãos, e só se o que foi perguntado ainda é o que está no campo.
-        if perguntado == endereco { avisoDaBusca = resposta.aviso }
+        avisoDaBusca = resposta.aviso
     }
 
     /// O Distrito Federal inteiro (o retângulo de `CoberturaDoDF`). Só inclina a busca: sem isso, um CEP ou um
