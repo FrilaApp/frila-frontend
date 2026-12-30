@@ -140,9 +140,12 @@ function comOCorpo(buscar?: typeof fetch): typeof fetch {
 /** O que o servidor recusou (o que se resolve em outra tela e o que repetir não muda) e o que falhou por agora. */
 async function anotarResposta(sessao: OrigemDaSaida, response: Response): Promise<void> {
   if (response.status >= 500 || response.status === 408 || response.status === 429) sessao.falhaPassageira = true;
-  if (response.status === 401 || response.status === 403 || response.status === 404) sessao.recusada = true;
+  if (response.status === 404) sessao.recusada = true;
   if (response.status !== 401 && response.status !== 403 && response.status !== 422) return;
-  const corpo = (await response.clone().json().catch(() => null)) as { code?: unknown } | null;
+  const corpo = (await response.clone().json().catch(() => null)) as { code?: unknown; details?: unknown } | null;
+  // Recurso desligado tem código próprio no contrato e não é acesso negado: a leitura está completa.
+  const desligado = response.status === 403 && corpo?.code === "sem_permissao" && corpo.details === "recurso_desligado";
+  if (response.status !== 422 && !desligado) sessao.recusada = true;
   if (ehRecusaDaGuarda(corpo?.code)) sessao.recusaDaGuarda = corpo.code;
   else if (response.status !== 401) sessao.recusouLeitura = true;
 }

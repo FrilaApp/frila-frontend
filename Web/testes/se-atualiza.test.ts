@@ -429,6 +429,19 @@ describe("sessão, conta e acesso vêm antes do que a pessoa está fazendo", () 
     await w.fechar();
   });
 
+  it("parada por recusa, a tela diz que parou e oferece recarregar, até a pessoa sair dela", async () => {
+    const PAROU = "Esta tela parou de se atualizar.";
+    const w = await web({ respostas: () => recusa(5) });
+    expect(w.texto()).not.toContain(PAROU);
+    await w.passar(60_000);
+    expect([w.texto().includes(PAROU), w.texto().includes("Não foi possível atualizar"), w.ligacao("Recarregar")]).toEqual([true, false, "/tela"]);
+    await w.passar(600_000);
+    expect(w.texto()).toContain(PAROU);
+    await act(async () => void (await w.rota.navigate("/painel")));
+    expect(w.texto()).not.toContain(PAROU);
+    await w.fechar();
+  });
+
   it("a marca de falha só vale no desvio para o painel", async () => {
     const w = await web({ respostas: () => "entrar-falha" });
     await w.passar(60_000);

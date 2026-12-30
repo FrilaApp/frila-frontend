@@ -54,13 +54,17 @@ let emCurso: Releitura | null = null;
 
 /** De quando é o que está na tela, se a última leitura não veio inteira (`null`: nunca foi lida inteira). `undefined`: sem aviso. */
 let antigaDesde: number | null | undefined;
+/** A atualização desta tela parou por uma recusa. */
+let telaParada = false;
 const ouvintes = new Set<() => void>();
-function marcarAntiga(desde: number | null | undefined) {
-  if (desde === antigaDesde) return;
+function marcarAntiga(desde: number | null | undefined, parada = false) {
+  if (desde === antigaDesde && parada === telaParada) return;
   antigaDesde = desde;
+  telaParada = parada;
   ouvintes.forEach((ouvir) => ouvir());
 }
 export const informacaoAntigaDesde = () => antigaDesde;
+export const atualizacaoParada = () => telaParada;
 export function assinarInformacaoAntiga(ouvir: () => void) {
   ouvintes.add(ouvir);
   return () => void ouvintes.delete(ouvir);
@@ -193,7 +197,7 @@ export function useSeAtualiza({ envio, aCada = A_CADA_MS }: Opcoes = {}): void {
           if (!esta.falhou) completa = lida;
           else if (esta.pelaMetade) completa = null;
           // Só uma leitura inteira tira o aviso.
-          marcarAntiga(esta.falhou ? completa : undefined);
+          marcarAntiga(esta.falhou ? completa : undefined, parada);
         }
         agendar();
       }

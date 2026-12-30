@@ -4,6 +4,7 @@ export const pwa = {
   informacaoAntiga: "Não foi possível atualizar. O que aparece aqui pode estar desatualizado.",
   informacaoDas: "Informação das {hora}.",
   recarregar: "Recarregar",
+  parouDeAtualizar: "Esta tela parou de se atualizar.",
   // Envio sem internet: a tela fica como está, com o que a pessoa escreveu.
   semInternet: {
     sem_internet: "Você está sem internet. Nada foi enviado, e o que você escreveu continua aqui.",

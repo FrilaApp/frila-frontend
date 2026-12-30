@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { criarApiDoUsuario } from "../app/servidor/saida-rest";
 import { loader as candidaturas } from "../app/rotas/profissional/candidaturas";
+import { loader as chamadasRecebidas } from "../app/rotas/profissional/chamadas";
 import { loader as chamadasDaCasa } from "../app/rotas/contratante/chamadas";
 import { loader as painelDaCasa } from "../app/rotas/contratante/painel";
 import { loader as turnoDaCasaLoader } from "../app/rotas/contratante/turno/detalhe";
@@ -149,5 +150,18 @@ describe("desistir de esperar conta como falha", () => {
     const api = criarApiDoUsuario({ url: "https://exemplo.supabase.co", chavePublicavel: "publica" }, sessao as never, { chaves: {}, fetch: (async () => new Response(corpo, { status: 200 })) as never });
     await expect(api.GET("/rpc/meus_turnos")).rejects.toThrow();
     expect(sessao.falhaPassageira).toBe(true);
+  });
+});
+
+describe("recurso desligado não é acesso negado", () => {
+  it("o código próprio dele é leitura completa; qualquer outro 403 é recusa", async () => {
+    respostas.atual.minhas_chamadas = [403, { code: "sem_permissao", details: "recurso_desligado" }];
+    const desligado = await ler(chamadasRecebidas as never);
+    expect(desligado).toMatchObject({ estado: "recurso_desligado" });
+    expect([desligado.recusada, desligado.incompleta]).toEqual([undefined, undefined]);
+    for (const corpo of [{ code: "sem_permissao" }, { code: "sem_permissao", details: "conta_suspensa" }, { code: "outro", details: "recurso_desligado" }]) {
+      respostas.atual.minhas_chamadas = [403, corpo];
+      expect(await ler(chamadasRecebidas as never)).toMatchObject({ recusada: true });
+    }
   });
 });
