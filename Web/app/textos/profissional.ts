@@ -147,7 +147,7 @@ export const profissional = {
     ajudaDeOndeTrabalhei: "Até 400 letras.",
     salvar: "Salvar",
     salvando: "Salvando…",
-    noApp: "Para mudar funções, ponto base ou horários, use o app do Frila no iPhone.",
+    noApp: "Para mudar as funções, use o app do Frila no iPhone.",
     semPerfil: "O seu perfil de profissional ainda não foi criado. Crie o perfil para continuar.",
     resultado: {
       salvo: "Perfil salvo.",
