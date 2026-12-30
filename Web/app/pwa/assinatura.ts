@@ -160,12 +160,12 @@ export const conferir = (config: ConfigDoPush, intencao: "registrar" | "conferir
 };
 
 /** `duvida`: o navegador não cancelou. O servidor é avisado depois, e a resposta dele não muda a tela. */
-export const desligar = () =>
+export const desligar = (marca: string) =>
   naVez(async (): Promise<Situacao> => {
     // Primeiro a escolha: mesmo que o resto falhe, nada religa sozinho.
     esquecerQuemLigou();
     if (!(await cancelar(await lerAssinatura()))) return "duvida";
-    void perguntar({ intencao: "desligar" });
+    void perguntar({ intencao: "desligar", marca });
     return "desligado";
   });
 

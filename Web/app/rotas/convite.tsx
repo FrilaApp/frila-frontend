@@ -8,6 +8,7 @@ import { aceitarConvite } from "../servidor/contratante/membros";
 import { apiDoUsuario } from "../servidor/deste-ambiente";
 import { exigirSessao } from "../servidor/guarda";
 import { acompanharEnvio } from "../servidor/sem-resposta";
+import { contaDaTela } from "../textos/conta-da-tela";
 import { duvidaNaCasa } from "../textos/envio-em-duvida-casa";
 import { contratanteMembros } from "../textos/contratante-membros";
 import { textos } from "../textos/pt-BR";
@@ -23,8 +24,9 @@ export function meta() {
 export const handle = { duvidaSemResposta: true };
 
 /** Abre sem sessão também: quem ainda não entrou vê como aceitar. O token não passa por aqui (fica no fragmento). */
-export function loader({ context }: Route.LoaderArgs) {
-  return { entrou: context.get(contextoDaSessao) !== null };
+export function loader({ context, request }: Route.LoaderArgs) {
+  const contaMudou = new URL(request.url).searchParams.get("conta") === "mudou";
+  return { entrou: context.get(contextoDaSessao) !== null, ...(contaMudou ? { contaMudou } : {}) };
 }
 
 export async function action({ request, context }: Route.ActionArgs) {
@@ -54,6 +56,7 @@ export default function Convite({ loaderData, actionData }: Route.ComponentProps
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       <p>{t.corpo}</p>
+      {loaderData.contaMudou && !actionData ? <ErroGeral>{contaDaTela.nadaFoiEnviado}</ErroGeral> : null}
       {loaderData.entrou ? (
         <Form method="post" className="flex flex-col gap-4">
           <EnvioEmDuvida resposta={actionData} frase={duvidaNaCasa.convite} para="painel" />

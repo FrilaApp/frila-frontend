@@ -23,6 +23,7 @@ import { cookiesDaSessao } from "../app/servidor/sessao";
 import exemplos from "./area-exemplos.json";
 import { abrir, fecharTela } from "./queda-apoio";
 
+import { marcaDaConta } from "../app/servidor/push";
 const ambiente = vi.hoisted(() => ({ EQUIPE_AREA: "ligado" as string | undefined }));
 vi.mock("cloudflare:workers", () => ({
   env: new Proxy({} as Record<string, unknown>, {
@@ -81,7 +82,7 @@ async function pagina(caminho: string, comSessao = true, envio?: Record<string, 
   const manifesto = Object.fromEntries(Object.entries(rotas).map(([id, rota]) => [id, { id, parentId: rota.parentId, path: rota.path, module: `/app/${id}.js`, imports: [], css: [], hasLoader: Boolean(rota.module.loader), hasAction: Boolean(rota.module.action), hasErrorBoundary: Boolean(rota.module.ErrorBoundary) }]));
   const atender = createRequestHandler({ entry: { module: saida }, routes: rotas, assets: { version: "teste", url: "/app/manifest.js", routes: manifesto, entry: { module: "/app/entry.js", imports: [] } }, basename: "/app", publicPath: "/app/", assetsBuildDirectory: "", future: {}, ssr: true, isSpaMode: false, prerender: [], routeDiscovery: { mode: "initial", manifestPath: "/__manifest" } } as never, "test");
   const cookie = cookiesDaSessao({ access_token: `a.${btoa(JSON.stringify({ sub: "11111111-1111-4111-8111-111111111111", exp: Math.floor(Date.now() / 1000) + 3600 }))}.b`, refresh_token: "r", expires_in: 3600, token_type: "bearer" }, true).map((linha) => linha.split(";")[0]).join("; ");
-  const resposta = await atender(new Request(`https://frilabr.com/app/${caminho}`, { headers: { ...(comSessao ? { Cookie: [cookie, maisCookie].filter(Boolean).join("; ") } : {}), ...(envio ? { Origin: "https://frilabr.com" } : {}) }, ...(envio ? { method: "POST", body: new URLSearchParams(envio) } : {}) }));
+  const resposta = await atender(new Request(`https://frilabr.com/app/${caminho}`, { headers: { ...(comSessao ? { Cookie: [cookie, maisCookie].filter(Boolean).join("; ") } : {}), ...(envio ? { Origin: "https://frilabr.com" } : {}) }, ...(envio ? { method: "POST", body: new URLSearchParams(comSessao ? { ...envio, de_conta: await marcaDaConta("11111111-1111-4111-8111-111111111111") } : envio) } : {}) }));
   // Fora o nonce, que muda a cada pedido, e o próprio endereço.
   const corpo = (await resposta.text()).replace(/nonce(=|":\s*)\\?"[A-Za-z0-9+/=]+\\?"/g, "nonce").replaceAll(caminho, "ENDERECO");
   return { status: resposta.status, cabecalhos: [...resposta.headers].filter(([nome]) => nome !== "content-security-policy"), corpo };

@@ -11,6 +11,7 @@ import { contextoDaSessao } from "../app/contexto";
 import { middlewareDeSessao } from "../app/servidor/middleware-de-sessao";
 import { action as sair } from "../app/rotas/sair";
 import { cookiesDaSessao, type SessaoAtual } from "../app/servidor/sessao";
+import { marcaDaConta } from "../app/servidor/push";
 const estado = vi.hoisted(()=>({auth:null as unknown}));
 vi.mock("../app/servidor/deste-ambiente",()=>({authDesteAmbiente:()=>estado.auth}));
 const agora=Math.floor(Date.now()/1000);
@@ -42,7 +43,8 @@ beforeEach(()=>{
 });
 const args=(cookie:string,metodo="GET")=>({request:new Request(`https://frilabr.com/app/${metodo==="POST"?"sair":""}`,{method:metodo,headers:{Origin:"https://frilabr.com",Cookie:cookie}}),context:new RouterContextProvider(),params:{},matches:[]});
 async function pedir(cookie:string){const a=args(cookie);let vista:SessaoAtual|null=null;const resposta=await middlewareDeSessao(a as never,async()=>{vista=a.context.get(contextoDaSessao);return new Response("ok");}) as Response;return {vista,resposta};}
-async function sairCom(cookie:string){const a=args(cookie,"POST");return await middlewareDeSessao(a as never,async()=>{try{await sair(a as never);}catch(r){if(r instanceof Response)return r;throw r;}throw new Error("faltou redirect");}) as Response;}
+// O Sair leva a conta da tela, como todo envio.
+async function sairCom(cookie:string){const a=args(cookie,"POST");const acesso=/frila-acesso=([^;]+)/.exec(cookie)?.[1];a.request=new Request(a.request.url,{method:"POST",headers:a.request.headers,body:new URLSearchParams({de_conta:await marcaDaConta(acesso?idDe(acesso):"A")})});return await middlewareDeSessao(a as never,async()=>{try{await sair(a as never);}catch(r){if(r instanceof Response)return r;throw r;}throw new Error("faltou redirect");}) as Response;}
 function pote(){const m=new Map<string,string>();return {aplicar(l:string[]){for(const c of l){const par=(c.split(";")[0] ?? "");const i=par.indexOf("=");if(c.includes("Max-Age=0"))m.delete(par.slice(0,i));else m.set(par.slice(0,i),par.slice(i+1));}},cookie(){return [...m].map(([k,v])=>`${k}=${v}`).join("; ");}};}
 async function renovacaoRetida(id="A"){
  const a=args(cookieDe(id,30));let soltar!:()=>void,chegou!:()=>void;

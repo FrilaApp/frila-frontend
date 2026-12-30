@@ -2,6 +2,8 @@ import type { MiddlewareFunction } from "react-router";
 
 import { contextoDaSessao, contextoDoAuth, contextoDoEnvio } from "../contexto";
 import { destinoDocumentoPendente } from "./pendencia-documento";
+import { marcarFormularios, recusaDaOutraConta } from "./conta-da-tela";
+import { marcaDaConta } from "./push";
 import { abreSemConta, paginaForaDaSessao } from "./fora-da-sessao";
 import { apiDoUsuario, authDesteAmbiente } from "./deste-ambiente";
 import { BASE } from "./porteiro";
@@ -28,9 +30,16 @@ export const middlewareDeSessao: MiddlewareFunction<Response> = async ({ request
   if (paginaForaDaSessao(request)) return next();
   const auth = authDesteAmbiente();
   const { sessao, cookies, auth: respostaDoAuth } = await resolverSessao(request, auth);
+  if (sessao?.usuarioId) sessao.conta = await marcaDaConta(sessao.usuarioId);
   context.set(contextoDaSessao, sessao);
   context.set(contextoDoAuth, respostaDoAuth);
   context.set(contextoDoEnvio, request.method === "POST");
+
+  // Antes de tudo o que age pela sessão, inclusive com senha ou documento pendente: a tela é desta conta?
+  if (sessao && request.method === "POST") {
+    const recusa = await recusaDaOutraConta(request, sessao.conta, cookies);
+    if (recusa) return recusa;
+  }
 
   const livre = abreSemConta(request);
   if (sessao && !livre && lerClaimsDoToken(sessao.acesso).precisaDefinirSenha) {
@@ -55,7 +64,7 @@ export const middlewareDeSessao: MiddlewareFunction<Response> = async ({ request
   const resposta = await next();
   // A resposta que já gravou a sessão (entrar, confirmar o código, sair) vence: o que se leu antes dela era da sessão que
   // saiu, e trocar a resposta apagaria a entrada que acabou de dar certo.
-  if (respostaJaGravaSessao(resposta)) return resposta;
+  if (respostaJaGravaSessao(resposta)) return marcarFormularios(request, resposta, sessao?.conta);
   // A guarda do servidor recusou alguma chamada deste pedido: nada foi gravado, e é em outra tela que se resolve.
   if (sessao && !livre && sessao.recusaDaGuarda === "senha_pendente" && !PERMITIDOS_COM_SENHA_PENDENTE.has(new URL(request.url).pathname)) {
     return redirecionarDocumento("/definir-senha?origem=pendente");
@@ -75,5 +84,5 @@ export const middlewareDeSessao: MiddlewareFunction<Response> = async ({ request
   if (cookies.length > 0) {
     for (const linha of cookies) resposta.headers.append("Set-Cookie", linha);
   }
-  return resposta;
+  return marcarFormularios(request, resposta, sessao?.conta);
 };

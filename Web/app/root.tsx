@@ -14,6 +14,7 @@ import { useDestinoDepoisDaRecarga } from "./pwa/pedaco-sumido";
 import { contextoDaSessao, contextoDoAuth } from "./contexto";
 import { AvisoSemInternet, ehQuedaDaRede, segurarQuedaDaRede } from "./pwa/sem-internet";
 import { avisarFimDaSessao } from "./pwa/sessao-nas-abas";
+import { useContaDaAba } from "./pwa/conta-da-aba";
 import "./letra-grande.css";
 import "./botao-desligado.css";
 import { lerAparencia } from "./servidor/aparencia";
@@ -32,13 +33,15 @@ export const middleware: Route.MiddlewareFunction[] = [middlewareDeSessao];
 export const clientMiddleware: Route.ClientMiddlewareFunction[] = [segurarQuedaDaRede];
 
 export function loader({ request, context }: Route.LoaderArgs) {
+  // O resumo da conta da sessão: a aba o guarda e o manda em cada envio.
+  const conta = context.get(contextoDaSessao)?.conta;
   // Página sem sessão: as outras abas deste navegador precisam saber que ela acabou. O Auth fora do ar não prova isso, e
   // a tela de "sem conexão" é guardada na instalação, então não diz como a sessão está agora.
   // A página que não olha a sessão também não afirma nada sobre ela, nem limpa a assinatura dos avisos.
   const foraDaSessao = paginaForaDaSessao(request);
   const acabou = !foraDaSessao && !context.get(contextoDaSessao) && context.get(contextoDoAuth) !== "indisponivel" && !new URL(request.url).pathname.endsWith("/sem-conexao");
   // Sem os avisos configurados, o navegador não pergunta nem guarda nada sobre eles.
-  return { aparencia: lerAparencia(request), ...(acabou ? { semSessao: true as const } : {}), ...(foraDaSessao ? { foraDaSessao } : {}), ...(lerConfigDoPush(env) ? { avisos: true as const } : {}) };
+  return { ...(conta ? { conta } : {}), aparencia: lerAparencia(request), ...(acabou ? { semSessao: true as const } : {}), ...(foraDaSessao ? { foraDaSessao } : {}), ...(lerConfigDoPush(env) ? { avisos: true as const } : {}) };
 }
 
 export const links: Route.LinksFunction = () => [
@@ -80,6 +83,7 @@ export default function App() {
   useEffect(() => comecarNoNavegador(), []);
   useDestinoDepoisDaRecarga();
   const dados = useRouteLoaderData<typeof loader>("root");
+  useContaDaAba(dados?.conta);
   useEffect(() => {
     if (dados?.semSessao) avisarFimDaSessao();
   }, [dados]);
