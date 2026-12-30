@@ -100,7 +100,7 @@ describe("rota por-que-recebo-vagas: sair da equipe", () => {
   it("401 manda entrar; 403 e falha ficam na tela com o motivo", async () => {
     api.POST.mockResolvedValue({ response: new Response(null, { status: 401 }) });
     expect(await destino(sair())).toBe("/entrar");
-    api.POST.mockResolvedValue({ error: { details: "conta_suspensa" }, response: new Response(null, { status: 403 }) });
+    api.POST.mockResolvedValue({ error: { code: "sem_permissao", details: "conta_suspensa" }, response: new Response(null, { status: 403 }) });
     expect(await sair()).toEqual({ falhaAoSair: "conta_suspensa" });
     api.POST.mockRejectedValue(new TypeError("rede fora"));
     expect(await sair()).toEqual({ falhaAoSair: "indisponivel", duvida: true });

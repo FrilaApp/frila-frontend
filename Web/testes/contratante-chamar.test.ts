@@ -127,9 +127,11 @@ describe("chamar da busca", () => {
     expect(tc.erros.responsavel).toMatch(/telefone/);
     expect(await com(semResposta(503))).toEqual({ tipo: "falha", motivo: "incerto" });
     expect(await com(ok(null))).toEqual({ tipo: "falha", motivo: "incerto" });
-    // Resposta com código é recusa, mesmo desconhecido, e não diz que o profissional não está disponível.
-    expect(await com(recusa(503, "XX000"))).toEqual({ tipo: "falha", motivo: "recusada" });
-    expect(await com(recusa(422, "codigo_novo"))).toEqual({ tipo: "falha", motivo: "recusada" });
+    // Só o código que a operação devolve é recusa. 5xx com código e código desconhecido não provam nada, e nenhum dos
+    // dois diz que o profissional não está disponível.
+    expect(await com(recusa(503, "XX000"))).toEqual({ tipo: "falha", motivo: "incerto" });
+    expect(await com(recusa(422, "codigo_novo"))).toEqual({ tipo: "falha", motivo: "incerto" });
+    expect(await com(recusa(422, "campo_invalido", "outro_campo"))).toEqual({ tipo: "falha", motivo: "recusada" });
     expect(tc.erros.recusada).toMatch(/não foi enviada/);
     expect(tc.erros.incerto).toContain("Chamar de novo");
     servidor(recusa(401));

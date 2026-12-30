@@ -116,7 +116,8 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
   const semErro = (): Erros => ({ evento: {}, itens: valores.itens.map(() => ({})) });
   // `versao` nova a cada resposta: a tela remonta os campos com os valores devolvidos (depois de remover uma vaga).
   let incertas = incertasDoFormulario(formulario);
-  const volta = (erros: Erros, v: ValoresDaEscala = valores): Retorno => ({ erros, valores: v, chave, versao: crypto.randomUUID(), ...(incertas.length > 0 ? { incertas } : {}) });
+  // Toda saída passa pela marca: ela só aparece se o envio ficou sem prova do que aconteceu.
+  const volta = (erros: Erros, v: ValoresDaEscala = valores): Retorno => envio.comDuvida({ erros, valores: v, chave, versao: crypto.randomUUID(), ...(incertas.length > 0 ? { incertas } : {}) });
 
   if (intencao === "adicionar") {
     if (valores.itens.length >= MAXIMO_DE_VAGAS) return volta(semErro());
@@ -177,10 +178,8 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
       return volta({ ...erros, geral: tv.erros.semPermissao });
     case "conta_suspensa":
       return volta({ ...erros, geral: tv.erros.contaSuspensa });
-    default: {
-      const resposta = volta({ ...erros, geral: tv.erros.indisponivel });
-      return envio.comDuvida(resposta);
-    }
+    default:
+      return volta({ ...erros, geral: tv.erros.indisponivel });
   }
 }
 

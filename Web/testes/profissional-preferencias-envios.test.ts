@@ -17,7 +17,7 @@ type Gravado = { aceita_chamadas: boolean; aceita_de_quem_ja_trabalhou: boolean;
 let gravado: Gravado;
 let pedidos: Array<Record<string, unknown>>;
 /** Como o próximo envio termina: gravado, recusado pela pausa, ou gravado com a resposta perdida no caminho. */
-let fim: "ok" | "recusa_a_pausa" | "perde_a_resposta";
+let fim: "ok" | "recusa_a_pausa" | "perde_a_resposta" | "504_depois_de_gravar";
 
 beforeEach(() => {
   gravado = { aceita_chamadas: false, aceita_de_quem_ja_trabalhou: true, antecedencia_minima_h: 6 };
@@ -30,6 +30,8 @@ beforeEach(() => {
     const mudou = Object.fromEntries(Object.entries(body).filter(([campo]) => campo !== "versao_texto_busca" && campo !== "pausado_ate"));
     gravado = { ...gravado, ...(mudou as Partial<Gravado>) };
     if (fim === "perde_a_resposta") throw new Error("conexão");
+    // O intermediário desiste de esperar e responde com um corpo que tem código, depois de o banco já ter gravado.
+    if (fim === "504_depois_de_gravar") return { error: { code: "PGRST003", message: "timeout" }, response: new Response(null, { status: 504 }) };
     return { data: { ...gravado, aceita_de: "todos" }, response: new Response() };
   });
 });
@@ -72,7 +74,7 @@ async function abrirPagina() {
     await act(async () => raiz.unmount());
     router.dispose();
   };
-  return { corpo, campo, botao, enviar, fechar, desligado: () => Boolean(botao().disabled) || botao().hasAttribute("disabled") };
+  return { janela, corpo, campo, botao, enviar, fechar, desligado: () => Boolean(botao().disabled) || botao().hasAttribute("disabled") };
 }
 
 describe("preferências: a intenção vale para um envio", () => {
@@ -115,6 +117,38 @@ describe("preferências: a intenção vale para um envio", () => {
     expect(pedidos.at(-1)).toEqual({ antecedencia_minima_h: 48 });
     expect(gravado.aceita_chamadas).toBe(false);
     await nova.fechar();
+  });
+
+  it("504 com código depois de gravar: não afirma que nada foi salvo, e só salva de novo depois de ler a tela", async () => {
+    const tela = await abrirPagina();
+    tela.campo("aceita_chamadas").checked = true;
+    fim = "504_depois_de_gravar";
+    await tela.enviar();
+    expect(gravado.aceita_chamadas).toBe(true);
+    expect(tela.corpo.textContent).not.toContain(t.nadaFoiSalvo);
+    expect(tela.corpo.textContent).not.toContain(t.salvas);
+    expect(tela.desligado()).toBe(true);
+    // A releitura mostra o que ficou gravado.
+    expect(tela.campo("aceita_chamadas").checked).toBe(true);
+    await tela.fechar();
+  });
+
+  // Quem sai antes da resposta e volta com o Voltar recebe do navegador a página como estava, com a caixa marcada.
+  it("página restaurada pelo navegador é escondida e lida de novo, uma vez", async () => {
+    const tela = await abrirPagina();
+    const recarregar = vi.fn();
+    Object.assign(tela.janela.location, { reload: recarregar });
+    const evento = (nome: string, persisted: boolean) => Object.assign(new Event(nome), { persisted });
+    tela.janela.dispatchEvent(evento("pageshow", false));
+    expect(recarregar).not.toHaveBeenCalled();
+    tela.janela.dispatchEvent(evento("pagehide", true));
+    expect((tela.corpo as No & { hidden?: boolean }).hidden).toBe(true);
+    tela.janela.dispatchEvent(evento("pageshow", true));
+    expect(recarregar).toHaveBeenCalledOnce();
+    // O navegador não repõe o que foi marcado numa página lida de novo.
+    // O React escreve o atributo como no código; no HTML, maiúscula não conta.
+    expect(tela.corpo.todos("FORM")[0]?.getAttribute("autoComplete")).toBe("off");
+    await tela.fechar();
   });
 
   it("antecedência e “quem já trabalhou” mudados no telefone: salvar sem tocar não os repõe", async () => {

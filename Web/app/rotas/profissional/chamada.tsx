@@ -70,7 +70,7 @@ export async function action({ context, params, request }: Route.ActionArgs) {
   const chave = resultado.ok ? (resultado.aceita ? ("aceita" as const) : ("recusada" as const)) : resultado.motivo;
   if (chave === "sem_sessao") throw redirect("/entrar");
   // Chamada alheia ou inexistente: 404, como a leitura, para ninguém distinguir "existe e não é sua" de "não existe".
-  if (chave === "nao_encontrada") return data({ resultado: chave }, { status: 404 });
+  if (chave === "nao_encontrada") return data(envio.comDuvida({ resultado: chave }), { status: 404 });
   return envio.comDuvida({ resultado: chave });
 }
 

@@ -82,10 +82,10 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
     throw redirect("/entrar");
   }
   if (resultado.motivo === "documento_ja_em_uso" || resultado.motivo === "documento_invalido") {
-    return { erros: { documento: textos.documento.erros[resultado.motivo] }, valores };
+    return envio.comDuvida({ erros: { documento: textos.documento.erros[resultado.motivo] }, valores });
   }
   if (resultado.motivo === "menor_de_idade") {
-    return { erros: { nascimento: t.erros.menorDeIdade }, valores };
+    return envio.comDuvida({ erros: { nascimento: t.erros.menorDeIdade }, valores });
   }
   if (resultado.motivo === "campo") {
     const doServidor: Record<CampoDoCadastro, Erros> = {
@@ -95,7 +95,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
       nascimento: { nascimento: resultado.tipo === "obrigatorio" ? t.erros.nascimentoObrigatorio : t.erros.nascimentoInvalido },
       termos_versao: { geral: t.erros.termosDesatualizados },
     };
-    return { erros: doServidor[resultado.campo], valores };
+    return envio.comDuvida({ erros: doServidor[resultado.campo], valores });
   }
   return envio.comDuvida({ erros: { geral: t.erros.indisponivel }, valores });
 }

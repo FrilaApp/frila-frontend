@@ -3,6 +3,7 @@ import { Form, Link, redirect, redirectDocument, useNavigation } from "react-rou
 
 import { emDuvida, EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
+import { useSemPaginaGuardada } from "../../componentes/sem-pagina-guardada";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { BASE } from "../../servidor/porteiro";
@@ -95,6 +96,9 @@ export default function PreferenciasDeChamadas({ loaderData, actionData }: Route
   // O que se marcou vale para um envio: a cada resposta os campos são refeitos com o que está gravado.
   const [envios, setEnvios] = useState({ resposta: actionData, volta: 0 });
   if (envios.resposta !== actionData) setEnvios({ resposta: actionData, volta: envios.volta + 1 });
+  // Página trazida de volta pelo navegador ainda tem o que foi marcado (um envio interrompido nem chegou a responder):
+  // ela é lida de novo antes de aparecer.
+  useSemPaginaGuardada();
   // Mostrado uma vez: o aviso de página velha sai do endereço sem recarregar, e recarregar ou voltar não o repetem.
   useEffect(() => {
     if (velha) window.history.replaceState(window.history.state, "", window.location.pathname);
@@ -131,6 +135,8 @@ export default function PreferenciasDeChamadas({ loaderData, actionData }: Route
           key={[envios.volta, preferencias.aceitaChamadas, preferencias.deQuemJaTrabalhou, preferencias.antecedencia, preferencias.pausadoAte].join("|")}
           method="post"
           action="/preferencias"
+          // Numa página lida de novo, o navegador não repõe o que estava marcado.
+          autoComplete="off"
           className="flex flex-col gap-5"
         >
           <input type="hidden" name="chamadas_antes" value={preferencias.aceitaChamadas ? "sim" : "nao"} />

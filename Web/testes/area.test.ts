@@ -204,7 +204,8 @@ describe("entrada", () => {
   it.each([
     ["enviado", de("codigo", "enviado"), { passo: "digitar" }],
     ["pedidos demais", de("codigo", "limite_excedido"), { erro: "limite" }],
-    ["o e-mail não saiu (recusa com código)", de("codigo", "indisponivel"), { erro: "nao_saiu" }],
+    ["503, que não prova se o e-mail saiu", de("codigo", "indisponivel"), { erro: "sem_resposta" }],
+    ["o e-mail não saiu (recusa comprovada)", { status: 403, corpo: { code: "sem_permissao", message: "sem_permissao", details: null } }, { erro: "nao_saiu" }],
     ["sem resposta", null, { erro: "sem_resposta" }],
     ["porteiro em 502", { status: 502, corpo: "" }, { erro: "sem_resposta" }],
   ])("pedir o código: %s", async (_caso, resposta, esperado) => {

@@ -283,8 +283,9 @@ describe("cancelar só este profissional", () => {
   it.each([
     [422, { code: "campo_invalido", details: "motivo" }, { cancelamento: "motivo_recusado", motivo: "Mudou a escala" }],
     [409, { code: "posicao_nao_cancelavel" }, { cancelamento: "nao_cancelavel" }],
-    [403, {}, { cancelamento: "sem_permissao" }],
-    [404, {}, { cancelamento: "nao_encontrada" }],
+    [403, { code: "sem_permissao" }, { cancelamento: "sem_permissao" }],
+    [404, { code: "nao_encontrado" }, { cancelamento: "nao_encontrada" }],
+    [403, {}, { cancelamento: "sem_permissao", duvida: true }],
     [500, {}, { cancelamento: "indisponivel", duvida: true }],
   ])("recusa %i do servidor vira a frase certa", async (status, corpo, esperado) => {
     api.POST.mockResolvedValue(resposta(status, corpo));
