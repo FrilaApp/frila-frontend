@@ -12,6 +12,7 @@ import { action as sair } from "../app/rotas/sair";
 import { middlewareDeSessao } from "../app/servidor/middleware-de-sessao";
 import { cookiesDaSessao, type Sessao, type SessaoAtual } from "../app/servidor/sessao";
 
+import { marcaDaConta } from "../app/servidor/push";
 const agora = Math.floor(Date.now() / 1000);
 const token = (sessaoId: string, exp: number) =>
   `cabecalho.${btoa(JSON.stringify({ sub: `u-${sessaoId}`, session_id: sessaoId, exp }))}.assinatura-${sessaoId}-${exp}`;
@@ -75,11 +76,19 @@ function pote() {
   };
 }
 
+/** O campo que a tela da conta deste cookie mandaria. */
+async function envioDaTela(cookie: string) {
+  const corpo = /frila-acesso=cabecalho\.([^.;]+)/.exec(cookie)?.[1];
+  const sub = corpo ? (JSON.parse(atob(corpo)) as { sub: string }).sub : "";
+  return new URLSearchParams({ de_conta: await marcaDaConta(sub) });
+}
+
 /** Um pedido passando pelo middleware real. Devolve a sessão que as rotas veriam e a resposta. */
 async function pedir(cookie: string, metodo = "GET") {
   const request = new Request("https://frilabr.com/app/", {
     method: metodo,
     headers: { Origin: "https://frilabr.com", Cookie: cookie },
+    ...(metodo === "POST" ? { body: await envioDaTela(cookie) } : {}),
   });
   const context = new RouterContextProvider();
   let vista: SessaoAtual | null = null;
@@ -94,6 +103,7 @@ async function sairCom(cookie: string): Promise<Response> {
   const request = new Request("https://frilabr.com/app/sair", {
     method: "POST",
     headers: { Origin: "https://frilabr.com", Cookie: cookie },
+    body: await envioDaTela(cookie),
   });
   const args = { request, context: new RouterContextProvider(), params: {}, url: new URL(request.url), matches: [] };
   return (await middlewareDeSessao(args as never, async () => {

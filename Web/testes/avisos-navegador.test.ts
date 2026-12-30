@@ -754,7 +754,7 @@ describe("as três respostas do servidor × cada ação", () => {
     renovar: async () => conferir(CONFIG, "registrar", await marcaDaConta("conta-a")),
     abrir: () => abrirAWeb("/").then(assentar),
     entrar: () => abrirAWeb("/entrar").then(assentar),
-    desligar,
+    desligar: async () => desligar(await marcaDaConta("conta-a")),
   };
 
   it.each<[Acao, Resposta, "já havia" | "não havia", "fica" | "não sobra", string | undefined]>([
@@ -966,7 +966,7 @@ describe("ao abrir a web logada e ao entrar, o registro se renova sem novo pedid
   it("quem desligou não é religado, mesmo que o servidor não tenha sabido", async () => {
     await ligouEFechou();
     mundo.semRede = true;
-    await desligar();
+    await desligar(await marcaDaConta("conta-a"));
     mundo.semRede = false;
     const antes = mundo.tokensPedidos;
     await abrirAWeb("/");

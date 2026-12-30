@@ -9,6 +9,7 @@ import { action } from "../app/rotas/definir-senha";
 import { middlewareDeSessao } from "../app/servidor/middleware-de-sessao";
 import { textos } from "../app/textos/pt-BR";
 
+import { marcaDaConta } from "../app/servidor/push";
 const auth = vi.hoisted(() => ({ definirSenha: vi.fn(), renovar: vi.fn(), conferir: vi.fn(), documentoLigado: false }));
 const conta = vi.hoisted(() => ({ lerMinhaConta: vi.fn() }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ authDesteAmbiente: () => auth, apiDoUsuario: () => ({}), emailsDeDemonstracao: () => new Set<string>() }));
@@ -22,7 +23,7 @@ const cookiesCom = (acesso: string) => `__Host-frila-acesso=${acesso}; __Host-fr
 /** Um pedido inteiro, do porteiro até a rota. Devolve onde a pessoa foi parar, o erro da tela e os cookies gravados. */
 async function pedir(caminho: string, cookies: string, campos?: Record<string, string>) {
   const context = new RouterContextProvider();
-  const request = new Request(`https://frilabr.com/app${caminho}`, { method: campos ? "POST" : "GET", headers: { Cookie: cookies }, body: campos ? new URLSearchParams(campos) : undefined });
+  const request = new Request(`https://frilabr.com/app${caminho}`, { method: campos ? "POST" : "GET", headers: { Cookie: cookies }, body: campos ? new URLSearchParams({ ...campos, de_conta: await marcaDaConta("u1") }) : undefined });
   let erro: string | undefined;
   const resposta = (await middlewareDeSessao({ request, context, params: {}, url: new URL(request.url) } as never, async () => {
     if (!campos) return new Response("tela");

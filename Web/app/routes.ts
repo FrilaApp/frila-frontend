@@ -31,6 +31,8 @@ export default [
 
   // Conta suspensa, contestação e suporte (os dois lados)
   route("conta/suspensa", "rotas/conta/suspensa.tsx"),
+  // Qual conta está aberta: para onde vai o envio que não conferiu e a aba que percebeu a troca
+  route("conta-mudou", "rotas/conta-mudou.tsx"),
   // Minha conta: exportar os dados e excluir a conta (2.11)
   route("conta/documento", "rotas/conta/documento.tsx"),
   route("conta", "rotas/conta/dados.tsx"),

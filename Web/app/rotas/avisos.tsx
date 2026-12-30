@@ -148,7 +148,7 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
                 {t.tentarDeNovo}
               </button>
             ) : null}
-            <button type="button" disabled={ocupado} onClick={() => void pedir("desligar", desligar)} className="min-h-12 rounded-controle border border-borda bg-superficie px-4 text-lg font-bold">
+            <button type="button" disabled={ocupado} onClick={() => void pedir("desligar", () => desligar(marca))} className="min-h-12 rounded-controle border border-borda bg-superficie px-4 text-lg font-bold">
               {fazendo === "desligar" ? t.desligando : t.desligar}
             </button>
           </p>

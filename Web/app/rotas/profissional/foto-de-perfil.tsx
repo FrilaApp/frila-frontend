@@ -5,7 +5,9 @@ import { FraseDeFalha } from "../../componentes/frase-de-falha";
 import { NaoDeuParaConferir, TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
+import { CAMPO_DA_CONTA } from "../../conta-da-tela";
 import { prepararFoto } from "../../foto/preparar";
+import { marcaDoDocumento } from "../../pwa/conta-da-aba";
 import { semRepetir } from "../../servidor/sessao";
 import { BASE } from "../../servidor/porteiro";
 import { lerConfiguracaoDoApp } from "../../servidor/configuracao";
@@ -215,6 +217,8 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
         setPreparando(false);
       }
       const dados = new FormData();
+      // Montado à mão: o evento `formdata` de um formulário não passa por aqui.
+      dados.set(CAMPO_DA_CONTA, marcaDoDocumento());
       dados.set("intencao", "enviar");
       // Nome fixo: o nome do arquivo no aparelho não interessa a ninguém.
       dados.set("foto", jpeg, "foto.jpg");

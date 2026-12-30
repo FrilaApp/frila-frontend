@@ -13,6 +13,7 @@ import { middlewareDeSessao } from "../app/servidor/middleware-de-sessao";
 import { textos } from "../app/textos/pt-BR";
 import { VERSAO_DOS_TERMOS } from "../app/versao";
 
+import { marcaDaConta } from "../app/servidor/push";
 const mundo = vi.hoisted(() => ({
   env: { SUPABASE_URL: "https://sintetico.test", SUPABASE_CHAVE_PUBLICAVEL: "sb_publishable_sintetica", LOGIN_DOCUMENTO: undefined as string | undefined },
   pedidos: [] as { url: string; corpo: Record<string, unknown> | null }[],
@@ -22,6 +23,8 @@ const mundo = vi.hoisted(() => ({
 vi.mock("cloudflare:workers", () => ({ env: mundo.env, waitUntil: () => undefined }));
 vi.mock("../app/servidor/eventos", () => ({ registrarEvento: vi.fn() }));
 const sessao = { acesso: "token-sintetico", usuarioId: "u1", email: "pessoa@example.test", visitante: null };
+// A tela diz de qual conta é, como a web manda em todo envio de quem está logado.
+const CONTA = await marcaDaConta("u1");
 vi.mock("../app/servidor/sessao", async (original) => ({
   ...await original<typeof import("../app/servidor/sessao")>(),
   resolverSessao: async () => ({ sessao, cookies: [], auth: "valida" }),
@@ -52,7 +55,7 @@ afterEach(() => vi.unstubAllGlobals());
 function args(campos: Record<string, string> = {}, caminho = "/app/entrar", autenticado = false) {
   const context = new RouterContextProvider();
   if (autenticado) context.set(contextoDaSessao, sessao);
-  return { context, params: {}, request: new Request(`https://frila.test${caminho}`, { method: "POST", body: new URLSearchParams(campos) }) } as never;
+  return { context, params: {}, request: new Request(`https://frila.test${caminho}`, { method: "POST", body: new URLSearchParams(autenticado ? { ...campos, de_conta: CONTA } : campos) }) } as never;
 }
 async function capturar(pedido: () => unknown): Promise<unknown> {
   try { return await pedido(); } catch (res) { if (res instanceof Response) return res; throw res; }

@@ -14,6 +14,7 @@ import { middlewareDeSessao } from "../app/servidor/middleware-de-sessao";
 import { criarApiDoUsuario } from "../app/servidor/saida-rest";
 import { semConclusao } from "../app/servidor/sem-resposta";
 
+import { marcaDaConta } from "../app/servidor/push";
 const auth = vi.hoisted(() => ({ conferir: vi.fn(), renovar: vi.fn(), autenticarSenha: vi.fn(), confirmarDispositivoOtp: vi.fn(), documentoLigado: false }));
 const ambiente = vi.hoisted(() => ({ apiDoUsuario: (() => ({})) as (sessao: never) => unknown }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ authDesteAmbiente: () => auth, apiDoUsuario: (sessao: never) => ambiente.apiDoUsuario(sessao), emailsDeDemonstracao: () => new Set<string>() }));
@@ -24,7 +25,8 @@ const jwt = `${b64({ alg: "x" })}.${b64({ sub: "u1", email: "ana@frila.test", ex
 /** Um pedido em que a rota envia uma função ao servidor e ele responde com `status` e `code`. */
 async function pedir(caminho: string, metodo: "GET" | "POST", status: number, code: string) {
   const context = new RouterContextProvider();
-  const request = new Request(`https://frilabr.com/app${caminho}`, { method: metodo, headers: { Cookie: `__Host-frila-acesso=${jwt}; __Host-frila-renovacao=r; __Host-frila-dispositivo=lembrado` } });
+  const corpo = metodo === "POST" ? { body: new URLSearchParams({ de_conta: await marcaDaConta("u1") }) } : {};
+  const request = new Request(`https://frilabr.com/app${caminho}`, { method: metodo, headers: { Cookie: `__Host-frila-acesso=${jwt}; __Host-frila-renovacao=r; __Host-frila-dispositivo=lembrado` }, ...corpo });
   const resposta = (await middlewareDeSessao({ request, context, params: {}, url: new URL(request.url) } as never, async () => {
     const api = criarApiDoUsuario({ url: "https://servidor.test", chavePublicavel: "sintetica" }, context.get(contextoDaSessao) ?? { acesso: "", visitante: null }, {
       chaves: {},
