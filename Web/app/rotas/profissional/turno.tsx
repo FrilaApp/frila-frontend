@@ -14,7 +14,8 @@ import { formatarPeriodo, formatarValor } from "../../servidor/profissional/form
 import { avaliarACasa } from "../../servidor/profissional/avaliacao";
 import { distanciaDoFormulario, marcarChegada, marcarSaida, validarCodigo } from "../../servidor/profissional/presenca";
 import { avisarACaminho, cancelamentoDoTurno, desistirDoTurno, listarMeusTurnos } from "../../servidor/profissional/turnos";
-import { enderecoNaoAparece, enderecoNaTela } from "../../servidor/removido";
+import { linkDoMapa } from "../../servidor/mapa";
+import { enderecoNaoAparece, enderecoNaTela, semMarcaDeTexto } from "../../servidor/removido";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
@@ -40,7 +41,7 @@ export function meta() {
 }
 
 /** O turno sai da lista do servidor (não há leitura de um turno só); o que não é da pessoa responde 404. */
-export async function loader({ context, params }: Route.LoaderArgs) {
+export async function loader({ context, params, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const leitura = await listarMeusTurnos(apiDoUsuario(sessao));
   if (leitura.estado !== "ok") return { estado: leitura.estado, turno: null, ...semRepetir(sessao) };
@@ -50,6 +51,8 @@ export async function loader({ context, params }: Route.LoaderArgs) {
   const comecou = Date.now() >= Date.parse(turno.vaga.inicio_em);
   const faltaSair = turno.checkin_em !== null && turno.checkout_em === null && turno.estado !== "cancelada";
   const semEndereco = enderecoNaoAparece(turno.vaga.local);
+  // Só o endereço que a tela mostra: a marca que o servidor põe no lugar dele não vai a mapa nenhum.
+  const endereco = semMarcaDeTexto(turno.vaga.local);
   return {
     estado: "ok" as const,
     turno: {
@@ -61,6 +64,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       periodo: formatarPeriodo(turno.vaga.inicio_em, turno.vaga.fim_em),
       fim: turno.vaga.fim_em,
       local: `${enderecoNaTela(turno.vaga.local)} · ${turno.vaga.regiao_administrativa}`,
+      mapa: confirmado && endereco ? linkDoMapa(endereco, request.headers.get("user-agent") ?? "") : null,
       valor: formatarValor(turno.valor_acordado_centavos),
       estado: turno.estado ?? null,
       cancelamento: cancelamentoDoTurno(turno),
@@ -444,6 +448,15 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
                 {enviando ? t.enviando : t.aCaminho}
               </button>
             </Form>
+          ) : null}
+          {turno.mapa ? (
+            <section className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
+              <h2 className="font-semibold">{t.comoChegar}</h2>
+              {/* Outra aba, sem dizer ao mapa de que página a pessoa veio. */}
+              <a href={turno.mapa} target="_blank" rel="noopener noreferrer" className={`flex items-center justify-center text-center ${classeDoBotaoSecundario}`}>
+                {t.abrirNoMapa}
+              </a>
+            </section>
           ) : null}
           {turno.podeDesistir ? (
             <Form id="desistir" method="post" className="flex flex-col gap-3 rounded-cartao border border-borda p-4">

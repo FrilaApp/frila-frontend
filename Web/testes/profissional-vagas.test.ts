@@ -50,12 +50,12 @@ function apiQueResponde(resposta: () => Response | Promise<Response>) {
 }
 const recusa = (status: number, code: string, details: string | null = null) => () =>
   Response.json({ code, message: code, details, hint: null }, { status });
-const semFiltro = { data: null, distanciaMaxKm: null, deslocamento: 0 };
+const semFiltro = { funcaoId: null, data: null, distanciaMaxKm: null, deslocamento: 0 };
 
 describe("lista de vagas abertas", () => {
   it("pede pelo ponto base: sem latitude e longitude, com limite e deslocamento", async () => {
     const { api, pedidos } = apiQueResponde(() => Response.json([naLista]));
-    expect(await listarVagasAbertas(api, { data: "2026-11-21", distanciaMaxKm: 10, deslocamento: 30 })).toEqual({
+    expect(await listarVagasAbertas(api, { funcaoId: VAGA_ID, data: "2026-11-21", distanciaMaxKm: 10, deslocamento: 30 })).toEqual({
       estado: "ok",
       vagas: [naLista],
       temMais: false,
@@ -64,7 +64,7 @@ describe("lista de vagas abertas", () => {
     expect(url.pathname).toBe("/rest/v1/rpc/vagas_abertas");
     expect(url.searchParams.has("latitude")).toBe(false);
     expect(url.searchParams.has("longitude")).toBe(false);
-    expect(Object.fromEntries(url.searchParams)).toEqual({ limite: "30", deslocamento: "30", data: "2026-11-21", distancia_max_km: "10" });
+    expect(Object.fromEntries(url.searchParams)).toEqual({ limite: "30", deslocamento: "30", funcao_id: VAGA_ID, data: "2026-11-21", distancia_max_km: "10" });
     expect(pedidos[0]?.headers.get("Authorization")).toBe("Bearer token-do-usuario");
   });
 
@@ -92,12 +92,13 @@ describe("lista de vagas abertas", () => {
   });
 
   it("filtros da URL: o que não serve é ignorado", () => {
-    expect(filtrosDaUrl(new URL("https://x/app/vagas?data=2026-11-21&distancia=10&deslocamento=30"))).toEqual({
+    expect(filtrosDaUrl(new URL(`https://x/app/vagas?funcao=${VAGA_ID}&data=2026-11-21&distancia=10&deslocamento=30`))).toEqual({
+      funcaoId: VAGA_ID,
       data: "2026-11-21",
       distanciaMaxKm: 10,
       deslocamento: 30,
     });
-    expect(filtrosDaUrl(new URL("https://x/app/vagas?data=amanha&distancia=-1&deslocamento=1.5"))).toEqual(semFiltro);
+    expect(filtrosDaUrl(new URL("https://x/app/vagas?funcao=garcom&data=amanha&distancia=-1&deslocamento=1.5"))).toEqual(semFiltro);
     expect(filtrosDaUrl(new URL("https://x/app/vagas?distancia=9999"))).toEqual(semFiltro);
   });
 });
@@ -358,5 +359,37 @@ describe("quantos lugares a vaga tem", () => {
     expect(pagina).not.toContain("lugar(es)");
     if (texto) expect(pagina).toContain(texto);
     else expect(pagina).not.toMatch(/\d+ lugar/);
+  });
+});
+
+describe("filtro por função", () => {
+  const FUNCAO = "0a1b2c3d-0000-4000-8000-00000000f001";
+  const grupos = [{ categoria: "Salão", funcoes: [{ id: FUNCAO, nome: "Garçom", categoria: "Salão" }] }];
+  const desenhar = (mudancas: Record<string, unknown>) => {
+    const loaderData = { estado: "ok", vagas: [], filtros: { funcaoId: null, data: null, distanciaMaxKm: null, deslocamento: 0 }, grupos, proximo: null, ...mudancas };
+    const Stub = createRoutesStub([{ id: "tela", path: "*", Component: () => createElement(Vagas as never, { loaderData } as never) }]);
+    return renderToStaticMarkup(createElement(Stub, { initialEntries: ["/vagas"], hydrationData: { loaderData: { tela: loaderData } } }));
+  };
+  const filtrada = { funcaoId: FUNCAO, data: null, distanciaMaxKm: null, deslocamento: 30 };
+
+  it("mostra as funções do catálogo, com 'Qualquer função' primeiro", () => {
+    const html = desenhar({});
+    expect(html).toMatch(/<select id="funcao" name="funcao"[^>]*><option value=""[^>]*>Qualquer função<\/option><optgroup label="Salão"><option value="0a1b2c3d[^"]*">Garçom</);
+    expect(html).not.toContain("Limpar filtros");
+  });
+
+  it("com a função escolhida: fica marcada, dá para limpar e a paginação a leva", () => {
+    const html = desenhar({ filtros: filtrada, proximo: 60 });
+    expect(html).toContain(`<option value="${FUNCAO}" selected="">`);
+    expect(html).toContain("Limpar filtros");
+    expect(html).toContain(`href="/vagas?funcao=${FUNCAO}&amp;deslocamento=60"`);
+    expect(html).toContain(`href="/vagas?funcao=${FUNCAO}"`);
+  });
+
+  it("sem o catálogo, a lista continua e o filtro que valia segue no formulário", () => {
+    const html = desenhar({ filtros: filtrada, grupos: [] });
+    expect(html).not.toContain('<select id="funcao"');
+    expect(html).toContain(`<input type="hidden" name="funcao" value="${FUNCAO}"/>`);
+    expect(desenhar({ grupos: [] })).not.toContain('name="funcao"');
   });
 });
