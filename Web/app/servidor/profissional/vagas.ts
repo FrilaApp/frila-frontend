@@ -17,7 +17,7 @@ const PRAZO_MS = 5000;
 const prazo = () => AbortSignal.timeout(PRAZO_MS);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type FiltrosDaLista = { data: string | null; distanciaMaxKm: number | null; deslocamento: number };
+export type FiltrosDaLista = { funcaoId: string | null; data: string | null; distanciaMaxKm: number | null; deslocamento: number };
 
 export type LeituraDaLista =
   | { estado: "ok"; vagas: VagaNaLista[]; temMais: boolean }
@@ -35,10 +35,12 @@ function recusaComum({ status, code }: Recusa): RecusaDoProfissional {
 
 /** Lê os filtros da URL. O que não serve é ignorado (o servidor também confere). */
 export function filtrosDaUrl(url: URL): FiltrosDaLista {
+  const funcao = url.searchParams.get("funcao") ?? "";
   const data = url.searchParams.get("data") ?? "";
   const distancia = Number(url.searchParams.get("distancia") ?? "");
   const deslocamento = Number(url.searchParams.get("deslocamento") ?? "0");
   return {
+    funcaoId: UUID.test(funcao) ? funcao : null,
     data: /^\d{4}-\d{2}-\d{2}$/.test(data) ? data : null,
     distanciaMaxKm: Number.isFinite(distancia) && distancia > 0 && distancia <= 100 ? distancia : null,
     deslocamento: Number.isInteger(deslocamento) && deslocamento > 0 ? deslocamento : 0,
@@ -53,6 +55,7 @@ export async function listarVagasAbertas(api: Api | null, filtros: FiltrosDaList
         query: {
           limite: VAGAS_POR_PAGINA,
           deslocamento: filtros.deslocamento,
+          ...(filtros.funcaoId ? { funcao_id: filtros.funcaoId } : {}),
           ...(filtros.data ? { data: filtros.data } : {}),
           ...(filtros.distanciaMaxKm ? { distancia_max_km: filtros.distanciaMaxKm } : {}),
         },

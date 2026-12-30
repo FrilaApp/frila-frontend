@@ -36,7 +36,7 @@ const PAINEL = {
   checkinsPendentes: 0,
   publicada: false,
 };
-const VAGAS = { estado: "ok", vagas: [], filtros: { data: null, distanciaMaxKm: null, deslocamento: 0 }, proximo: null };
+const VAGAS = { estado: "ok", vagas: [], filtros: { funcaoId: null, data: null, distanciaMaxKm: null, deslocamento: 0 }, grupos: [], proximo: null };
 
 /** O `<form>` que posta em /sair, com o botão "Sair" dentro. */
 const FORM_DO_SAIR = new RegExp(`<form[^>]*action="/sair"[^>]*>(?:(?!</form>).)*${textos.conta.sair}(?:(?!</form>).)*</form>`);

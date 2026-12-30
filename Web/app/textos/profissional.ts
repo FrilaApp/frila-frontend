@@ -17,6 +17,9 @@ export const profissional = {
     distancia: "Até",
     qualquerDistancia: "Qualquer distância",
     distanciaEmKm: "{km} km",
+    // Os mesmos textos do app do iPhone.
+    funcao: "Função",
+    qualquerFuncao: "Qualquer função",
     aplicar: "Aplicar",
     limpar: "Limpar filtros",
     vazia: "Nenhuma vaga aberta com esses filtros agora.",
