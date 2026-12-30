@@ -20,10 +20,12 @@ import {
   definirServicos,
   lerFuncoesMarcadas,
   lerJanelas,
+  lerPerfilJaCriado,
   lerPontoBase,
   lerRegioesAtendidas,
   lerSeTemPerfil,
   lerServicos,
+  oQueFalta,
   type Passo,
   PASSOS,
   passoDoFormulario,
@@ -53,9 +55,11 @@ export async function loader({ context }: Route.LoaderArgs) {
   if (perfil === "sem_sessao") throw redirect("/entrar");
   if (conta.estado === "sem_conta") throw redirect("/cadastro");
   const contratante = conta.estado === "ok" && conta.perfil === "contratante";
+  // Leitura que falhou não vira formulário em branco: ela não diz que não há perfil, nem dá o que escolher.
+  const semLeitura = perfil === "indisponivel" || funcoes.estado !== "ok" || !regioes;
   return {
     // Quem decide é o servidor, no envio: aqui a tela só adianta o aviso.
-    situacao: contratante ? ("perfil_incompativel" as const) : perfil === "tem" ? ("ja_tem_perfil" as const) : ("pode_criar" as const),
+    situacao: contratante ? ("perfil_incompativel" as const) : perfil === "tem" ? ("ja_tem_perfil" as const) : semLeitura ? ("indisponivel" as const) : ("pode_criar" as const),
     funcoes: funcoes.estado === "ok" ? porCategoria(funcoes.funcoes).map((grupo) => ({ categoria: grupo.categoria, funcoes: grupo.funcoes.map(({ id, nome }) => ({ id, nome })) })) : [],
     // O centro de cada região fica no servidor: ao navegador vai só se ela serve de ponto base.
     regioes: (regioes ?? []).map(({ id, nome }) => ({ id, nome, comCentro: centroDaRegiao(id) !== null })),
@@ -153,30 +157,53 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
   valores = { ...valores, funcoes };
   if (!ultimo || !pontoBase || !atendidas) return fica(PASSOS[posicao + 1] ?? passo, null);
 
-  const criado = await criarPerfil(api, funcoes, pontoBase, lerJanelas(valores.janelas));
-  if (!criado.ok) {
+  const janelas = lerJanelas(valores.janelas);
+  const criado = await criarPerfil(api, funcoes, pontoBase, janelas);
+  const jaExistia = !criado.ok && criado.motivo === "ja_existe";
+  if (!criado.ok && criado.motivo !== "ja_existe") {
     if (criado.motivo === "sem_sessao") throw redirect("/entrar");
     if (criado.motivo === "funcoes") return fica("funcoes", t.erros.funcoes);
     if (criado.motivo === "ponto_base") return fica("ponto", t.erros.pontoBase);
     return fica(passo, t.erros[criado.motivo]);
   }
 
+  // O que gravar: tudo, num perfil que acabou de nascer. Num que já existia, só o que estiver vazio numa leitura feita
+  // na hora, repetida antes de cada gravação para sobrar o mínimo de tempo para outra aba gravar no meio.
+  // `null`: não deu para ler, e sem saber o que está salvo nada é gravado.
+  const oQueGravar = async () => {
+    if (!jaExistia) return { regioes: atendidas, servicos, completo: true };
+    const salvo = await lerPerfilJaCriado(api);
+    if (salvo.estado === "sem_sessao") throw redirect("/entrar");
+    // Com o perfil completo desligado no servidor, nem regiões nem serviços se gravam: não há o que conferir.
+    if (salvo.estado === "recurso_desligado") throw redirect("/vagas");
+    return salvo.estado === "ok" ? oQueFalta(salvo.perfil, { funcoes, pontoBase, disponibilidades: janelas, atendidas, servicos }) : null;
+  };
+
   // Com as regiões ou os serviços desligados no servidor (chave do perfil rico), não há o que a pessoa refazer:
   // o perfil já vale, e ela segue.
-  const gravadas = await definirRegioes(api, atendidas);
-  if (!gravadas.ok && gravadas.motivo === "sem_sessao") throw redirect("/entrar");
-  if (!gravadas.ok && gravadas.motivo !== "recurso_desligado") return fica(passo, t.erros.regioesNaoSalvas);
+  let aGravar = await oQueGravar();
+  if (!aGravar) return fica(passo, t.erros.naoDeuParaConferir);
+  if (aGravar.regioes) {
+    const gravadas = await definirRegioes(api, aGravar.regioes);
+    if (!gravadas.ok && gravadas.motivo === "sem_sessao") throw redirect("/entrar");
+    if (!gravadas.ok && gravadas.motivo !== "recurso_desligado") return fica(passo, t.erros.regioesNaoSalvas);
+  }
 
   // Sem serviço oferecido, nada é enviado: mandar a lista vazia apagaria os serviços de um perfil que já existia.
-  if (servicos.length > 0) {
-    const salvos = await definirServicos(api, servicos);
+  if (aGravar.servicos.length > 0) {
+    aGravar = await oQueGravar();
+    if (!aGravar) return fica(passo, t.erros.naoDeuParaConferir);
+  }
+  if (aGravar.servicos.length > 0) {
+    const salvos = await definirServicos(api, aGravar.servicos);
     if (!salvos.ok && salvos.motivo === "sem_sessao") throw redirect("/entrar");
     if (!salvos.ok && salvos.motivo === "campo") {
       return fica(passo, `${t.erros.servicosNaoSalvos} ${t.erros.servico[salvos.campo]}`, salvos.campo === "pacoteRecusado" ? "pacote" : undefined);
     }
     if (!salvos.ok && salvos.motivo === "indisponivel") return fica(passo, `${t.erros.servicosNaoSalvos} ${t.erros.tenteDeNovo}`);
   }
-  throw redirect("/vagas");
+  // Algo daqui ficou de fora: a tela diz que a pessoa já tem perfil e leva até ele.
+  throw redirect(aGravar.completo ? "/vagas" : "/perfil/cadastro");
 }
 
 // Os passos não mudam o que o loader lê (conta, perfil e catálogos): depois de uma resposta da ação, não relê.
@@ -371,7 +398,13 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
     return (
       <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 p-6">
         <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
-        <p role="status">{t.avisos[loaderData.situacao]}</p>
+        <p role={loaderData.situacao === "indisponivel" ? "alert" : "status"}>{t.avisos[loaderData.situacao]}</p>
+        {loaderData.situacao === "indisponivel" ? (
+          // Página inteira de novo: funciona também sem JavaScript.
+          <Link to="/perfil/cadastro" reloadDocument className={classeDoLink}>
+            {t.avisos.tentarDeNovo}
+          </Link>
+        ) : null}
         {loaderData.situacao === "ja_tem_perfil" ? (
           <Link to="/perfil" className={classeDoLink}>
             {t.avisos.verPerfil}

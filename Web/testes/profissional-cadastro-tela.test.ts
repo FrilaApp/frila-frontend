@@ -130,6 +130,16 @@ describe("cadastro do profissional: a tela de cada passo", () => {
     expect(noPasso("ponto", { funcoes: [GARCOM] }, t.erros.semPontoBase)).toMatch(new RegExp(`role="alert"[^>]*><svg.*</svg><div[^>]*><p>${t.erros.semPontoBase}</p></div></div>`));
   });
 
+  it("leitura que falhou: aviso e \"Tentar de novo\", sem formulário", () => {
+    const tela = html(Cadastro, { loaderData: { ...dados, situacao: "indisponivel" } });
+    expect(tela).toContain(t.avisos.indisponivel);
+    expect(tela).toContain(t.avisos.tentarDeNovo);
+    expect(tela).toContain('href="/perfil/cadastro"');
+    expect(tela).not.toContain("<form");
+    // No meio dos passos (há resposta de envio), a tela segue no passo.
+    expect(noPasso("ponto", { funcoes: [GARCOM] }, null, { ...dados, situacao: "indisponivel" })).toContain("<form");
+  });
+
   it("quem já tem perfil vê o aviso e o caminho do perfil; depois de um envio, vê o passo (falta salvar as regiões)", () => {
     const jaTem = { ...dados, situacao: "ja_tem_perfil" };
     const aviso = html(Cadastro, { loaderData: jaTem });
