@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao } from "../app/contexto";
 import * as suspensa from "../app/rotas/conta/suspensa";
+import * as relatorio from "../app/rotas/conta/relatorio";
 import * as cadastro from "../app/rotas/cadastro";
 import * as chamadasDaCasa from "../app/rotas/contratante/chamadas";
 import * as equipe from "../app/rotas/contratante/equipe";
@@ -146,6 +147,7 @@ const TELAS: Array<[string, unknown, string, string, Record<string, string>?]> =
   ["profissionais bloqueados", bloqueadosDaCasa, "/casa/bloqueados", "listar_bloqueios"],
   ["suporte do turno", suporte, `/suporte/${ID}`, "meus_turnos", { turnoId: ID }],
   ["conta suspensa", suspensa, "/conta/suspensa", "situacao_da_conta"],
+  ["relatório dos turnos", relatorio, "/conta/relatorio", "meus_estabelecimentos"],
   ["cadastro", cadastro, "/cadastro", "minha_conta"],
   ["vaga pública", vagaPublica, `/v/${ID}`, "vaga_publica", { vagaId: ID }],
   ["busca pela vaga", busca, `/casa/busca?casa=${CASA}&vaga=${ID}`, "painel_estabelecimento"],
