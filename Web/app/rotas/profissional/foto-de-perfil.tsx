@@ -2,7 +2,7 @@ import { type SubmitEvent, useEffect, useRef, useState } from "react";
 import { Form, Link, redirect, redirectDocument, useNavigation, useSubmit } from "react-router";
 
 import { FraseDeFalha } from "../../componentes/frase-de-falha";
-import { TentarDeNovo } from "../../componentes/tentar-de-novo";
+import { NaoDeuParaConferir, TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { prepararFoto } from "../../foto/preparar";
@@ -17,6 +17,7 @@ import { type ClienteDaFoto, enviarFoto, lerFormularioDaFoto, lerFoto, removerFo
 import { lerMeuPerfil } from "../../servidor/profissional/perfil";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { profissionalCadastro } from "../../textos/profissional-cadastro";
+import { falhaAoLer } from "../../textos/falha-ao-ler";
 import { profissionalFoto } from "../../textos/profissional-foto";
 import { textos } from "../../textos/pt-BR";
 import { telaDesatualizada } from "../../textos/tela-desatualizada";
@@ -39,7 +40,7 @@ async function recursoLigado(cliente: ClienteDaFoto): Promise<boolean | null> {
   return leitura.estado === "ok" ? leitura.configuracao.recursos?.foto_de_perfil === true : null;
 }
 
-const SEM_DADOS = { ligado: false, podeEnviar: false, midia: null, publicada: false, foto: null, mostradas: [] as string[], aviso: null, velha: false };
+const SEM_DADOS = { ligado: false, naoConferido: false, podeEnviar: false, midia: null, publicada: false, foto: null, mostradas: [] as string[], aviso: null, velha: false };
 
 export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
@@ -64,8 +65,9 @@ export async function loader({ context, request }: Route.LoaderArgs) {
       : null;
   return {
     estado: "ok" as const,
-    // Sem conseguir ler a configuração, o recurso vale desligado (falha fechada).
+    // Sem a configuração lida, nada se libera (falha fechada), e a tela não diz que está desligado: diz que não conferiu.
     ligado: ligado === true,
+    naoConferido: ligado === null,
     podeEnviar: ligado === true && fotoEnviarLigado(),
     midia: atual.midia,
     publicada: atual.publicada,
@@ -148,7 +150,7 @@ const AVISO_DO_ESTADO = {
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function FotoDePerfil({ loaderData, actionData }: Route.ComponentProps) {
-  const { estado, ligado, podeEnviar, midia, publicada, foto, mostradas, aviso, velha } = loaderData;
+  const { estado, ligado, naoConferido, podeEnviar, midia, publicada, foto, mostradas, aviso, velha } = loaderData;
   // Mostrado uma vez: recarregar ou voltar não repetem o aviso.
   useEffect(() => {
     if (velha) window.history.replaceState(window.history.state, "", window.location.pathname);
@@ -178,7 +180,7 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
   const falhaDaAnalise = !ocupado && certa?.de === "nova_analise" ? certa.falha : null;
   const semAprovacao = ligado && (midia?.estado === "recusada" || midia?.estado === "nao_publicada");
   const cabeAnalise = semAprovacao && midia?.novaAnalise !== undefined;
-  const situacao = !midia ? null : ligado ? t.estado[midia.estado as keyof typeof t.estado] : { titulo: t.guardada, texto: t.recursoDesligadoComFoto };
+  const situacao = !midia ? null : ligado || naoConferido ? t.estado[midia.estado as keyof typeof t.estado] : { titulo: t.guardada, texto: t.recursoDesligadoComFoto };
 
   useEffect(() => setPronto(true), []);
   useEffect(() => {
@@ -310,7 +312,8 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
           ) : (
             <>
               {/* Com o recurso desligado e uma foto guardada, o cartão acima já explica. */}
-              {!ligado && !midia ? <p>{t.falhas.recurso_desligado}</p> : null}
+              {!ligado && !naoConferido && !midia ? <p>{t.falhas.recurso_desligado}</p> : null}
+              {naoConferido ? <NaoDeuParaConferir frase={falhaAoLer.opcoesDaFoto} /> : null}
               {ligado ? <p>{t.envioIndisponivel}</p> : null}
               {falhaDoEnvio ? (
                 <ErroGeral>

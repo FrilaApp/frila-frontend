@@ -12,4 +12,7 @@ export const falhaAoLer = {
   perfil: naoCarregou("o seu perfil"),
   preferencias: naoCarregou("as preferências"),
   vaga: naoCarregou("a vaga"),
+  // A configuração não foi lida: não se sabe se o recurso está ligado, e a tela não afirma nem um nem outro.
+  opcoesDaFoto: "Não deu para conferir as opções da sua foto agora.",
+  cancelarTurno: "Não deu para conferir se dá para cancelar este turno agora.",
 };

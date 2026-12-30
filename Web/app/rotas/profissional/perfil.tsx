@@ -2,7 +2,7 @@ import { type ComponentProps, useEffect, useState } from "react";
 import { Form, Link, redirect, useLocation, useNavigation } from "react-router";
 
 import { falhaAoLer } from "../../textos/falha-ao-ler";
-import { TentarDeNovo } from "../../componentes/tentar-de-novo";
+import { NaoDeuParaConferir, TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { emDuvida, EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
@@ -28,14 +28,14 @@ export function meta() {
 
 /**
  * O caminho para a foto só aparece se há o que fazer lá: enviar (recurso ligado para a web e envio liberado neste
- * Worker) ou ver e remover uma foto que já existe.
+ * Worker) ou ver e remover uma foto que já existe. `null`: uma das leituras falhou e não dá para saber.
  */
-async function temPaginaDaFoto(api: ReturnType<typeof apiDoUsuario>): Promise<boolean> {
-  if (fotoEnviarLigado()) {
-    const leitura = await lerConfiguracaoDoApp(api);
-    if (leitura.estado === "ok" && leitura.configuracao.recursos?.foto_de_perfil === true) return true;
-  }
-  return temFoto(api);
+async function temPaginaDaFoto(api: ReturnType<typeof apiDoUsuario>): Promise<boolean | null> {
+  const leitura = fotoEnviarLigado() ? await lerConfiguracaoDoApp(api) : null;
+  if (leitura?.estado === "ok" && leitura.configuracao.recursos?.foto_de_perfil === true) return true;
+  const temUma = await temFoto(api);
+  if (temUma) return true;
+  return temUma === null || (leitura !== null && leitura.estado !== "ok") ? null : false;
 }
 
 /** O texto pode ter sido salvo sem a resposta chegar. */
@@ -183,6 +183,7 @@ export default function Perfil({ loaderData, actionData }: Route.ComponentProps)
             </dd>
           </dl>
           <p className="text-sm text-tinta-suave">{t.noApp}</p>
+          {mostrarFoto === null ? <NaoDeuParaConferir frase={falhaAoLer.opcoesDaFoto} /> : null}
           {mostrarFoto ? (
             <Link to="/perfil/foto" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
               {textos.profissional.foto.link}

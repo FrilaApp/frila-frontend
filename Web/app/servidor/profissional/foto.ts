@@ -97,14 +97,14 @@ export async function lerFoto(cliente: ClienteDaFoto): Promise<LeituraDaFoto> {
   }
 }
 
-/** Há alguma foto para remover? Por GET: não cunha link de leitura. Qualquer falha vale "não". */
-export async function temFoto(api: Api | null): Promise<boolean> {
-  if (!api) return false;
+/** Há alguma foto para remover? Por GET: não cunha link de leitura. `null`: não deu para ler. */
+export async function temFoto(api: Api | null): Promise<boolean | null> {
+  if (!api) return null;
   try {
     const { data } = await api.GET("/rpc/minhas_midias", { signal: AbortSignal.timeout(5000) });
-    return minhasFotos(data).length > 0;
+    return data ? minhasFotos(data).length > 0 : null;
   } catch {
-    return false;
+    return null;
   }
 }
 

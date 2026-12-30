@@ -47,7 +47,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const dados = { ...carregarDenuncia(request), casa: /^[0-9a-f-]{36}$/i.test(casa) ? casa : null, volta: volta ? caminhoDeVolta(volta) : null };
   const alvo = dados.alvo;
   // Uma leitura só do recurso: ele liga a frase e o aviso dos turnos, que só então são lidos.
-  const ligado = alvo ? aceiteDoBloqueioLigado(api) : Promise.resolve(false);
+  const ligado = alvo ? aceiteDoBloqueioLigado(api).then((lido) => lido === true) : Promise.resolve(false);
   const [marcados, perguntas, aceite] = await Promise.all([
     ligado.then((sim) => (alvo && sim ? semAtrasar(turnosNasCasas(api, alvo)) : SEM_AVISO)),
     alvo ? perguntasSobreOProfissional(api) : null,

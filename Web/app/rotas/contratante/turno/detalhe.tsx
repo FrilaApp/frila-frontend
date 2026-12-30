@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
 import { FraseDeFalha } from "../../../componentes/frase-de-falha";
-import { TentarDeNovo } from "../../../componentes/tentar-de-novo";
+import { NaoDeuParaConferir, TentarDeNovo } from "../../../componentes/tentar-de-novo";
 import { EnvioEmDuvida, semDuvida } from "../../../componentes/envio-em-duvida";
 import { ErroDoCampo, ErroGeral } from "../../../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../../../componentes/foco-no-erro";
@@ -20,6 +20,7 @@ import { desistirDoTurno } from "../../../servidor/profissional/turnos";
 import { duvidaNaCasa } from "../../../textos/envio-em-duvida-casa";
 import { acompanharEnvio } from "../../../servidor/sem-resposta";
 import { contratanteTurno } from "../../../textos/contratante-turno";
+import { falhaAoLer } from "../../../textos/falha-ao-ler";
 import { textos } from "../../../textos/pt-BR";
 import { FormularioDaAvaliacao } from "../../avaliacao-do-turno";
 import type { Route } from "./+types/detalhe";
@@ -48,8 +49,9 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
   // A tolerância é do servidor (422 antes dela); a tela só não oferece o botão antes da hora.
   const atraso = reaberturaPorAtraso(turno, new Date());
   // Nasce junto com o aviso do bloqueio, que leva para cá, e atrás do mesmo recurso.
-  const podeCancelar =
-    turno.estado === "confirmada" && turno.checkin_em === null && Date.now() < Date.parse(turno.vaga.inicio_em) && (await aceiteDoBloqueioLigado(api));
+  const cancelavel = turno.estado === "confirmada" && turno.checkin_em === null && Date.now() < Date.parse(turno.vaga.inicio_em);
+  const aceite = cancelavel ? await aceiteDoBloqueioLigado(api) : false;
+  const podeCancelar = aceite === true;
   // Só para não prometer que o lugar reabre: quem não vai ver essas frases não paga a leitura.
   const buscaEncerrada = !pararDeProcurarLigado() || !(podeCancelar || atraso.pode) ? false : await buscaEncerradaNaVaga(api, casa.id, turno.vaga);
   // Não deu para saber se a busca parou: a tela não promete que o lugar reabre.
@@ -75,6 +77,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
       buscaEncerrada: buscaEncerrada === true,
       reaberturaIncerta,
       podeCancelar,
+      // Sem a configuração lida, não se sabe se dá: a tela avisa em vez de sumir com o cancelar.
+      cancelamentoNaoConferido: aceite === null,
       // Avaliar abre depois do fim, com presença verificada (o servidor diz em pode_avaliar). Ausente não é nulo.
       podeAvaliar: turno.pode_avaliar,
       respostaDada: turno.avaliacao ? turno.avaliacao.resposta : null,
@@ -278,6 +282,7 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
               </button>
             </Form>
           ) : null}
+          {turno.cancelamentoNaoConferido ? <NaoDeuParaConferir frase={falhaAoLer.cancelarTurno} /> : null}
           {turno.podeCancelar ? (
             <Form id="cancelar" method="post" className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
               <h2 className="font-semibold">{t.cancelar.titulo}</h2>
