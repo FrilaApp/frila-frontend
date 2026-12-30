@@ -34,8 +34,10 @@ const SO_LEITURA = new Set(["GET", "HEAD", "OPTIONS"]);
 export const middlewareDeSessao: MiddlewareFunction<Response> = async ({ request, context }, next) => {
   if (paginaForaDaSessao(request)) return next();
   const auth = authDesteAmbiente();
+  // Antes de qualquer espera: os cookies são os de agora, e um envio demorado não faz a leitura parecer mais nova.
+  const lidaEm = Date.now();
   const { sessao, cookies, auth: respostaDoAuth } = await resolverSessao(request, auth);
-  if (sessao?.usuarioId) sessao.conta = await marcaDaConta(sessao.usuarioId);
+  if (sessao?.usuarioId) Object.assign(sessao, { conta: await marcaDaConta(sessao.usuarioId), lidaEm });
   context.set(contextoDaSessao, sessao);
   context.set(contextoDoAuth, respostaDoAuth);
   context.set(contextoDoEnvio, request.method === "POST");

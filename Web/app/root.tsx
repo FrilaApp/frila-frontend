@@ -37,8 +37,8 @@ export const middleware: Route.MiddlewareFunction[] = [middlewareDeSessao];
 export const clientMiddleware: Route.ClientMiddlewareFunction[] = [segurarQuedaDaRede];
 
 export function loader({ request, context }: Route.LoaderArgs) {
-  // O resumo da conta da sessão: a aba o guarda e o manda em cada envio.
-  const conta = context.get(contextoDaSessao)?.conta;
+  // O resumo da conta da sessão: a aba o guarda e o manda em cada envio. Com a hora da leitura, ela o anuncia às outras.
+  const { conta, lidaEm } = context.get(contextoDaSessao) ?? {};
   // Página sem sessão: as outras abas deste navegador precisam saber que ela acabou. O Auth fora do ar não prova isso, e
   // a tela de "sem conexão" é guardada na instalação, então não diz como a sessão está agora.
   // A página que não olha a sessão também não afirma nada sobre ela, nem limpa a assinatura dos avisos.
@@ -47,7 +47,7 @@ export function loader({ request, context }: Route.LoaderArgs) {
   // O e-mail só vai na tela que grava na conta sem dizer qual.
   const contaDaRota = fraseDaConta(rotaDe(request).slice(BASE.length)) ? context.get(contextoDaSessao)?.email : undefined;
   // Sem os avisos configurados, o navegador não pergunta nem guarda nada sobre eles.
-  return { ...(conta ? { conta } : {}), ...(contaDaRota ? { contaDaRota } : {}), aparencia: lerAparencia(request), ...(acabou ? { semSessao: true as const } : {}), ...(foraDaSessao ? { foraDaSessao } : {}), ...(lerConfigDoPush(env) ? { avisos: true as const } : {}) };
+  return { ...(conta ? { conta, contaEm: lidaEm } : {}), ...(contaDaRota ? { contaDaRota } : {}), aparencia: lerAparencia(request), ...(acabou ? { semSessao: true as const } : {}), ...(foraDaSessao ? { foraDaSessao } : {}), ...(lerConfigDoPush(env) ? { avisos: true as const } : {}) };
 }
 
 /** A conta da tela vem do carregamento da raiz: chegando por um link a uma tela que a diz, ela é relida. */
@@ -94,7 +94,7 @@ export default function App() {
   useEffect(() => comecarNoNavegador(), []);
   useDestinoDepoisDaRecarga();
   const dados = useRouteLoaderData<typeof loader>("root");
-  useContaDaAba(dados?.conta);
+  useContaDaAba(dados?.conta, dados?.contaEm);
   useEffect(() => {
     if (dados?.semSessao) avisarFimDaSessao();
   }, [dados]);

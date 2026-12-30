@@ -65,6 +65,8 @@ describe("Lince #848: denúncia e bloqueios",()=>{
  // autor forjado; com alvo só de B (INTERNO), exige 1 conferência Auth, só leituras com token de A, zero escritas e resposta
  // igual à de um id inexistente (sem vazar "Casa de B" ou existência de INTERNO).
  it("lista/desbloquear usam token próprio e não aceitam autor forjado; não desfazem bloqueio de B",async()=>{
+  // Cada página leva a hora em que a sessão foi lida: com o relógio parado, o resto tem de ser igual.
+  vi.spyOn(Date,"now").mockReturnValue(Date.now());
   const semNonce=(s:string)=>s.replaceAll(/nonce="[A-Za-z0-9+/=_-]+"/g,'nonce="N"').replaceAll(/nonce=\\"[A-Za-z0-9+/=_-]+\\"/g,'nonce=\\"N\\"');
   for(const sufixo of ["",".data"]){
    listas.get(A)!.add(CASA);

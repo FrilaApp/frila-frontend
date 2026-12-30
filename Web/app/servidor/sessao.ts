@@ -22,6 +22,8 @@ export type SessaoAtual = {
   recusaDaGuarda?: RecusaDaGuarda;
   /** O resumo da conta (`marcaDaConta`), que a tela leva de volta em cada envio. O `middlewareDeSessao` o põe. */
   conta?: string;
+  /** Quando o servidor leu a sessão que deu essa conta: o começo do pedido, com os cookies que ele trouxe. */
+  lidaEm?: number;
   /** Uma chamada deste pedido foi recusada de um jeito que repetir não muda (403 ou 422). */
   recusouLeitura?: boolean;
   /** Uma chamada deste pedido falhou de um jeito que repetir pode resolver (5xx, demora ou rede). */
