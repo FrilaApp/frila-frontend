@@ -230,12 +230,12 @@ describe("ver e remover (servidor)", () => {
     expect(chamados()).not.toContain("remover_midia");
   });
 
-  it("temFoto é falso sem foto própria ou quando a leitura falha", async () => {
+  it("temFoto é falso sem foto própria, e nulo quando a leitura falha", async () => {
     expect(await temFoto(cliente().api)).toBe(true);
     mundo.respostas.minhas_midias = () => Response.json([daCasa]);
     expect(await temFoto(cliente().api)).toBe(false);
     mundo.respostas.minhas_midias = falhaDeRede;
-    expect(await temFoto(cliente().api)).toBe(false);
+    expect(await temFoto(cliente().api)).toBeNull();
   });
 });
 

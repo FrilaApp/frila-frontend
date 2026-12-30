@@ -11,5 +11,10 @@ export const falhaAoLer = {
   chamada: naoCarregou("a chamada"),
   perfil: naoCarregou("o seu perfil"),
   preferencias: naoCarregou("as preferências"),
+  bloqueios: naoCarregou("os bloqueios"),
   vaga: naoCarregou("a vaga"),
+  // A configuração não foi lida: não se sabe se o recurso está ligado, e a tela não afirma nem um nem outro.
+  opcoesDaFoto: "Não deu para conferir as opções da sua foto agora.",
+  cancelarTurno: "Não deu para conferir se dá para cancelar este turno agora.",
+  casasDoRelatorio: "Não deu para conferir as suas casas agora.",
 };

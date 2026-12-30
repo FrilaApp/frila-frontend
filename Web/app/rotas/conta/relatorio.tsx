@@ -1,9 +1,14 @@
-import { Form, Link } from "react-router";
+import { Form, Link, redirect } from "react-router";
 
 import { ErroGeral } from "../../componentes/erro-de-formulario";
-import { lerMinhasCasas } from "../../servidor/contratante/casa";
+import { NaoDeuParaConferir } from "../../componentes/tentar-de-novo";
+import { lerMinhaConta } from "../../servidor/conta";
+import { lerMinhasCasas, type LeituraDasCasas } from "../../servidor/contratante/casa";
+import type { Api } from "../../servidor/api";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { semRepetir } from "../../servidor/sessao";
+import { falhaAoLer } from "../../textos/falha-ao-ler";
 import { relatorioTurnos } from "../../textos/relatorio-turnos";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/relatorio";
@@ -16,17 +21,34 @@ export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
 }
 
+/**
+ * De quem é o relatório, e só se afirma com o que o servidor disse. Conta suspensa não lista as casas, mas a leitura da
+ * conta ainda responde, e a exportação dos próprios turnos segue valendo para ela.
+ */
+async function deQuemE(api: Api | null, leitura: LeituraDasCasas) {
+  if (leitura.estado === "ok") return leitura.casas.length > 0 ? ("casas" as const) : ("sem_casa" as const);
+  if (leitura.estado === "perfil_profissional") return "proprios" as const;
+  if (leitura.estado !== "conta_suspensa") return "nao_conferido" as const;
+  const conta = await lerMinhaConta(api);
+  if (conta.estado !== "ok") return "suspensa" as const;
+  return conta.perfil === "profissional" ? ("proprios" as const) : ("casa_suspensa" as const);
+}
+
 /** Os dois lados: quem é membro de casas escolhe a casa; o profissional baixa os próprios turnos. */
 export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const busca = new URL(request.url).searchParams;
-  const leitura = await lerMinhasCasas(apiDoUsuario(sessao));
+  const api = apiDoUsuario(sessao);
+  const leitura = await lerMinhasCasas(api);
+  if (leitura.estado === "sem_sessao") throw redirect("/entrar");
   const casas = leitura.estado === "ok" ? leitura.casas.map((casa) => ({ id: casa.id, nome: casa.nome })) : [];
   const erro = busca.get("erro");
   // Padrão: os últimos 15 dias, como o servidor.
   const hoje = new Date();
   return {
     casas,
+    deQuem: await deQuemE(api, leitura),
+    semRepetir: semRepetir(sessao).semRepetir,
     casaEscolhida: busca.get("casa") ?? casas[0]?.id ?? "",
     de: diaDoDf(new Date(hoje.getTime() - 14 * 24 * 60 * 60 * 1000)),
     ate: diaDoDf(hoje),
@@ -47,50 +69,58 @@ export default function RelatorioDosTurnos({ loaderData }: Route.ComponentProps)
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       <p>{t.corpo}</p>
       <ErroGeral>{loaderData.erro}</ErroGeral>
-      {/* Recarrega a página de propósito: o navegador baixa o arquivo que a resposta traz. */}
-      <Form method="post" action="/conta/relatorio/arquivo" reloadDocument className="flex flex-col gap-4">
-        {casas.length > 0 ? (
-          <label className={classeDoRotulo}>
-            {t.deQuem}
-            <select name="casa" defaultValue={loaderData.casaEscolhida} className={classeDoCampo}>
-              {casas.map((casa) => (
-                <option key={casa.id} value={casa.id}>
-                  {casa.nome}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : (
-          <p>
-            {t.deQuem}: <strong>{t.meusTurnos}</strong>
-          </p>
-        )}
-        <p id="ajuda-periodo" className="text-sm text-tinta-suave">
-          {t.ajudaDoPeriodo}
-        </p>
-        <div className="grid grid-cols-2 gap-3">
-          <label className={classeDoRotulo}>
-            {t.de}
-            <input name="de" type="date" required defaultValue={loaderData.de} aria-describedby="ajuda-periodo" className={classeDoCampo} />
-          </label>
-          <label className={classeDoRotulo}>
-            {t.ate}
-            <input name="ate" type="date" required defaultValue={loaderData.ate} aria-describedby="ajuda-periodo" className={classeDoCampo} />
-          </label>
-        </div>
-        <fieldset className="flex flex-col gap-2">
-          <legend className="font-semibold">{t.formato}</legend>
-          {(["pdf", "csv"] as const).map((formato) => (
-            <label key={formato} className="flex min-h-12 items-center gap-3 rounded-controle border border-borda bg-superficie px-4">
-              <input type="radio" name="formato" value={formato} defaultChecked={formato === "pdf"} className="size-5 shrink-0" />
-              <span>{t.formatos[formato]}</span>
+      {loaderData.deQuem === "nao_conferido" ? (
+        <NaoDeuParaConferir frase={falhaAoLer.casasDoRelatorio} />
+      ) : loaderData.deQuem === "sem_casa" || loaderData.deQuem === "casa_suspensa" ? (
+        <p role="status">{loaderData.deQuem === "sem_casa" ? t.semCasa : t.casaSuspensa}</p>
+      ) : (
+        /* Recarrega a página de propósito: o navegador baixa o arquivo que a resposta traz. */
+        <Form method="post" action="/conta/relatorio/arquivo" reloadDocument className="flex flex-col gap-4">
+          {casas.length > 0 ? (
+            <label className={classeDoRotulo}>
+              {t.deQuem}
+              <select name="casa" defaultValue={loaderData.casaEscolhida} className={classeDoCampo}>
+                {casas.map((casa) => (
+                  <option key={casa.id} value={casa.id}>
+                    {casa.nome}
+                  </option>
+                ))}
+              </select>
             </label>
-          ))}
-        </fieldset>
-        <button type="submit" className={classeDoBotao}>
-          {t.baixar}
-        </button>
-      </Form>
+          ) : loaderData.deQuem === "proprios" ? (
+            <p>
+              {t.deQuem}: <strong>{t.meusTurnos}</strong>
+            </p>
+          ) : (
+            <p>{t.suspensa}</p>
+          )}
+          <p id="ajuda-periodo" className="text-sm text-tinta-suave">
+            {t.ajudaDoPeriodo}
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <label className={classeDoRotulo}>
+              {t.de}
+              <input name="de" type="date" required defaultValue={loaderData.de} aria-describedby="ajuda-periodo" className={classeDoCampo} />
+            </label>
+            <label className={classeDoRotulo}>
+              {t.ate}
+              <input name="ate" type="date" required defaultValue={loaderData.ate} aria-describedby="ajuda-periodo" className={classeDoCampo} />
+            </label>
+          </div>
+          <fieldset className="flex flex-col gap-2">
+            <legend className="font-semibold">{t.formato}</legend>
+            {(["pdf", "csv"] as const).map((formato) => (
+              <label key={formato} className="flex min-h-12 items-center gap-3 rounded-controle border border-borda bg-superficie px-4">
+                <input type="radio" name="formato" value={formato} defaultChecked={formato === "pdf"} className="size-5 shrink-0" />
+                <span>{t.formatos[formato]}</span>
+              </label>
+            ))}
+          </fieldset>
+          <button type="submit" className={classeDoBotao}>
+            {t.baixar}
+          </button>
+        </Form>
+      )}
       <Link to="/conta" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
         {t.voltar}
       </Link>

@@ -29,7 +29,7 @@ export type SessaoAtual = {
 };
 
 /** Para a tela que falhou ao ler: sem "Tentar de novo" só quando houve recusa e nenhuma falha passageira. */
-export const semRepetir = (sessao: Pick<SessaoAtual, "recusouLeitura" | "falhaPassageira"> | null) =>
+export const semRepetir = (sessao: Pick<SessaoAtual, "recusouLeitura" | "falhaPassageira"> | null): { semRepetir?: true } =>
   sessao?.recusouLeitura && !sessao.falhaPassageira ? { semRepetir: true as const } : {};
 
 const NOME_ACESSO = "frila-acesso";

@@ -151,7 +151,7 @@ export async function action({ request, params, context }: Route.ActionArgs): Pr
   return envio.comDuvida({ erro: t.erros[escolha.motivo], onde: "escolher" });
 }
 
-const MENSAGEM = { sem_permissao: tp.semPermissao, indisponivel: falhaAoLer.vaga, nao_encontrada: t.naoEncontrada } as const;
+const MENSAGEM = { sem_permissao: tp.semPermissao, conta_suspensa: tp.contaSuspensa, indisponivel: falhaAoLer.vaga, nao_encontrada: t.naoEncontrada } as const;
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentProps) {

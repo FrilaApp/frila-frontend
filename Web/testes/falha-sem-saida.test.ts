@@ -5,10 +5,11 @@
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createRoutesStub, RouterContextProvider } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao } from "../app/contexto";
 import * as suspensa from "../app/rotas/conta/suspensa";
+import * as relatorio from "../app/rotas/conta/relatorio";
 import * as cadastro from "../app/rotas/cadastro";
 import * as chamadasDaCasa from "../app/rotas/contratante/chamadas";
 import * as equipe from "../app/rotas/contratante/equipe";
@@ -41,6 +42,7 @@ import * as publicarVaga from "../app/rotas/contratante/publicar-vaga";
 import * as busca from "../app/rotas/contratante/busca";
 import * as cadastroProfissional from "../app/rotas/profissional/cadastro";
 import { middlewareDeSessao } from "../app/servidor/middleware-de-sessao";
+import { falhaAoLer } from "../app/textos/falha-ao-ler";
 import { textos } from "../app/textos/pt-BR";
 
 vi.mock("cloudflare:workers", () => ({
@@ -52,6 +54,7 @@ const ID = "0a1b2c3d-0000-4000-8000-0000000000b1";
 const CASO = {
   suspensa: [403, { code: "sem_permissao", details: "conta_suspensa" }],
   desligado: [403, { code: "sem_permissao", details: "recurso_desligado" }],
+  semDetalhe: [403, { code: "sem_permissao" }],
   incompativel: [422, { code: "perfil_incompativel" }],
   falha: [500, { message: "falha sintetica" }],
   sessao: [401, { code: "nao_autenticado" }],
@@ -145,6 +148,7 @@ const TELAS: Array<[string, unknown, string, string, Record<string, string>?]> =
   ["profissionais bloqueados", bloqueadosDaCasa, "/casa/bloqueados", "listar_bloqueios"],
   ["suporte do turno", suporte, `/suporte/${ID}`, "meus_turnos", { turnoId: ID }],
   ["conta suspensa", suspensa, "/conta/suspensa", "situacao_da_conta"],
+  ["relatório dos turnos", relatorio, "/conta/relatorio", "meus_estabelecimentos"],
   ["cadastro", cadastro, "/cadastro", "minha_conta"],
   ["vaga pública", vagaPublica, `/v/${ID}`, "vaga_publica", { vagaId: ID }],
   ["busca pela vaga", busca, `/casa/busca?casa=${CASA}&vaga=${ID}`, "painel_estabelecimento"],
@@ -369,5 +373,65 @@ describe("leitura que responde 401 com a sessão aceita", () => {
     const boa = await carregar(rota, caminho, params, COOKIES);
     expect(boa.para).toBeNull();
     expect(boa.html).not.toContain(BOTAO);
+  });
+});
+
+// O cancelar só é lido num turno que ainda não começou: sem um, a volta das telas não chega à configuração.
+describe("turno da casa que ainda se cancela, com a configuração recusada", () => {
+  const caminho = `/casa/turnos/${ID}?casa=${CASA}`;
+  const turno = { id: ID, posicao_id: ID, estado: "confirmada", verificacao: "pendente", valor_acordado_centavos: 15000, pode_avaliar: false, a_caminho_em: null, checkin_em: null, checkout_em: null, contraparte: { id: ID, nome: "Pessoa Sintética" }, vaga: vagaDoPainel };
+  beforeEach(() => void (DADOS.meus_turnos = [turno]));
+  afterEach(() => void (DADOS.meus_turnos = []));
+
+  it.each(["suspensa", "desligado", "incompativel"] as const)("%s: diz que não conferiu, sem o botão de repetir", async (caso) => {
+    servidorQueRecusa("configuracao_do_app", caso);
+    const { html } = await abrir(turnoDaCasa, caminho, { turnoId: ID });
+    expect(html).toContain(falhaAoLer.cancelarTurno);
+    expect(html).not.toContain(BOTAO);
+  });
+
+  it.each(["falha", "rede"] as const)("%s: oferece ler de novo", async (caso) => {
+    servidorComFalhas({ configuracao_do_app: caso });
+    const { html } = await abrir(turnoDaCasa, caminho, { turnoId: ID });
+    expect(html).toContain(falhaAoLer.cancelarTurno);
+    expect(html).toContain(BOTAO);
+  });
+});
+
+// Recusa por outro motivo não é sair da casa: só o 403 sem `details` quer dizer isso (contrato).
+describe("a frase diz o que foi recusado", () => {
+  const LEITURAS: Array<[string, unknown, string, string, Record<string, string>?]> = [
+    ["painel", painel, "/painel", "painel_estabelecimento"],
+    ["vaga da casa", vagaDaCasa, `/painel/vagas/${ID}?casa=${CASA}`, "painel_estabelecimento", { vagaId: ID }],
+    ["turnos da casa", turnosDaCasa, `/casa/turnos?casa=${CASA}`, "meus_turnos"],
+    ["turno da casa", turnoDaCasa, `/casa/turnos/${ID}?casa=${CASA}`, "meus_turnos", { turnoId: ID }],
+  ];
+  const SAIU = /faz(?:em)? (?:mais )?parte/;
+
+  describe.each(LEITURAS)("%s", (_nome, rota, caminho, leitura, params = {}) => {
+    it("conta suspensa: diz que está suspensa, e não que saiu da casa", async () => {
+      servidorQueRecusa(leitura, "suspensa");
+      const { html } = await abrir(rota, caminho, params);
+      expect(html).toContain("suspensa");
+      expect(html).not.toMatch(SAIU);
+    });
+
+    it("recurso desligado: não diz que saiu da casa", async () => {
+      servidorQueRecusa(leitura, "desligado");
+      expect((await abrir(rota, caminho, params)).html).not.toMatch(SAIU);
+    });
+
+    it("sem motivo na recusa: é de quem não faz parte da casa", async () => {
+      servidorQueRecusa(leitura, "semDetalhe");
+      expect((await abrir(rota, caminho, params)).html).toMatch(SAIU);
+    });
+  });
+
+  it.each([["casas bloqueadas", bloqueados, "/bloqueados"], ["profissionais bloqueados", bloqueadosDaCasa, "/casa/bloqueados"]] as const)("%s: a lista que não carregou não fala em envio", async (_nome, rota, caminho) => {
+    servidorQueRecusa("listar_bloqueios", "falha");
+    const { html } = await abrir(rota, caminho, {});
+    expect(html).toContain(falhaAoLer.bloqueios);
+    expect(html).not.toContain("para enviar");
+    expect(html).toContain(BOTAO);
   });
 });

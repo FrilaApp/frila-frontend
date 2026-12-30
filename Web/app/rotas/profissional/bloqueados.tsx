@@ -13,6 +13,7 @@ import { exigirSessao } from "../../servidor/guarda";
 import { bloquearCasa, ehUuid, listarBloqueios } from "../../servidor/profissional/moderacao";
 import { duvidaNaDenuncia } from "../../textos/envio-em-duvida-denuncia";
 import { profissionalBloqueio } from "../../textos/profissional-bloqueio";
+import { falhaAoLer } from "../../textos/falha-ao-ler";
 import { textos } from "../../textos/pt-BR";
 import { avisoDoTurno, AvisoDeTurnosConfirmados, BlocoSoBloquear, carregarBloqueios, SEM_AVISO, semAtrasar } from "../bloqueios";
 import { turnosNaCasa } from "./denunciar";
@@ -73,7 +74,7 @@ export function meta() {
 export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const confirmar = new URL(request.url).searchParams.get("confirmar") ?? "";
-  const [leitura, aceite] = await Promise.all([carregarBloqueios(apiDoUsuario(sessao), "estabelecimento"), aceiteDoBloqueioLigado(apiDoUsuario(sessao))]);
+  const [leitura, aceite] = await Promise.all([carregarBloqueios(apiDoUsuario(sessao), "estabelecimento"), aceiteDoBloqueioLigado(apiDoUsuario(sessao)).then((lido) => lido === true)]);
   return { ...leitura, confirmar: ehUuid(confirmar) ? confirmar : null, aceite, ...semRepetir(sessao) };
 }
 
@@ -196,7 +197,7 @@ export default function Bloqueados({ loaderData, actionData }: Route.ComponentPr
         </>
       ) : null}
 
-      {!actionData && loaderData.estado !== "ok" ? <p role="alert"><FraseDeFalha frase={t.resultado[loaderData.estado]} /></p> : null}
+      {!actionData && loaderData.estado !== "ok" ? <p role="alert"><FraseDeFalha frase={loaderData.estado === "indisponivel" ? falhaAoLer.bloqueios : t.resultado[loaderData.estado]} /></p> : null}
       {!actionData && loaderData.estado === "indisponivel" ? <TentarDeNovo /> : null}
 
       {loaderData.estado === "ok" && bloqueios.length === 0 && !duvida ? <p role="status">{t.nenhumBloqueio}</p> : null}

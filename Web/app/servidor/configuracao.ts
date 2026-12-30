@@ -74,15 +74,15 @@ export function lerEsperaOtpDiretoSegundos(leitura: LeituraDaConfiguracao): numb
 
 /**
  * O recurso `aceite_do_bloqueio`: a frase e o aceite na tela de bloquear, o aviso do turno confirmado e o cancelamento de um
- * profissional só. Sem conseguir ler, desligado: o bloqueio segue sem eles.
+ * profissional só. `null`: não deu para ler, o que não é desligado; quem só testa o ligado segue sem eles.
  */
-export async function aceiteDoBloqueioLigado(api: Api | null): Promise<boolean> {
+export async function aceiteDoBloqueioLigado(api: Api | null): Promise<boolean | null> {
   let relogio: ReturnType<typeof setTimeout> | undefined;
   const demorou = new Promise<LeituraDaConfiguracao>((seguir) => {
     relogio = setTimeout(() => seguir({ estado: "indisponivel" }), PRAZO_DO_ACEITE_MS);
   });
   const leitura = await Promise.race([lerConfiguracaoDoApp(api), demorou]);
   clearTimeout(relogio);
-  if (leitura.estado !== "ok") return false;
+  if (leitura.estado !== "ok") return null;
   return (leitura.configuracao.recursos as { aceite_do_bloqueio?: unknown } | undefined)?.aceite_do_bloqueio === true;
 }
