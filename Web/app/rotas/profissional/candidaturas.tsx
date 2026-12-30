@@ -3,10 +3,12 @@ import { Link } from "react-router";
 import { falhaAoLer } from "../../textos/falha-ao-ler";
 import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
+import { comoFoiALeitura } from "../../servidor/sessao";
 import { exigirSessao } from "../../servidor/guarda";
 import { listarMinhasCandidaturas, situacoesDasCandidaturas } from "../../servidor/profissional/candidaturas";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { textos } from "../../textos/pt-BR";
+import { useSeAtualiza } from "../../pwa/se-atualiza";
 import type { Route } from "./+types/candidaturas";
 
 const t = textos.profissional.candidaturas;
@@ -20,9 +22,10 @@ export async function loader({ context }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const api = apiDoUsuario(sessao);
   const leitura = await listarMinhasCandidaturas(api);
-  if (leitura.estado !== "ok") return { estado: leitura.estado, candidaturas: [] };
+  if (leitura.estado !== "ok") return { estado: leitura.estado, candidaturas: [], ...comoFoiALeitura(sessao) };
   const situacoes = await situacoesDasCandidaturas(api, leitura.candidaturas);
   return {
+    ...comoFoiALeitura(sessao),
     estado: "ok" as const,
     candidaturas: leitura.candidaturas.map((c) => ({
       id: c.id,
@@ -45,6 +48,7 @@ const AVISO_DO_ESTADO = {
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function Candidaturas({ loaderData }: Route.ComponentProps) {
+  useSeAtualiza();
   const { estado, candidaturas } = loaderData;
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">

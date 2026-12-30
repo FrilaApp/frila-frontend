@@ -12,9 +12,10 @@ import { listarChamadas } from "../../servidor/profissional/chamadas";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
-import { semRepetir } from "../../servidor/sessao";
+import { comoFoiALeitura, semRepetir } from "../../servidor/sessao";
 import { textos } from "../../textos/pt-BR";
 import { PUBLICAR_VAGA_NOVA } from "../../textos/vaga-sem-endereco";
+import { useSeAtualiza } from "../../pwa/se-atualiza";
 import type { Route } from "./+types/chamadas";
 import { enviandoEste, preencher } from "./comum";
 
@@ -39,12 +40,15 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   if (leitura.estado === "sem_sessao") throw redirect("/entrar");
   // Sem casa, conta de profissional ou servidor fora: o painel explica cada caso.
   const casa = leitura.estado === "ok" ? escolherCasa(leitura.casas, busca.get("casa")) : null;
-  if (!casa) throw redirect("/painel");
+  if (!casa) throw redirect(leitura.estado === "indisponivel" && !sessao.recusas ? "/painel?falha=1" : "/painel");
 
   const agora = new Date();
   const [chamadas, painel, abertas] = await Promise.all([listarChamadas(api, busca.get("cursor")), lerPainel(api, casa.id, agora), lerAbertas(api)]);
   const aviso = busca.get("cancelada") === "1" ? t.cancelada : busca.get("publicada") === "1" ? t.publicada : null;
-  if (chamadas.estado !== "ok") return { casa: { id: casa.id, nome: casa.nome }, estado: chamadas.estado, itens: [], proximoCursor: null, aviso };
+  if (chamadas.estado !== "ok") return { casa: { id: casa.id, nome: casa.nome }, estado: chamadas.estado, itens: [], proximoCursor: null, aviso, ...comoFoiALeitura(sessao) };
+  if (painel.estado === "sem_sessao") throw redirect("/entrar");
+  // Quem perdeu o acesso à casa não vê as chamadas dela, venha a lista como vier.
+  if (painel.estado === "sem_permissao" || painel.estado === "conta_suspensa") return { casa: { id: casa.id, nome: "" }, estado: painel.estado, itens: [], proximoCursor: null, aviso: null, ...comoFoiALeitura(sessao) };
   // A chamada não diz se a vaga dela ainda está sem ninguém: quem sabe é o painel. Sem ele, vale o estado da chamada, e a
   // busca confere a vaga de novo antes de deixar chamar.
   const semNinguem = painel.estado === "ok" ? new Set(vagasParaATela(painel.painel).filter((vaga) => vaga.soPorChamada).map((vaga) => vaga.id)) : null;
@@ -85,7 +89,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       // Uma chave por vaga nesta tela; o servidor também devolve a mesma vaga nova pela vaga direta.
       chave: crypto.randomUUID(),
     }));
-  return { casa: { id: casa.id, nome: casa.nome }, estado: "ok" as const, itens, proximoCursor: chamadas.proximoCursor, aviso, naoConferidas, semRepetir: semRepetir(sessao).semRepetir };
+  return { casa: { id: casa.id, nome: casa.nome }, estado: "ok" as const, itens, proximoCursor: chamadas.proximoCursor, aviso, naoConferidas, semRepetir: semRepetir(sessao).semRepetir, ...comoFoiALeitura(sessao) };
 }
 
 export async function action({ request, context }: Route.ActionArgs): Promise<{ falha: Exclude<FalhaNaChamada, "sem_sessao"> }> {
@@ -115,10 +119,12 @@ const FRASE_DA_FALHA = {
   conta_suspensa: t.erros.conta_suspensa,
   recurso_desligado: t.erros.recurso_desligado,
   perfil_incompativel: textos.contratante.painel.perfilProfissional,
+  sem_permissao: textos.contratante.painel.semPermissao,
 } as const;
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function ChamadasDaCasa({ loaderData, actionData }: Route.ComponentProps) {
+  useSeAtualiza({ envio: actionData });
   const navegacao = useNavigation();
   const ocupado = navegacao.state !== "idle";
   const { casa, itens } = loaderData;
@@ -129,7 +135,7 @@ export default function ChamadasDaCasa({ loaderData, actionData }: Route.Compone
       <Link to={`/painel?casa=${casa.id}`} className={classeDoLink}>
         {t.voltar}
       </Link>
-      <p className="font-titulo text-xl font-bold">{casa.nome}</p>
+      {casa.nome ? <p className="font-titulo text-xl font-bold">{casa.nome}</p> : null}
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       {loaderData.aviso && !actionData ? (
         <p role="status" className="font-semibold">

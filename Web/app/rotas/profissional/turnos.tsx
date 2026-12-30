@@ -3,12 +3,13 @@ import { Link } from "react-router";
 import { falhaAoLer } from "../../textos/falha-ao-ler";
 import { FraseDeFalha } from "../../componentes/frase-de-falha";
 import { TentarDeNovo } from "../../componentes/tentar-de-novo";
-import { semRepetir } from "../../servidor/sessao";
+import { comoFoiALeitura, semRepetir } from "../../servidor/sessao";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { cancelamentoDoTurno, listarMeusTurnos } from "../../servidor/profissional/turnos";
 import { textos } from "../../textos/pt-BR";
+import { useSeAtualiza } from "../../pwa/se-atualiza";
 import type { Route } from "./+types/turnos";
 
 const t = textos.profissional.turnos;
@@ -21,8 +22,9 @@ export function meta() {
 export async function loader({ context }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const leitura = await listarMeusTurnos(apiDoUsuario(sessao));
-  if (leitura.estado !== "ok") return { estado: leitura.estado, turnos: [], ...semRepetir(sessao) };
+  if (leitura.estado !== "ok") return { estado: leitura.estado, turnos: [], ...semRepetir(sessao), ...comoFoiALeitura(sessao) };
   return {
+    ...comoFoiALeitura(sessao),
     estado: "ok" as const,
     turnos: leitura.turnos.map((turno) => ({
       id: turno.id,
@@ -46,6 +48,7 @@ const AVISO_DO_ESTADO = {
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function Turnos({ loaderData }: Route.ComponentProps) {
+  useSeAtualiza();
   const { estado, turnos } = loaderData;
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">

@@ -28,7 +28,15 @@ export type SessaoAtual = {
   recusouLeitura?: boolean;
   /** Uma chamada deste pedido falhou de um jeito que repetir pode resolver (5xx, demora ou rede). */
   falhaPassageira?: boolean;
+  /** Quantas chamadas deste pedido foram recusadas: 401, 403 ou 404. */
+  recusas?: number;
 };
+
+/** O que a leitura diz de si à tela que se atualiza sozinha (`pwa/se-atualiza.ts`). */
+export const comoFoiALeitura = (sessao: Pick<SessaoAtual, "recusas" | "falhaPassageira"> | null): { recusada?: true; incompleta?: true } => ({
+  ...(sessao?.recusas ? { recusada: true as const } : {}),
+  ...(sessao?.falhaPassageira ? { incompleta: true as const } : {}),
+});
 
 /** Para a tela que falhou ao ler: sem "Tentar de novo" só quando houve recusa e nenhuma falha passageira. */
 export const semRepetir = (sessao: Pick<SessaoAtual, "recusouLeitura" | "falhaPassageira"> | null): { semRepetir?: true } =>

@@ -273,6 +273,7 @@ it("a foto de perfil diz sozinha que não há internet: o envio chega a ela", ()
 
 it("está ligado na raiz, para todas as telas", () => {
   const raiz = readFileSync(new URL("../app/root.tsx", import.meta.url), "utf8");
-  expect(raiz).toMatch(/clientMiddleware[^=]*= \[segurarQuedaDaRede\]/);
+  // A releitura automática fica por dentro: a falha dela não chega à faixa.
+  expect(raiz).toMatch(/clientMiddleware[^=]*= \[segurarQuedaDaRede, segurarReleitura\]/);
   expect(raiz).toContain("<AvisoSemInternet />");
 });

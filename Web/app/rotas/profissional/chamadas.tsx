@@ -3,10 +3,12 @@ import { Link } from "react-router";
 import { falhaAoLer } from "../../textos/falha-ao-ler";
 import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
+import { comoFoiALeitura } from "../../servidor/sessao";
 import { exigirSessao } from "../../servidor/guarda";
 import { listarChamadas } from "../../servidor/profissional/chamadas";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { textos } from "../../textos/pt-BR";
+import { useSeAtualiza } from "../../pwa/se-atualiza";
 import type { Route } from "./+types/chamadas";
 
 const t = textos.profissional.chamadas;
@@ -20,8 +22,9 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const cursor = new URL(request.url).searchParams.get("cursor");
   const leitura = await listarChamadas(apiDoUsuario(sessao), cursor && cursor.length <= 512 ? cursor : null);
-  if (leitura.estado !== "ok") return { estado: leitura.estado, chamadas: [], proximoCursor: null };
+  if (leitura.estado !== "ok") return { estado: leitura.estado, chamadas: [], proximoCursor: null, ...comoFoiALeitura(sessao) };
   return {
+    ...comoFoiALeitura(sessao),
     estado: "ok" as const,
     proximoCursor: leitura.proximoCursor,
     chamadas: leitura.itens.map((c) => ({
@@ -45,6 +48,7 @@ const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline 
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function Chamadas({ loaderData }: Route.ComponentProps) {
+  useSeAtualiza();
   const { estado, chamadas, proximoCursor } = loaderData;
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">

@@ -6,7 +6,7 @@ import { NaoDeuParaConferir, TentarDeNovo } from "../../../componentes/tentar-de
 import { EnvioEmDuvida, semDuvida } from "../../../componentes/envio-em-duvida";
 import { ErroDoCampo, ErroGeral } from "../../../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../../../componentes/foco-no-erro";
-import { semRepetir } from "../../../servidor/sessao";
+import { comoFoiALeitura, semRepetir } from "../../../servidor/sessao";
 import { avaliarOProfissional } from "../../../servidor/contratante/turno/avaliacao";
 import { confirmarPresenca, gerarCodigo, reabrirPorAtraso } from "../../../servidor/contratante/turno/presenca";
 import { buscaEncerradaNaVaga } from "../../../servidor/contratante/painel";
@@ -23,6 +23,7 @@ import { contratanteTurno } from "../../../textos/contratante-turno";
 import { falhaAoLer } from "../../../textos/falha-ao-ler";
 import { textos } from "../../../textos/pt-BR";
 import { FormularioDaAvaliacao } from "../../avaliacao-do-turno";
+import { useSeAtualiza } from "../../../pwa/se-atualiza";
 import type { Route } from "./+types/detalhe";
 
 const t = contratanteTurno;
@@ -39,21 +40,24 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const api = apiDoUsuario(sessao);
   const casas = await listarMinhasCasas(api);
-  if (casas.estado !== "ok") return { estado: casas.estado, casaId: null, turno: null, ...semRepetir(sessao) };
+  if (casas.estado !== "ok") return { estado: casas.estado, casaId: null, turno: null, ...semRepetir(sessao), ...comoFoiALeitura(sessao) };
   const casa = casaDaTela(casas.casas, new URL(request.url).searchParams.get("casa"));
   const leitura = casa ? await listarTurnosDaCasa(api, casa.id) : ({ estado: "ok", turnos: [] } as const);
-  if (leitura.estado !== "ok") return { estado: leitura.estado, casaId: casa?.id ?? null, turno: null, ...semRepetir(sessao) };
+  if (leitura.estado !== "ok") return { estado: leitura.estado, casaId: casa?.id ?? null, turno: null, ...semRepetir(sessao), ...comoFoiALeitura(sessao) };
   const turno = leitura.turnos.find((item) => item.id === params.turnoId);
-  if (!casa || !turno) return data({ estado: "nao_encontrado" as const, casaId: casa?.id ?? null, turno: null }, { status: 404 });
+  if (!casa || !turno) return data({ estado: "nao_encontrado" as const, casaId: casa?.id ?? null, turno: null, ...comoFoiALeitura(sessao) }, { status: 404 });
   const presencaPendente = turno.estado !== "cancelada" && turno.checkin_em !== null && turno.verificacao === "pendente";
   // A tolerância é do servidor (422 antes dela); a tela só não oferece o botão antes da hora.
   const atraso = reaberturaPorAtraso(turno, new Date());
   // Nasce junto com o aviso do bloqueio, que leva para cá, e atrás do mesmo recurso.
   const cancelavel = turno.estado === "confirmada" && turno.checkin_em === null && Date.now() < Date.parse(turno.vaga.inicio_em);
-  const aceite = cancelavel ? await aceiteDoBloqueioLigado(api) : false;
+  // Desistir de esperar conta como falha desta leitura.
+  const aceite = cancelavel ? await aceiteDoBloqueioLigado(api, () => (sessao.falhaPassageira = true)) : false;
   const podeCancelar = aceite === true;
   // Só para não prometer que o lugar reabre: quem não vai ver essas frases não paga a leitura.
   const buscaEncerrada = !pararDeProcurarLigado() || !(podeCancelar || atraso.pode) ? false : await buscaEncerradaNaVaga(api, casa.id, turno.vaga);
+  // Quem perdeu o acesso à casa não vê o turno dela.
+  if (typeof buscaEncerrada === "string") return { estado: buscaEncerrada, casaId: casa.id, turno: null, ...semRepetir(sessao), ...comoFoiALeitura(sessao) };
   // Não deu para saber se a busca parou: a tela não promete que o lugar reabre.
   const reaberturaIncerta = buscaEncerrada === null && (podeCancelar || atraso.reabre);
   return {
@@ -88,6 +92,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
     },
     // Depois das leituras: se a da configuração foi recusada, a tela não oferece repetir.
     semRepetir: semRepetir(sessao).semRepetir,
+    ...comoFoiALeitura(sessao),
   };
 }
 
@@ -161,7 +166,10 @@ function regraDoAtraso({ atraso, vagaDireta, buscaEncerrada, reaberturaIncerta }
 }
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
+/** Quem espera na porta: a chegada e a presença aparecem em meio minuto, o intervalo mínimo do iPhone. */
+const NO_TURNO_DA_CASA_MS = 30_000;
 export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentProps) {
+  useSeAtualiza({ envio: actionData, aCada: NO_TURNO_DA_CASA_MS });
   const { estado, casaId, turno } = loaderData;
   const doAtraso = turno?.atraso.reabre === false ? t.atraso.encerrar : t.atraso;
   const enviando = useNavigation().state !== "idle";

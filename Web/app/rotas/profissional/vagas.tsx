@@ -2,11 +2,13 @@ import { Form, Link } from "react-router";
 
 import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
+import { comoFoiALeitura } from "../../servidor/sessao";
 import { exigirSessao } from "../../servidor/guarda";
 import { formatarDistanciaDaVaga, formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { filtrosDaUrl, listarVagasAbertas, VAGAS_POR_PAGINA } from "../../servidor/profissional/vagas";
 import { contaDados } from "../../textos/conta-dados";
 import { textos } from "../../textos/pt-BR";
+import { useSeAtualiza } from "../../pwa/se-atualiza";
 import type { Route } from "./+types/vagas";
 
 const t = textos.profissional.vagas;
@@ -37,6 +39,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
         }))
       : [];
   return {
+    ...comoFoiALeitura(sessao),
     estado: leitura.estado,
     vagas,
     filtros,
@@ -66,6 +69,7 @@ const AVISO_DO_ESTADO = {
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function Vagas({ loaderData }: Route.ComponentProps) {
+  useSeAtualiza();
   const { estado, vagas, filtros, proximo } = loaderData;
 
   return (

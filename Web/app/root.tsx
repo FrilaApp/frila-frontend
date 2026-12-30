@@ -13,6 +13,8 @@ import { comecarNoNavegador } from "./pwa/navegador";
 import { useDestinoDepoisDaRecarga } from "./pwa/pedaco-sumido";
 import { contextoDaSessao, contextoDoAuth } from "./contexto";
 import { AvisoSemInternet, ehQuedaDaRede, segurarQuedaDaRede } from "./pwa/sem-internet";
+import { AvisoDeInformacaoAntiga, ConteudoDaTela } from "./componentes/aviso-de-informacao-antiga";
+import { segurarReleitura } from "./pwa/se-atualiza";
 import { avisarFimDaSessao } from "./pwa/sessao-nas-abas";
 import { useContaDaAba } from "./pwa/conta-da-aba";
 import { AvisoDaContaAberta } from "./componentes/aviso-da-conta-aberta";
@@ -34,7 +36,8 @@ const IMAGEM_DE_COMPARTILHAMENTO = "https://frilabr.com/app/og-1200x630.png";
 export const middleware: Route.MiddlewareFunction[] = [middlewareDeSessao];
 
 // Só no navegador: envio que cai no meio não derruba a tela.
-export const clientMiddleware: Route.ClientMiddlewareFunction[] = [segurarQuedaDaRede];
+// A de dentro primeiro: a releitura automática que falha não chega à faixa da internet.
+export const clientMiddleware: Route.ClientMiddlewareFunction[] = [segurarQuedaDaRede, segurarReleitura];
 
 export function loader({ request, context }: Route.LoaderArgs) {
   // O resumo da conta da sessão: a aba o guarda e o manda em cada envio. Com a hora da leitura, ela o anuncia às outras.
@@ -121,7 +124,10 @@ export default function App() {
       <AvisoDoNavegadorEmbutido />
       <AvisoDaContaAberta temConta={dados?.conta !== undefined} />
       <ContaDaTelaQueGrava email={dados?.contaDaRota} />
-      <Outlet />
+      <ConteudoDaTela>
+        <Outlet />
+      </ConteudoDaTela>
+      <AvisoDeInformacaoAntiga />
       <Carregando />
     </>
   );

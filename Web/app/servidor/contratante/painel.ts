@@ -248,9 +248,11 @@ export async function lerPainelDaVaga(api: Api | null, casaId: string, vagaId: s
 /**
  * A casa parou de procurar gente para a vaga deste turno? A lista de turnos não diz: quem diz é o painel, pedido só no
  * instante em que a vaga começa. `null`: a leitura falhou, demorou ou não trouxe a vaga. É "não sei", e não "não parou".
+ * A negativa de acesso à casa volta como o estado dela.
  */
-export async function buscaEncerradaNaVaga(api: Api | null, casaId: string, vaga: { id: string; inicio_em: string }): Promise<boolean | null> {
+export async function buscaEncerradaNaVaga(api: Api | null, casaId: string, vaga: { id: string; inicio_em: string }): Promise<boolean | "sem_permissao" | "conta_suspensa" | null> {
   const leitura = await lerPainelNoInstante(api, casaId, vaga.inicio_em);
+  if (leitura.estado === "sem_permissao" || leitura.estado === "conta_suspensa") return leitura.estado;
   const item = leitura.estado === "ok" ? leitura.painel.vagas.find((outra) => outra.vaga.id === vaga.id) : undefined;
   return item ? buscaEncerrou(item) : null;
 }
