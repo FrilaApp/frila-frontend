@@ -329,7 +329,7 @@ describe("rota perfil/foto", () => {
   it("a confirmação sem resposta deixa em dúvida; a recusada com código, não", async () => {
     mundo.respostas.confirmar_upload_midia = () => new Response("gateway", { status: 502 });
     expect(await resultado(enviar(argumentos(formularioComFoto())))).toEqual({ de: "enviar", falha: "indisponivel", duvida: true });
-    mundo.respostas.confirmar_upload_midia = recusa(409, "codigo_que_a_tela_nao_conhece");
+    mundo.respostas.confirmar_upload_midia = recusa(409, "conta_ja_ativa");
     expect(await resultado(enviar(argumentos(formularioComFoto())))).toEqual({ de: "enviar", falha: "indisponivel" });
   });
 

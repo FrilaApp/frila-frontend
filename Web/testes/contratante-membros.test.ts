@@ -99,6 +99,6 @@ describe("convite: aceitar", () => {
     }
 
     api.POST.mockResolvedValue(recusa(403, "outro_motivo"));
-    expect(await aceitar(argumentos("/convite", { token: TOKEN }))).toEqual({ falha: "indisponivel" });
+    expect(await aceitar(argumentos("/convite", { token: TOKEN }))).toEqual({ falha: "indisponivel", duvida: true });
   });
 });

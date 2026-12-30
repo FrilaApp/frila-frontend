@@ -204,7 +204,8 @@ describe("entrada", () => {
   it.each([
     ["enviado", de("codigo", "enviado"), { passo: "digitar" }],
     ["pedidos demais", de("codigo", "limite_excedido"), { erro: "limite" }],
-    ["o e-mail não saiu (recusa com código)", de("codigo", "indisponivel"), { erro: "nao_saiu" }],
+    ["o e-mail não saiu (503 do servidor, que já desfez o código)", de("codigo", "indisponivel"), { erro: "nao_saiu" }],
+    ["504 de intermediário com código", { status: 504, corpo: { code: "PGRST003", message: "timeout" } }, { erro: "sem_resposta" }],
     ["sem resposta", null, { erro: "sem_resposta" }],
     ["porteiro em 502", { status: 502, corpo: "" }, { erro: "sem_resposta" }],
   ])("pedir o código: %s", async (_caso, resposta, esperado) => {
@@ -319,6 +320,15 @@ describe("telas", () => {
     const semResposta = html({ titulo, tela: "codigo", reenviar: 0 }, { erro: "sem_resposta" });
     for (const texto of [t.pedir.falhouTitulo, t.pedir.semResposta, t.pedir.botao]) expect(semResposta).toContain(texto);
     expect(html({ titulo, tela: "codigo", reenviar: 0 }, { saiu: true })).toContain(t.saiu.titulo);
+  });
+
+  it("entrada: o e-mail não saiu, sem espera e com espera", () => {
+    const sem = html({ titulo, tela: "codigo", reenviar: 0 }, { erro: "nao_saiu" });
+    for (const texto of [t.pedir.falhouTitulo, t.pedir.naoSaiu, t.pedir.botao]) expect(sem).toContain(texto);
+    // Com espera, o servidor não desfez o código: a pessoa segue em digitar, sem a tela garantir nada sobre o envio.
+    const com = html({ titulo, tela: "codigo", reenviar: 48 }, { erro: "nao_saiu" });
+    for (const texto of [t.digitar.campo, "Reenviar código em 0:48"]) expect(com).toContain(texto);
+    expect(com).not.toContain(t.pedir.naoSaiu);
   });
 
   it("termo: o texto inteiro, a caixa e o aviso de marcar; versão que a página não tem não se aceita", () => {

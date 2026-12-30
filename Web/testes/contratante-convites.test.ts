@@ -118,7 +118,6 @@ describe("convites pendentes: cancelar", () => {
     [409, "convite_expirado", "convite_expirado"],
     [404, "nao_encontrado", "convite_nao_encontrado"],
     [403, "sem_permissao", "so_administrador"],
-    [500, "x", "indisponivel"],
   ])("recusa %s %s tem texto próprio e não vira dúvida", async (status, codigo, falha) => {
     api.POST.mockResolvedValue(recusa(status, codigo));
     const retorno = await action(pedido());
@@ -163,6 +162,11 @@ describe("convites pendentes: o cancelar confere antes de agir", () => {
     expect(api.POST).not.toHaveBeenCalled();
   });
 
+  it("500 não prova que o convite continua de pé: fica em dúvida", async () => {
+    api.POST.mockResolvedValue(recusa(500, "x"));
+    expect(await action(pedido())).toEqual({ falha: "indisponivel", intencao: "cancelar_convite", duvida: true });
+  });
+
   it("casa em que é operador: nada é enviado", async () => {
     mundo({ [CASA]: [convite] }, [{ id: CASA, nome: "Casa Sintética", papel: "operador" }]);
     expect(await action(pedido())).toMatchObject({ falha: "so_administrador" });
@@ -179,7 +183,7 @@ describe("convites pendentes: o cancelar confere antes de agir", () => {
     [recusa(422, "perfil_incompativel"), "perfil_incompativel"],
     [recusa(403, "sem_permissao"), "so_administrador"],
     [recusa(403, "sem_permissao", "conta_suspensa"), "conta_suspensa"],
-    [recusa(403, "outra"), "indisponivel"],
+    [recusa(422, "campo_invalido"), "indisponivel"],
   ])("recusa do servidor com texto do que houve (%#)", async (resposta, falha) => {
     api.POST.mockResolvedValue(resposta);
     const retorno = await action(pedido());

@@ -15,6 +15,7 @@
  */
 import type { AmbienteDoSupabase } from "./ambiente";
 import { criarApi } from "./api";
+import { ehRecusaDaGuarda } from "./recusa-da-guarda";
 import { lerToken, type SessaoAtual } from "./sessao";
 
 export const CABECALHO_IP = "x-frila-ip-visitante";
@@ -28,7 +29,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export type ChavesDoIp = { segredo?: string | undefined; id?: string | undefined };
 
 /** O que a saída precisa da sessão: o token e o IP que o pedido trouxe (valores, lidos na hora de montar). */
-export type OrigemDaSaida = Pick<SessaoAtual, "acesso" | "visitante">;
+export type OrigemDaSaida = Pick<SessaoAtual, "acesso" | "visitante" | "recusaDaGuarda">;
 
 /** Lê as chaves das variáveis do Worker (`IP_VISITANTE_HMAC` é secret opcional; `IP_VISITANTE_HMAC_ID` é var). */
 export function chavesDoIp(variaveis: { IP_VISITANTE_HMAC?: string; IP_VISITANTE_HMAC_ID?: string }): ChavesDoIp {
@@ -137,6 +138,12 @@ export function criarApiDoUsuario(ambiente: AmbienteDoSupabase, sessao: OrigemDa
   api.use({
     onRequest: async ({ request }) => {
       await assinar(request, opcoes.chaves, visitante);
+    },
+    // Fica anotado no pedido: o `middlewareDeSessao` leva a pessoa à tela que resolve, qualquer que seja a rota.
+    onResponse: async ({ response }) => {
+      if (response.status !== 401 && response.status !== 403) return;
+      const corpo = (await response.clone().json().catch(() => null)) as { code?: unknown } | null;
+      if (ehRecusaDaGuarda(corpo?.code)) sessao.recusaDaGuarda = corpo.code;
     },
   });
   return api;

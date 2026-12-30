@@ -63,9 +63,10 @@ diz("Preferências de chamadas abre com o texto busca-1", telaDasPreferencias.st
 const marcada = (nome) => new RegExp(`<input[^>]*name="${nome}"[^>]*checked`).test(htmlDasPreferencias);
 const antecedencia = /<option value="(\d+)" selected/.exec(htmlDasPreferencias)?.[1];
 const pausa = /name="pausado_ate"[^>]*value="([\d-]*)"/.exec(htmlDasPreferencias)?.[1] ?? "";
-const antes = /name="aceita_chamadas_antes" value="(sim|nao)"/.exec(htmlDasPreferencias)?.[1];
+const antes = /name="chamadas_antes" value="(sim|nao)"/.exec(htmlDasPreferencias)?.[1];
 if (antecedencia && antes) {
-  const campos = { aceita_chamadas_antes: antes, antecedencia, pausado_ate: pausa };
+  const deQuem = marcada("de_quem_ja_trabalhou") ? "sim" : "nao";
+  const campos = { chamadas_antes: antes, pausa_antes: pausa, de_quem_antes: deQuem, antecedencia_antes: antecedencia, antecedencia, pausado_ate: pausa };
   if (marcada("aceita_chamadas")) campos.aceita_chamadas = "sim";
   if (marcada("de_quem_ja_trabalhou")) campos.de_quem_ja_trabalhou = "sim";
   if (marcada("pausar")) campos.pausar = "sim";

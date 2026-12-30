@@ -28,7 +28,8 @@ export type Resposta<Dados> =
   /** `caso`: como ele está agora para quem chamou, quando a recusa o traz (409). */
   | { tipo: "recusa"; status: number; codigo: string; detalhe: string | null; caso?: VisaoDoCaso }
   /** Prazo, conexão, 5xx sem código ou sucesso sem corpo: não se sabe se foi feito. */
-  | { tipo: "sem_resposta" };
+  /** `indisponivel`: o próprio servidor respondeu o 503 dele. Só o pedido do código de entrada usa. */
+  | { tipo: "sem_resposta"; indisponivel?: true };
 
 export async function chamarArea<Dados>(
   ambiente: AmbienteDoSupabase,
@@ -46,7 +47,7 @@ export async function chamarArea<Dados>(
       signal: AbortSignal.timeout(8000),
     });
     const lido = (await resposta.json().catch(() => null)) as { code?: unknown; details?: unknown; caso?: unknown } | null;
-    if (semConclusao(resposta, lido, lido)) return { tipo: "sem_resposta" };
+    if (semConclusao(resposta, lido, lido)) return { tipo: "sem_resposta", ...(resposta.status === 503 && lido?.code === "indisponivel" ? { indisponivel: true as const } : {}) };
     if (resposta.ok) return { tipo: "ok", dados: lido as Dados };
     return {
       tipo: "recusa",

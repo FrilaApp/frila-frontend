@@ -124,7 +124,8 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
   const passo = passoDoFormulario(formulario);
   let valores = valoresDoFormulario(formulario);
   const incertas = incertasDoFormulario(formulario);
-  const fica = (onde: Passo, erro: string | null, campo?: "pacote"): Retorno => ({ passo: onde, erro, valores, ...(campo ? { campo } : {}), ...(incertas.length > 0 ? { incertas } : {}) });
+  // Toda saída passa pela marca: ela só aparece se o último envio ficou sem prova do que aconteceu.
+  const fica = (onde: Passo, erro: string | null, campo?: "pacote"): Retorno => envio.comDuvida({ passo: onde, erro, valores, ...(campo ? { campo } : {}), ...(incertas.length > 0 ? { incertas } : {}) });
   const posicao = PASSOS.indexOf(passo);
   const ir = formulario.get("ir");
 
@@ -157,14 +158,14 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
     if (criado.motivo === "sem_sessao") throw redirect("/entrar");
     if (criado.motivo === "funcoes") return fica("funcoes", t.erros.funcoes);
     if (criado.motivo === "ponto_base") return fica("ponto", t.erros.pontoBase);
-    return envio.comDuvida(fica(passo, t.erros[criado.motivo]));
+    return fica(passo, t.erros[criado.motivo]);
   }
 
   // Com as regiões ou os serviços desligados no servidor (chave do perfil rico), não há o que a pessoa refazer:
   // o perfil já vale, e ela segue.
   const gravadas = await definirRegioes(api, atendidas);
   if (!gravadas.ok && gravadas.motivo === "sem_sessao") throw redirect("/entrar");
-  if (!gravadas.ok && gravadas.motivo !== "recurso_desligado") return envio.comDuvida(fica(passo, t.erros.regioesNaoSalvas));
+  if (!gravadas.ok && gravadas.motivo !== "recurso_desligado") return fica(passo, t.erros.regioesNaoSalvas);
 
   // Sem serviço oferecido, nada é enviado: mandar a lista vazia apagaria os serviços de um perfil que já existia.
   if (servicos.length > 0) {
@@ -173,7 +174,7 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
     if (!salvos.ok && salvos.motivo === "campo") {
       return fica(passo, `${t.erros.servicosNaoSalvos} ${t.erros.servico[salvos.campo]}`, salvos.campo === "pacoteRecusado" ? "pacote" : undefined);
     }
-    if (!salvos.ok && salvos.motivo === "indisponivel") return envio.comDuvida(fica(passo, `${t.erros.servicosNaoSalvos} ${t.erros.tenteDeNovo}`));
+    if (!salvos.ok && salvos.motivo === "indisponivel") return fica(passo, `${t.erros.servicosNaoSalvos} ${t.erros.tenteDeNovo}`);
   }
   throw redirect("/vagas");
 }

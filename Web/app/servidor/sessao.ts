@@ -4,6 +4,7 @@
  */
 import type { components } from "../contrato/tipos.gerado";
 import { esquecerAparelhos } from "./push";
+import type { RecusaDaGuarda } from "./recusa-da-guarda";
 
 export type Sessao = components["schemas"]["Sessao"];
 
@@ -17,6 +18,8 @@ export type SessaoAtual = {
    * chamada ao Supabase (`saida-rest.ts`): NUNCA vai para o que o loader devolve, nem para log.
    */
   visitante: string | null;
+  /** Anotado pelo cliente da API quando a guarda de autenticação recusa uma chamada deste pedido. */
+  recusaDaGuarda?: RecusaDaGuarda;
 };
 
 const NOME_ACESSO = "frila-acesso";

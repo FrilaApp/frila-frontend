@@ -12,8 +12,9 @@ export const ANTECEDENCIAS = [2, 6, 24, 48] as const;
 export type Antecedencia = (typeof ANTECEDENCIAS)[number];
 
 export type Alteracao = {
-  aceitaDeQuemJaTrabalhou: boolean;
-  antecedenciaMinimaH: Antecedencia;
+  /** Como a pausa e a chave: `null` quando a pessoa não mexeu, e aí o servidor fica com o que tem. */
+  aceitaDeQuemJaTrabalhou: boolean | null;
+  antecedenciaMinimaH: Antecedencia | null;
   /** Só quando a pessoa mexeu na pausa: `null` tira a pausa no servidor, inclusive a posta em outro aparelho. */
   pausadoAte?: string | null;
   /** Só quando a pessoa mudou a chave nesta tela (cada vez que liga, o servidor registra). */
@@ -26,19 +27,22 @@ export type ResultadoDasPreferencias =
 
 export async function salvarPreferencias(api: Api | null, alteracao: Alteracao): Promise<ResultadoDasPreferencias> {
   if (typeof alteracao.pausadoAte === "string" && !/^\d{4}-\d{2}-\d{2}$/.test(alteracao.pausadoAte)) return { ok: false, motivo: "pausa_no_passado" };
+  const corpo = {
+    ...(alteracao.aceitaDeQuemJaTrabalhou === null ? {} : { aceita_de_quem_ja_trabalhou: alteracao.aceitaDeQuemJaTrabalhou }),
+    ...(alteracao.antecedenciaMinimaH === null ? {} : { antecedencia_minima_h: alteracao.antecedenciaMinimaH }),
+    ...(alteracao.pausadoAte === undefined ? {} : { pausado_ate: alteracao.pausadoAte }),
+    ...(alteracao.aceitaChamadas === null
+      ? {}
+      : alteracao.aceitaChamadas
+        ? { aceita_chamadas: true, versao_texto_busca: VERSAO_DO_TEXTO_DA_BUSCA }
+        : { aceita_chamadas: false }),
+  };
+  // Nada mexido, nada enviado: o servidor recusa pedido sem campo, e não há o que mudar.
+  if (Object.keys(corpo).length === 0) return { ok: true };
   if (!api) return { ok: false, motivo: "indisponivel" };
   try {
     const { data, error, response } = await api.POST("/rpc/definir_preferencia_chamadas", {
-      body: {
-        aceita_de_quem_ja_trabalhou: alteracao.aceitaDeQuemJaTrabalhou,
-        antecedencia_minima_h: alteracao.antecedenciaMinimaH,
-        ...(alteracao.pausadoAte === undefined ? {} : { pausado_ate: alteracao.pausadoAte }),
-        ...(alteracao.aceitaChamadas === null
-          ? {}
-          : alteracao.aceitaChamadas
-            ? { aceita_chamadas: true, versao_texto_busca: VERSAO_DO_TEXTO_DA_BUSCA }
-            : { aceita_chamadas: false }),
-      },
+      body: corpo,
       signal: AbortSignal.timeout(8000),
     });
     if (data) return { ok: true };
