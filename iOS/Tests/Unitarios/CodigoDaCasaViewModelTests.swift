@@ -447,6 +447,41 @@ struct CodigoDaCasaViewModelTests {
         #expect(vm.estado == .mostrando(codigo: "654321"))
         #expect(vm.segundosRestantes == 300)
     }
+
+    @Test("Fora da janela, o cartão pede o código de novo quando ela está aberta, e só então")
+    @MainActor
+    func saiDeForaDaJanelaQuandoAbre() async throws {
+        let api = ApiClienteDubleCheckinCasa()
+        var chamadas = 0
+        var servidorAberto = false
+        api.aoGerarCodigo = { id in
+            chamadas += 1
+            guard servidorAberto else { throw ErroDaApi(codigo: .foraDaJanela) }
+            return CodigoDeCheckin(turnoID: id, codigo: "049215", expiraEm: Date().addingTimeInterval(300), segundosRestantes: 300)
+        }
+        let inicio = Date(timeIntervalSince1970: 1_800_000_000)
+        let periodo = try Periodo(inicio: inicio, fim: inicio.addingTimeInterval(4 * 3600))
+        let abertura = inicio.addingTimeInterval(-3600)
+        let vm = CodigoDaCasaViewModel(turnoID: turnoID, api: api)
+        await vm.carregar()
+        #expect(vm.estado == .foraDaJanela)
+
+        await vm.conferirJanela(periodo, agora: abertura.addingTimeInterval(-1))
+        await vm.conferirJanela(periodo, agora: periodo.fim.addingTimeInterval(1))
+        #expect(chamadas == 1, "fora da janela, nem pergunta")
+
+        // Relógio adiantado em relação ao servidor: pergunta, continua fora e tenta de novo na volta seguinte.
+        await vm.conferirJanela(periodo, agora: abertura)
+        #expect(chamadas == 2)
+        #expect(vm.estado == .foraDaJanela)
+
+        servidorAberto = true
+        await vm.conferirJanela(periodo, agora: abertura.addingTimeInterval(5))
+        #expect(vm.estado == .mostrando(codigo: "049215"))
+
+        await vm.conferirJanela(periodo, agora: abertura.addingTimeInterval(10))
+        #expect(chamadas == 3, "com o código na tela, quem relê é a confirmação")
+    }
 }
 
 @Suite(

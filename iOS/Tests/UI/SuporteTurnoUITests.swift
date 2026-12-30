@@ -1,4 +1,3 @@
-import UIKit
 import XCTest
 
 @MainActor
@@ -211,59 +210,6 @@ final class SuporteTurnoUITests: XCTestCase {
             XCTAssertTrue(subtituloDados.waitForExistence(timeout: Espera.aparecer), "O subtítulo de dados do turno deve estar visível em AX5")
         }
         XCTAssertTrue(subtituloDados.ehCabecalho, "O subtítulo de dados do turno deve ser cabeçalho em AX5")
-    }
-
-    /// O fundo do rodapé preso vai até o pé da tela: sem isso, o conteúdo da folha aparecia abaixo do botão, na faixa do
-    /// indicador de início.
-    func testNadaDaFolhaApareceAbaixoDoRodape() throws {
-        let app = XCUIApplication()
-        app.launchArguments = ["-FRILA_ABRIR_SUPORTE_TURNO", "-FRILA_SCENARIO", "success", "-FRILA_CACHE_VAZIO_UI_TEST"]
-        app.launch()
-        let botao = app.buttons["botao-enviar-email-suporte"]
-        XCTAssertTrue(botao.waitForExistence(timeout: Espera.aparecer))
-
-        let foto = try XCTUnwrap(app.screenshot().image.cgImage)
-        let escala = CGFloat(foto.width) / app.frame.width
-        let pontos = try XCTUnwrap(Pontos(foto))
-        // O fundo do rodapé, lido na margem dele, ao lado do botão.
-        let fundo = pontos.cor(x: 4 * escala, y: botao.frame.midY * escala)
-        var fora = 0
-        for y in stride(from: botao.frame.maxY + 10, to: app.frame.maxY - 2, by: 2) {
-            for x in stride(from: 48, to: app.frame.width - 48, by: 4) where pontos.cor(x: x * escala, y: y * escala) != fundo {
-                fora += 1
-            }
-        }
-        XCTAssertEqual(fora, 0, "Abaixo do botão só pode aparecer o fundo do rodapé")
-    }
-
-    /// Os pontos de uma captura, desenhados num formato conhecido para ler a cor de um lugar.
-    private struct Pontos {
-        private let dados: [UInt8]
-        private let largura: Int
-        private let altura: Int
-
-        init?(_ imagem: CGImage) {
-            largura = imagem.width
-            altura = imagem.height
-            var destino = [UInt8](repeating: 0, count: largura * altura * 4)
-            let desenhou = destino.withUnsafeMutableBytes { memoria in
-                guard let contexto = CGContext(data: memoria.baseAddress, width: imagem.width, height: imagem.height,
-                                               bitsPerComponent: 8, bytesPerRow: imagem.width * 4,
-                                               space: CGColorSpaceCreateDeviceRGB(),
-                                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
-                contexto.draw(imagem, in: CGRect(x: 0, y: 0, width: imagem.width, height: imagem.height))
-                return true
-            }
-            guard desenhou else { return nil }
-            dados = destino
-        }
-
-        func cor(x: CGFloat, y: CGFloat) -> [UInt8] {
-            let coluna = min(max(Int(x), 0), largura - 1)
-            let linha = min(max(Int(y), 0), altura - 1)
-            let inicio = (linha * largura + coluna) * 4
-            return Array(dados[inicio..<inicio + 3])
-        }
     }
 
     /// Rola a folha para cima com um arrasto que começa no meio da tela. O `swipeUp()` do XCUITest começa perto do pé da

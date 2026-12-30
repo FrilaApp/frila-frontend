@@ -12,9 +12,11 @@ public struct CartaoDoCodigoDaCasa: View {
     private typealias Textos = TextosDoCheckinPorCodigoCasa
 
     public let viewModel: CodigoDaCasaViewModel
+    private let periodo: Periodo
 
-    public init(viewModel: CodigoDaCasaViewModel) {
+    public init(viewModel: CodigoDaCasaViewModel, periodo: Periodo) {
         self.viewModel = viewModel
+        self.periodo = periodo
     }
 
     public var body: some View {
@@ -40,6 +42,7 @@ public struct CartaoDoCodigoDaCasa: View {
                 await viewModel.passo()
                 if segundos % 5 == 0 {
                     await viewModel.verificarConfirmacao()
+                    await viewModel.conferirJanela(periodo, agora: RelogioDoSistema().agora)
                 }
             }
         }

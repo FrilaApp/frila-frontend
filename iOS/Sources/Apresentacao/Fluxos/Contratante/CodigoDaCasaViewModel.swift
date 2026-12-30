@@ -98,6 +98,14 @@ public final class CodigoDaCasaViewModel {
         await executarCarregamento(ehReleitura: true)
     }
 
+    /// Fora da janela, o cartão volta a pedir o código quando ela está aberta por este relógio: de 60 min antes do início
+    /// até o fim previsto, a mesma do check-in. Quem decide continua sendo o servidor.
+    public func conferirJanela(_ periodo: Periodo, agora instante: Date) async {
+        guard !Task.isCancelled, !emVoo, estado == .foraDaJanela,
+              instante >= RegraDePresenca.aberturaDoCheckin(inicioPrevisto: periodo.inicio), instante <= periodo.fim else { return }
+        await executarCarregamento(ehReleitura: true)
+    }
+
     /// Um passo da contagem (chamado a cada segundo): recalcula o tempo restante e, no zero, solicita renovação ao servidor.
     public func passo() async {
         guard case .mostrando = estado, let venceEm else { return }

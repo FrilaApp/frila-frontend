@@ -306,6 +306,11 @@ struct TelaTurnoDoContratante: View {
             if let turno = viewModel.turno(turnoID: turnoID) { await viewModel.aguardarLiberacaoDaAvaliacao(turno) }
         }
         .refreshable { await viewModel.carregar() }
+        .acompanhandoORelogio(id: turnoID) {
+            await viewModel.acompanharORelogio()
+        } reler: {
+            viewModel.conferirORelogio()
+        }
         // O `.task` acima só carrega sem painel: com o painel de Minhas vagas, quem relê ao abrir o
         // turno é a atualização automática, com o intervalo mínimo.
         .atualizacaoAutomatica(.turnoDoContratante, aoAparecer: .sempre) {
@@ -414,7 +419,7 @@ struct TelaTurnoDoContratante: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("chegada-do-turno")
             if viewModel.chegada(turno) == .manualPendente, let codigoDaCasa {
-                CartaoDoCodigoDaCasa(viewModel: codigoDaCasa)
+                CartaoDoCodigoDaCasa(viewModel: codigoDaCasa, periodo: turno.vaga.periodo)
                     .padding(.top, FrilaEspaco.item)
             }
         }

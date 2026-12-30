@@ -378,25 +378,6 @@ private struct BotaoDePresenca: View {
     }
 }
 
-/// O relógio da presença, relido enquanto a tela do turno está aberta. Fica na tela, fora da seção: a seção some quando
-/// não tem o que mostrar, e o que está nela para junto.
-struct RelogioDaPresenca: ViewModifier {
-    let presenca: PresencaDoTurnoViewModel?
-    @Environment(\.scenePhase) private var fase
-
-    func body(content: Content) -> some View {
-        content
-            .task(id: presenca != nil) { await presenca?.acompanharORelogio() }
-            // Relógio acertado ou volta do segundo plano: relê na hora.
-            .onReceive(NotificationCenter.default.publisher(for: .NSSystemClockDidChange).receive(on: RunLoop.main)) { _ in
-                presenca?.conferirPrazos()
-            }
-            .onChange(of: fase) { _, nova in
-                if nova == .active { presenca?.conferirPrazos() }
-            }
-    }
-}
-
 /// Condições de tela da presença que valem testar sem desenhar a view.
 enum RegrasDeTelaDaPresenca {
     /// Há o que mostrar na seção: um registro, um aviso, uma mensagem ou um botão.

@@ -1110,6 +1110,12 @@ private struct TelaDetalheVagaContratante: View {
             TelaPerfilPublico(perfil: perfil, api: api, bloqueios: bloqueios)
         }
         .task { await acompanhamento?.carregarRecusasDaFila() }
+        // Os dois "Cancelar" desta tela dependem da hora.
+        .acompanhandoORelogio(id: vaga.vaga.id) {
+            await acompanhamento?.acompanharORelogio()
+        } reler: {
+            acompanhamento?.conferirORelogio()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .filaDeAcoesAtualizada)) { _ in
             Task { await acompanhamento?.carregarRecusasDaFila() }
         }
