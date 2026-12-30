@@ -13,7 +13,7 @@ import { comecarNoNavegador } from "./pwa/navegador";
 import { useDestinoDepoisDaRecarga } from "./pwa/pedaco-sumido";
 import { contextoDaSessao, contextoDoAuth } from "./contexto";
 import { AvisoSemInternet, ehQuedaDaRede, segurarQuedaDaRede } from "./pwa/sem-internet";
-import { AvisoDeInformacaoAntiga } from "./componentes/aviso-de-informacao-antiga";
+import { AvisoDeInformacaoAntiga, ConteudoDaTela } from "./componentes/aviso-de-informacao-antiga";
 import { segurarReleitura } from "./pwa/se-atualiza";
 import { avisarFimDaSessao } from "./pwa/sessao-nas-abas";
 import { useContaDaAba } from "./pwa/conta-da-aba";
@@ -125,7 +125,9 @@ export default function App() {
       <AvisoDoNavegadorEmbutido />
       <AvisoDaContaAberta temConta={dados?.conta !== undefined} />
       <ContaDaTelaQueGrava email={dados?.contaDaRota} />
-      <Outlet />
+      <ConteudoDaTela>
+        <Outlet />
+      </ConteudoDaTela>
       <Carregando />
     </>
   );

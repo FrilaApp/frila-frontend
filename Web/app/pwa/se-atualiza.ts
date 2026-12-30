@@ -34,7 +34,8 @@ export function emUso(documento: Document): boolean {
   const nome = ativo?.tagName;
   if (nome === "INPUT" || nome === "TEXTAREA" || nome === "SELECT") return true;
   if ((nome === "BUTTON" || nome === "A" || nome === "SUMMARY") && ativo?.matches(":focus-visible")) return true;
-  if (documento.querySelector("main details[open] form")) return true;
+  // Inerte: a localização está sendo lida para um envio.
+  if (documento.querySelector("main details[open] form") || documento.querySelector("main [inert]")) return true;
   return [...documento.querySelectorAll<Campo>("main input, main textarea, main select")].some(mexido);
 }
 
@@ -68,6 +69,29 @@ export const atualizacaoParada = () => telaParada;
 export function assinarInformacaoAntiga(ouvir: () => void) {
   ouvintes.add(ouvir);
   return () => void ouvintes.delete(ouvir);
+}
+
+/** A recarga foi pedida e a página nova ainda não chegou: a tela antiga não aceita mais nada. */
+let recarregando = false;
+export const paginaRecarregando = () => recarregando;
+const barrarEnvio = (evento: Event) => evento.preventDefault();
+
+/** Página inteira de novo, no mesmo endereço e sem entrada nova no histórico. Se ela abrir recusada, para ali. */
+function abrirDeNovo() {
+  recarregando = true;
+  document.addEventListener("submit", barrarEnvio, { capture: true });
+  marcarAntiga(undefined, true);
+  const { pathname, search, hash } = window.location;
+  // Com fragmento, trocar pelo mesmo endereço só rolaria a página.
+  if (hash) window.location.reload();
+  else window.location.replace(pathname + search);
+}
+
+/** A pessoa saiu da tela sem a recarga ter acontecido. */
+function soltarPagina() {
+  recarregando = false;
+  document.removeEventListener("submit", barrarEnvio, { capture: true });
+  marcarAntiga(undefined);
 }
 
 /** O desvio para o painel que o servidor marca quando não deu para ler agora. Os outros dizem o que mudou. */
@@ -108,6 +132,8 @@ function mudouOAcesso(releitura: Releitura, rota: string, { type, result }: Data
 
 /** Middleware do navegador (raiz): a releitura automática vale inteira ou não vale. */
 export async function segurarReleitura({ request }: { request: Request }, next: () => Promise<Record<string, DataStrategyResult>>) {
+  // Com a recarga pedida, nenhum envio sai desta página, nem o que não passa por um formulário.
+  if (recarregando && request.method !== "GET") await new Promise<never>(() => {});
   const resultados = await next();
   const releitura = emCurso;
   if (!releitura || request.method !== "GET" || request.signal.aborted) return resultados;
@@ -196,9 +222,8 @@ export function useSeAtualiza({ envio, aCada = A_CADA_MS }: Opcoes = {}): void {
         lida = Date.now();
         falhas = esta.falhou ? falhas + 1 : 0;
         if (!fim && esta.recusada) {
-          // Página inteira de novo, no mesmo endereço e sem entrada nova no histórico. Se ela abrir recusada, para ali.
           parada = true;
-          window.location.replace(window.location.pathname + window.location.search);
+          abrirDeNovo();
         } else if (!fim && !esta.deixada) {
           // Deixada de lado, a pessoa estava a meio de algo: nem falhou, nem chegou à tela.
           if (!esta.falhou) completa = lida;
@@ -234,7 +259,7 @@ export function useSeAtualiza({ envio, aCada = A_CADA_MS }: Opcoes = {}): void {
     return () => {
       fim = true;
       parar();
-      marcarAntiga(undefined);
+      soltarPagina();
       toques.forEach((evento) => window.removeEventListener(evento, tocar));
       window.removeEventListener("focus", voltar);
       window.removeEventListener("online", naRede);

@@ -6,7 +6,7 @@ import { act, createElement } from "react";
 import { createMemoryRouter, Outlet, redirect, RouterProvider, useActionData, useLoaderData } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { criarJanela } from "./dom-minimo";
+import { criarJanela, No as NoDaPagina } from "./dom-minimo";
 
 type Dados = { estado: string; valor: number; incompleta?: boolean; recusada?: boolean; semRepetir?: true; casaId?: string | null };
 type Resposta = Dados | "queda" | "painel" | "painel-falha" | "entrar" | "entrar-falha";
@@ -22,20 +22,29 @@ function ligacaoDe(no: No, rotulo: string): string | undefined {
   return undefined;
 }
 
-async function web({ aCada, respostas, primeira: aPrimeira }: { aCada?: number; respostas?: () => Resposta | Promise<Resposta>; primeira?: Partial<Dados> } = {}) {
+/** Os pedaços da página que não aceitam toque nem foco. */
+function inertesDe(no: Parameters<typeof ligacaoDe>[0]): Array<Parameters<typeof ligacaoDe>[0]> {
+  return (no.childNodes ?? []).flatMap((filho) => (filho.getAttribute?.("inert") != null ? [filho] : inertesDe(filho)));
+}
+
+async function web({ aCada, respostas, primeira: aPrimeira, fragmento = "" }: { aCada?: number; respostas?: () => Resposta | Promise<Resposta>; primeira?: Partial<Dados>; fragmento?: string } = {}) {
   const { useSeAtualiza, segurarReleitura } = await import("../app/pwa/se-atualiza");
-  const { AvisoDeInformacaoAntiga } = await import("../app/componentes/aviso-de-informacao-antiga");
-  const { janela, documento, corpo, aba, focar } = criarJanela("https://frilabr.com/app/tela", () => {});
+  const { AvisoDeInformacaoAntiga, ConteudoDaTela } = await import("../app/componentes/aviso-de-informacao-antiga");
+  const { janela, documento, corpo, aba, focar } = criarJanela(`https://frilabr.com/app/tela${fragmento}`, () => {});
   let ativo: unknown = corpo;
   const campos: Array<Record<string, unknown>> = [];
   Object.defineProperty(documento, "activeElement", { get: () => ativo });
   let confirmacaoAberta = false;
   Object.assign(documento, { querySelectorAll: () => campos });
   const procurar = documento.querySelector.bind(documento);
-  Object.assign(documento, { querySelector: (seletor: string) => (seletor === "main details[open] form" ? (confirmacaoAberta ? {} : null) : procurar(seletor)) });
+  let lendoLocalizacao = false;
+  Object.assign(documento, {
+    querySelector: (seletor: string) => (seletor === "main details[open] form" ? (confirmacaoAberta ? {} : null) : seletor === "main [inert]" ? (lendoLocalizacao ? {} : null) : procurar(seletor)),
+  });
   let comInternet = true;
   const recarregar = vi.fn();
-  Object.assign(janela.location, { replace: recarregar });
+  const recarregarComFragmento = vi.fn();
+  Object.assign(janela.location, { replace: recarregar, reload: recarregarComFragmento });
   vi.stubGlobal("window", janela);
   vi.stubGlobal("document", documento);
   vi.stubGlobal("navigator", { userAgent: "node", get onLine() { return comInternet; } });
@@ -47,6 +56,7 @@ async function web({ aCada, respostas, primeira: aPrimeira }: { aCada?: number; 
   let primeira = true;
   let conta = "conta-a";
   let soltar: () => void = () => {};
+  let acoes = 0;
   let naTela: Dados | undefined;
   function Tela() {
     const dados = useLoaderData() as Dados;
@@ -55,7 +65,7 @@ async function web({ aCada, respostas, primeira: aPrimeira }: { aCada?: number; 
     return createElement("p", null, String(dados.valor));
   }
   function Raiz() {
-    return createElement("div", null, createElement(AvisoDeInformacaoAntiga), createElement(Outlet));
+    return createElement("div", null, createElement(AvisoDeInformacaoAntiga), createElement(ConteudoDaTela, null, createElement(Outlet)));
   }
   const rota = createMemoryRouter(
     [
@@ -70,7 +80,10 @@ async function web({ aCada, respostas, primeira: aPrimeira }: { aCada?: number; 
             id: "tela",
             path: "tela",
             element: createElement(Tela),
-            action: ({ request }) => (request.url.includes("duvida") ? { duvida: true } : new Promise<null>((ok) => (soltar = () => ok(null)))),
+            action: ({ request }) => {
+              acoes++;
+              return request.url.includes("duvida") ? { duvida: true } : new Promise<null>((ok) => (soltar = () => ok(null)));
+            },
             loader: async () => {
               leituras++;
               if (primeira) {
@@ -91,7 +104,7 @@ async function web({ aCada, respostas, primeira: aPrimeira }: { aCada?: number; 
         ],
       },
     ],
-    { initialEntries: ["/tela"] },
+    { initialEntries: [`/tela${fragmento}`] },
   );
   const { createRoot } = await import("react-dom/client");
   const raiz = createRoot(corpo as unknown as Element);
@@ -106,6 +119,16 @@ async function web({ aCada, respostas, primeira: aPrimeira }: { aCada?: number; 
     texto: () => corpo.textContent,
     ligacao: (rotulo: string) => ligacaoDe(corpo, rotulo),
     recargas: () => recarregar.mock.calls,
+    recargasComFragmento: () => recarregarComFragmento.mock.calls,
+    acoes: () => acoes,
+    lerLocalizacao: (lendo: boolean) => (lendoLocalizacao = lendo),
+    inertes: () => inertesDe(corpo),
+    /** O navegador dispara `submit` antes de enviar qualquer formulário. */
+    enviarFormulario: () => {
+      const envio = new Event("submit", { cancelable: true });
+      documento.dispatchEvent(envio);
+      return envio.defaultPrevented;
+    },
     trocarDeConta: () => (conta = "conta-b"),
     abrirConfirmacao: (aberta: boolean) => (confirmacaoAberta = aberta),
     caminho: () => rota.state.location.pathname,
@@ -444,6 +467,61 @@ describe("releitura com recusa: nada é aplicado, e a página abre de novo por i
     expect([w.leituras(), w.recargas().length]).toEqual([0, 0]);
     await act(async () => void (await w.rota.navigate("/painel")));
     expect(w.texto()).not.toContain(PAROU);
+    await w.fechar();
+  });
+});
+
+describe("entre o pedido de recarga e a página nova", () => {
+  const PAROU = "Esta tela parou de se atualizar.";
+  const recusada: Resposta = { estado: "ok", valor: 5, recusada: true, casaId: "casa-1" };
+
+  it("o conteúdo fica inerte, nada é enviado, e o aviso fica fora dele, com o foco", async () => {
+    const focados: NoDaPagina[] = [];
+    vi.spyOn(NoDaPagina.prototype, "focus").mockImplementation(function (this: NoDaPagina) {
+      focados.push(this);
+    });
+    const w = await web({ respostas: () => recusada });
+    expect([w.inertes().length, w.enviarFormulario()]).toEqual([0, false]);
+    await w.passar(60_000);
+    expect(w.recargas()).toHaveLength(1);
+    expect(w.inertes().map((no) => no.textContent)).toEqual(["1"]);
+    expect([w.texto().includes(PAROU), w.ligacao("Recarregar")]).toEqual([true, "/tela"]);
+    expect(focados.at(-1)?.textContent).toContain(PAROU);
+    expect(w.enviarFormulario()).toBe(true);
+    await w.enviar();
+    await w.passar(1_000);
+    expect(w.acoes()).toBe(0);
+    await w.fechar();
+    vi.restoreAllMocks();
+  });
+
+  it("recarga que não acontece: a tela segue inerte e com a saída; saindo dela, tudo volta", async () => {
+    const w = await web({ respostas: () => recusada });
+    await w.passar(60_000);
+    await w.passar(600_000);
+    await w.tocar();
+    expect([w.recargas().length, w.leituras(), w.inertes().length, w.ligacao("Recarregar")]).toEqual([1, 1, 1, "/tela"]);
+    await act(async () => void (await w.rota.navigate("/painel")));
+    expect([w.inertes().length, w.enviarFormulario(), w.texto().includes(PAROU)]).toEqual([0, false, false]);
+    await w.fechar();
+  });
+
+  it("com fragmento no endereço, recarrega sem perdê-lo", async () => {
+    const w = await web({ fragmento: "#vagas", respostas: () => recusada });
+    await w.passar(60_000);
+    // Trocar pelo mesmo endereço com fragmento só rolaria a página.
+    expect([w.recargasComFragmento().length, w.recargas().length, w.ligacao("Recarregar")]).toEqual([1, 0, "/tela#vagas"]);
+    await w.fechar();
+  });
+
+  it("com a leitura da localização no ar, nem começa a reler", async () => {
+    const w = await web();
+    w.lerLocalizacao(true);
+    await w.passar(180_000);
+    expect(w.leituras()).toBe(0);
+    w.lerLocalizacao(false);
+    await w.passar(60_000);
+    expect(w.leituras()).toBe(1);
     await w.fechar();
   });
 });

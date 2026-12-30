@@ -219,6 +219,21 @@ describe("a recusa vale assim que o status chega", () => {
     expect(await pedir(new Response(interrompido(), { status }))).toBe(1);
   });
 
+  it.each([
+    ["o desligado responde antes", 0, 10],
+    ["o interrompido responde antes", 10, 0],
+  ])("duas consultas no mesmo pedido, um 403 desligado e um 401 interrompido (%s): fica uma recusa", async (_caso, desligadoEm, interrompidoEm) => {
+    const sessao = { acesso: "sintetico", visitante: null } as { acesso: string; visitante: null; recusas?: number };
+    const buscar = async (pedido: Request) => {
+      const desligado = pedido.url.includes("minhas_chamadas");
+      await new Promise((seguir) => setTimeout(seguir, desligado ? desligadoEm : interrompidoEm));
+      return desligado ? Response.json({ code: "sem_permissao", details: "recurso_desligado" }, { status: 403 }) : new Response(interrompido(), { status: 401 });
+    };
+    const api = criarApiDoUsuario({ url: "https://exemplo.supabase.co", chavePublicavel: "publica" }, sessao as never, { chaves: {}, fetch: buscar as never });
+    await Promise.allSettled([api.GET("/rpc/minhas_chamadas", { params: { query: {} } }), api.GET("/rpc/meus_turnos")]);
+    expect(sessao.recusas).toBe(1);
+  });
+
   it("o recurso desligado, com o corpo inteiro e o código próprio, não é", async () => {
     expect(await pedir(Response.json({ code: "sem_permissao", details: "recurso_desligado" }, { status: 403 }))).toBe(0);
   });
