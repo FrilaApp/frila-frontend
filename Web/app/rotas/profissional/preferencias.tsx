@@ -180,7 +180,14 @@ export default function PreferenciasDeChamadas({ loaderData, actionData }: Route
             </span>
           </label>
           {preferencias.semAparelho ? <p className="font-semibold">{t.semAparelho}</p> : null}
-          {preferencias.semServicoComPreco ? <p className="font-semibold">{t.semServicoComPreco}</p> : null}
+          {preferencias.semServicoComPreco ? (
+            <p className="font-semibold">
+              {t.semServicoComPreco}{" "}
+              <Link to="/perfil/servicos" className="inline-flex min-h-11 items-center underline underline-offset-4">
+                {profissionalEditar.servicos.link}
+              </Link>
+            </p>
+          ) : null}
           {preferencias.semRegiao ? (
             <p className="font-semibold">
               {t.semRegiao}{" "}

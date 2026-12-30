@@ -189,6 +189,9 @@ export default function Perfil({ loaderData, actionData }: Route.ComponentProps)
           <Link to="/perfil/regioes" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
             {profissionalEditar.regioes.link}
           </Link>
+          <Link to="/perfil/servicos" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
+            {profissionalEditar.servicos.link}
+          </Link>
           <p className="text-sm text-tinta-suave">{t.noApp}</p>
           {mostrarFoto === null ? <NaoDeuParaConferir frase={falhaAoLer.opcoesDaFoto} /> : null}
           {mostrarFoto ? (
