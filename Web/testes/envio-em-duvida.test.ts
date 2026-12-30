@@ -12,6 +12,7 @@ import { envioEmDuvida as d } from "../app/textos/envio-em-duvida";
 import { profissionalTurno } from "../app/textos/profissional-turno";
 import { textos } from "../app/textos/pt-BR";
 import { duvidaNaCasa as daCasa } from "../app/textos/envio-em-duvida-casa";
+import { profissionalEditar } from "../app/textos/profissional-editar";
 import { duvidaNaConta as daConta } from "../app/textos/envio-em-duvida-pessoa";
 import { duvidaAoPublicar as aoPublicar } from "../app/textos/envio-em-duvida-publicar";
 import { VAZIO } from "../app/servidor/profissional/cadastro";
@@ -182,6 +183,14 @@ const TELAS: Record<string, Tela> = {
       { nome: "recusa", resposta: { resultado: "indisponivel", campo: "apresentacao", valores: { apresentacao: "Texto", ondeTrabalhei: "" } }, limpa: { valores: { apresentacao: "Texto", ondeTrabalhei: "" } } },
     ],
   },
+  "profissional/regioes.tsx": {
+    frase: profissionalEditar.duvida, abre: d.atualizar, perde: true,
+    loader: { estado: "ok", salvo: false, indisponiveis: [], catalogo: [{ id: 3, nome: "Taguatinga" }], salvas: { todoDF: false, ids: [3] }, lido: "m" },
+    casos: [
+      { nome: "recusa", resposta: { falha: "indisponivel", lido: "m", marcado: { todoDF: false, ids: [3] } }, limpa: { lido: "m", marcado: { todoDF: false, ids: [3] } } },
+      { nome: "salvas", resposta: {}, limpa: undefined, avisos: { salvo: true } },
+    ],
+  },
   "profissional/por-que-recebo-vagas.tsx": {
     frase: daConta.porQueRecebo, abre: d.atualizar, perde: true,
     loader: { estado: "ok", aviso: null, criterios: { funcoes: [], horarios: [], distancia: "10 km", equipes: [], frequencia: "A cada 10 minutos", contestacao: null } },
@@ -301,6 +310,8 @@ it.each([
   ["profissional/foto-de-perfil.tsx", "/perfil/foto?feito=enviada", "/perfil/foto"],
   ["profissional/por-que-recebo-vagas.tsx", "/por-que-recebo-vagas?saiu=ja", "/por-que-recebo-vagas"],
   ["profissional/perfil.tsx", "/perfil?origem=aviso", "/perfil?origem=aviso"],
+  ["profissional/regioes.tsx", "/perfil/regioes?salvo=1", "/perfil/regioes"],
+  ["profissional/regioes.tsx", "/perfil/regioes?ficar=1", "/perfil/regioes"],
 ])("%s: atualizar mantém a página e os filtros, e tira só os avisos antigos", (arquivo, endereco, esperado) => {
   expect(linkDeConferir(arquivo, endereco)).toBe(esperado);
 });
