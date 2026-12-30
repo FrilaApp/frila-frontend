@@ -3,6 +3,7 @@ export const pwa = {
   // A tela que se atualiza sozinha e não conseguiu. A primeira parte é a frase do app do iPhone.
   informacaoAntiga: "Não foi possível atualizar. O que aparece aqui pode estar desatualizado.",
   informacaoDas: "Informação das {hora}.",
+  recarregar: "Recarregar",
   // Envio sem internet: a tela fica como está, com o que a pessoa escreveu.
   semInternet: {
     sem_internet: "Você está sem internet. Nada foi enviado, e o que você escreveu continua aqui.",

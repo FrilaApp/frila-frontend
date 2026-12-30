@@ -11,6 +11,17 @@ import { criarJanela } from "./dom-minimo";
 type Dados = { estado: string; valor: number; incompleta?: boolean; recusada?: boolean; semRepetir?: true; casaId?: string | null };
 type Resposta = Dados | "queda" | "painel" | "painel-falha" | "entrar" | "entrar-falha";
 
+type No = { childNodes?: No[]; nodeName?: string; textContent?: string; getAttribute?: (nome: string) => string | null };
+/** O endereço do link com este texto, no DOM mínimo. */
+function ligacaoDe(no: No, rotulo: string): string | undefined {
+  if (no.nodeName === "A" && no.textContent === rotulo) return no.getAttribute?.("href") ?? undefined;
+  for (const filho of no.childNodes ?? []) {
+    const achado = ligacaoDe(filho, rotulo);
+    if (achado !== undefined) return achado;
+  }
+  return undefined;
+}
+
 async function web({ aCada, respostas, primeira: aPrimeira }: { aCada?: number; respostas?: () => Resposta | Promise<Resposta>; primeira?: Partial<Dados> } = {}) {
   const { useSeAtualiza, segurarReleitura } = await import("../app/pwa/se-atualiza");
   const { AvisoDeInformacaoAntiga } = await import("../app/componentes/aviso-de-informacao-antiga");
@@ -91,6 +102,7 @@ async function web({ aCada, respostas, primeira: aPrimeira }: { aCada?: number; 
     leituras: () => leituras - 1,
     valor: () => naTela?.valor,
     texto: () => corpo.textContent,
+    ligacao: (rotulo: string) => ligacaoDe(corpo, rotulo),
     trocarDeConta: () => (conta = "conta-b"),
     abrirConfirmacao: (aberta: boolean) => (confirmacaoAberta = aberta),
     caminho: () => rota.state.location.pathname,
@@ -382,13 +394,38 @@ describe("sessão, conta e acesso vêm antes do que a pessoa está fazendo", () 
     await w.fechar();
   });
 
-  it("a recusa que já está na tela não passa por cima de quem está escrevendo", async () => {
+  const recusa = (valor: number): Resposta => ({ estado: "ok", valor, recusada: true, casaId: "casa-1" });
+
+  it.each<[string, Partial<Dados>, Resposta]>([
+    ["já recusada na tela, e agora sem a lista", { recusada: true }, { estado: "indisponivel", valor: 5, recusada: true }],
+    ["já recusada na tela, e o mesmo de novo", { recusada: true }, recusa(5)],
+    ["recusada e pela metade", {}, { estado: "ok", valor: 5, recusada: true, incompleta: true, casaId: "casa-1" }],
+  ])("%s: vai à tela na hora, com a pessoa escrevendo", async (_caso, primeira, lida) => {
     const leitura = segurada();
-    const w = await web({ primeira: { recusada: true }, respostas: leitura.ler });
+    const w = await web({ primeira, respostas: leitura.ler });
     await w.passar(60_000);
     w.digitar(CAMPO);
-    await leitura.soltar({ estado: "ok", valor: 5, recusada: true, casaId: "casa-1" });
-    expect(w.valor()).toBe(1);
+    await leitura.soltar(lida);
+    expect(w.valor()).toBe(5);
+    await w.fechar();
+  });
+
+  it("depois de uma recusa a tela para de se atualizar, até a pessoa navegar", async () => {
+    let resposta = recusa(5);
+    const w = await web({ respostas: () => resposta });
+    await w.passar(60_000);
+    expect(w.leituras()).toBe(1);
+    resposta = { estado: "ok", valor: 9, casaId: "casa-1" };
+    await w.passar(600_000);
+    await w.tocar();
+    await w.focar();
+    await w.internet(true);
+    expect([w.leituras(), w.valor()]).toEqual([1, 5]);
+    await act(async () => void (await w.rota.navigate("/painel")));
+    await act(async () => void (await w.rota.navigate("/tela")));
+    const aoVoltar = w.leituras();
+    await w.passar(60_000);
+    expect(w.leituras()).toBe(aoVoltar + 1);
     await w.fechar();
   });
 
@@ -440,6 +477,14 @@ describe("informação antiga à vista", () => {
     falha = false;
     await w.passar(120_000);
     expect(w.texto()).not.toContain(FRASE);
+    await w.fechar();
+  });
+
+  it("o aviso traz o caminho para recarregar a mesma tela", async () => {
+    const w = await web({ respostas: () => "queda" });
+    expect(w.ligacao("Recarregar")).toBeUndefined();
+    await w.passar(60_000);
+    expect(w.ligacao("Recarregar")).toBe("/tela");
     await w.fechar();
   });
 

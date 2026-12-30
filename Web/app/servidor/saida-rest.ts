@@ -128,6 +128,15 @@ async function assinar(request: Request, chaves: ChavesDoIp, visitante: string |
 
 export type OpcoesDaSaida = { chaves: ChavesDoIp; fetch?: typeof fetch };
 
+/** O corpo é lido já aqui: o prazo que estoura no meio dele é falha da chamada, como o que estoura antes. */
+function comOCorpo(buscar?: typeof fetch): typeof fetch {
+  return async (entrada, inicio) => {
+    const resposta = await (buscar ? buscar(entrada, inicio) : fetch(entrada, inicio));
+    const corpo = await resposta.arrayBuffer();
+    return new Response(corpo.byteLength ? corpo : null, resposta);
+  };
+}
+
 /** O que o servidor recusou (o que se resolve em outra tela e o que repetir não muda) e o que falhou por agora. */
 async function anotarResposta(sessao: OrigemDaSaida, response: Response): Promise<void> {
   if (response.status >= 500 || response.status === 408 || response.status === 429) sessao.falhaPassageira = true;
@@ -144,7 +153,7 @@ async function anotarResposta(sessao: OrigemDaSaida, response: Response): Promis
  */
 export function criarApiDoUsuario(ambiente: AmbienteDoSupabase, sessao: OrigemDaSaida, opcoes: OpcoesDaSaida) {
   const { acesso, visitante } = sessao;
-  const api = criarApi(ambiente, { token: acesso, fetch: opcoes.fetch });
+  const api = criarApi(ambiente, { token: acesso, fetch: comOCorpo(opcoes.fetch) });
   api.use({
     onRequest: async ({ request }) => {
       await assinar(request, opcoes.chaves, visitante);
@@ -165,7 +174,7 @@ export function criarApiDoUsuario(ambiente: AmbienteDoSupabase, sessao: OrigemDa
  */
 export function restDoUsuario(ambiente: AmbienteDoSupabase, sessao: OrigemDaSaida, opcoes: OpcoesDaSaida) {
   const { acesso, visitante } = sessao;
-  const base = opcoes.fetch ?? ((pedido: Request) => fetch(pedido));
+  const base = comOCorpo(opcoes.fetch);
   return async (caminho: string, inicio: RequestInit = {}): Promise<Response> => {
     const cabecalhos = new Headers(inicio.headers);
     cabecalhos.set("apikey", ambiente.chavePublicavel);

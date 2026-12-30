@@ -43,7 +43,9 @@ type Releitura = {
   tela: string;
   /** Uma parte não veio. */
   falhou: boolean;
-  /** Não veio inteira, e mesmo assim foi à tela, porque o acesso mudou. */
+  /** Uma consulta foi negada (401, 403 ou 404): vai à tela como numa recarga, e a tela para de se atualizar. */
+  recusada: boolean;
+  /** Não veio inteira, e mesmo assim foi à tela. */
   pelaMetade: boolean;
   /** Veio inteira e ficou de fora, porque a pessoa estava a meio de alguma coisa. */
   deixada: boolean;
@@ -95,10 +97,7 @@ function mudouOAcesso(releitura: Releitura, rota: string, { type, result }: Data
   const antes = releitura.antes[rota] as Lido;
   const novo = corpo(result) as Lido;
   if (antes?.conta && (novo?.conta !== antes.conta || novo?.semSessao)) return true;
-  if (rota !== releitura.tela) return false;
-  // A recusa que se repete é a que já está na tela.
-  if (novo?.recusada && !antes?.recusada) return true;
-  if (novo?.estado === "indisponivel") return false;
+  if (rota !== releitura.tela || novo?.estado === "indisponivel") return false;
   if (novo?.estado && novo.estado !== "ok" && novo.estado !== antes?.estado) return true;
   return Boolean(casaDe(antes) && casaDe(novo) !== casaDe(antes));
 }
@@ -110,7 +109,8 @@ export async function segurarReleitura({ request }: { request: Request }, next: 
   if (!releitura || request.method !== "GET" || request.signal.aborted) return resultados;
   const lidos = Object.entries(resultados);
   releitura.falhou = lidos.some(([rota, resultado]) => naoVeio(releitura, rota, resultado));
-  if (lidos.some(([rota, resultado]) => mudouOAcesso(releitura, rota, resultado))) {
+  releitura.recusada = lidos.some(([, { type, result }]) => type === "data" && Boolean((corpo(result) as Lido)?.recusada));
+  if (releitura.recusada || lidos.some(([rota, resultado]) => mudouOAcesso(releitura, rota, resultado))) {
     releitura.pelaMetade = releitura.falhou;
     return resultados;
   }
@@ -152,6 +152,8 @@ export function useSeAtualiza({ envio, aCada = A_CADA_MS }: Opcoes = {}): void {
     let falhas = 0;
     let lendo = false;
     let fim = false;
+    /** Depois de uma recusa, só navegando ou recarregando. */
+    let parada = false;
     /** A última vez em que a tela foi lida inteira; `null`: ainda não foi. */
     let completa = inteira(agora.current.telas.at(-1)?.loaderData as Lido) ? lida : null;
     const aVista = () => document.visibilityState === "visible";
@@ -161,13 +163,13 @@ export function useSeAtualiza({ envio, aCada = A_CADA_MS }: Opcoes = {}): void {
     };
     const agendar = () => {
       parar();
-      if (fim || lendo || !aVista() || Date.now() - tocada >= PARADA_APOS_MS) return;
+      if (fim || parada || lendo || !aVista() || Date.now() - tocada >= PARADA_APOS_MS) return;
       relogio = setTimeout(() => void ler(), Math.min(agora.current.aCada * 2 ** falhas, TETO_MS));
     };
     const ler = async () => {
       parar();
       // O limite sem toque vale aqui também: com falhas, o relógio foi posto antes de ele passar.
-      if (fim || lendo || !aVista() || Date.now() - tocada >= PARADA_APOS_MS) return;
+      if (fim || parada || lendo || !aVista() || Date.now() - tocada >= PARADA_APOS_MS) return;
       if (!navigator.onLine) return marcarAntiga(completa);
       const { releitura, ocupada, telas } = agora.current;
       const tela = telas.at(-1);
@@ -176,7 +178,7 @@ export function useSeAtualiza({ envio, aCada = A_CADA_MS }: Opcoes = {}): void {
       if (!tela || (lido?.semRepetir && lido.estado !== "ok")) return;
       if (ocupada || emUso(document)) return agendar();
       lendo = true;
-      const esta: Releitura = { antes: Object.fromEntries(telas.map((t) => [t.id, t.loaderData])), tela: tela.id, falhou: false, pelaMetade: false, deixada: false };
+      const esta: Releitura = { antes: Object.fromEntries(telas.map((t) => [t.id, t.loaderData])), tela: tela.id, falhou: false, recusada: false, pelaMetade: false, deixada: false };
       emCurso = esta;
       try {
         await releitura.revalidate();
@@ -185,6 +187,7 @@ export function useSeAtualiza({ envio, aCada = A_CADA_MS }: Opcoes = {}): void {
         lendo = false;
         lida = Date.now();
         falhas = esta.falhou ? falhas + 1 : 0;
+        parada = esta.recusada;
         // Deixada de lado porque a pessoa estava a meio de algo: nem falhou, nem chegou à tela.
         if (!fim && !esta.deixada) {
           if (!esta.falhou) completa = lida;

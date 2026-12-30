@@ -46,6 +46,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const [chamadas, painel, abertas] = await Promise.all([listarChamadas(api, busca.get("cursor")), lerPainel(api, casa.id, agora), lerAbertas(api)]);
   const aviso = busca.get("cancelada") === "1" ? t.cancelada : busca.get("publicada") === "1" ? t.publicada : null;
   if (chamadas.estado !== "ok") return { casa: { id: casa.id, nome: casa.nome }, estado: chamadas.estado, itens: [], proximoCursor: null, aviso, ...comoFoiALeitura(sessao) };
+  // Quem perdeu o acesso à casa não vê as chamadas dela, venha a lista como vier.
+  if (painel.estado === "sem_permissao" || painel.estado === "conta_suspensa") return { casa: { id: casa.id, nome: "" }, estado: painel.estado, itens: [], proximoCursor: null, aviso: null, ...comoFoiALeitura(sessao) };
   // A chamada não diz se a vaga dela ainda está sem ninguém: quem sabe é o painel. Sem ele, vale o estado da chamada, e a
   // busca confere a vaga de novo antes de deixar chamar.
   const semNinguem = painel.estado === "ok" ? new Set(vagasParaATela(painel.painel).filter((vaga) => vaga.soPorChamada).map((vaga) => vaga.id)) : null;
@@ -116,6 +118,7 @@ const FRASE_DA_FALHA = {
   conta_suspensa: t.erros.conta_suspensa,
   recurso_desligado: t.erros.recurso_desligado,
   perfil_incompativel: textos.contratante.painel.perfilProfissional,
+  sem_permissao: textos.contratante.painel.semPermissao,
 } as const;
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
@@ -131,7 +134,7 @@ export default function ChamadasDaCasa({ loaderData, actionData }: Route.Compone
       <Link to={`/painel?casa=${casa.id}`} className={classeDoLink}>
         {t.voltar}
       </Link>
-      <p className="font-titulo text-xl font-bold">{casa.nome}</p>
+      {casa.nome ? <p className="font-titulo text-xl font-bold">{casa.nome}</p> : null}
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       {loaderData.aviso && !actionData ? (
         <p role="status" className="font-semibold">

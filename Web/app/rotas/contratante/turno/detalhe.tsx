@@ -51,10 +51,13 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
   const atraso = reaberturaPorAtraso(turno, new Date());
   // Nasce junto com o aviso do bloqueio, que leva para cá, e atrás do mesmo recurso.
   const cancelavel = turno.estado === "confirmada" && turno.checkin_em === null && Date.now() < Date.parse(turno.vaga.inicio_em);
-  const aceite = cancelavel ? await aceiteDoBloqueioLigado(api) : false;
+  // Desistir de esperar conta como falha desta leitura.
+  const aceite = cancelavel ? await aceiteDoBloqueioLigado(api, () => (sessao.falhaPassageira = true)) : false;
   const podeCancelar = aceite === true;
   // Só para não prometer que o lugar reabre: quem não vai ver essas frases não paga a leitura.
   const buscaEncerrada = !pararDeProcurarLigado() || !(podeCancelar || atraso.pode) ? false : await buscaEncerradaNaVaga(api, casa.id, turno.vaga);
+  // Quem perdeu o acesso à casa não vê o turno dela.
+  if (typeof buscaEncerrada === "string") return { estado: buscaEncerrada, casaId: casa.id, turno: null, ...semRepetir(sessao), ...comoFoiALeitura(sessao) };
   // Não deu para saber se a busca parou: a tela não promete que o lugar reabre.
   const reaberturaIncerta = buscaEncerrada === null && (podeCancelar || atraso.reabre);
   return {
