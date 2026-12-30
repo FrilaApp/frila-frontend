@@ -396,10 +396,15 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         // Em AX5 a linha é mais alta que o espaço entre o cabeçalho e o teclado, e o `procurar` a aceita com o meio atrás
         // do cabeçalho, onde o toque não chega. Arrasta a folha até o meio dela, que é onde se toca, ficar à vista.
         func meioAVista() -> Bool { confirmo.frame.midY > 160 && confirmo.frame.midY < limite() - 8 }
+        // Arraste medido e segurado no fim, como o do aviso: solto, o embalo passava da faixa nos dois sentidos e a folha
+        // ficava indo e voltando.
         for _ in 0..<10 where !meioAVista() {
-            let descer = confirmo.frame.midY <= 160
-            let de = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: descer ? 0.30 : 0.45))
-            de.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: descer ? 0.45 : 0.30)))
+            let meio = (160 + limite() - 8) / 2
+            let falta = meio - confirmo.frame.midY
+            let passo = (falta < 0 ? -1 : 1) * min(80, max(40, abs(falta)))
+            let de = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 6, dy: meio - passo / 2))
+            de.press(forDuration: 0.05, thenDragTo: de.withOffset(CGVector(dx: 0, dy: passo)), withVelocity: .slow,
+                     thenHoldForDuration: 0.3)
             _ = esperarParar(confirmo)
         }
         XCTAssertTrue(meioAVista(), "o meio da linha Confirmo fica à vista: \(confirmo.frame)")
