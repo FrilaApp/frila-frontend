@@ -18,6 +18,7 @@ import Bloqueados, {
 import * as moduloBloqueados from "../app/rotas/profissional/bloqueados";
 import * as entry from "../app/entry.server";
 import Denunciar, { loader as carregarDenuncia } from "../app/rotas/profissional/denunciar";
+import { contratanteModeracao } from "../app/textos/contratante-moderacao";
 import { textos } from "../app/textos/pt-BR";
 import { argumentos, CASA, ok, OUTRA_CASA } from "./contratante-apoio";
 
@@ -137,7 +138,7 @@ describe("telas do bloqueio (profissional)", () => {
       { alvo: CASA, turno: null, casa: null, volta: null, chave: CHAVE, marcados: { turnos: [], completa: true } },
     );
     expect(htmlCasa).not.toContain(esperado);
-    expect(htmlCasa).toContain(textos.contratanteModeracao.sobreBloquear);
+    expect(htmlCasa).toContain(contratanteModeracao.sobreBloquear);
     expect(htmlCasa).toContain('<label class="flex min-h-12 items-center gap-3"><input type="checkbox" class="size-5" name="bloquear" value="sim"/><span>Bloquear este profissional também</span></label>');
     expect(htmlCasa).not.toContain("sobre-bloquear");
 
@@ -147,7 +148,7 @@ describe("telas do bloqueio (profissional)", () => {
       { alvo: CASA, turno: null, casa: null, volta: null, chave: CHAVE, marcados: { turnos: [], completa: true } },
       { protocolo: "", bloqueada: false, erro: "indisponivel", chave: CHAVE, bloqueioPendente: true },
     );
-    expect(htmlCasaReenvio).not.toContain(textos.contratanteModeracao.sobreBloquear);
+    expect(htmlCasaReenvio).not.toContain(contratanteModeracao.sobreBloquear);
     expect(htmlCasaReenvio).toContain('<input type="hidden" name="protocolo" value=""/>');
   });
 
@@ -169,7 +170,7 @@ describe("telas do bloqueio (profissional)", () => {
     const ligado = casa(true, false);
     expect(ligado.split(aprovada)).toHaveLength(3);
     expect(ligado.indexOf('id="sobre-bloquear"')).toBeGreaterThan(ligado.indexOf("Bloquear este profissional também"));
-    expect(ligado.indexOf(aprovada)).toBeLessThan(ligado.indexOf(textos.contratanteModeracao.enviar));
+    expect(ligado.indexOf(aprovada)).toBeLessThan(ligado.indexOf(contratanteModeracao.enviar));
     expect(casa(false, false)).not.toContain("sobre-bloquear");
   });
 

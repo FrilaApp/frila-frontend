@@ -5,10 +5,6 @@
 import { atalhos } from "./atalhos";
 import { documento } from "./documento";
 import { contratante } from "./contratante";
-import { contratanteEscala } from "./contratante-escala";
-import { contratanteChamadas } from "./contratante-chamadas";
-import { contratanteEquipe } from "./contratante-equipe";
-import { contratanteModeracao } from "./contratante-moderacao";
 import { profissional } from "./profissional";
 import { pwa } from "./pwa";
 import { suporte } from "./suporte";
@@ -37,18 +33,18 @@ export const textos = {
   profissional,
   // Perfil do profissional visto pela casa (arquivo próprio).
   // Denunciar e bloquear do lado da casa (arquivo próprio).
-  contratanteModeracao,
+  contratanteModeracao: { link: atalhos.denunciarProfissional, escreverAoSuporte: atalhos.escreverAoSuporte },
   // Escala de evento em lote do lado da casa (arquivo próprio).
-  contratanteEscala,
+  contratanteEscala: { abrir: atalhos.escalaDeEvento },
   // Busca de profissionais do lado da casa (arquivo próprio).
   contratanteBusca: { abrir: atalhos.buscarProfissional },
   // Chamadas enviadas pela casa (arquivo próprio).
-  contratanteChamadas,
+  contratanteChamadas: { abrir: atalhos.chamadasEnviadas, erros: { carregar: atalhos.carregarChamadas } },
   // Pessoas da casa e o convite (arquivo próprio).
   contratanteMembros: { abrir: atalhos.pessoasDaCasa },
   // Relatório dos turnos para baixar (arquivo próprio).
   // Equipe de confiança do lado da casa (arquivo próprio).
-  contratanteEquipe,
+  contratanteEquipe: { abrir: atalhos.equipeDeConfianca, incluir: atalhos.incluirNaEquipe },
   // Quem já trabalhou na casa, somado por pessoa (arquivo próprio).
   // Instalar na tela de início, navegador embutido e página sem conexão (arquivo próprio).
   pwa,

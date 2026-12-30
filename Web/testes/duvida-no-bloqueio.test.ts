@@ -12,6 +12,7 @@ import * as denunciarCasa from "../app/rotas/profissional/denunciar";
 import { duvidaNaDenuncia as d } from "../app/textos/envio-em-duvida-denuncia";
 import { envioEmDuvida } from "../app/textos/envio-em-duvida";
 import { profissionalBloqueio } from "../app/textos/profissional-bloqueio";
+import { contratanteModeracao } from "../app/textos/contratante-moderacao";
 import { textos } from "../app/textos/pt-BR";
 import { abrir, fecharTela } from "./queda-apoio";
 
@@ -21,7 +22,7 @@ vi.mock("cloudflare:workers", () => ({ env: {} }));
 const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
 const tp = textos.profissional.moderacao;
-const tc = textos.contratanteModeracao;
+const tc = contratanteModeracao;
 const SEM = { turnos: [], completa: true };
 
 afterEach(fecharTela);

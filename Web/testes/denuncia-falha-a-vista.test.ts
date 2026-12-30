@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import DenunciarOProfissional, { action as enviarDaCasa } from "../app/rotas/contratante/moderacao/denunciar";
 import DenunciarACasa, { action as enviarDoProfissional } from "../app/rotas/profissional/denunciar";
+import { contratanteModeracao } from "../app/textos/contratante-moderacao";
 import { textos } from "../app/textos/pt-BR";
 import { argumentos, ok, recusa, semResposta } from "./contratante-apoio";
 import { criarJanela, No } from "./dom-minimo";
@@ -57,7 +58,7 @@ async function montar(tela: unknown) {
 
 const LADOS = [
   ["o profissional", DenunciarACasa, textos.profissional.moderacao],
-  ["a casa", DenunciarOProfissional, textos.contratanteModeracao],
+  ["a casa", DenunciarOProfissional, contratanteModeracao],
 ] as const;
 
 it.each(LADOS)("%s denuncia e o envio falha: a tela traz o aviso à vista, com o foco nele, a cada tentativa", async (_lado, tela, t) => {
