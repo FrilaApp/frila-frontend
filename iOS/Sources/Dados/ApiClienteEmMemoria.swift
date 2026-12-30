@@ -1435,7 +1435,15 @@ public actor ApiClienteEmMemoria: ApiCliente {
         if let cursos = apresentacao.cursos, cursos.contains(where: { contemContatoOuPix($0) }) {
             throw ErroDaApi(codigo: .campoInvalido, detalhes: "cursos")
         }
-        self.apresentacaoProfissional = apresentacao
+        var nova = apresentacao
+        let atual = apresentacaoProfissional
+        if apresentacao.manter.contains(.apresentacao) { nova.apresentacao = atual?.apresentacao }
+        if apresentacao.manter.contains(.ondeTrabalhei) { nova.ondeTrabalhei = atual?.ondeTrabalhei }
+        if apresentacao.manter.contains(.experienciaFaixa) { nova.experienciaFaixa = atual?.experienciaFaixa }
+        if apresentacao.manter.contains(.cursos) { nova.cursos = atual?.cursos }
+        if apresentacao.manter.contains(.idiomas) { nova.idiomas = atual?.idiomas }
+        nova.manter = []
+        self.apresentacaoProfissional = nova
         return try await meuPerfilDetalhado()
     }
 

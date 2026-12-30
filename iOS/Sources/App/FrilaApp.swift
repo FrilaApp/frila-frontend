@@ -466,6 +466,8 @@ private struct EntradaDoApp: View {
                 NavigationStack { TelaPorQueReceboVagas(api: api) }
             } else if ProcessInfo.processInfo.arguments.contains("-FRILA_ABRIR_PERFIL_PROFISSIONAL") {
                 NavigationStack { TelaPerfilProfissional(api: api, modo: .edicao) }
+            } else if ProcessInfo.processInfo.arguments.contains("-FRILA_ABRIR_APRESENTACAO") {
+                NavigationStack { TelaApresentacaoERegioes(api: api) }
             } else if ProcessInfo.processInfo.arguments.contains("-FRILA_ABRIR_EXCLUSAO_CONTA") {
                 NavigationStack { TelaExclusaoDeConta(viewModel: ExclusaoDeContaViewModel(api: api, aoConcluir: acaoDeSair)) }
             } else if ProcessInfo.processInfo.arguments.contains("-FRILA_ABRIR_EQUIPE_CONFIANCA") {

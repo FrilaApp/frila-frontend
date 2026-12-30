@@ -95,9 +95,16 @@ struct PerfilProfissionalViewModelTests {
     @Test("Salvar inclui a faixa pendente, inclusive noturna, na criação e na edição",
           arguments: [PerfilProfissionalViewModel.Modo.criacao, .edicao])
     func salvarIncluiJanelaPendente(modo: PerfilProfissionalViewModel.Modo) async throws {
-        let api = criarDubleApi()
+        // A edição só salva depois de ler o perfil; a criação não tem o que ler.
+        let gravado = PerfilProfissional(
+            id: UUID(), usuarioID: UUID(), funcoes: [], pontoBase: try Coordenada(latitude: -15.7, longitude: -47.8),
+            disponibilidades: [],
+            reputacao: Reputacao(positivas: 0, total: 0, taxaComparecimento: nil, turnosConsiderados: 0, turnosRealizados: 0)
+        )
+        let api = criarDubleApi(perfilExistente: modo == .edicao ? gravado : nil)
         let vm = PerfilProfissionalViewModel(api: api, modo: modo)
-        vm.alternarFuncao(UUID())
+        if modo == .edicao { await vm.carregar() }
+        vm.alternarFuncao(vm.funcoesDisponiveis.first?.id ?? UUID())
         vm.definirPontoBase(try Coordenada(latitude: -15.8, longitude: -47.9))
         vm.diaNovo = 6
         vm.inicioNovo = try #require(Calendar.current.date(bySettingHour: 19, minute: 30, second: 0, of: .now))
@@ -431,8 +438,9 @@ struct PerfilProfissionalViewModelTests {
         let ativa = vm.funcoesDisponiveis[0].id
         vm.alternarFuncao(ativa)
         #expect(await vm.salvar())
-        #expect(vm.funcoesSelecionadas.contains(inativa.id))
         #expect(api.alteracaoPerfilEnviada?.funcoes == [ativa])
+        // Gravado, a tela mostra o que o servidor devolveu, sem a função que não foi.
+        #expect(vm.funcoesSelecionadas == [ativa])
     }
 
     @Test("Edição posterior pelo perfil funciona sem novo login e usa meuPerfilProfissional (#98)")

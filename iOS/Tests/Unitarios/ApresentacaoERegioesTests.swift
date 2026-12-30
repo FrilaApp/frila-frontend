@@ -136,6 +136,7 @@ struct ApresentacaoERegioesTests {
     func validacaoLimiteSobreMim() async {
         let api = ApiClienteEmMemoria()
         let vm = ApresentacaoERegioesViewModel(api: api)
+        await vm.carregar()
 
         vm.sobreMim = String(repeating: "A", count: 601)
         let sucesso = await vm.salvar()
@@ -148,6 +149,7 @@ struct ApresentacaoERegioesTests {
     func validacaoLimiteOndeTrabalhei() async {
         let api = ApiClienteEmMemoria()
         let vm = ApresentacaoERegioesViewModel(api: api)
+        await vm.carregar()
 
         vm.ondeTrabalhei = String(repeating: "B", count: 401)
         let sucesso = await vm.salvar()
@@ -160,6 +162,7 @@ struct ApresentacaoERegioesTests {
     func gerenciamentoDeCursos() async {
         let api = ApiClienteEmMemoria()
         let vm = ApresentacaoERegioesViewModel(api: api)
+        await vm.carregar()
 
         // Adicionar em branco não faz nada
         vm.novoCursoTexto = "   "
@@ -246,6 +249,7 @@ struct ApresentacaoERegioesTests {
         await api.simularErroApresentacao(.semRede)
 
         let vm = ApresentacaoERegioesViewModel(api: api)
+        await vm.carregar()
         vm.sobreMim = "Rascunho importante que não pode ser perdido"
         vm.ondeTrabalhei = "Local A"
 

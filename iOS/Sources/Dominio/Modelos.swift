@@ -416,25 +416,34 @@ public struct PerfilProfissional: Codable, Hashable, Identifiable, Sendable {
 }
 
 
+/// Um campo de `ApresentacaoDoProfissional`.
+public enum CampoDaApresentacaoDoProfissional: String, Codable, CaseIterable, Sendable {
+    case apresentacao, ondeTrabalhei, experienciaFaixa, cursos, idiomas
+}
+
 public struct ApresentacaoDoProfissional: Codable, Hashable, Sendable {
     public var apresentacao: String?
     public var ondeTrabalhei: String?
     public var experienciaFaixa: ExperienciaFaixa?
     public var cursos: [String]?
     public var idiomas: [Idioma]?
+    /// Campos que ficam como estão no servidor: não vão no corpo. Os demais vão, e nulo limpa o campo.
+    public var manter: Set<CampoDaApresentacaoDoProfissional> = []
 
     public init(
         apresentacao: String? = nil,
         ondeTrabalhei: String? = nil,
         experienciaFaixa: ExperienciaFaixa? = nil,
         cursos: [String]? = nil,
-        idiomas: [Idioma]? = nil
+        idiomas: [Idioma]? = nil,
+        manter: Set<CampoDaApresentacaoDoProfissional> = []
     ) {
         self.apresentacao = apresentacao
         self.ondeTrabalhei = ondeTrabalhei
         self.experienciaFaixa = experienciaFaixa
         self.cursos = cursos
         self.idiomas = idiomas
+        self.manter = manter
     }
 }
 

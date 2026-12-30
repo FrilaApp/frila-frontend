@@ -635,6 +635,7 @@ enum ContratoAPI {
         let experienciaFaixa: ExperienciaFaixa?
         let cursos: [String]?
         let idiomas: [Idioma]?
+        let manter: Set<CampoDaApresentacaoDoProfissional>
 
         enum CodingKeys: String, CodingKey {
             case apresentacao
@@ -645,6 +646,7 @@ enum ContratoAPI {
         }
 
         init(_ apresentacao: ApresentacaoDoProfissional) {
+            self.manter = apresentacao.manter
             self.apresentacao = apresentacao.apresentacao
             self.ondeTrabalhei = apresentacao.ondeTrabalhei
             self.experienciaFaixa = apresentacao.experienciaFaixa
@@ -654,11 +656,12 @@ enum ContratoAPI {
 
         func encode(to encoder: Encoder) throws {
             var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encode(apresentacao, forKey: .apresentacao)
-            try container.encode(ondeTrabalhei, forKey: .ondeTrabalhei)
-            try container.encode(experienciaFaixa, forKey: .experienciaFaixa)
-            try container.encode(cursos, forKey: .cursos)
-            try container.encode(idiomas, forKey: .idiomas)
+            // Campo omitido fica como está no servidor; `null` limpa.
+            if !manter.contains(.apresentacao) { try container.encode(apresentacao, forKey: .apresentacao) }
+            if !manter.contains(.ondeTrabalhei) { try container.encode(ondeTrabalhei, forKey: .ondeTrabalhei) }
+            if !manter.contains(.experienciaFaixa) { try container.encode(experienciaFaixa, forKey: .experienciaFaixa) }
+            if !manter.contains(.cursos) { try container.encode(cursos, forKey: .cursos) }
+            if !manter.contains(.idiomas) { try container.encode(idiomas, forKey: .idiomas) }
         }
     }
 

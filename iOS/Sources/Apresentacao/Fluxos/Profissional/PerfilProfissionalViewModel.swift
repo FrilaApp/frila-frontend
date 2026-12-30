@@ -45,6 +45,11 @@ public final class PerfilProfissionalViewModel {
     public private(set) var perfilSalvo: PerfilProfissional?
     public private(set) var sucesso: Bool = false
     public private(set) var suportaPerfilRico: Bool = false
+    /// O perfil como o servidor o tinha na última leitura ou gravação que deu certo. Na edição, sem ele não há
+    /// formulário (salvar gravaria o vazio por cima), e só o que difere dele vai.
+    private var perfilNoServidor: PerfilProfissional?
+    /// O formulário e o "Salvar": na criação, sempre; na edição, só depois de ler o perfil.
+    public var podeEditar: Bool { modo == .criacao || perfilNoServidor != nil }
 
     private let api: any ApiCliente
     public var apiCliente: any ApiCliente { api }
@@ -64,18 +69,26 @@ public final class PerfilProfissionalViewModel {
     }
 
     public func carregar() async {
+        guard !carregando else { return }
         carregando = true
         defer { carregando = false }
         mensagemDeErro = nil
 
+        let api = api
         do {
-            if let config = try? await api.configuracaoDoApp() {
+            if let config = try? await PrazoDaAbertura.esperar(.seconds(15), { try await api.configuracaoDoApp() }) {
                 suportaPerfilRico = config.recursos.perfilRico
             }
-            funcoesDisponiveis = try await api.funcoes()
+            funcoesDisponiveis = try await PrazoDaAbertura.esperar(.seconds(15)) { try await api.funcoes() }
             if modo == .edicao {
-                let perfil = try await api.meuPerfilProfissional()
-                aplicarPerfil(perfil)
+                do {
+                    let perfil = try await PrazoDaAbertura.esperar(.seconds(15)) { try await api.meuPerfilProfissional() }
+                    aplicarPerfil(perfil)
+                } catch let erro as ErroDaApi where erro.codigo == .naoEncontrado {
+                    // Ainda não há perfil: não há o que apagar, e a tela cria. Só o 404 do perfil diz isso.
+                    perfilNoServidor = nil
+                    modo = .criacao
+                }
             }
         } catch let erro as ErroDaApi {
             mensagemDeErro = MensagemDoErroAPI.texto(erro)
@@ -262,7 +275,7 @@ public final class PerfilProfissionalViewModel {
     }
 
     public func salvar() async -> Bool {
-        guard !salvando else { return false }
+        guard !salvando, podeEditar else { return false }
 
         // Conta só as funções do catálogo ativo, como o contador da tela: um ID salvo que ficou
         // inativo continua no conjunto, mas não vale como "ao menos uma função". Sem catálogo
@@ -291,6 +304,7 @@ public final class PerfilProfissionalViewModel {
         salvando = true
         defer { salvando = false }
         mensagemDeErro = nil
+        let enviado = Enviado(funcoes: funcoesSelecionadas, ponto: self.pontoBase, grade: disponibilidades, endereco: enderecoTexto)
 
         do {
             switch modo {
@@ -309,18 +323,23 @@ public final class PerfilProfissionalViewModel {
                     perfil = try await api.meuPerfilProfissional()
                 }
                 self.perfilSalvo = perfil
+                adotar(perfil, depoisDe: enviado)
                 self.modo = .edicao
                 self.sucesso = true
                 return true
 
             case .edicao:
+                guard let lido = perfilNoServidor else { return false }
+                // Só vai o que mudou desde a leitura: o resto pode ter sido mexido em outro aparelho.
                 let alteracao = AlteracaoPerfilProfissional(
-                    funcoes: funcoesParaEnviar,
-                    pontoBase: pontoBase,
-                    disponibilidades: disponibilidades
+                    funcoes: Set(lido.funcoes.map(\.id)) == funcoesSelecionadas ? nil : funcoesParaEnviar,
+                    pontoBase: lido.pontoBase == pontoBase ? nil : pontoBase,
+                    disponibilidades: Set(lido.disponibilidades) == Set(disponibilidades) ? nil : disponibilidades
                 )
-                let perfil = try await api.atualizarPerfilProfissional(alteracao)
+                let mudou = alteracao != AlteracaoPerfilProfissional()
+                let perfil = mudou ? try await api.atualizarPerfilProfissional(alteracao) : lido
                 self.perfilSalvo = perfil
+                adotar(perfil, depoisDe: enviado)
                 self.sucesso = true
                 return true
             }
@@ -333,7 +352,32 @@ public final class PerfilProfissionalViewModel {
         }
     }
 
+    /// O que a tela tinha quando a gravação saiu, para saber o que a pessoa mexeu enquanto ela corria.
+    private struct Enviado {
+        let funcoes: Set<UUID>
+        let ponto: Coordenada?
+        let grade: [JanelaDeDisponibilidade]
+        let endereco: String
+    }
+
+    /// Depois de gravar, tela e base passam a ser o que o servidor devolveu, juntas: só com a base nova, o salvar seguinte
+    /// mandaria os valores antigos da tela por cima do que outro aparelho mudou. O que a pessoa mexeu enquanto a gravação
+    /// corria fica.
+    private func adotar(_ perfil: PerfilProfissional, depoisDe enviado: Enviado) {
+        perfilNoServidor = perfil
+        if funcoesSelecionadas == enviado.funcoes { funcoesSelecionadas = Set(perfil.funcoes.map(\.id)) }
+        if disponibilidades == enviado.grade { disponibilidades = perfil.disponibilidades }
+        if pontoBase == enviado.ponto, perfil.pontoBase != pontoBase {
+            pontoBase = perfil.pontoBase
+            areaDoPontoBase = nil
+            paisDoPontoBase = nil
+            descricaoPontoBase = TextosDoProfissional.Perfil.pontoBaseSalvo
+            if enderecoTexto == enviado.endereco { enderecoTexto = "" }
+        }
+    }
+
     private func aplicarPerfil(_ perfil: PerfilProfissional) {
+        perfilNoServidor = perfil
         self.funcoesSelecionadas = Set(perfil.funcoes.map(\.id))
         self.pontoBase = perfil.pontoBase
         self.areaDoPontoBase = nil
