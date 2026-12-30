@@ -18,11 +18,12 @@ final class AvisoNasObservacoesUITests: XCTestCase {
         return app
     }
 
-    /// Arrasta pela margem: o centro pode cair numa roda de data ou de valor. Devagar e segurando no fim, para a tela andar o
-    /// que o dedo andou: com embalo, um arraste curto passava do campo e o deixava atrás do cabeçalho.
+    /// Arrasta pela margem esquerda: o centro pode cair numa roda de data ou de valor, e na direita o arraste devagar agarra o
+    /// indicador de rolagem e leva a tela para o outro lado. Devagar e segurando no fim, para a tela andar o que o dedo andou:
+    /// com embalo, um arraste curto passava do campo e o deixava atrás do cabeçalho.
     private func rolar(_ app: XCUIApplication, passo: CGFloat = 0.3) {
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: 0.65))
-            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: 0.65 - passo)),
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: 0.65))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: 0.65 - passo)),
                    withVelocity: .slow, thenHoldForDuration: 0.2)
     }
 

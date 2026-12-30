@@ -38,14 +38,21 @@ final class ServicosDoProfissionalUITests: XCTestCase {
         return limite
     }
 
+    /// Traz o elemento para a área livre andando só o que falta, devagar e pela margem esquerda: o arraste rápido passava
+    /// dele para um lado e para o outro em tela baixa com letra máxima, onde o cartão ocupa quase a área toda.
     private func tocar(_ elemento: XCUIElement, _ app: XCUIApplication) {
         XCTAssertTrue(elemento.waitForExistence(timeout: 10))
-        for _ in 0..<12 {
+        for _ in 0..<30 {
             let quadro = elemento.frame
             let topo = app.navigationBars.firstMatch.frame.maxY
             let base = base(para: elemento, app)
             if elemento.isHittable, quadro.minY >= topo, quadro.maxY <= base { break }
-            if quadro.minY < topo { app.swipeDown() } else { app.swipeUp() }
+            let falta = quadro.minY < topo ? topo - quadro.minY : -(quadro.maxY - base)
+            // No mínimo 40 pt, para o gesto não virar toque; no máximo um quarto da tela, para não pular o elemento.
+            let passo = max(40, min(abs(falta), app.frame.height / 4)) * (falta < 0 ? -1 : 1)
+            let dedo = app.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: 0.5))
+            dedo.press(forDuration: 0.1, thenDragTo: dedo.withOffset(CGVector(dx: 0, dy: passo)),
+                       withVelocity: .slow, thenHoldForDuration: 0.2)
         }
         XCTAssertTrue(elemento.isHittable)
         elemento.tap()
