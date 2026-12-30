@@ -1,7 +1,8 @@
 /**
  * "Estou no endereço agora": a localização do navegador é lida UMA vez, só no toque, e vira o ponto da casa (dois
- * campos escondidos do formulário). Nada fica guardado no navegador, e a web não chama serviço de mapas nem de
- * endereço. Negou a permissão, sem sinal, leitura imprecisa ou fora do Brasil: aviso claro e nenhum ponto.
+ * campos escondidos do formulário). Nada fica guardado no navegador, e o ponto não vai a serviço de mapas nem de
+ * endereço (na web, só o "Abrir no mapa" do turno leva um endereço a um mapa, e no toque). Negou a permissão, sem sinal,
+ * leitura imprecisa ou fora do Brasil: aviso claro e nenhum ponto.
  */
 import { useState } from "react";
 
