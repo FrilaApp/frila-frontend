@@ -1,10 +1,13 @@
 import { env } from "cloudflare:workers";
 import { Form, Link } from "react-router";
 
+import { FraseDeFalha } from "../componentes/frase-de-falha";
+import { TentarDeNovo } from "../componentes/tentar-de-novo";
 import { ErroGeral } from "../componentes/erro-de-formulario";
 import { FormDeSair } from "../componentes/form-de-sair";
 import { contextoDaSessao } from "../contexto";
 import { PRIVACIDADE, TERMOS } from "../paginas-publicas";
+import { semRepetir } from "../servidor/sessao";
 import { lerConfiguracaoDesteAmbiente, lerLinkDaAppStore } from "../servidor/abertura";
 import { lerMinhaConta } from "../servidor/conta";
 import { apiDoUsuario, paginaSemContaLigada } from "../servidor/deste-ambiente";
@@ -34,6 +37,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   // O início é o menu de cada lado (os atalhos, a conta, instalar, avisos e o Sair), então não redireciona com a conta
   // pronta (achado do Lince no #924). Ambiente e versão não aparecem a ninguém (só no /app/saude).
   return {
+    ...semRepetir(sessao),
     webLigada: true as const,
     // Só o que a tela mostra: o token fica no servidor.
     entrou: sessao ? { email: sessao.email, conta } : null,
@@ -100,8 +104,9 @@ export default function Inicio({ loaderData }: Route.ComponentProps) {
               {textos.conta.estado.ok}: <strong>{entrou.conta.nome}</strong> ({textos.conta.perfil[entrou.conta.perfil]})
             </p>
           ) : entrou.conta ? (
-            <p>{textos.conta.estado[entrou.conta.estado]}</p>
+            <p><FraseDeFalha frase={textos.conta.estado[entrou.conta.estado]} /></p>
           ) : null}
+          {entrou.conta?.estado === "indisponivel" ? <TentarDeNovo /> : null}
           {entrou.conta?.estado === "ok" && entrou.conta.perfil === "profissional" ? (
             <p className="flex flex-wrap items-center gap-x-4">
               <Link to="/vagas" className="inline-flex min-h-12 items-center rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao">

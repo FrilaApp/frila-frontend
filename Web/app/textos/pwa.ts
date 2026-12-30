@@ -69,6 +69,8 @@ export const pwa = {
     neutroTitulo: "Nova notificação do Frila",
     neutroCorpo: "Abra o aplicativo para conferir.",
   },
+  // O sinal de que a próxima tela está vindo.
+  carregando: "Carregando…",
   semConexao: {
     tituloDaAba: "Sem conexão · Frila",
     titulo: "Sem conexão",

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { action as convidar, loader } from "../app/rotas/contratante/membros";
 import Convite, { action as aceitar, loader as abrirConvite } from "../app/rotas/convite";
-import { textos } from "../app/textos/pt-BR";
+import { contratanteMembros } from "../app/textos/contratante-membros";
 import { argumentos, CASA, ok, recusa, redirecionamento } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
@@ -93,7 +93,7 @@ describe("convite: aceitar", () => {
     try {
       const html = renderToStaticMarkup(createElement(RouterProvider, { router }));
       expect(html).toContain("Este convite foi feito para outro e-mail. Entre com o e-mail que recebeu o convite.");
-      expect(html).not.toContain(textos.contratanteMembros.convite.erros.indisponivel);
+      expect(html).not.toContain(contratanteMembros.convite.erros.indisponivel);
     } finally {
       router.dispose();
     }

@@ -10,7 +10,7 @@
 import { BASE } from "./porteiro";
 
 /** A rota do pedido, no HTML e no `.data`, com ou sem a barra no fim, e com as maiúsculas que vierem (o roteador aceita). */
-const rotaDe = (request: Request) => new URL(request.url).pathname.toLowerCase().replace(/(\/_)?\.data$/, "").replace(/\/+$/, "");
+export const rotaDe = (request: Request) => new URL(request.url).pathname.toLowerCase().replace(/(\/_)?\.data$/, "").replace(/\/+$/, "");
 
 const ABREM_SEM_CONTA = /^\/(v\/[^/]+|como-funciona\/(casa|profissional)|perguntas|sitemap\.xml|instalar|avisos\/texto-neutro)$/;
 

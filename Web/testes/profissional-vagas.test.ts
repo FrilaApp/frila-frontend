@@ -195,7 +195,11 @@ describe("telas do profissional (loaders)", () => {
   });
 
   it("vaga inexistente responde 404", async () => {
-    api.GET.mockResolvedValue({ error: { code: "nao_encontrado" }, response: new Response(null, { status: 404 }) });
+    api.GET.mockImplementation(async (rota: string) =>
+      rota === "/rpc/detalhe_vaga"
+        ? { error: { code: "nao_encontrado" }, response: new Response(null, { status: 404 }) }
+        : { data: [], response: new Response(null, { status: 200 }) },
+    );
     const resposta = (await carregarVaga(argumentos(`https://frilabr.com/app/vagas/${VAGA_ID}`, true, { vagaId: VAGA_ID }))) as {
       init: ResponseInit | null;
       data: { estado: string };

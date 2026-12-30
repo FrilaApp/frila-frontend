@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
@@ -17,10 +18,11 @@ import {
 } from "../../servidor/profissional/por-que-recebo-vagas";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { profissionalCadastro } from "../../textos/profissional-cadastro";
+import { profissionalPorQueRecebo } from "../../textos/profissional-por-que-recebo";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/por-que-recebo-vagas";
 
-const t = textos.profissional.porQueRecebo;
+const t = profissionalPorQueRecebo;
 const tv = textos.profissional.vagas;
 const tc = profissionalCadastro.horarios;
 
@@ -153,6 +155,7 @@ export default function PorQueReceboVagas({ loaderData, actionData }: Route.Comp
       {estado !== "ok" || !criterios ? (
         <>
           <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
+          {estado === "indisponivel" ? <TentarDeNovo /> : null}
           {estado === "sem_perfil" ? (
             <Link to="/perfil/cadastro" className={`${classeDoBotao} inline-flex items-center justify-center`}>
               {profissionalCadastro.abrir}

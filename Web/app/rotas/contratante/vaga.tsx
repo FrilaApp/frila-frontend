@@ -1,10 +1,14 @@
 import { useEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation, useSearchParams } from "react-router";
 
+import { falhaAoLer } from "../../textos/falha-ao-ler";
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { EscreverAoSuporte } from "../../componentes/escrever-ao-suporte";
 import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
+import { FraseDeFalha } from "../../componentes/frase-de-falha";
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
+import { semRepetir } from "../../servidor/sessao";
 import { escolherCandidato, lerCandidatos, candidatosParaATela } from "../../servidor/contratante/candidatos";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerVagasPorChamada, publicarParaTodos } from "../../servidor/contratante/chamadas";
@@ -19,7 +23,7 @@ import { contratanteTurno } from "../../textos/contratante-turno";
 import { textos } from "../../textos/pt-BR";
 import { PUBLICAR_VAGA_NOVA, SEM_ENDERECO_OU_RESPONSAVEL } from "../../textos/vaga-sem-endereco";
 import type { Route } from "./+types/vaga";
-import { comDobras, dobrasDoEndereco, enderecoDaVaga, enviandoEste, fraseDaChamada, fraseForaDeOferta, instanteDoEndereco, oQueFazerSemNinguem, preencher, rotuloDosRestantes } from "./comum";
+import { comDobras, dobrasDoEndereco, enderecoDaVaga, enviandoEste, fraseDaChamada, fraseForaDeOferta, historicoDaChamada, instanteDoEndereco, oQueFazerSemNinguem, preencher, rotuloDosRestantes } from "./comum";
 
 const t = textos.contratante.vaga;
 const tp = textos.contratante.painel;
@@ -46,7 +50,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   const agora = new Date();
   const painel = await lerPainelDaVaga(api, casa.id, params.vagaId, instanteDoEndereco(endereco.searchParams.get("inicio")), agora);
   if (painel.estado === "sem_sessao") throw redirect("/entrar");
-  if (painel.estado !== "ok") return { estado: painel.estado, casaId: casa.id } as const;
+  if (painel.estado !== "ok") return { estado: painel.estado, casaId: casa.id, ...semRepetir(sessao) } as const;
   const vaga = detalheDaVaga(painel.painel, params.vagaId, agora);
   if (!vaga) return { estado: "nao_encontrada", casaId: casa.id } as const;
 
@@ -73,6 +77,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     chaves: { repetir: crypto.randomUUID(), restantes: crypto.randomUUID(), publicar: crypto.randomUUID() },
     dataMinima: dataNoDf(agora),
     dataMaxima: dataMaximaInicioVaga(agora),
+    ...semRepetir(sessao),
   } as const;
 }
 
@@ -146,7 +151,7 @@ export async function action({ request, params, context }: Route.ActionArgs): Pr
   return envio.comDuvida({ erro: t.erros[escolha.motivo], onde: "escolher" });
 }
 
-const MENSAGEM = { sem_permissao: tp.semPermissao, indisponivel: tp.indisponivel, nao_encontrada: t.naoEncontrada } as const;
+const MENSAGEM = { sem_permissao: tp.semPermissao, conta_suspensa: tp.contaSuspensa, indisponivel: falhaAoLer.vaga, nao_encontrada: t.naoEncontrada } as const;
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentProps) {
@@ -164,12 +169,15 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
     return (
       <main className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-6 p-6">
         {voltar}
-        <p role="status">{MENSAGEM[loaderData.estado]}</p>
+        <p role="status"><FraseDeFalha frase={MENSAGEM[loaderData.estado]} /></p>
+        {loaderData.estado === "indisponivel" ? <TentarDeNovo /> : null}
       </main>
     );
   }
 
   const { vaga, porChamada, candidatos, casaId } = loaderData;
+  // Sem saber o que espera resposta, o título é o aviso, e o que foi lido da chamada vem depois.
+  const historico = porChamada?.naoLida ? historicoDaChamada(porChamada, vaga.saida) : null;
   // Em dúvida, `actionData` guarda só os dados (chave e motivo): os avisos de erro não saem, nem os do endereço.
   const certa = semDuvida(actionData);
   const avisar = certa === actionData;
@@ -203,6 +211,8 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
           <h2 id="titulo-chamada" className="font-titulo text-xl font-bold">
             {fraseDaChamada(porChamada, vaga.saida)}
           </h2>
+          {porChamada?.naoLida ? <TentarDeNovo /> : null}
+          {historico ? <p>{historico}</p> : null}
           <p>{oQueFazerSemNinguem(porChamada) ?? tp.porChamada.explicacao}</p>
           {porChamada?.podePublicar ? (
             <Form method="post" className="flex flex-col gap-3">

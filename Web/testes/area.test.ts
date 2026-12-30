@@ -23,6 +23,7 @@ import { cookiesDaSessao } from "../app/servidor/sessao";
 import exemplos from "./area-exemplos.json";
 import { abrir, fecharTela } from "./queda-apoio";
 
+import { marcaDaConta } from "../app/servidor/push";
 const ambiente = vi.hoisted(() => ({ EQUIPE_AREA: "ligado" as string | undefined }));
 vi.mock("cloudflare:workers", () => ({
   env: new Proxy({} as Record<string, unknown>, {
@@ -81,7 +82,7 @@ async function pagina(caminho: string, comSessao = true, envio?: Record<string, 
   const manifesto = Object.fromEntries(Object.entries(rotas).map(([id, rota]) => [id, { id, parentId: rota.parentId, path: rota.path, module: `/app/${id}.js`, imports: [], css: [], hasLoader: Boolean(rota.module.loader), hasAction: Boolean(rota.module.action), hasErrorBoundary: Boolean(rota.module.ErrorBoundary) }]));
   const atender = createRequestHandler({ entry: { module: saida }, routes: rotas, assets: { version: "teste", url: "/app/manifest.js", routes: manifesto, entry: { module: "/app/entry.js", imports: [] } }, basename: "/app", publicPath: "/app/", assetsBuildDirectory: "", future: {}, ssr: true, isSpaMode: false, prerender: [], routeDiscovery: { mode: "initial", manifestPath: "/__manifest" } } as never, "test");
   const cookie = cookiesDaSessao({ access_token: `a.${btoa(JSON.stringify({ sub: "11111111-1111-4111-8111-111111111111", exp: Math.floor(Date.now() / 1000) + 3600 }))}.b`, refresh_token: "r", expires_in: 3600, token_type: "bearer" }, true).map((linha) => linha.split(";")[0]).join("; ");
-  const resposta = await atender(new Request(`https://frilabr.com/app/${caminho}`, { headers: { ...(comSessao ? { Cookie: [cookie, maisCookie].filter(Boolean).join("; ") } : {}), ...(envio ? { Origin: "https://frilabr.com" } : {}) }, ...(envio ? { method: "POST", body: new URLSearchParams(envio) } : {}) }));
+  const resposta = await atender(new Request(`https://frilabr.com/app/${caminho}`, { headers: { ...(comSessao ? { Cookie: [cookie, maisCookie].filter(Boolean).join("; ") } : {}), ...(envio ? { Origin: "https://frilabr.com" } : {}) }, ...(envio ? { method: "POST", body: new URLSearchParams(comSessao ? { ...envio, de_conta: await marcaDaConta("11111111-1111-4111-8111-111111111111") } : envio) } : {}) }));
   // Fora o nonce, que muda a cada pedido, e o próprio endereço.
   const corpo = (await resposta.text()).replace(/nonce(=|":\s*)\\?"[A-Za-z0-9+/=]+\\?"/g, "nonce").replaceAll(caminho, "ENDERECO");
   return { status: resposta.status, cabecalhos: [...resposta.headers].filter(([nome]) => nome !== "content-security-policy"), corpo };
@@ -123,6 +124,8 @@ describe("para quem não pode ver, a área não existe", () => {
   });
 
   it("a página é a mesma, byte a byte, de um endereço que não existe", async () => {
+    // Cada página leva a hora em que a sessão foi lida: com o relógio parado, o resto tem de ser igual.
+    vi.useFakeTimers({ toFake: ["Date"] });
     respostas.entrada = rotaInexistente;
     const recusada = await pagina("equipe");
     const inexistente = await pagina("endereco-que-nao-existe");
@@ -136,6 +139,8 @@ describe("para quem não pode ver, a área não existe", () => {
     ["o envio", "equipe", "endereco-que-nao-existe", { intencao: "pedir_codigo" }],
     ["o envio por dados, num caso", "equipe/3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1.data", "endereco-que-nao-existe.data", { intencao: "assumir" }],
   ])("fora da lista, %s responde como o de um endereço que não existe", async (_caso, daArea, outro, envio) => {
+    // Cada página leva a hora em que a sessão foi lida: com o relógio parado, o resto tem de ser igual.
+    vi.useFakeTimers({ toFake: ["Date"] });
     respostas.entrada = rotaInexistente;
     const recusada = await pagina(daArea, true, envio);
     expect(recusada.status).toBe(404);
@@ -325,10 +330,20 @@ describe("telas", () => {
   it("entrada: o e-mail não saiu, sem espera e com espera", () => {
     const sem = html({ titulo, tela: "codigo", reenviar: 0 }, { erro: "nao_saiu" });
     for (const texto of [t.pedir.falhouTitulo, t.pedir.naoSaiu, t.pedir.botao]) expect(sem).toContain(texto);
-    // Com espera, o servidor não desfez o código: a pessoa segue em digitar, sem a tela garantir nada sobre o envio.
+    // Com espera, o servidor não desfez o código: a pessoa segue em digitar, com o que houve e sem "enviamos".
     const com = html({ titulo, tela: "codigo", reenviar: 48 }, { erro: "nao_saiu" });
-    for (const texto of [t.digitar.campo, "Reenviar código em 0:48"]) expect(com).toContain(texto);
-    expect(com).not.toContain(t.pedir.naoSaiu);
+    for (const texto of [t.pedir.naoSaiu, t.digitar.campo, "Reenviar código em 0:48"]) expect(com).toContain(texto);
+    expect(com).not.toContain(t.digitar.corpo);
+  });
+
+  it("entrada com espera: a falta de resposta do pedido não fala da confirmação", () => {
+    const pedido = html({ titulo, tela: "codigo", reenviar: 48 }, { erro: "sem_resposta" });
+    expect(pedido).toContain(t.pedir.semResposta);
+    expect(pedido).not.toContain(t.digitar.semResposta);
+    expect(pedido).not.toContain(t.digitar.corpo);
+    const confirmacao = html({ titulo, tela: "codigo", reenviar: 48 }, { passo: "digitar", erro: "sem_resposta" });
+    for (const texto of [t.digitar.semResposta, t.digitar.corpo]) expect(confirmacao).toContain(texto);
+    expect(confirmacao).not.toContain(t.pedir.semResposta);
   });
 
   it("termo: o texto inteiro, a caixa e o aviso de marcar; versão que a página não tem não se aceita", () => {

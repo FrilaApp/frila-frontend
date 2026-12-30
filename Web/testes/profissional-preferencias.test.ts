@@ -4,10 +4,10 @@ import { createMemoryRouter, RouterContextProvider, RouterProvider } from "react
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao } from "../app/contexto";
-import Preferencias, { action as salvar, loader as carregar } from "../app/rotas/profissional/preferencias";
+import Preferencias, { action, loader as carregar } from "../app/rotas/profissional/preferencias";
 import { criarApi } from "../app/servidor/api";
 import { salvarPreferencias, VERSAO_DO_TEXTO_DA_BUSCA } from "../app/servidor/profissional/preferencias";
-import { textos } from "../app/textos/pt-BR";
+import { profissionalPreferencias } from "../app/textos/profissional-preferencias";
 import { criarJanela } from "./dom-minimo";
 
 const ambiente = { url: "https://exemplo.supabase.co", chavePublicavel: "sb_publishable_teste" };
@@ -27,8 +27,8 @@ const em = { aceita_de_quem_ja_trabalhou: true, antecedencia_minima_h: 6, aceita
 
 describe("texto 'busca-1' (decisão da Bússola): as 2 frases exatas do iOS e a versão", () => {
   it("título, explicação e versão", () => {
-    expect(textos.profissional.preferencias.aceitoChamadas).toBe("Aceito chamadas diretas");
-    expect(textos.profissional.preferencias.aceitoChamadasExplicacao).toBe("Quem contrata pode te achar na busca e te chamar direto, sem publicar uma vaga.");
+    expect(profissionalPreferencias.aceitoChamadas).toBe("Aceito chamadas diretas");
+    expect(profissionalPreferencias.aceitoChamadasExplicacao).toBe("Quem contrata pode te achar na busca e te chamar direto, sem publicar uma vaga.");
     expect(VERSAO_DO_TEXTO_DA_BUSCA).toBe("busca-1");
   });
 });
@@ -59,6 +59,13 @@ describe("preferências (servidor)", () => {
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
+
+/** O sucesso sai por redirecionamento: aqui ele vira o retorno, e o resto segue como a ação devolve. */
+const salvar = (args: Parameters<typeof action>[0]) =>
+  action(args).catch((saida: unknown) => {
+    if (saida instanceof Response && saida.status === 303) return saida;
+    throw saida;
+  });
 const argumentos = (dados: Record<string, string> | null, logado = true) => {
   const context = new RouterContextProvider();
   context.set(contextoDaSessao, logado ? { acesso: "token-sintetico", usuarioId: "u1", email: "p@example.com", visitante: null } : null);
@@ -80,9 +87,23 @@ describe("tela de preferências", () => {
     await expect(salvar(argumentos({ antecedencia: "6" }, false))).rejects.toHaveProperty("status", 302);
   });
 
+  it("depois do sucesso vem outra página (303), e é ela que diz que salvou", async () => {
+    const saida = (await salvar(argumentos({ pausa_antes: "", chamadas_antes: "nao", de_quem_antes: "sim", antecedencia_antes: "6", antecedencia: "48", de_quem_ja_trabalhou: "sim" }))) as Response;
+    expect([saida.status, saida.headers.get("Location")]).toEqual([303, "/preferencias?salvas=1"]);
+  });
+
   it("sem preferência gravada, valem os padrões do contrato", async () => {
     api.GET.mockResolvedValue({ data: { funcoes: [], reputacao: {}, regioes: [], atende_todo_df: true, cursos: [], idiomas: [], servicos: [] }, response: new Response() });
     expect((await carregar(argumentos(null))).preferencias).toEqual({ aceitaChamadas: false, deQuemJaTrabalhou: true, antecedencia: 6, pausadoAte: null, semAparelho: false, semServicoComPreco: false, semRegiao: false });
+  });
+
+  it("o servidor tem 12 h, que a tela não oferece: mostra 6, e salvar outra coisa não troca as 12", async () => {
+    api.GET.mockResolvedValue({ data: { funcoes: [], reputacao: {}, regioes: [], atende_todo_df: true, cursos: [], idiomas: [], servicos: [], preferencia_chamadas: { aceita_chamadas: false, aceita_de_quem_ja_trabalhou: true, antecedencia_minima_h: 12, pendencias_para_busca: [] } }, response: new Response() });
+    const { preferencias } = await carregar(argumentos(null));
+    expect(preferencias?.antecedencia).toBe(6);
+    // A tela manda de volta o que mostrou; a pessoa só desmarca "quem já trabalhou".
+    await salvar(argumentos({ pausa_antes: "", chamadas_antes: "nao", de_quem_antes: "sim", antecedencia_antes: String(preferencias?.antecedencia), antecedencia: "6" }));
+    expect(api.POST.mock.calls[0]?.[1].body).toEqual({ aceita_de_quem_ja_trabalhou: false });
   });
 
   it("cada campo só vai quando mudou; ligar leva a versão", async () => {
@@ -115,6 +136,11 @@ describe("tela de preferências", () => {
     ["sem nada de pausa", { antecedencia: "6", aceita_chamadas: "sim", aceita_chamadas_antes: "nao" }],
     ["a tela que mandava a chave pelo campo antigo", { antecedencia: "6", pausa_antes: "", aceita_chamadas: "sim", aceita_chamadas_antes: "nao" }],
     ["a tela que ainda não dizia a antecedência mostrada", { antecedencia: "6", pausa_antes: "", chamadas_antes: "nao", de_quem_antes: "sim" }],
+    ["referência que não é sim nem não", { antecedencia: "6", pausa_antes: "", chamadas_antes: "talvez", de_quem_antes: "sim", antecedencia_antes: "6" }],
+    ["antecedência mostrada que não é número", { antecedencia: "6", pausa_antes: "", chamadas_antes: "nao", de_quem_antes: "sim", antecedencia_antes: "" }],
+    ["pausa mostrada que não é data", { antecedencia: "6", pausa_antes: "amanhã", chamadas_antes: "nao", de_quem_antes: "sim", antecedencia_antes: "6" }],
+    ["antecedência mostrada que a tela não oferece", { antecedencia: "6", pausa_antes: "", chamadas_antes: "nao", de_quem_antes: "sim", antecedencia_antes: "999" }],
+    ["pausa mostrada num dia que não existe", { antecedencia: "6", pausa_antes: "2026-02-31", chamadas_antes: "nao", de_quem_antes: "sim", antecedencia_antes: "6" }],
   ])("tela aberta antes desta versão, %s: não grava, e a página é carregada de novo", async (_caso, campos) => {
     const volta = (await salvar(argumentos(campos)).then(
       () => null,
@@ -126,8 +152,31 @@ describe("tela de preferências", () => {
     expect(api.POST).not.toHaveBeenCalled();
   });
 
+  it.each(["pausa_antes", "chamadas_antes", "de_quem_antes", "antecedencia_antes"])("referência repetida (%s): não grava", async (campo) => {
+    const certos = [["pausa_antes", ""], ["chamadas_antes", "nao"], ["de_quem_antes", "sim"], ["antecedencia_antes", "6"], ["antecedencia", "48"]];
+    const repetidos = [...certos, certos.find(([nome]) => nome === campo) as string[]];
+    const volta = (await salvar(argumentos(repetidos as never)).then(
+      () => null,
+      (lancado: unknown) => lancado,
+    )) as Response | null;
+    expect(volta?.headers.get("Location")).toBe("https://frilabr.com/app/preferencias?velha=1");
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("pausa num dia que não existe não é gravada: diz o erro da pausa", async () => {
+    const saida = await salvar(argumentos({ pausa_antes: "", chamadas_antes: "nao", de_quem_antes: "sim", antecedencia_antes: "6", antecedencia: "6", de_quem_ja_trabalhou: "sim", pausar: "sim", pausado_ate: "2030-02-31" }));
+    expect(saida).toEqual({ erro: "pausa_no_passado" });
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("antecedência que o servidor guardasse fora das quatro opções não prende a tela", async () => {
+    api.GET.mockResolvedValue({ data: { funcoes: [], reputacao: {}, regioes: [], atende_todo_df: true, cursos: [], idiomas: [], servicos: [], preferencia_chamadas: { ...em, antecedencia_minima_h: 12 } }, response: new Response() });
+    const loaderData = (await carregar(argumentos(null))) as { preferencias: { antecedencia: number } };
+    expect(loaderData.preferencias.antecedencia).toBe(6);
+  });
+
   it("a página recarregada diz que ficou velha e não diz que salvou", async () => {
-    const t = textos.profissional.preferencias;
+    const t = profissionalPreferencias;
     api.GET.mockResolvedValue({ data: { funcoes: [], reputacao: {}, regioes: [], atende_todo_df: true, cursos: [], idiomas: [], servicos: [], preferencia_chamadas: em }, response: new Response() });
     const loaderData = await carregar({ ...(argumentos(null) as object), request: new Request("https://frilabr.com/app/preferencias?velha=1") } as never);
     const router = createMemoryRouter([{ path: "/", element: createElement(Preferencias as never, { loaderData }) }]);
@@ -156,7 +205,7 @@ describe("tela de preferências", () => {
       await act(async () => raiz.render(createElement(RouterProvider, { router })));
       expect(replaceState.mock.calls).toEqual(velha ? [[{ idx: 3 }, "", "/app/preferencias"]] : []);
       // O aviso continua na tela: quem sai é só o pedaço do endereço.
-      expect(corpo.textContent.includes(textos.profissional.preferencias.paginaVelha)).toBe(velha);
+      expect(corpo.textContent.includes(profissionalPreferencias.paginaVelha)).toBe(velha);
       await act(async () => raiz.unmount());
       router.dispose();
       vi.unstubAllGlobals();
@@ -220,7 +269,7 @@ describe("tela de preferências", () => {
 });
 
 describe("aparecer na busca", () => {
-  const aviso = textos.profissional.preferencias.semAparelho;
+  const aviso = profissionalPreferencias.semAparelho;
   async function tela(preferencia: object | undefined) {
     api.GET.mockResolvedValue({ data: { funcoes: [], reputacao: {}, regioes: [], atende_todo_df: true, cursos: [], idiomas: [], servicos: [], preferencia_chamadas: preferencia }, response: new Response() });
     const loaderData = await carregar(argumentos(null));
@@ -253,7 +302,7 @@ it.each([
   const roteador = createMemoryRouter([{ path: "/", element: createElement(Preferencias as never, { loaderData: await carregar(argumentos(null)) } as never) }]);
   const html = renderToStaticMarkup(createElement(RouterProvider, { router: roteador }));
   roteador.dispose();
-  expect(html.includes(textos.profissional.preferencias.semAparelho)).toBe(aparelho);
-  expect(html.includes(textos.profissional.preferencias.semServicoComPreco)).toBe(servico);
+  expect(html.includes(profissionalPreferencias.semAparelho)).toBe(aparelho);
+  expect(html.includes(profissionalPreferencias.semServicoComPreco)).toBe(servico);
   expect(html.includes("falta marcar as regiões onde você atende")).toBe(regiao);
 });

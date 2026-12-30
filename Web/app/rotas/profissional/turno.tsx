@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { falhaAoLer } from "../../textos/falha-ao-ler";
+import { FraseDeFalha } from "../../componentes/frase-de-falha";
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
+import { semRepetir } from "../../servidor/sessao";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { registrarEvento } from "../../servidor/eventos";
 import { exigirSessao } from "../../servidor/guarda";
@@ -14,13 +18,14 @@ import { enderecoNaTela } from "../../servidor/removido";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
+import { profissionalTurno } from "../../textos/profissional-turno";
 import { textos } from "../../textos/pt-BR";
 import { FormularioDaAvaliacao } from "../avaliacao-do-turno";
 import { digitoSobrando, normalizarCodigoOtp } from "../../componentes/codigo-otp";
 import type { Route } from "./+types/turno";
 import { FormularioDePresenca } from "./localizacao";
 
-const t = textos.profissional.turno;
+const t = profissionalTurno;
 const tt = textos.profissional.turnos;
 const tv = textos.profissional.vagas;
 
@@ -38,7 +43,7 @@ export function meta() {
 export async function loader({ context, params }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const leitura = await listarMeusTurnos(apiDoUsuario(sessao));
-  if (leitura.estado !== "ok") return { estado: leitura.estado, turno: null };
+  if (leitura.estado !== "ok") return { estado: leitura.estado, turno: null, ...semRepetir(sessao) };
   const turno = leitura.turnos.find((item) => item.id === params.turnoId);
   if (!turno) return data({ estado: "nao_encontrado" as const, turno: null }, { status: 404 });
   const confirmado = turno.estado === "confirmada";
@@ -158,7 +163,7 @@ const classeDoBotaoSecundario = "min-h-12 w-full rounded-controle border border-
 const AVISO_DO_ESTADO = {
   perfil_incompativel: tv.perfilIncompativel,
   conta_suspensa: tv.contaSuspensa,
-  indisponivel: tv.indisponivel,
+  indisponivel: falhaAoLer.turno,
 } as const;
 
 /** O próprio lugar do toque mostra o resultado: o campo do código, "Presença confirmada", "Saída registrada", "Sua resposta". */
@@ -227,7 +232,10 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
           <p>{t.naoEncontradoCorpo}</p>
         </>
       ) : estado !== "ok" || !turno ? (
-        <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
+        <>
+          <p role="alert"><FraseDeFalha frase={AVISO_DO_ESTADO[estado]} /></p>
+          {estado === "indisponivel" ? <TentarDeNovo /> : null}
+        </>
       ) : (
         <>
           <h1 className="font-titulo text-3xl font-bold first-letter:uppercase">{turno.funcao}</h1>

@@ -56,6 +56,7 @@ export const contratanteProfissionais = {
   voltar: "Voltar ao painel",
   erros: {
     sem_permissao: "Você não faz mais parte desta casa.",
+    conta_suspensa: "Sua conta está suspensa. Por enquanto, não dá para ver os profissionais da casa.",
     indisponivel: "Não foi possível carregar os profissionais. Tente novamente.",
     demorou: "O histórico desta casa é grande e não deu tempo de carregar. Se acontecer de novo mais tarde, escreva para suporte@frilabr.com.",
   },

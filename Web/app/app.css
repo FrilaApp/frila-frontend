@@ -168,3 +168,13 @@ h1.font-titulo {
     hyphens: manual;
   }
 }
+
+/* O sinal de carregando só aparece se a próxima tela demorar mais que um instante. */
+.carregando {
+  animation: carregando-aparece 0s 300ms both;
+}
+@keyframes carregando-aparece {
+  from {
+    visibility: hidden;
+  }
+}

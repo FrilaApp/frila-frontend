@@ -6,18 +6,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao } from "../app/contexto";
 import Preferencias, { action as salvar, loader as carregar } from "../app/rotas/profissional/preferencias";
-import { textos } from "../app/textos/pt-BR";
+import { profissionalPreferencias } from "../app/textos/profissional-preferencias";
 import { criarJanela, FormDoDom, No } from "./dom-minimo";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
-const t = textos.profissional.preferencias;
+const t = profissionalPreferencias;
 
 type Gravado = { aceita_chamadas: boolean; aceita_de_quem_ja_trabalhou: boolean; antecedencia_minima_h: number };
 let gravado: Gravado;
 let pedidos: Array<Record<string, unknown>>;
 /** Como o próximo envio termina: gravado, recusado pela pausa, ou gravado com a resposta perdida no caminho. */
-let fim: "ok" | "recusa_a_pausa" | "perde_a_resposta" | "504_depois_de_gravar";
+let fim: "ok" | "recusa_a_pausa" | "perde_a_resposta" | "504_depois_de_gravar" | "grava_e_o_telefone_desliga";
 
 beforeEach(() => {
   gravado = { aceita_chamadas: false, aceita_de_quem_ja_trabalhou: true, antecedencia_minima_h: 6 };
@@ -30,6 +30,8 @@ beforeEach(() => {
     const mudou = Object.fromEntries(Object.entries(body).filter(([campo]) => campo !== "versao_texto_busca" && campo !== "pausado_ate"));
     gravado = { ...gravado, ...(mudou as Partial<Gravado>) };
     if (fim === "perde_a_resposta") throw new Error("conexão");
+    // Gravou, e antes da releitura o telefone voltou ao que era: a página lida é igual à de antes do envio.
+    if (fim === "grava_e_o_telefone_desliga") gravado = { ...gravado, aceita_chamadas: false };
     // O intermediário desiste de esperar e responde com um corpo que tem código, depois de o banco já ter gravado.
     if (fim === "504_depois_de_gravar") return { error: { code: "PGRST003", message: "timeout" }, response: new Response(null, { status: 504 }) };
     return { data: { ...gravado, aceita_de: "todos" }, response: new Response() };
@@ -53,7 +55,7 @@ async function abrirPagina() {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const Tela = () => createElement(Preferencias as never, { loaderData: useLoaderData(), actionData: useActionData() });
   const router = createMemoryRouter(
-    [{ path: "/preferencias", loader: () => carregar(argumentos(new Request("https://frilabr.com/app/preferencias"))), action: ({ request }) => salvar(argumentos(request)), Component: Tela, HydrateFallback: () => null }],
+    [{ path: "/preferencias", loader: ({ request }) => carregar(argumentos(new Request(`https://frilabr.com/app/preferencias${new URL(request.url).search}`))), action: ({ request }) => salvar(argumentos(request)), Component: Tela, HydrateFallback: () => null }],
     { initialEntries: ["/preferencias"] },
   );
   const { createRoot } = await import("react-dom/client");
@@ -130,6 +132,21 @@ describe("preferências: a intenção vale para um envio", () => {
     expect(tela.desligado()).toBe(true);
     // A releitura mostra o que ficou gravado.
     expect(tela.campo("aceita_chamadas").checked).toBe(true);
+    await tela.fechar();
+  });
+
+  it("sucesso com o telefone voltando atrás antes da releitura: a caixa é refeita, e o sim não vai de novo", async () => {
+    const tela = await abrirPagina();
+    for (let vez = 0; vez < 2; vez++) {
+      tela.campo("aceita_chamadas").checked = true;
+      fim = "grava_e_o_telefone_desliga";
+      await tela.enviar();
+      expect(tela.corpo.textContent).toContain(t.salvas);
+      expect(tela.campo("aceita_chamadas").checked).toBe(false);
+    }
+    fim = "ok";
+    await tela.enviar("48");
+    expect(pedidos.at(-1)).toEqual({ antecedencia_minima_h: 48 });
     await tela.fechar();
   });
 

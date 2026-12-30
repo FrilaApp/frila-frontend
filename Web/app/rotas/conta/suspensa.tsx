@@ -1,7 +1,10 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { FraseDeFalha } from "../../componentes/frase-de-falha";
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
+import { semRepetir } from "../../servidor/sessao";
 import { contestarSuspensao, lerSituacaoDaConta, RELATO_MINIMO } from "../../servidor/conta/suspensao";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
@@ -21,7 +24,7 @@ export function meta() {
 export async function loader({ context }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const leitura = await lerSituacaoDaConta(apiDoUsuario(sessao));
-  if (leitura.estado !== "ok") return { estado: "indisponivel" as const };
+  if (leitura.estado !== "ok") return { estado: "indisponivel" as const, ...semRepetir(sessao) };
   const { suspensao } = leitura.situacao;
   if (leitura.situacao.estado !== "suspensa" || !suspensao) return { estado: "ativa" as const };
   const contestacao = suspensao.contestacao;
@@ -66,7 +69,8 @@ export default function ContaSuspensa({ loaderData, actionData }: Route.Componen
       ) : certa ? (
         <ErroGeral focar={certa}>{t.resultado[certa.resultado]}</ErroGeral>
       ) : null}
-      {loaderData.estado === "indisponivel" ? <p role="alert">{t.indisponivel}</p> : null}
+      {loaderData.estado === "indisponivel" ? <p role="alert"><FraseDeFalha frase={t.indisponivel} /></p> : null}
+      {loaderData.estado === "indisponivel" ? <TentarDeNovo /> : null}
       {loaderData.estado === "ativa" ? <p>{t.ativa}</p> : null}
       {loaderData.estado === "suspensa" ? (
         <>

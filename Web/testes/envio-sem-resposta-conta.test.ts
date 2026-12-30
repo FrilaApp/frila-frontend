@@ -25,6 +25,8 @@ import { profissionalCadastro } from "../app/textos/profissional-cadastro";
 import { contaDados as contaDadosTextos } from "../app/textos/conta-dados";
 import { duvidaNaCasa } from "../app/textos/envio-em-duvida-casa";
 import { duvidaNaConta } from "../app/textos/envio-em-duvida-pessoa";
+import { contratanteMembros } from "../app/textos/contratante-membros";
+import { profissionalPreferencias } from "../app/textos/profissional-preferencias";
 import { textos } from "../app/textos/pt-BR";
 import { VAZIO } from "../app/servidor/profissional/cadastro";
 import { VERSAO_DOS_TERMOS } from "../app/versao";
@@ -74,8 +76,8 @@ const suspensao = { estado: "suspensa", motivo: "Motivo sintético", desde: "01/
 const preferenciasDaTela = { estado: "ok", preferencias: { aceitaChamadas: false, deQuemJaTrabalhou: true, antecedencia: 6, pausadoAte: null, semAparelho: false, semServicoComPreco: false, semRegiao: false } };
 
 const TELAS = [
-  ["convite", convite, { entrou: true }, "/convite", { token: TOKEN }, duvidaNaCasa.convite, textos.contratanteMembros.convite.erros.indisponivel],
-  ["preferências de chamadas", preferencias, preferenciasDaTela, "/preferencias", { antecedencia: "6", aceita_chamadas: "sim", chamadas_antes: "nao", pausa_antes: "", de_quem_antes: "nao", antecedencia_antes: "24" }, duvidaNaConta.preferencias, textos.profissional.preferencias.resultado.indisponivel],
+  ["convite", convite, { entrou: true }, "/convite", { token: TOKEN }, duvidaNaCasa.convite, contratanteMembros.convite.erros.indisponivel],
+  ["preferências de chamadas", preferencias, preferenciasDaTela, "/preferencias", { antecedencia: "6", aceita_chamadas: "sim", chamadas_antes: "nao", pausa_antes: "", de_quem_antes: "nao", antecedencia_antes: "24" }, duvidaNaConta.preferencias, profissionalPreferencias.resultado.indisponivel],
   ["contestação", suspensa, suspensao, "/conta/suspensa", { relato: "Relato sintético com mais de vinte letras." }, duvidaNaConta.contestacao, textos.suspensao.resultado.indisponivel],
 ] as const;
 
@@ -116,7 +118,7 @@ describe("convite usado", () => {
     const resposta = await enviar(convite.action, "/convite", { token: TOKEN });
     const pagina = desenhar(convite.default, { entrou: true }, resposta);
     expect(pagina).toContain("Veja no Painel se a casa já aparece; se não aparecer, peça um novo");
-    expect(pagina).toContain(textos.contratanteMembros.convite.abrirPainel);
+    expect(pagina).toContain(contratanteMembros.convite.abrirPainel);
     expect(pagina).toContain('href="/painel"');
   });
 });
@@ -125,7 +127,7 @@ describe("meu perfil", () => {
   const loaderData = { estado: "ok", perfil: { funcoes: ["Garçom"], regioes: null, total: 0, positivas: 0, apresentacao: "", ondeTrabalhei: "" }, mostrarFoto: false, linkDaAppStore: null };
 
   it("servidor calado: a caixa, sem dizer que não salvou", async () => {
-    const resposta = await enviar(perfil.action, "/perfil", { apresentacao: "Texto sintético.", onde_trabalhei: "" });
+    const resposta = await enviar(perfil.action, "/perfil", { apresentacao: "Texto sintético.", apresentacao_antes: "", onde_trabalhei: "", onde_trabalhei_antes: "" });
     expect(resposta.duvida).toBe(true);
     const pagina = desenhar(perfil.default, loaderData, resposta);
     expect(pagina).toContain(duvidaNaConta.perfil);
@@ -134,7 +136,7 @@ describe("meu perfil", () => {
 
   it("recusa com código segue sendo recusa", async () => {
     api.POST.mockResolvedValue(recusa(422, "campo_invalido"));
-    expect((await enviar(perfil.action, "/perfil", { apresentacao: "Texto.", onde_trabalhei: "" })).duvida).toBeUndefined();
+    expect((await enviar(perfil.action, "/perfil", { apresentacao: "Texto.", apresentacao_antes: "", onde_trabalhei: "", onde_trabalhei_antes: "" })).duvida).toBeUndefined();
   });
 });
 
@@ -227,7 +229,7 @@ describe("a conexão cai no primeiro envio, nas telas de conta e no turno da cas
   const turno = { id: "t1", posicaoId: "p1", funcao: "Garçom", vagaDireta: false, profissional: "Pessoa Sintética", periodo: "domingo", valor: "R$ 150,00", estado: "confirmada", chegada: "nao_registrada", podeVerCodigo: true, podeConfirmar: true, atraso: { pode: false, reabre: false, desdeOAceite: false }, buscaEncerrada: false, reaberturaIncerta: false, podeCancelar: true, podeAvaliar: false, respostaDada: null, profissionalId: "pr1", podeIncluirNaEquipe: false };
 
   it.each([
-    ["perfil", perfil, { estado: "ok", perfil: { funcoes: ["Garçom"], regioes: null, total: 0, positivas: 0, apresentacao: "", ondeTrabalhei: "" }, mostrarFoto: false, linkDaAppStore: null }, { apresentacao: "Texto." }, duvidaNaConta.perfil],
+    ["perfil", perfil, { estado: "ok", perfil: { funcoes: ["Garçom"], regioes: null, total: 0, positivas: 0, apresentacao: "", ondeTrabalhei: "" }, mostrarFoto: false, linkDaAppStore: null }, { apresentacao: "Texto.", apresentacao_antes: "", onde_trabalhei: "", onde_trabalhei_antes: "" }, duvidaNaConta.perfil],
     ["criar conta", cadastro, { documentoLigado: false, email: null, indisponivel: false, termosVersao: VERSAO_DOS_TERMOS }, { perfil: "contratante" }, duvidaNaConta.cadastro],
     ["documento", documento, { profissional: false, indisponivel: false }, { documento: "sintetico" }, duvidaNaConta.documento],
     ["turno da casa", turnoDaCasa, { estado: "ok", casaId: "c1", turno }, { intencao: "confirmar_presenca" }, duvidaNaCasa.turno],

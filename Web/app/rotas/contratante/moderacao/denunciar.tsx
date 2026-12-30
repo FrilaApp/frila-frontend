@@ -6,6 +6,7 @@ import { perguntasSobreOProfissional } from "../../../servidor/denuncia-urgente"
 import { apiDoUsuario } from "../../../servidor/deste-ambiente";
 import { exigirSessao } from "../../../servidor/guarda";
 import { enderecoDeBloquear } from "../../../servidor/volta-para-bloquear";
+import { contratantePerfil } from "../../../textos/contratante-perfil";
 import { textos } from "../../../textos/pt-BR";
 import { type LeituraDosMarcados, SEM_AVISO, semAtrasar, turnosDePeCom } from "../../bloqueios";
 import { agirNaDenuncia, CAMPOS_DA_DENUNCIA, carregarDenuncia, TelaDeDenuncia } from "../../moderacao";
@@ -46,7 +47,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const dados = { ...carregarDenuncia(request), casa: /^[0-9a-f-]{36}$/i.test(casa) ? casa : null, volta: volta ? caminhoDeVolta(volta) : null };
   const alvo = dados.alvo;
   // Uma leitura só do recurso: ele liga a frase e o aviso dos turnos, que só então são lidos.
-  const ligado = alvo ? aceiteDoBloqueioLigado(api) : Promise.resolve(false);
+  const ligado = alvo ? aceiteDoBloqueioLigado(api).then((lido) => lido === true) : Promise.resolve(false);
   const [marcados, perguntas, aceite] = await Promise.all([
     ligado.then((sim) => (alvo && sim ? semAtrasar(turnosNasCasas(api, alvo)) : SEM_AVISO)),
     alvo ? perguntasSobreOProfissional(api) : null,
@@ -65,5 +66,5 @@ export default function DenunciarProfissional({ loaderData, actionData }: Route.
   const textosDaTela = loaderData.aceite ? { ...t, sobreBloquear: t.sobreBloquearComAceite } : t;
   const casa = loaderData.casa ? `?casa=${loaderData.casa}` : "";
   const bloquearEm = loaderData.alvo ? enderecoDeBloquear("/casa/denunciar", loaderData.alvo, loaderData.casa) : null;
-  return <TelaDeDenuncia dados={loaderData} resposta={actionData} t={volta ? { ...textosDaTela, voltar: textos.contratantePerfil.voltar } : textosDaTela} bloqueadosEm={`/casa/bloqueados${casa}`} turnosEm={`/casa/turnos${casa}`} voltarPara={volta ?? `/casa/turnos${casa}`} bloquearEm={bloquearEm} sobreBloquearNaCaixa={loaderData.aceite === true} />;
+  return <TelaDeDenuncia dados={loaderData} resposta={actionData} t={volta ? { ...textosDaTela, voltar: contratantePerfil.voltar } : textosDaTela} bloqueadosEm={`/casa/bloqueados${casa}`} turnosEm={`/casa/turnos${casa}`} voltarPara={volta ?? `/casa/turnos${casa}`} bloquearEm={bloquearEm} sobreBloquearNaCaixa={loaderData.aceite === true} />;
 }

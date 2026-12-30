@@ -1,5 +1,7 @@
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { falhaAoLer } from "../../textos/falha-ao-ler";
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
@@ -81,7 +83,7 @@ const AVISO_DO_ESTADO = {
   recurso_desligado: t.desligado,
   perfil_incompativel: textos.profissional.vagas.perfilIncompativel,
   conta_suspensa: textos.profissional.vagas.contaSuspensa,
-  indisponivel: textos.profissional.vagas.indisponivel,
+  indisponivel: falhaAoLer.chamada,
 } as const;
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
@@ -98,7 +100,10 @@ export default function DetalheDaChamada({ loaderData, actionData }: Route.Compo
           <p>{t.naoEncontradaCorpo}</p>
         </>
       ) : estado !== "ok" || !chamada ? (
-        <p role="status">{AVISO_DO_ESTADO[estado]}</p>
+        <>
+          <p role="status">{AVISO_DO_ESTADO[estado]}</p>
+          {estado === "indisponivel" ? <TentarDeNovo /> : null}
+        </>
       ) : (
         <>
           <h1 className="font-titulo text-3xl font-bold first-letter:uppercase">

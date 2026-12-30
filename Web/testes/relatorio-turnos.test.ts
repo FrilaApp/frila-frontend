@@ -1,6 +1,11 @@
+import { createElement, type ComponentType } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createRoutesStub } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { loader } from "../app/rotas/conta/relatorio";
+import Relatorio, { loader } from "../app/rotas/conta/relatorio";
+import { falhaAoLer } from "../app/textos/falha-ao-ler";
+import { relatorioTurnos } from "../app/textos/relatorio-turnos";
 import { action as baixar } from "../app/rotas/conta/relatorio-arquivo";
 import { lerPedido } from "../app/servidor/conta/relatorio";
 import { argumentos, CASA, ok, recusa, redirecionamento } from "./contratante-apoio";
@@ -31,6 +36,73 @@ describe("relatório dos turnos: a página", () => {
     expect((await loader(argumentos("/conta/relatorio?erro=vazio"))).casas).toEqual([]);
     expect((await loader(argumentos("/conta/relatorio?erro=vazio"))).erro).toBe("Nenhum turno nesse período. Escolha outras datas.");
     expect((await loader(argumentos("/conta/relatorio?erro=<script>"))).erro).toBeNull();
+  });
+});
+
+describe("relatório dos turnos: casas que não foram lidas", () => {
+  async function pagina() {
+    const loaderData = await loader(argumentos("/conta/relatorio"));
+    const Stub = createRoutesStub([{ path: "*", Component: () => createElement(Relatorio as ComponentType<Record<string, unknown>>, { loaderData }) }]);
+    return renderToStaticMarkup(createElement(Stub, { initialEntries: ["/conta/relatorio"] }));
+  }
+
+  it.each([["o servidor falha", () => api.GET.mockResolvedValue(recusa(500))], ["a rede cai", () => api.GET.mockRejectedValue(new TypeError("fetch failed"))]])("%s: diz que não conferiu, sem afirmar que são os próprios turnos nem deixar baixar", async (_caso, preparar) => {
+    preparar();
+    const html = await pagina();
+    expect(html).toContain(falhaAoLer.casasDoRelatorio);
+    expect(html).toContain("Tentar de novo");
+    expect(html).not.toContain(relatorioTurnos.meusTurnos);
+    expect(html).not.toContain('type="submit"');
+  });
+
+  it("profissional, que não tem casas a ler: os próprios turnos, como antes", async () => {
+    api.GET.mockResolvedValue(recusa(422, "perfil_incompativel"));
+    const html = await pagina();
+    expect(html).toContain(relatorioTurnos.meusTurnos);
+    expect(html).not.toContain(falhaAoLer.casasDoRelatorio);
+  });
+
+  const servidor = (casas: unknown, conta: unknown = recusa(500)) => api.GET.mockImplementation(async (caminho: string) => (caminho === "/rpc/minha_conta" ? conta : casas));
+  const suspensa = () => recusa(403, "sem_permissao", "conta_suspensa");
+  const contaDe = (perfil: string) => ok({ nome: "Pessoa Sintética", perfil, termos_versao: "2099-01-01" });
+  const BAIXA = 'type="submit"';
+
+  it("contratante sem nenhuma casa: diz que não há casa, sem formulário", async () => {
+    servidor(ok([]));
+    const html = await pagina();
+    expect(html).toContain(relatorioTurnos.semCasa);
+    expect(html).not.toContain(relatorioTurnos.meusTurnos);
+    expect(html).not.toContain(BAIXA);
+  });
+
+  it("conta suspensa de profissional: os próprios turnos continuam para baixar", async () => {
+    servidor(suspensa(), contaDe("profissional"));
+    const html = await pagina();
+    expect(html).toContain(relatorioTurnos.meusTurnos);
+    expect(html).toContain(BAIXA);
+    expect(html).not.toContain(falhaAoLer.casasDoRelatorio);
+  });
+
+  it("conta suspensa de casa: diz que está suspensa, sem formulário", async () => {
+    servidor(suspensa(), contaDe("contratante"));
+    const html = await pagina();
+    expect(html).toContain(relatorioTurnos.casaSuspensa);
+    expect(html).not.toContain(relatorioTurnos.meusTurnos);
+    expect(html).not.toContain(BAIXA);
+  });
+
+  it("conta suspensa sem saber o perfil: não afirma de quem é, e o download fica", async () => {
+    servidor(suspensa());
+    const html = await pagina();
+    expect(html).toContain(relatorioTurnos.suspensa);
+    expect(html).not.toContain(relatorioTurnos.meusTurnos);
+    expect(html).toContain(BAIXA);
+    expect(html).not.toContain("Tentar de novo");
+  });
+
+  it("sessão vencida: vai entrar", async () => {
+    api.GET.mockResolvedValue(recusa(401));
+    expect(await redirecionamento(loader(argumentos("/conta/relatorio")))).toBe("/entrar");
   });
 });
 

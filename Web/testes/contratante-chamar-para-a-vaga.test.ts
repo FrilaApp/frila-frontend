@@ -7,7 +7,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import Busca, { action, loader } from "../app/rotas/contratante/busca";
 import { caminhoDeVolta } from "../app/servidor/contratante/perfil-profissional";
 import { diaEHoraDoFormulario, horarioEmUtc } from "../app/servidor/contratante/publicar-vaga";
-import { textos } from "../app/textos/pt-BR";
+import { contratanteBusca } from "../app/textos/contratante-busca";
 import { argumentos, CASA, GARCOM, ok, recusa } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
@@ -34,7 +34,7 @@ function servidor(mudancas: object = {}, daVaga: object = {}) {
 }
 async function tela(actionData?: unknown, endereco = ENDERECO) {
   const loaderData = await loader(argumentos(endereco));
-  const roteador = createMemoryRouter([{ path: "/", element: createElement(Busca as never, { loaderData, actionData } as never) }]);
+  const roteador = createMemoryRouter([{ path: "*", element: createElement(Busca as never, { loaderData, actionData } as never) }], { initialEntries: [endereco] });
   const html = renderToStaticMarkup(createElement(RouterProvider, { router: roteador }));
   roteador.dispose();
   return html;
@@ -88,7 +88,7 @@ it.each([
   const html = await tela();
   expect(html).not.toContain("para esta vaga");
   expect(html).not.toContain('name="vaga"');
-  expect(html).toContain(textos.contratanteBusca.chamada.vagaNaoAceita);
+  expect(html).toContain(contratanteBusca.chamada.vagaNaoAceita);
 });
 
 it("sem a vaga no endereço, não lê o painel", async () => {
@@ -121,9 +121,16 @@ it("sem conseguir ler a vaga: erro e tentar de novo, nunca a busca comum", async
   const resto = api.GET.getMockImplementation();
   api.GET.mockImplementation(async (caminho: string) => (caminho === "/rpc/painel_estabelecimento" ? recusa(500) : resto?.(caminho)));
   const html = await tela();
-  expect(html).toContain(textos.contratanteBusca.chamada.vagaSemLer);
-  expect(html).toContain("Tentar de novo</a>");
+  expect(html).toContain(contratanteBusca.chamada.vagaSemLer);
   expect(html).not.toContain('name="funcao_id"');
+  // O link traz a casa e a vaga: seguido depois que a leitura volta, abre a busca daquela vaga, e não a comum.
+  const destino = /<a[^>]*href="([^"]*)"[^>]*>Tentar de novo<\/a>/.exec(html)?.[1]?.replaceAll("&amp;", "&") ?? "";
+  expect(destino).toBe(ENDERECO);
+  servidor();
+  const depois = await tela(undefined, destino);
+  expect(depois).toContain("para esta vaga");
+  expect(depois).not.toContain(contratanteBusca.chamada.vagaSemLer);
+  api.GET.mockImplementation(async (caminho: string) => (caminho === "/rpc/painel_estabelecimento" ? recusa(500) : resto?.(caminho)));
 
   // A leitura caiu depois da busca: a lista fica, só com o recado, e cada chamada segue pelo vaga_id.
   const lista = await action(argumentos(ENDERECO, { ...FILTROS, vaga: VAGA }));

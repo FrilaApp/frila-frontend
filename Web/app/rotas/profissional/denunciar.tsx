@@ -33,7 +33,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const dados = carregarDenuncia(request);
   const alvo = dados.alvo;
   // Uma leitura só do recurso: ele liga a frase e o aviso dos turnos, que só então são lidos.
-  const ligado = alvo ? aceiteDoBloqueioLigado(apiDoUsuario(sessao)) : Promise.resolve(false);
+  const ligado = alvo ? aceiteDoBloqueioLigado(apiDoUsuario(sessao)).then((lido) => lido === true) : Promise.resolve(false);
   const [marcados, perguntas, aceite] = await Promise.all([
     ligado.then((sim) => (alvo && sim ? semAtrasar(turnosNaCasa(apiDoUsuario(sessao), alvo)) : SEM_AVISO)),
     alvo ? perguntasSobreACasa(apiDoUsuario(sessao), new URL(request.url), dados) : null,

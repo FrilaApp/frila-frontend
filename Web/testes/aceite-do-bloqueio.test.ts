@@ -62,12 +62,12 @@ describe("a tela", () => {
     expect(html).not.toContain("regra_do_bloqueio");
   });
 
-  it("configuração que não volta: desligado depois de 2 segundos", async () => {
+  it("configuração que não volta: não lida depois de 2 segundos", async () => {
     vi.useFakeTimers();
     try {
       const lida = aceiteDoBloqueioLigado({ GET: () => new Promise(() => {}) } as never);
       await vi.advanceTimersByTimeAsync(2000);
-      expect(await lida).toBe(false);
+      expect(await lida).toBeNull();
     } finally {
       vi.useRealTimers();
     }

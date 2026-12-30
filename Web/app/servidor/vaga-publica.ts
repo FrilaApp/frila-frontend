@@ -8,7 +8,7 @@ import type { Api } from "./api";
 export type VagaPublica = components["schemas"]["VagaPublica"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type LeituraDaVagaPublica = { estado: "ok"; vaga: VagaPublica } | { estado: "nao_encontrada" } | { estado: "indisponivel" };
+export type LeituraDaVagaPublica = { estado: "ok"; vaga: VagaPublica } | { estado: "nao_encontrada" } | { estado: "indisponivel"; definitiva?: boolean };
 
 export async function lerVagaPublica(api: Api | null, vagaId: string): Promise<LeituraDaVagaPublica> {
   if (!UUID.test(vagaId)) return { estado: "nao_encontrada" };
@@ -16,7 +16,10 @@ export async function lerVagaPublica(api: Api | null, vagaId: string): Promise<L
   try {
     const { data, response } = await api.GET("/rpc/vaga_publica", { params: { query: { vaga_id: vagaId } }, signal: AbortSignal.timeout(5000) });
     if (data) return { estado: "ok", vaga: data };
-    return { estado: response.status === 404 ? "nao_encontrada" : "indisponivel" };
+    if (response.status === 404) return { estado: "nao_encontrada" };
+    // Recusa que repetir não muda: a tela não oferece ler de novo.
+    const definitiva = response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 429;
+    return definitiva ? { estado: "indisponivel", definitiva } : { estado: "indisponivel" };
   } catch {
     return { estado: "indisponivel" };
   }
