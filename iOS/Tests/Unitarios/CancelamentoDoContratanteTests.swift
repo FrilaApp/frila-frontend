@@ -26,6 +26,16 @@ private final class Passos: @unchecked Sendable {
     func anotar(_ passo: TimeInterval) { trava.withLock { valores.append(passo) } }
 }
 
+private actor Vistos {
+    private(set) var vaga: [Bool] = []
+    private(set) var posicao: [Bool] = []
+    var quantos: Int { vaga.count }
+    func anotar(vaga: Bool, posicao: Bool) {
+        self.vaga.append(vaga)
+        self.posicao.append(posicao)
+    }
+}
+
 private actor Contador {
     private(set) var valor = 0
     func somar() { valor += 1 }
@@ -155,36 +165,47 @@ private struct Cena {
         #expect(cena.viewModel.criarCancelamento(da: try cena.vaga()) == nil)
     }
 
-    @Test("Com a tela aberta, os dois cancelamentos saem na hora: a vaga no início dela, a posição no fim do turno")
+    @Test("Com a tela aberta, a vaga deixa de ser cancelável no início dela e a posição no fim do turno, e não antes")
     func cancelarSomeSozinho() async throws {
         let cena = try await Cena.montar()
         let turno = try cena.turno()
         let vaga = try cena.vaga()
         let relogio = cena.relogio
+        let inicio = vaga.vaga.periodo.inicio
         let fim = vaga.vaga.periodo.fim
-        relogio.avancar(para: cena.inicio.addingTimeInterval(-10))
-        #expect(cena.viewModel.podeCancelarVaga(vaga) && cena.viewModel.podeCancelar(turno))
+        relogio.avancar(para: inicio.addingTimeInterval(-10))
+        // O instante anterior e o da hora, para o início e para o fim.
+        let instantes = [inicio.addingTimeInterval(-1), inicio, fim.addingTimeInterval(-1), fim]
+        let vistos = Vistos()
+
+        await Task {
+            await cena.viewModel.acompanharORelogio(dormir: { _ in
+                // A cada volta a tela já foi relida no instante anterior: anota o que ela vale e passa ao próximo.
+                let passo = await vistos.quantos
+                await vistos.anotar(vaga: cena.viewModel.podeCancelarVaga(vaga), posicao: cena.viewModel.podeCancelar(turno))
+                if passo < instantes.count { relogio.avancar(para: instantes[passo]) }
+                else { withUnsafeCurrentTask { $0?.cancel() } }
+            })
+        }.value
+
+        // Começo, início - 1 s, início, fim - 1 s e fim.
+        #expect(await vistos.vaga == [true, true, false, false, false])
+        #expect(await vistos.posicao == [true, true, true, true, false])
+    }
+
+    @Test("Cada releitura do relógio avisa a tela")
+    func releituraAvisa() async throws {
+        let cena = try await Cena.montar()
+        let turno = try cena.turno()
+        let vaga = try cena.vaga()
         let daVaga = Aviso()
         let daPosicao = Aviso()
         withObservationTracking { _ = cena.viewModel.podeCancelarVaga(vaga) } onChange: { daVaga.marcar() }
         withObservationTracking { _ = cena.viewModel.podeCancelar(turno) } onChange: { daPosicao.marcar() }
 
-        let passos = Contador()
-        await Task {
-            await cena.viewModel.acompanharORelogio(dormir: { passo in
-                await passos.somar()
-                // O primeiro passo vai até o início da vaga; o segundo, até depois do fim; o terceiro encerra.
-                switch await passos.valor {
-                case 1: relogio.avancar(para: relogio.agora.addingTimeInterval(passo))
-                case 2: relogio.avancar(para: fim)
-                default: withUnsafeCurrentTask { $0?.cancel() }
-                }
-            })
-        }.value
+        cena.viewModel.conferirORelogio()
 
         #expect(daVaga.marcado && daPosicao.marcado, "sem o aviso a tela não se redesenha")
-        #expect(!cena.viewModel.podeCancelarVaga(vaga))
-        #expect(!cena.viewModel.podeCancelar(turno))
     }
 
     @Test("A espera acorda na hora do início da vaga, e não só no passo de 30 s")

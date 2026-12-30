@@ -13,6 +13,7 @@ public struct CartaoDoCodigoDaCasa: View {
 
     public let viewModel: CodigoDaCasaViewModel
     private let periodo: Periodo
+    @Environment(\.scenePhase) private var fase
 
     public init(viewModel: CodigoDaCasaViewModel, periodo: Periodo) {
         self.viewModel = viewModel
@@ -41,11 +42,22 @@ public struct CartaoDoCodigoDaCasa: View {
                 segundos += 1
                 await viewModel.passo()
                 if segundos % 5 == 0 {
-                    await viewModel.verificarConfirmacao()
-                    await viewModel.conferirJanela(periodo, agora: RelogioDoSistema().agora)
+                    await viewModel.reler(periodo, agora: RelogioDoSistema().agora)
                 }
             }
         }
+        // De volta ao app, pergunta na hora: a resposta pode ter mudado enquanto ele estava atrás.
+        .onChange(of: fase) { _, nova in
+            guard nova == .active else { return }
+            Task { await viewModel.reler(periodo, agora: RelogioDoSistema().agora, voltandoAoApp: true) }
+        }
+    }
+
+    private var botaoTentarDeNovo: some View {
+        BotaoSecundario(verbatim: Textos.tentarDeNovo) {
+            Task { await viewModel.tentarDeNovo() }
+        }
+        .accessibilityIdentifier("tentar-codigo-da-casa")
     }
 
     @ViewBuilder
@@ -86,8 +98,11 @@ public struct CartaoDoCodigoDaCasa: View {
                 }
             }
         case .foraDaJanela:
-            AvisoFrila(verbatim: Textos.foraDaJanela, tom: .informativo)
-                .accessibilityIdentifier("codigo-da-casa-fora-da-janela")
+            VStack(alignment: .leading, spacing: FrilaEspaco.item) {
+                AvisoFrila(verbatim: Textos.foraDaJanela, tom: .informativo)
+                    .accessibilityIdentifier("codigo-da-casa-fora-da-janela")
+                botaoTentarDeNovo
+            }
         case .encerrado:
             AvisoFrila(verbatim: Textos.encerrado, tom: .informativo)
                 .accessibilityIdentifier("codigo-da-casa-encerrado")
@@ -96,10 +111,7 @@ public struct CartaoDoCodigoDaCasa: View {
             VStack(alignment: .leading, spacing: FrilaEspaco.item) {
                 MensagemJuntoAoBotao(verbatim: Textos.falhou)
                     .accessibilityIdentifier("codigo-da-casa-falhou")
-                BotaoSecundario(verbatim: Textos.tentarDeNovo) {
-                    Task { await viewModel.tentarDeNovo() }
-                }
-                .accessibilityIdentifier("tentar-codigo-da-casa")
+                botaoTentarDeNovo
             }
         case .indisponivel, .jaVerificado:
             EmptyView()

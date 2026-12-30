@@ -448,39 +448,112 @@ struct CodigoDaCasaViewModelTests {
         #expect(vm.segundosRestantes == 300)
     }
 
-    @Test("Fora da janela, o cartão pede o código de novo quando ela está aberta, e só então")
+    /// Um cartão que o servidor acabou de pôr "fora da janela", com o relógio monotônico e o servidor na mão do teste.
     @MainActor
-    func saiDeForaDaJanelaQuandoAbre() async throws {
-        let api = ApiClienteDubleCheckinCasa()
+    private final class Fora {
+        var instante = ContinuousClock.now
         var chamadas = 0
         var servidorAberto = false
-        api.aoGerarCodigo = { id in
-            chamadas += 1
-            guard servidorAberto else { throw ErroDaApi(codigo: .foraDaJanela) }
-            return CodigoDeCheckin(turnoID: id, codigo: "049215", expiraEm: Date().addingTimeInterval(300), segundosRestantes: 300)
+        let api = ApiClienteDubleCheckinCasa()
+        let periodo: Periodo
+        let abertura: Date
+        private(set) var vm: CodigoDaCasaViewModel!
+
+        init(turnoID: UUID) throws {
+            // Meio-dia em Brasília: os desvios do teste não mudam de dia.
+            let inicio = Date(timeIntervalSince1970: 1_800_025_200)
+            periodo = try Periodo(inicio: inicio, fim: inicio.addingTimeInterval(4 * 3600))
+            abertura = inicio.addingTimeInterval(-3600)
+            api.aoGerarCodigo = { [unowned self] id in
+                try await MainActor.run {
+                    chamadas += 1
+                    guard servidorAberto else { throw ErroDaApi(codigo: .foraDaJanela) }
+                    return CodigoDeCheckin(turnoID: id, codigo: "049215", expiraEm: Date().addingTimeInterval(300), segundosRestantes: 300)
+                }
+            }
+            vm = CodigoDaCasaViewModel(turnoID: turnoID, api: api, agora: { [unowned self] in instante })
         }
-        let inicio = Date(timeIntervalSince1970: 1_800_000_000)
-        let periodo = try Periodo(inicio: inicio, fim: inicio.addingTimeInterval(4 * 3600))
-        let abertura = inicio.addingTimeInterval(-3600)
-        let vm = CodigoDaCasaViewModel(turnoID: turnoID, api: api)
-        await vm.carregar()
-        #expect(vm.estado == .foraDaJanela)
 
-        await vm.conferirJanela(periodo, agora: abertura.addingTimeInterval(-1))
-        await vm.conferirJanela(periodo, agora: periodo.fim.addingTimeInterval(1))
-        #expect(chamadas == 1, "fora da janela, nem pergunta")
+        /// Um ciclo do cartão, `depois` segundos após o anterior, com o aparelho marcando `aparelho`.
+        func ciclo(depois: Int = 5, aparelho: Date, voltandoAoApp: Bool = false) async {
+            instante = instante + .seconds(depois)
+            await vm.reler(periodo, agora: aparelho, voltandoAoApp: voltandoAoApp)
+        }
+    }
 
-        // Relógio adiantado em relação ao servidor: pergunta, continua fora e tenta de novo na volta seguinte.
-        await vm.conferirJanela(periodo, agora: abertura)
-        #expect(chamadas == 2)
-        #expect(vm.estado == .foraDaJanela)
+    @Test("Aparelho 20 min atrasado e servidor já aberto: o código vem em até um minuto, sem a hora local chegar lá")
+    @MainActor
+    func aparelhoAtrasado() async throws {
+        let cena = try Fora(turnoID: turnoID)
+        await cena.vm.carregar()
+        #expect(cena.vm.estado == .foraDaJanela)
+        cena.servidorAberto = true
+        let aparelho = cena.abertura.addingTimeInterval(-20 * 60)
 
-        servidorAberto = true
-        await vm.conferirJanela(periodo, agora: abertura.addingTimeInterval(5))
-        #expect(vm.estado == .mostrando(codigo: "049215"))
+        for _ in 1...11 { await cena.ciclo(aparelho: aparelho) }
+        #expect(cena.chamadas == 1, "fora da janela a pergunta é espaçada")
 
-        await vm.conferirJanela(periodo, agora: abertura.addingTimeInterval(10))
-        #expect(chamadas == 3, "com o código na tela, quem relê é a confirmação")
+        await cena.ciclo(aparelho: aparelho)
+        #expect(cena.chamadas == 2)
+        #expect(cena.vm.estado == .mostrando(codigo: "049215"))
+    }
+
+    @Test("Aparelho 20 min adiantado e servidor ainda fechado: pergunta uma vez por minuto até abrir")
+    @MainActor
+    func aparelhoAdiantado() async throws {
+        let cena = try Fora(turnoID: turnoID)
+        await cena.vm.carregar()
+        let aparelho = cena.abertura.addingTimeInterval(20 * 60)
+
+        for _ in 1...24 { await cena.ciclo(aparelho: aparelho) }
+        #expect(cena.chamadas == 3, "a carga e uma por minuto em dois minutos")
+        #expect(cena.vm.estado == .foraDaJanela)
+
+        cena.servidorAberto = true
+        await cena.ciclo(depois: 60, aparelho: aparelho)
+        #expect(cena.vm.estado == .mostrando(codigo: "049215"))
+    }
+
+    @Test("Perto da abertura, pergunta a cada ciclo; de volta ao app, na hora")
+    @MainActor
+    func pertoDaAberturaENaVolta() async throws {
+        let cena = try Fora(turnoID: turnoID)
+        await cena.vm.carregar()
+
+        await cena.ciclo(aparelho: cena.abertura.addingTimeInterval(-4 * 60))
+        await cena.ciclo(aparelho: cena.abertura.addingTimeInterval(4 * 60))
+        #expect(cena.chamadas == 3)
+
+        await cena.ciclo(depois: 1, aparelho: cena.abertura.addingTimeInterval(-30 * 60), voltandoAoApp: true)
+        #expect(cena.chamadas == 4)
+    }
+
+    @Test("Em outro dia o cartão não fica perguntando", arguments: [-2.0, 2.0])
+    @MainActor
+    func outroDia(dias: Double) async throws {
+        let cena = try Fora(turnoID: turnoID)
+        await cena.vm.carregar()
+        let aparelho = cena.abertura.addingTimeInterval(dias * 86_400)
+
+        await cena.ciclo(depois: 120, aparelho: aparelho)
+        await cena.ciclo(depois: 1, aparelho: aparelho, voltandoAoApp: true)
+
+        #expect(cena.chamadas == 1)
+    }
+
+    @Test("Uma pergunta por ciclo, mesmo quando a resposta do ciclo põe o cartão fora da janela")
+    @MainActor
+    func umaPorCiclo() async throws {
+        let cena = try Fora(turnoID: turnoID)
+        cena.servidorAberto = true
+        await cena.vm.carregar()
+        #expect(cena.vm.estado == .mostrando(codigo: "049215"))
+        cena.servidorAberto = false
+
+        await cena.ciclo(aparelho: cena.abertura.addingTimeInterval(60))
+
+        #expect(cena.chamadas == 2)
+        #expect(cena.vm.estado == .foraDaJanela)
     }
 }
 

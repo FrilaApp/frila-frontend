@@ -39,6 +39,8 @@ public final class CodigoDaCasaViewModel {
     private let agora: @MainActor () -> ContinuousClock.Instant
     private let aoConfirmar: (@MainActor () -> Void)?
     private var venceEm: ContinuousClock.Instant?
+    /// Quando o servidor foi perguntado pela última vez, para espaçar as perguntas fora da janela.
+    private var consultadoEm: ContinuousClock.Instant?
 
     public init(
         turnoID: UUID,
@@ -60,6 +62,7 @@ public final class CodigoDaCasaViewModel {
     private func executarCarregamento(ehReleitura: Bool) async {
         guard !Task.isCancelled, !emVoo else { return }
         emVoo = true
+        consultadoEm = agora()
         defer { emVoo = false; renovando = false }
         do {
             let codigo = try await api.gerarCodigoCheckin(turnoID: turnoID)
@@ -98,12 +101,32 @@ public final class CodigoDaCasaViewModel {
         await executarCarregamento(ehReleitura: true)
     }
 
-    /// Fora da janela, o cartão volta a pedir o código quando ela está aberta por este relógio: de 60 min antes do início
-    /// até o fim previsto, a mesma do check-in. Quem decide continua sendo o servidor.
-    public func conferirJanela(_ periodo: Periodo, agora instante: Date) async {
-        guard !Task.isCancelled, !emVoo, estado == .foraDaJanela,
-              instante >= RegraDePresenca.aberturaDoCheckin(inicioPrevisto: periodo.inicio), instante <= periodo.fim else { return }
+    /// Fora da janela, o intervalo entre as perguntas ao servidor, e a distância da abertura, por este aparelho, em que se
+    /// pergunta a cada ciclo.
+    static let intervaloForaDaJanela: Duration = .seconds(60)
+    static let pertoDaAbertura: TimeInterval = 5 * 60
+
+    /// Um ciclo da releitura, com o cartão na tela: no máximo uma pergunta ao servidor. Com o código ou o aviso de chegada,
+    /// é a confirmação. Fora da janela, quem decide é o relógio do servidor, e o deste aparelho pode estar errado: a
+    /// pergunta se repete uma vez por minuto no dia do turno, a cada ciclo perto da abertura, e sem espera ao voltar ao app.
+    public func reler(_ periodo: Periodo, agora instante: Date, voltandoAoApp: Bool = false) async {
+        guard estado == .foraDaJanela else {
+            await verificarConfirmacao()
+            return
+        }
+        guard !Task.isCancelled, !emVoo, Self.ehDiaDoTurno(periodo, instante) else { return }
+        let abertura = RegraDePresenca.aberturaDoCheckin(inicioPrevisto: periodo.inicio)
+        let perto = abs(instante.timeIntervalSince(abertura)) <= Self.pertoDaAbertura
+        if !voltandoAoApp, !perto, let consultadoEm, consultadoEm.duration(to: agora()) < Self.intervaloForaDaJanela { return }
         await executarCarregamento(ehReleitura: true)
+    }
+
+    /// Do dia em que o check-in abre ao dia em que o turno termina, no fuso de Brasília.
+    private static func ehDiaDoTurno(_ periodo: Periodo, _ instante: Date) -> Bool {
+        let calendario = MinhasVagasViewModel.calendarioSaoPaulo
+        let primeiro = calendario.startOfDay(for: RegraDePresenca.aberturaDoCheckin(inicioPrevisto: periodo.inicio))
+        let dia = calendario.startOfDay(for: instante)
+        return dia >= primeiro && dia <= calendario.startOfDay(for: periodo.fim)
     }
 
     /// Um passo da contagem (chamado a cada segundo): recalcula o tempo restante e, no zero, solicita renovação ao servidor.
