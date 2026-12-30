@@ -251,19 +251,20 @@ private struct FormaDoPino: Shape {
     }
 }
 
-/// Destino do botão "Abrir no mapa": o Apple Maps na coordenada da prévia, com o nome do estabelecimento e o
-/// endereço como rótulo do ponto. Prévia e destino usam o mesmo ponto.
+/// Destino do botão "Abrir no mapa": o Apple Maps na coordenada da prévia, com o endereço como rótulo do ponto. Prévia e
+/// destino usam o mesmo ponto. O nome do estabelecimento não vai: pode ser o nome de uma pessoa, e o mapa é de outra
+/// empresa.
 enum DestinoDoMapaDaVaga {
     static func url(_ vaga: Vaga) -> URL? {
-        url(nome: vaga.estabelecimento.nome, endereco: vaga.local, latitude: vaga.ponto.latitude, longitude: vaga.ponto.longitude)
+        url(endereco: vaga.local, latitude: vaga.ponto.latitude, longitude: vaga.ponto.longitude)
     }
 
-    static func url(nome: String, endereco: String, latitude: Double, longitude: Double) -> URL? {
+    static func url(endereco: String, latitude: Double, longitude: Double) -> URL? {
         let coordenada = String(format: "%.6f,%.6f", locale: Locale(identifier: "en_US_POSIX"), latitude, longitude)
         var componentes = URLComponents(string: "https://maps.apple.com/")
         componentes?.queryItems = [
             URLQueryItem(name: "ll", value: coordenada),
-            URLQueryItem(name: "q", value: "\(nome), \(endereco)")
+            URLQueryItem(name: "q", value: endereco)
         ]
         return componentes?.url
     }
