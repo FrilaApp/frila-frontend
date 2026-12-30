@@ -1,5 +1,8 @@
 import FrilaDominio
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 struct BotaoChamarDeNovo: View {
     let api: any ApiCliente
@@ -35,6 +38,8 @@ public struct TelaChamadaDireta: View {
 
     @State private var viewModel: ChamadaDiretaViewModel
     @FocusState private var campoEmFoco: Campo?
+    /// Quem arrasta a folha depois de entrar no campo não é puxado de volta.
+    @State private var arrastouDesdeOFoco = false
     @Environment(\.dismiss) private var fechar
     @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
     /// Leva ao Acompanhar chamadas depois do envio (V11); sem ela, o resumo aparece sem o link.
@@ -104,8 +109,20 @@ public struct TelaChamadaDireta: View {
             // Vindo de outro campo o teclado já está aberto, sem um "abriu" para o ajuste esperar, e com a letra no máximo
             // o pé do responsável ficava sob o teclado. Sem âncora, só rola se a caixa não estiver inteira à vista.
             .onChange(of: campoEmFoco) { _, novo in
+                arrastouDesdeOFoco = false
                 if novo == .responsavel { rolagem.scrollTo(Campo.responsavel) }
             }
+            #if canImport(UIKit) && os(iOS)
+            // O teclado de texto é mais alto que o numérico e termina de subir depois da troca de foco: a rolagem de cima
+            // pode correr antes disso, e o ajuste do sistema nem sempre vem. A cada mudança do teclado, o responsável volta
+            // a ficar inteiro à vista, até a pessoa arrastar a folha.
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidChangeFrameNotification)) { _ in
+                if campoEmFoco == .responsavel, !arrastouDesdeOFoco { rolagem.scrollTo(Campo.responsavel) }
+            }
+            .simultaneousGesture(DragGesture(minimumDistance: 10).onChanged { _ in
+                if !arrastouDesdeOFoco { arrastouDesdeOFoco = true }
+            })
+            #endif
         }
         .alert(Text(verbatim: TextosChamadaDireta.j7Titulo), isPresented: $viewModel.mostrarJ7) {
             Button(role: .cancel) { viewModel.mostrarJ7 = false } label: { Text("Cancelar", bundle: bundleApresentacao) }
