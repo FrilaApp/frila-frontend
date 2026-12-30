@@ -64,12 +64,10 @@ describe("para onde a recusa da guarda leva", () => {
     expect((await pedir("/preferencias", "POST", 401, "nao_autenticado")).para).toBeNull();
   });
 
-  it("sessão que o servidor não aceita, numa leitura: sai da web e vai entrar, com o aparelho lembrado intacto", async () => {
+  it("um 401 comum numa leitura não encerra a sessão de ninguém", async () => {
     const saida = await pedir("/preferencias", "GET", 401, "nao_autenticado");
-    expect(saida.para).toBe("/entrar");
-    for (const nome of ["__Host-frila-acesso=;", "__Host-frila-renovacao=;"]) expect(saida.cookies.some((c) => c.startsWith(nome) && c.includes("Max-Age=0"))).toBe(true);
-    expect(saida.cookies.join()).not.toContain("__Host-frila-dispositivo");
-    expect((await pedir("/preferencias", "GET", 403, "sem_permissao")).para).toBeNull();
+    expect(saida.para).toBeNull();
+    expect(saida.cookies.join()).not.toContain("Max-Age=0");
   });
 });
 

@@ -20,14 +20,15 @@ export type SessaoAtual = {
   visitante: string | null;
   /** Anotado pelo cliente da API quando a guarda de autenticação recusa uma chamada deste pedido. */
   recusaDaGuarda?: RecusaDaGuarda;
-  /** Uma chamada deste pedido foi recusada porque a sessão não vale mais (401). */
-  recusouSessao?: boolean;
   /** Uma chamada deste pedido foi recusada de um jeito que repetir não muda (403 ou 422). */
   recusouLeitura?: boolean;
+  /** Uma chamada deste pedido falhou de um jeito que repetir pode resolver (5xx, demora ou rede). */
+  falhaPassageira?: boolean;
 };
 
-/** Para a tela que falhou ao ler: sem "Tentar de novo" quando repetir não muda a resposta. */
-export const semRepetir = (sessao: Pick<SessaoAtual, "recusouLeitura"> | null) => (sessao?.recusouLeitura ? { semRepetir: true as const } : {});
+/** Para a tela que falhou ao ler: sem "Tentar de novo" só quando houve recusa e nenhuma falha passageira. */
+export const semRepetir = (sessao: Pick<SessaoAtual, "recusouLeitura" | "falhaPassageira"> | null) =>
+  sessao?.recusouLeitura && !sessao.falhaPassageira ? { semRepetir: true as const } : {};
 
 const NOME_ACESSO = "frila-acesso";
 const NOME_RENOVACAO = "frila-renovacao";

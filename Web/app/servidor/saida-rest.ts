@@ -29,7 +29,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export type ChavesDoIp = { segredo?: string | undefined; id?: string | undefined };
 
 /** O que a saída precisa da sessão: o token e o IP que o pedido trouxe (valores, lidos na hora de montar). */
-export type OrigemDaSaida = Pick<SessaoAtual, "acesso" | "visitante" | "recusaDaGuarda" | "recusouSessao" | "recusouLeitura">;
+export type OrigemDaSaida = Pick<SessaoAtual, "acesso" | "visitante" | "recusaDaGuarda" | "recusouLeitura" | "falhaPassageira">;
 
 /** Lê as chaves das variáveis do Worker (`IP_VISITANTE_HMAC` é secret opcional; `IP_VISITANTE_HMAC_ID` é var). */
 export function chavesDoIp(variaveis: { IP_VISITANTE_HMAC?: string; IP_VISITANTE_HMAC_ID?: string }): ChavesDoIp {
@@ -128,13 +128,13 @@ async function assinar(request: Request, chaves: ChavesDoIp, visitante: string |
 
 export type OpcoesDaSaida = { chaves: ChavesDoIp; fetch?: typeof fetch };
 
-/** O que o servidor recusou: o que se resolve em outra tela, a sessão que acabou e a leitura que repetir não muda. */
-async function anotarRecusa(sessao: OrigemDaSaida, response: Response): Promise<void> {
+/** O que o servidor recusou (o que se resolve em outra tela e o que repetir não muda) e o que falhou por agora. */
+async function anotarResposta(sessao: OrigemDaSaida, response: Response): Promise<void> {
+  if (response.status >= 500 || response.status === 408 || response.status === 429) sessao.falhaPassageira = true;
   if (response.status !== 401 && response.status !== 403 && response.status !== 422) return;
   const corpo = (await response.clone().json().catch(() => null)) as { code?: unknown } | null;
   if (ehRecusaDaGuarda(corpo?.code)) sessao.recusaDaGuarda = corpo.code;
-  else if (response.status === 401) sessao.recusouSessao = true;
-  else sessao.recusouLeitura = true;
+  else if (response.status !== 401) sessao.recusouLeitura = true;
 }
 
 /**
@@ -149,7 +149,11 @@ export function criarApiDoUsuario(ambiente: AmbienteDoSupabase, sessao: OrigemDa
       await assinar(request, opcoes.chaves, visitante);
     },
     // Fica anotado no pedido: o `middlewareDeSessao` leva a pessoa à tela que resolve, qualquer que seja a rota.
-    onResponse: async ({ response }) => anotarRecusa(sessao, response),
+    onResponse: async ({ response }) => anotarResposta(sessao, response),
+    // Sem resposta nenhuma: rede fora ou prazo estourado.
+    onError: async () => {
+      sessao.falhaPassageira = true;
+    },
   });
   return api;
 }
@@ -167,8 +171,11 @@ export function restDoUsuario(ambiente: AmbienteDoSupabase, sessao: OrigemDaSaid
     cabecalhos.set("Authorization", `Bearer ${acesso}`);
     const request = new Request(`${ambiente.url}/rest/v1${caminho}`, { ...inicio, headers: cabecalhos });
     await assinar(request, opcoes.chaves, visitante);
-    const resposta = await base(request);
-    await anotarRecusa(sessao, resposta);
+    const resposta = await base(request).catch((erro: unknown) => {
+      sessao.falhaPassageira = true;
+      throw erro;
+    });
+    await anotarResposta(sessao, resposta);
     return resposta;
   };
 }

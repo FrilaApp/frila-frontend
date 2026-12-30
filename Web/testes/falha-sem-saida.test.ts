@@ -66,14 +66,18 @@ const DADOS: Record<string, unknown> = {
   regiao_administrativa: [],
 };
 
-function servidorQueRecusa(funcao: string, caso: keyof typeof CASO) {
+/** Cada leitura em `falhas` responde com a recusa dada; `"rede"` é a que não chega a responder. */
+function servidorComFalhas(falhas: Record<string, keyof typeof CASO | "rede">) {
   vi.stubGlobal("fetch", async (entrada: Request | string | URL) => {
     const endereco = new URL(entrada instanceof Request ? entrada.url : String(entrada));
     const nome = endereco.pathname.replace("/rest/v1/rpc/", "").replace("/rest/v1/", "");
-    if (nome === funcao) return Response.json(CASO[caso][1], { status: CASO[caso][0] });
+    const caso = falhas[nome];
+    if (caso === "rede") throw new TypeError("fetch failed");
+    if (caso) return Response.json(CASO[caso][1], { status: CASO[caso][0] });
     return nome in DADOS ? Response.json(DADOS[nome]) : Response.json({ code: "PGRST202" }, { status: 404 });
   });
 }
+const servidorQueRecusa = (funcao: string, caso: keyof typeof CASO) => servidorComFalhas({ [funcao]: caso });
 afterEach(() => vi.unstubAllGlobals());
 
 type Rota = { loader: (args: never) => Promise<unknown>; default: unknown };
@@ -171,5 +175,25 @@ describe("casas e profissionais bloqueados: sessão que o servidor não aceita l
   ])("%s", async (_nome, rota, caminho) => {
     servidorQueRecusa("listar_bloqueios", "sessao");
     expect((await abrir(rota, caminho, {})).para).toBe("/entrar");
+  });
+});
+
+// Com mais de uma leitura na tela, a recusa de uma não tira o botão da que só falhou por agora.
+describe("recusa e falha passageira no mesmo pedido: dá para tentar de novo", () => {
+  const casos: Array<[string, unknown, string, string, string]> = [
+    ["pessoas da casa", membros, `/casa/membros?casa=${CASA}`, "membros_do_estabelecimento", "convites_do_estabelecimento"],
+    ["casas bloqueadas", bloqueados, "/bloqueados", "listar_bloqueios", "configuracao_do_app"],
+    ["foto de perfil", foto, "/perfil/foto", "minhas_midias", "meu_perfil_detalhado"],
+  ];
+  describe.each(casos)("%s", (_nome, rota, caminho, principal, secundaria) => {
+    it.each(["falha", "rede"] as const)("principal fora do ar (%s), secundária recusada", async (passageira) => {
+      servidorComFalhas({ [principal]: passageira, [secundaria]: "desligado" });
+      expect((await abrir(rota, caminho, {})).html).toContain(BOTAO);
+    });
+  });
+
+  it.each(["falha", "rede"] as const)("pessoas da casa: a lista recusada e os convites fora do ar (%s) deixam ler os convites de novo", async (passageira) => {
+    servidorComFalhas({ membros_do_estabelecimento: "incompativel", convites_do_estabelecimento: passageira });
+    expect((await abrir(membros, `/casa/membros?casa=${CASA}`, {})).html).toContain(BOTAO);
   });
 });

@@ -60,9 +60,7 @@ export const middlewareDeSessao: MiddlewareFunction<Response> = async ({ request
   if (sessao && !livre && sessao.recusaDaGuarda === "senha_pendente" && !PERMITIDOS_COM_SENHA_PENDENTE.has(new URL(request.url).pathname)) {
     return redirecionarDocumento("/definir-senha?origem=pendente");
   }
-  // Sessão que o servidor não aceita mais, numa leitura: repetir não adianta, e com os cookies de antes a tela de entrar
-  // devolveria ao início. No envio, cada ação trata.
-  if (sessao && !livre && (sessao.recusaDaGuarda === "dispositivo_nao_verificado" || (sessao.recusouSessao && request.method === "GET"))) {
+  if (sessao && !livre && sessao.recusaDaGuarda === "dispositivo_nao_verificado") {
     // Entrar de novo é o que confere o aparelho, e com a sessão de antes a tela de entrar devolveria ao início.
     const headers = new Headers({ Location: new URL(`${BASE}/entrar${request.method === "POST" ? "?sessao=envio" : ""}`, request.url).toString(), "Cache-Control": "no-store" });
     for (const linha of cookiesDeSaida(ehPedidoSeguro(request))) headers.append("Set-Cookie", linha);
