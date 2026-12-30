@@ -40,7 +40,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   if (leitura.estado === "sem_sessao") throw redirect("/entrar");
   // Sem casa, conta de profissional ou servidor fora: o painel explica cada caso.
   const casa = leitura.estado === "ok" ? escolherCasa(leitura.casas, busca.get("casa")) : null;
-  if (!casa) throw redirect(leitura.estado === "indisponivel" && !sessao.recusada ? "/painel?falha=1" : "/painel");
+  if (!casa) throw redirect(leitura.estado === "indisponivel" && !sessao.recusas ? "/painel?falha=1" : "/painel");
 
   const agora = new Date();
   const [chamadas, painel, abertas] = await Promise.all([listarChamadas(api, busca.get("cursor")), lerPainel(api, casa.id, agora), lerAbertas(api)]);

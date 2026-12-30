@@ -34,6 +34,8 @@ async function web({ aCada, respostas, primeira: aPrimeira }: { aCada?: number; 
   const procurar = documento.querySelector.bind(documento);
   Object.assign(documento, { querySelector: (seletor: string) => (seletor === "main details[open] form" ? (confirmacaoAberta ? {} : null) : procurar(seletor)) });
   let comInternet = true;
+  const recarregar = vi.fn();
+  Object.assign(janela.location, { replace: recarregar });
   vi.stubGlobal("window", janela);
   vi.stubGlobal("document", documento);
   vi.stubGlobal("navigator", { userAgent: "node", get onLine() { return comInternet; } });
@@ -103,6 +105,7 @@ async function web({ aCada, respostas, primeira: aPrimeira }: { aCada?: number; 
     valor: () => naTela?.valor,
     texto: () => corpo.textContent,
     ligacao: (rotulo: string) => ligacaoDe(corpo, rotulo),
+    recargas: () => recarregar.mock.calls,
     trocarDeConta: () => (conta = "conta-b"),
     abrirConfirmacao: (aberta: boolean) => (confirmacaoAberta = aberta),
     caminho: () => rota.state.location.pathname,
@@ -371,8 +374,6 @@ describe("sessão, conta e acesso vêm antes do que a pessoa está fazendo", () 
   });
 
   it.each<[string, Resposta]>([
-    ["uma parte foi recusada", { estado: "ok", valor: 5, recusada: true, casaId: "casa-1" }],
-    ["uma parte foi recusada e outra não veio", { estado: "ok", valor: 5, recusada: true, incompleta: true, casaId: "casa-1" }],
     ["sem permissão", { estado: "sem_permissao", valor: 5 }],
     ["sem casa", { estado: "sem_casa", valor: 5 }],
     ["outra casa no lugar", { estado: "ok", valor: 5, casaId: "casa-2" }],
@@ -383,62 +384,6 @@ describe("sessão, conta e acesso vêm antes do que a pessoa está fazendo", () 
     w.digitar(CAMPO);
     await leitura.soltar(resposta);
     expect(w.valor()).toBe(5);
-    await w.fechar();
-  });
-
-  it.each([403, 404])("a lista recusada (%i), sem nada em foco, também vai à tela", async (status) => {
-    const estado = status === 403 ? "sem_permissao" : "nao_encontrada";
-    const w = await web({ respostas: () => ({ estado, valor: 5, recusada: true, casaId: "casa-1" }) });
-    await w.passar(60_000);
-    expect([w.valor(), w.texto().includes("Não foi possível atualizar")]).toEqual([5, false]);
-    await w.fechar();
-  });
-
-  const recusa = (valor: number): Resposta => ({ estado: "ok", valor, recusada: true, casaId: "casa-1" });
-
-  it.each<[string, Partial<Dados>, Resposta]>([
-    ["já recusada na tela, e agora sem a lista", { recusada: true }, { estado: "indisponivel", valor: 5, recusada: true }],
-    ["já recusada na tela, e o mesmo de novo", { recusada: true }, recusa(5)],
-    ["recusada e pela metade", {}, { estado: "ok", valor: 5, recusada: true, incompleta: true, casaId: "casa-1" }],
-  ])("%s: vai à tela na hora, com a pessoa escrevendo", async (_caso, primeira, lida) => {
-    const leitura = segurada();
-    const w = await web({ primeira, respostas: leitura.ler });
-    await w.passar(60_000);
-    w.digitar(CAMPO);
-    await leitura.soltar(lida);
-    expect(w.valor()).toBe(5);
-    await w.fechar();
-  });
-
-  it("depois de uma recusa a tela para de se atualizar, até a pessoa navegar", async () => {
-    let resposta = recusa(5);
-    const w = await web({ respostas: () => resposta });
-    await w.passar(60_000);
-    expect(w.leituras()).toBe(1);
-    resposta = { estado: "ok", valor: 9, casaId: "casa-1" };
-    await w.passar(600_000);
-    await w.tocar();
-    await w.focar();
-    await w.internet(true);
-    expect([w.leituras(), w.valor()]).toEqual([1, 5]);
-    await act(async () => void (await w.rota.navigate("/painel")));
-    await act(async () => void (await w.rota.navigate("/tela")));
-    const aoVoltar = w.leituras();
-    await w.passar(60_000);
-    expect(w.leituras()).toBe(aoVoltar + 1);
-    await w.fechar();
-  });
-
-  it("parada por recusa, a tela diz que parou e oferece recarregar, até a pessoa sair dela", async () => {
-    const PAROU = "Esta tela parou de se atualizar.";
-    const w = await web({ respostas: () => recusa(5) });
-    expect(w.texto()).not.toContain(PAROU);
-    await w.passar(60_000);
-    expect([w.texto().includes(PAROU), w.texto().includes("Não foi possível atualizar"), w.ligacao("Recarregar")]).toEqual([true, false, "/tela"]);
-    await w.passar(600_000);
-    expect(w.texto()).toContain(PAROU);
-    await act(async () => void (await w.rota.navigate("/painel")));
-    expect(w.texto()).not.toContain(PAROU);
     await w.fechar();
   });
 
@@ -453,6 +398,52 @@ describe("sessão, conta e acesso vêm antes do que a pessoa está fazendo", () 
     const w = await web({ respostas: () => "painel" });
     await w.passar(60_000);
     expect(w.caminho()).toBe("/painel");
+    await w.fechar();
+  });
+});
+
+describe("releitura com recusa: nada é aplicado, e a página abre de novo por inteiro", () => {
+  const PAROU = "Esta tela parou de se atualizar.";
+
+  it.each<[string, Resposta]>([
+    ["com o resto bom", { estado: "ok", valor: 5, recusada: true, casaId: "casa-1" }],
+    ["pela metade", { estado: "ok", valor: 5, recusada: true, incompleta: true, casaId: "casa-1" }],
+    ["sem a leitura principal", { estado: "indisponivel", valor: 5, recusada: true }],
+    ["sem permissão", { estado: "sem_permissao", valor: 5, recusada: true }],
+    ["com outra casa", { estado: "ok", valor: 5, recusada: true, casaId: "casa-2" }],
+  ])("%s: uma recarga só, no mesmo endereço, e não lê mais", async (_caso, resposta) => {
+    const w = await web({ respostas: () => resposta });
+    await w.passar(60_000);
+    expect(w.recargas()).toEqual([["/app/tela"]]);
+    expect(w.valor()).toBe(1);
+    await w.passar(600_000);
+    await w.tocar();
+    await w.focar();
+    await w.internet(true);
+    expect([w.leituras(), w.recargas().length, w.texto().includes("Não foi possível atualizar")]).toEqual([1, 1, false]);
+    await w.fechar();
+  });
+
+  it("com a pessoa escrevendo, também", async () => {
+    const leitura = segurada();
+    const w = await web({ respostas: leitura.ler });
+    await w.passar(60_000);
+    w.digitar(CAMPO);
+    await leitura.soltar({ estado: "ok", valor: 5, recusada: true, casaId: "casa-1" });
+    expect([w.recargas().length, w.valor()]).toEqual([1, 1]);
+    await w.fechar();
+  });
+
+  it("a abertura que já veio com recusa não relê nem recarrega: avisa e oferece recarregar", async () => {
+    const w = await web({ primeira: { recusada: true } });
+    expect([w.texto().includes(PAROU), w.ligacao("Recarregar")]).toEqual([true, "/tela"]);
+    await w.passar(1_800_000);
+    await w.tocar();
+    await w.focar();
+    await w.internet(true);
+    expect([w.leituras(), w.recargas().length]).toEqual([0, 0]);
+    await act(async () => void (await w.rota.navigate("/painel")));
+    expect(w.texto()).not.toContain(PAROU);
     await w.fechar();
   });
 });

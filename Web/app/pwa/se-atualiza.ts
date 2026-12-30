@@ -43,7 +43,7 @@ type Releitura = {
   tela: string;
   /** Uma parte não veio. */
   falhou: boolean;
-  /** Uma consulta foi negada (401, 403 ou 404): vai à tela como numa recarga, e a tela para de se atualizar. */
+  /** Uma consulta foi negada (401, 403 ou 404): nada é aplicado, e a página abre de novo por inteiro. */
   recusada: boolean;
   /** Não veio inteira, e mesmo assim foi à tela. */
   pelaMetade: boolean;
@@ -54,7 +54,7 @@ let emCurso: Releitura | null = null;
 
 /** De quando é o que está na tela, se a última leitura não veio inteira (`null`: nunca foi lida inteira). `undefined`: sem aviso. */
 let antigaDesde: number | null | undefined;
-/** A atualização desta tela parou por uma recusa. */
+/** Esta tela abriu com uma consulta negada, e não se atualiza. */
 let telaParada = false;
 const ouvintes = new Set<() => void>();
 function marcarAntiga(desde: number | null | undefined, parada = false) {
@@ -114,14 +114,17 @@ export async function segurarReleitura({ request }: { request: Request }, next: 
   const lidos = Object.entries(resultados);
   releitura.falhou = lidos.some(([rota, resultado]) => naoVeio(releitura, rota, resultado));
   releitura.recusada = lidos.some(([, { type, result }]) => type === "data" && Boolean((corpo(result) as Lido)?.recusada));
-  if (releitura.recusada || lidos.some(([rota, resultado]) => mudouOAcesso(releitura, rota, resultado))) {
-    releitura.pelaMetade = releitura.falhou;
-    return resultados;
-  }
-  if (!releitura.falhou) {
-    // Quem começou a escrever, ou pôs o foco num botão, com a leitura no ar também fica com a tela como estava.
-    if (!emUso(document)) return resultados;
-    releitura.deixada = true;
+  // Com recusa, o que o carregador montou não vai à tela: o que ele aproveitou de antes dela pode já não valer.
+  if (!releitura.recusada) {
+    if (lidos.some(([rota, resultado]) => mudouOAcesso(releitura, rota, resultado))) {
+      releitura.pelaMetade = releitura.falhou;
+      return resultados;
+    }
+    if (!releitura.falhou) {
+      // Quem começou a escrever, ou pôs o foco num botão, com a leitura no ar também fica com a tela como estava.
+      if (!emUso(document)) return resultados;
+      releitura.deixada = true;
+    }
   }
   const mantidos = lidos.filter(([rota]) => rota in releitura.antes).map(([rota]) => [rota, { type: "data" as const, result: releitura.antes[rota] }]);
   return { ...resultados, ...Object.fromEntries(mantidos) };
@@ -156,8 +159,9 @@ export function useSeAtualiza({ envio, aCada = A_CADA_MS }: Opcoes = {}): void {
     let falhas = 0;
     let lendo = false;
     let fim = false;
-    /** Depois de uma recusa, só navegando ou recarregando. */
-    let parada = false;
+    // A abertura que já veio com recusa não se atualiza: abrir de novo daria na mesma, e quem decide é a pessoa.
+    let parada = Boolean((agora.current.telas.at(-1)?.loaderData as Lido)?.recusada);
+    if (parada) marcarAntiga(undefined, true);
     /** A última vez em que a tela foi lida inteira; `null`: ainda não foi. */
     let completa = inteira(agora.current.telas.at(-1)?.loaderData as Lido) ? lida : null;
     const aVista = () => document.visibilityState === "visible";
@@ -191,13 +195,16 @@ export function useSeAtualiza({ envio, aCada = A_CADA_MS }: Opcoes = {}): void {
         lendo = false;
         lida = Date.now();
         falhas = esta.falhou ? falhas + 1 : 0;
-        parada = esta.recusada;
-        // Deixada de lado porque a pessoa estava a meio de algo: nem falhou, nem chegou à tela.
-        if (!fim && !esta.deixada) {
+        if (!fim && esta.recusada) {
+          // Página inteira de novo, no mesmo endereço e sem entrada nova no histórico. Se ela abrir recusada, para ali.
+          parada = true;
+          window.location.replace(window.location.pathname + window.location.search);
+        } else if (!fim && !esta.deixada) {
+          // Deixada de lado, a pessoa estava a meio de algo: nem falhou, nem chegou à tela.
           if (!esta.falhou) completa = lida;
           else if (esta.pelaMetade) completa = null;
           // Só uma leitura inteira tira o aviso.
-          marcarAntiga(esta.falhou ? completa : undefined, parada);
+          marcarAntiga(esta.falhou ? completa : undefined);
         }
         agendar();
       }

@@ -29,7 +29,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export type ChavesDoIp = { segredo?: string | undefined; id?: string | undefined };
 
 /** O que a saída precisa da sessão: o token e o IP que o pedido trouxe (valores, lidos na hora de montar). */
-export type OrigemDaSaida = Pick<SessaoAtual, "acesso" | "visitante" | "recusaDaGuarda" | "recusouLeitura" | "falhaPassageira" | "recusada">;
+export type OrigemDaSaida = Pick<SessaoAtual, "acesso" | "visitante" | "recusaDaGuarda" | "recusouLeitura" | "falhaPassageira" | "recusas">;
 
 /** Lê as chaves das variáveis do Worker (`IP_VISITANTE_HMAC` é secret opcional; `IP_VISITANTE_HMAC_ID` é var). */
 export function chavesDoIp(variaveis: { IP_VISITANTE_HMAC?: string; IP_VISITANTE_HMAC_ID?: string }): ChavesDoIp {
@@ -129,9 +129,11 @@ async function assinar(request: Request, chaves: ChavesDoIp, visitante: string |
 export type OpcoesDaSaida = { chaves: ChavesDoIp; fetch?: typeof fetch };
 
 /** O corpo é lido já aqui: o prazo que estoura no meio dele é falha da chamada, como o que estoura antes. */
-function comOCorpo(buscar?: typeof fetch): typeof fetch {
+function comOCorpo(sessao: OrigemDaSaida, buscar?: typeof fetch): typeof fetch {
   return async (entrada, inicio) => {
     const resposta = await (buscar ? buscar(entrada, inicio) : fetch(entrada, inicio));
+    // A recusa conta assim que o status chega: o corpo pode não chegar, ou chegar depois de a tela desistir de esperar.
+    if (resposta.status === 401 || resposta.status === 403 || resposta.status === 404) sessao.recusas = (sessao.recusas ?? 0) + 1;
     const corpo = await resposta.arrayBuffer();
     return new Response(corpo.byteLength ? corpo : null, resposta);
   };
@@ -140,12 +142,10 @@ function comOCorpo(buscar?: typeof fetch): typeof fetch {
 /** O que o servidor recusou (o que se resolve em outra tela e o que repetir não muda) e o que falhou por agora. */
 async function anotarResposta(sessao: OrigemDaSaida, response: Response): Promise<void> {
   if (response.status >= 500 || response.status === 408 || response.status === 429) sessao.falhaPassageira = true;
-  if (response.status === 404) sessao.recusada = true;
   if (response.status !== 401 && response.status !== 403 && response.status !== 422) return;
   const corpo = (await response.clone().json().catch(() => null)) as { code?: unknown; details?: unknown } | null;
-  // Recurso desligado tem código próprio no contrato e não é acesso negado: a leitura está completa.
-  const desligado = response.status === 403 && corpo?.code === "sem_permissao" && corpo.details === "recurso_desligado";
-  if (response.status !== 422 && !desligado) sessao.recusada = true;
+  // Recurso desligado tem código próprio no contrato e não é acesso negado: só com ele lido a recusa deixa de contar.
+  if (response.status === 403 && corpo?.code === "sem_permissao" && corpo.details === "recurso_desligado") sessao.recusas = (sessao.recusas ?? 1) - 1;
   if (ehRecusaDaGuarda(corpo?.code)) sessao.recusaDaGuarda = corpo.code;
   else if (response.status !== 401) sessao.recusouLeitura = true;
 }
@@ -156,7 +156,7 @@ async function anotarResposta(sessao: OrigemDaSaida, response: Response): Promis
  */
 export function criarApiDoUsuario(ambiente: AmbienteDoSupabase, sessao: OrigemDaSaida, opcoes: OpcoesDaSaida) {
   const { acesso, visitante } = sessao;
-  const api = criarApi(ambiente, { token: acesso, fetch: comOCorpo(opcoes.fetch) });
+  const api = criarApi(ambiente, { token: acesso, fetch: comOCorpo(sessao, opcoes.fetch) });
   api.use({
     onRequest: async ({ request }) => {
       await assinar(request, opcoes.chaves, visitante);
@@ -177,7 +177,7 @@ export function criarApiDoUsuario(ambiente: AmbienteDoSupabase, sessao: OrigemDa
  */
 export function restDoUsuario(ambiente: AmbienteDoSupabase, sessao: OrigemDaSaida, opcoes: OpcoesDaSaida) {
   const { acesso, visitante } = sessao;
-  const base = comOCorpo(opcoes.fetch);
+  const base = comOCorpo(sessao, opcoes.fetch);
   return async (caminho: string, inicio: RequestInit = {}): Promise<Response> => {
     const cabecalhos = new Headers(inicio.headers);
     cabecalhos.set("apikey", ambiente.chavePublicavel);

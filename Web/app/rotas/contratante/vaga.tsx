@@ -47,7 +47,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   if (leitura.estado === "sem_sessao") throw redirect("/entrar");
   const casa = leitura.estado === "ok" ? escolherCasa(leitura.casas, endereco.searchParams.get("casa")) : null;
   // A marca separa a casa que não deu para ler agora da que a pessoa não tem mais.
-  if (!casa) throw redirect(leitura.estado === "indisponivel" && !sessao.recusada ? "/painel?falha=1" : "/painel");
+  if (!casa) throw redirect(leitura.estado === "indisponivel" && !sessao.recusas ? "/painel?falha=1" : "/painel");
 
   const agora = new Date();
   const painel = await lerPainelDaVaga(api, casa.id, params.vagaId, instanteDoEndereco(endereco.searchParams.get("inicio")), agora);

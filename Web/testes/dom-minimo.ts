@@ -112,7 +112,7 @@ export function criarJanela(endereco: string, assign: (destino: string) => void)
   const url = new URL(endereco);
   const janela = Object.assign(new EventTarget(), {
     document: documento,
-    location: { href: url.href, origin: url.origin, pathname: url.pathname, hash: url.hash, assign },
+    location: { href: url.href, origin: url.origin, pathname: url.pathname, search: url.search, hash: url.hash, assign },
     HTMLIFrameElement: class extends No {},
     getSelection: () => null,
   });
