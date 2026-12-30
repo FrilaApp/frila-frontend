@@ -32,7 +32,7 @@ async function recursoLigado(cliente: ClienteDaFoto): Promise<boolean | null> {
   return leitura.estado === "ok" ? leitura.configuracao.recursos?.foto_de_perfil === true : null;
 }
 
-const SEM_DADOS = { ligado: false, podeEnviar: false, midia: null, publicada: false, foto: null, aviso: null };
+const SEM_DADOS = { ligado: false, podeEnviar: false, midia: null, publicada: false, foto: null, mostradas: [] as string[], aviso: null };
 
 export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
@@ -49,8 +49,11 @@ export async function loader({ context, request }: Route.LoaderArgs) {
       ? t.enviada
       : feito === "analise" && emAnalise
       ? t.novaAnalisePedida
-      : feito === "removida" && atual.midia === null
-      ? t.removida
+      : feito === "removida"
+      ? // Sobrou foto: chegou depois de a tela ser aberta, e a pessoa precisa saber que ela está lá.
+        atual.midia === null
+        ? t.removida
+        : t.removidaComOutra
       : null;
   return {
     estado: "ok" as const,
@@ -60,6 +63,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
     midia: atual.midia,
     publicada: atual.publicada,
     foto: atual.foto,
+    mostradas: atual.mostradas,
     aviso,
   };
 }
@@ -97,7 +101,7 @@ export async function action({ context, request }: Route.ActionArgs): Promise<{ 
 
   if (de === "remover") {
     const envio = acompanharEnvio(cliente.api);
-    const feito = await removerFotos({ ...cliente, api: envio.api });
+    const feito = await removerFotos({ ...cliente, api: envio.api }, formulario.getAll("mostradas").map(String));
     if (feito.ok) throw redirect("/perfil/foto?feito=removida");
     if (feito.motivo === "sem_sessao") throw redirect("/entrar");
     return envio.comDuvida({ de, falha: feito.motivo });
@@ -129,7 +133,7 @@ const AVISO_DO_ESTADO = {
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function FotoDePerfil({ loaderData, actionData }: Route.ComponentProps) {
-  const { estado, ligado, podeEnviar, midia, publicada, foto, aviso } = loaderData;
+  const { estado, ligado, podeEnviar, midia, publicada, foto, mostradas, aviso } = loaderData;
   const navegacao = useNavigation();
   const enviar = useSubmit();
   const formulario = useRef<HTMLFormElement>(null);
@@ -296,10 +300,14 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
           )}
 
           {midia ? (
-            <details>
+            // Outras fotos, outra pergunta: depois de remover, ela volta fechada sobre a que sobrou.
+            <details key={mostradas.join()}>
               <summary className={`${classeDoLink} cursor-pointer`}>{t.remover}</summary>
               <Form method="post" action="/perfil/foto" className="flex flex-col gap-2 pt-2">
                 <input type="hidden" name="intencao" value="remover" />
+                {mostradas.map((id) => (
+                  <input key={id} type="hidden" name="mostradas" value={id} />
+                ))}
                 <p className="font-semibold">{t.perguntaRemover}</p>
                 <p id="efeito-de-remover">{podeEnviar ? `${t.efeitoRemover} ${t.outraDepois}` : t.efeitoRemover}</p>
                 <button type="submit" disabled={ocupado} aria-describedby="efeito-de-remover" className={classeDoSecundario}>

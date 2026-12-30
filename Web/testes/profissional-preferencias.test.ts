@@ -4,7 +4,7 @@ import { createMemoryRouter, RouterContextProvider, RouterProvider } from "react
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao } from "../app/contexto";
-import Preferencias, { action as salvar, loader as carregar } from "../app/rotas/profissional/preferencias";
+import Preferencias, { action, loader as carregar } from "../app/rotas/profissional/preferencias";
 import { criarApi } from "../app/servidor/api";
 import { salvarPreferencias, VERSAO_DO_TEXTO_DA_BUSCA } from "../app/servidor/profissional/preferencias";
 import { textos } from "../app/textos/pt-BR";
@@ -59,6 +59,13 @@ describe("preferências (servidor)", () => {
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
+
+/** O sucesso sai por redirecionamento: aqui ele vira o retorno, e o resto segue como a ação devolve. */
+const salvar = (args: Parameters<typeof action>[0]) =>
+  action(args).catch((saida: unknown) => {
+    if (saida instanceof Response && saida.status === 303) return saida;
+    throw saida;
+  });
 const argumentos = (dados: Record<string, string> | null, logado = true) => {
   const context = new RouterContextProvider();
   context.set(contextoDaSessao, logado ? { acesso: "token-sintetico", usuarioId: "u1", email: "p@example.com", visitante: null } : null);
@@ -78,6 +85,11 @@ describe("tela de preferências", () => {
   it("sem sessão, manda entrar", async () => {
     await expect(carregar(argumentos(null, false))).rejects.toHaveProperty("status", 302);
     await expect(salvar(argumentos({ antecedencia: "6" }, false))).rejects.toHaveProperty("status", 302);
+  });
+
+  it("depois do sucesso vem outra página (303), e é ela que diz que salvou", async () => {
+    const saida = (await salvar(argumentos({ pausa_antes: "", chamadas_antes: "nao", de_quem_antes: "sim", antecedencia_antes: "6", antecedencia: "48", de_quem_ja_trabalhou: "sim" }))) as Response;
+    expect([saida.status, saida.headers.get("Location")]).toEqual([303, "/preferencias?salvas=1"]);
   });
 
   it("sem preferência gravada, valem os padrões do contrato", async () => {

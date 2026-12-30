@@ -21,7 +21,7 @@ beforeEach(() => {
 describe("perfil sem cadastro: a tela oferece a App Store", () => {
   it("sem perfil, o link da loja vem da linha ios da configuração", async () => {
     semPerfil(ok({ plataforma: "ios", versao_minima: "1.0.0", versao_recomendada: "1.1.0", url_da_loja: LOJA }));
-    expect(await carregarPerfil(argumentos("/perfil"))).toEqual({ estado: "sem_perfil", perfil: null, linkDaAppStore: LOJA });
+    expect(await carregarPerfil(argumentos("/perfil"))).toEqual({ estado: "sem_perfil", perfil: null, linkDaAppStore: LOJA, salvo: false });
     expect(api.GET).toHaveBeenCalledWith("/rpc/configuracao_do_app", expect.objectContaining({ params: { query: expect.objectContaining({ plataforma: "ios" }) } }));
   });
 
@@ -29,12 +29,12 @@ describe("perfil sem cadastro: a tela oferece a App Store", () => {
     semPerfil(ok({ plataforma: "ios", versao_minima: "1.0.0", versao_recomendada: "1.1.0", url_da_loja: "https://exemplo.invalid/loja" }));
     expect((await carregarPerfil(argumentos("/perfil"))).linkDaAppStore).toBeNull();
     semPerfil(recusa(500));
-    expect(await carregarPerfil(argumentos("/perfil"))).toEqual({ estado: "sem_perfil", perfil: null, linkDaAppStore: null });
+    expect(await carregarPerfil(argumentos("/perfil"))).toEqual({ estado: "sem_perfil", perfil: null, linkDaAppStore: null, salvo: false });
   });
 
   it("as outras recusas não pedem a configuração", async () => {
     api.GET.mockImplementation(async () => recusa(422, "perfil_incompativel"));
-    expect(await carregarPerfil(argumentos("/perfil"))).toEqual({ estado: "perfil_incompativel", perfil: null, linkDaAppStore: null });
+    expect(await carregarPerfil(argumentos("/perfil"))).toEqual({ estado: "perfil_incompativel", perfil: null, linkDaAppStore: null, salvo: false });
     expect(api.GET).toHaveBeenCalledTimes(1);
   });
 });

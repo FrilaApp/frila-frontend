@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Form, Link, redirect, redirectDocument, useNavigation } from "react-router";
+import { Form, Link, redirect, redirectDocument, useLocation, useNavigation } from "react-router";
 
 import { emDuvida, EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
@@ -28,14 +28,18 @@ export const handle = { duvidaSemResposta: true };
 
 export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
-  const velha = new URL(request.url).searchParams.get("velha") === "1";
+  const parametros = new URL(request.url).searchParams;
+  const velha = parametros.get("velha") === "1";
+  // Só a volta de um envio que deu certo traz a marca no endereço.
+  const salvas = parametros.has("salvas");
   const leitura = await lerMeuPerfil(apiDoUsuario(sessao));
-  if (leitura.estado !== "ok") return { estado: leitura.estado, preferencias: null, velha };
+  if (leitura.estado !== "ok") return { estado: leitura.estado, preferencias: null, velha, salvas: false };
   const p = leitura.perfil.preferencia_chamadas;
   // Sem preferência gravada, valem os padrões do contrato.
   return {
     estado: "ok" as const,
     velha,
+    salvas,
     preferencias: {
       aceitaChamadas: p?.aceita_chamadas ?? false,
       deQuemJaTrabalhou: p?.aceita_de_quem_ja_trabalhou ?? true,
@@ -76,8 +80,10 @@ export async function action({ context, request }: Route.ActionArgs) {
     // Só manda a chave quando a pessoa mexeu nela: cada vez que liga, o servidor registra o pedido.
     aceitaChamadas: aceitaAgora === aceitavaAntes ? null : aceitaAgora,
   });
-  if (!resultado.ok && resultado.motivo === "sem_sessao") throw redirect("/entrar");
-  return envio.comDuvida({ erro: resultado.ok ? null : resultado.motivo === "sem_sessao" ? ("indisponivel" as const) : resultado.motivo });
+  // Depois do sucesso, outra página: recarregar ou voltar não manda a mesma escolha de novo.
+  if (resultado.ok) throw redirect("/preferencias?salvas=1", 303);
+  if (resultado.motivo === "sem_sessao") throw redirect("/entrar");
+  return envio.comDuvida({ erro: resultado.motivo });
 }
 
 const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao disabled:opacity-60";
@@ -91,7 +97,8 @@ const AVISO_DO_ESTADO = {
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function PreferenciasDeChamadas({ loaderData, actionData }: Route.ComponentProps) {
-  const { estado, preferencias, velha } = loaderData;
+  const { estado, preferencias, velha, salvas } = loaderData;
+  const local = useLocation();
   const salvando = useNavigation().state !== "idle";
   // O que se marcou vale para um envio: a cada resposta os campos são refeitos com o que está gravado.
   const [envios, setEnvios] = useState({ resposta: actionData, volta: 0 });
@@ -99,6 +106,9 @@ export default function PreferenciasDeChamadas({ loaderData, actionData }: Route
   // Página trazida de volta pelo navegador ainda tem o que foi marcado (um envio interrompido nem chegou a responder):
   // ela é lida de novo antes de aparecer.
   useSemPaginaGuardada();
+  // Cada sucesso é outra página: os campos também são refeitos, ainda que o gravado já tenha voltado ao de antes.
+  const [salvou, setSalvou] = useState("");
+  if (salvas && salvou !== local.key) setSalvou(local.key);
   // Mostrado uma vez: o aviso de página velha sai do endereço sem recarregar, e recarregar ou voltar não o repetem.
   useEffect(() => {
     if (velha) window.history.replaceState(window.history.state, "", window.location.pathname);
@@ -115,7 +125,7 @@ export default function PreferenciasDeChamadas({ loaderData, actionData }: Route
             {t.resultado[actionData.erro]} {t.nadaFoiSalvo}
           </ErroGeral>
         ) : null
-      ) : semDuvida(actionData) ? (
+      ) : salvas && !emDuvida(actionData) ? (
         <p role="status">{t.salvas}</p>
       ) : null}
       {estado !== "ok" || !preferencias ? (
@@ -132,7 +142,7 @@ export default function PreferenciasDeChamadas({ loaderData, actionData }: Route
         <Form
           /* Muda a cada envio e quando o gravado muda: caixa não controlada guarda o valor da montagem, e um envio
              seguinte levaria junto o que se marcou antes. */
-          key={[envios.volta, preferencias.aceitaChamadas, preferencias.deQuemJaTrabalhou, preferencias.antecedencia, preferencias.pausadoAte].join("|")}
+          key={[envios.volta, salvou, preferencias.aceitaChamadas, preferencias.deQuemJaTrabalhou, preferencias.antecedencia, preferencias.pausadoAte].join("|")}
           method="post"
           action="/preferencias"
           // Numa página lida de novo, o navegador não repõe o que estava marcado.

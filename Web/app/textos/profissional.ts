@@ -322,6 +322,7 @@ export const profissional = {
     removendo: "Removendo…",
     enviada: "Foto enviada. Ela está em análise.",
     removida: "Foto removida.",
+    removidaComOutra: "A foto que você viu foi removida. Há uma mais nova, que continua.",
     falhas: {
       sem_arquivo: "Escolha uma foto antes de enviar.",
       nao_e_imagem: "Não conseguimos abrir essa foto. Tente outra.",

@@ -183,7 +183,7 @@ describe("ver e remover (servidor)", () => {
   it("lê por POST, ignora a foto da casa e entrega a miniatura como data:, sem o link", async () => {
     mundo.respostas.minhas_midias = () => Response.json([daCasa, aprovada, nova]);
     const leitura = await lerFoto(cliente());
-    expect(leitura).toEqual({ estado: "ok", midia: { estado: "em_analise", motivo: null }, publicada: true, foto: "data:image/jpeg;base64,/9j/2Q==" });
+    expect(leitura).toEqual({ estado: "ok", midia: { estado: "em_analise", motivo: null }, publicada: true, foto: "data:image/jpeg;base64,/9j/2Q==", mostradas: ["m2", "m1"] });
     expect(mundo.pedidos[0]?.metodo).toBe("POST");
     expect(mundo.pedidos[1]?.autorizacao).toBeNull();
     expect(JSON.stringify(leitura)).not.toContain(TOKEN_DA_LEITURA);
@@ -214,6 +214,13 @@ describe("ver e remover (servidor)", () => {
     expect(await removerFotos(cliente())).toEqual({ ok: true });
     const removidas = mundo.pedidos.filter((p) => p.caminho === "remover_midia").map((p) => JSON.parse(new TextDecoder().decode(p.corpo)) as { midia_id: string });
     expect(removidas.map((r) => r.midia_id)).toEqual(["m2", "m1"]);
+  });
+
+  it("só sai o que a tela mostrou: a foto que chegou depois, de outro aparelho, fica", async () => {
+    mundo.respostas.minhas_midias = () => Response.json([daCasa, aprovada, nova]);
+    // "m1" era o que havia quando a tela abriu; "m2" veio depois, e "de-outra-conta" nem é desta.
+    expect(await removerFotos(cliente(), ["m1", "de-outra-conta"])).toEqual({ ok: true });
+    expect(mundo.pedidos.filter((p) => p.caminho === "remover_midia").map((p) => JSON.parse(new TextDecoder().decode(p.corpo)))).toEqual([{ midia_id: "m1" }]);
   });
 
   it("temFoto é falso sem foto própria ou quando a leitura falha", async () => {
@@ -306,9 +313,9 @@ describe("rota perfil/foto", () => {
       expect(await html("?feito=enviada")).not.toContain(t.enviada);
     }
 
-    // ?feito=removida só aparece quando realmente não há foto atual.
+    // ?feito=removida com foto ainda lá: ela chegou depois de a tela ser aberta, e o aviso diz isso.
     mundo.respostas.minhas_midias = () => Response.json([aprovada]);
-    expect(await carregar(argumentos(null, { busca: "?feito=removida" }))).toMatchObject({ estado: "ok", aviso: null });
+    expect(await carregar(argumentos(null, { busca: "?feito=removida" }))).toMatchObject({ estado: "ok", aviso: t.removidaComOutra });
     mundo.respostas.minhas_midias = () => Response.json([]);
     expect(await carregar(argumentos(null, { busca: "?feito=removida" }))).toMatchObject({ estado: "ok", aviso: t.removida });
   });

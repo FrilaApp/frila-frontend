@@ -1,6 +1,7 @@
-import { Form, Link, redirect, useNavigation } from "react-router";
+import { type ComponentProps, useState } from "react";
+import { Form, Link, redirect, useLocation, useNavigation } from "react-router";
 
-import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
+import { emDuvida, EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { lerConfiguracaoDoApp } from "../../servidor/configuracao";
@@ -37,21 +38,24 @@ async function temPaginaDaFoto(api: ReturnType<typeof apiDoUsuario>): Promise<bo
 /** O texto pode ter sido salvo sem a resposta chegar. */
 export const handle = { duvidaSemResposta: true };
 
-export async function loader({ context }: Route.LoaderArgs) {
+export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
+  // Só a volta de um envio que deu certo traz a marca no endereço.
+  const salvo = new URL(request.url).searchParams.has("salvo");
   const api = apiDoUsuario(sessao);
   const leitura = await lerMeuPerfil(api);
   if (leitura.estado === "sem_perfil") {
     // Quem ainda não tem perfil cria o perfil aqui (/perfil/cadastro) ou no app: o link da loja é o da linha "ios".
     const loja = await lerConfiguracaoDoApp(api, { plataforma: "ios" });
     const link = loja.estado === "ok" ? loja.configuracao.url_da_loja : "";
-    return { estado: leitura.estado, perfil: null, linkDaAppStore: /^https:\/\/apps\.apple\.com\//.test(link) ? link : null };
+    return { estado: leitura.estado, perfil: null, linkDaAppStore: /^https:\/\/apps\.apple\.com\//.test(link) ? link : null, salvo: false };
   }
-  if (leitura.estado !== "ok") return { estado: leitura.estado, perfil: null, linkDaAppStore: null };
+  if (leitura.estado !== "ok") return { estado: leitura.estado, perfil: null, linkDaAppStore: null, salvo: false };
   const { perfil } = leitura;
   // Só o que a tela mostra: nada de ponto base nem de disponibilidade no navegador.
   return {
     estado: "ok" as const,
+    salvo,
     linkDaAppStore: null,
     mostrarFoto: await temPaginaDaFoto(api),
     perfil: {
@@ -68,22 +72,41 @@ export async function loader({ context }: Route.LoaderArgs) {
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
   const formulario = await request.formData();
-  const apresentacao = String(formulario.get("apresentacao") ?? "");
-  const ondeTrabalhei = String(formulario.get("onde_trabalhei") ?? "");
+  // Só o campo que a pessoa mexeu: o outro pode ter mudado em outro aparelho depois que a tela abriu.
+  const mexido = (campo: string) => {
+    const agora = String(formulario.get(campo) ?? "");
+    const antes = formulario.get(`${campo}_antes`);
+    return antes === null || semDiferencaDeLinha(agora) !== semDiferencaDeLinha(String(antes)) ? agora : undefined;
+  };
+  const apresentacao = mexido("apresentacao");
+  const ondeTrabalhei = mexido("onde_trabalhei");
   const envio = acompanharEnvio(apiDoUsuario(sessao));
   const resultado = await salvarApresentacao(envio.api, {
-    apresentacao,
-    onde_trabalhei: ondeTrabalhei,
+    ...(apresentacao === undefined ? {} : { apresentacao }),
+    ...(ondeTrabalhei === undefined ? {} : { onde_trabalhei: ondeTrabalhei }),
   });
-  if (!resultado.ok && resultado.motivo === "sem_sessao") throw redirect("/entrar");
-  return envio.comDuvida(
-    resultado.ok
-      ? { resultado: "salvo" as const, campo: null }
-      : {
-          resultado: resultado.motivo === "sem_sessao" ? ("indisponivel" as const) : resultado.motivo,
-          campo: "campo" in resultado ? resultado.campo : null,
-          valores: { apresentacao, ondeTrabalhei },
-        },
+  // Depois do sucesso, outra página: recarregar ou voltar não manda o mesmo texto de novo.
+  if (resultado.ok) throw redirect("/perfil?salvo=1", 303);
+  if (resultado.motivo === "sem_sessao") throw redirect("/entrar");
+  return envio.comDuvida({
+    resultado: resultado.motivo,
+    campo: "campo" in resultado ? resultado.campo : null,
+    // Só o mexido volta para o campo; o outro mostra o que está gravado.
+    valores: { apresentacao, ondeTrabalhei },
+  });
+}
+
+/** O navegador e o servidor nem sempre escrevem a quebra de linha do mesmo jeito. */
+const semDiferencaDeLinha = (texto: string) => texto.replace(/\r\n?/g, "\n").trim();
+
+/** Um dos textos, com o que ele mostrava ao ser montado: é contra isso que se vê se a pessoa mexeu. */
+function TextoDoPerfil({ salvo, digitado, ...campo }: { salvo: string; digitado: string | undefined } & ComponentProps<"textarea"> & { name: string }) {
+  const [mostrado] = useState(salvo);
+  return (
+    <>
+      <input type="hidden" name={`${campo.name}_antes`} value={mostrado} />
+      <textarea {...campo} defaultValue={digitado ?? mostrado} />
+    </>
   );
 }
 
@@ -101,7 +124,10 @@ export default function Perfil({ loaderData, actionData }: Route.ComponentProps)
   const { estado, perfil, linkDaAppStore, mostrarFoto } = loaderData;
   const salvando = useNavigation().state !== "idle";
   const certa = semDuvida(actionData);
-  const formulario = useFocoNoErro(certa && certa.resultado !== "salvo" ? certa : null);
+  const formulario = useFocoNoErro(certa ?? null);
+  const local = useLocation();
+  const [salvou, setSalvou] = useState("aberta");
+  if (loaderData.salvo && salvou !== local.key) setSalvou(local.key);
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
@@ -140,11 +166,12 @@ export default function Perfil({ loaderData, actionData }: Route.ComponentProps)
               {textos.profissional.foto.link}
             </Link>
           ) : null}
-          <Form ref={formulario} method="post" className="flex flex-col gap-4">
+          {/* `action` sem consulta. A chave muda só quando salva: num envio que falha, o que foi digitado fica. */}
+          <Form key={salvou} ref={formulario} method="post" action="/perfil" className="flex flex-col gap-4">
             <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.perfil} para="tela" />
-            {certa?.resultado === "salvo" ? (
+            {loaderData.salvo && !emDuvida(actionData) && !actionData?.resultado ? (
               <p role="status" className="font-semibold">
-                {t.resultado[certa.resultado]}
+                {t.resultado.salvo}
               </p>
             ) : (
               <ErroGeral id="erro-geral">{certa ? t.resultado[certa.resultado] : null}</ErroGeral>
@@ -154,12 +181,13 @@ export default function Perfil({ loaderData, actionData }: Route.ComponentProps)
               <span id="ajuda-sobre-mim" className="text-sm font-normal text-tinta-suave">
                 {t.ajudaDoSobreMim}
               </span>
-              <textarea
+              <TextoDoPerfil
+                salvo={perfil.apresentacao}
+                digitado={actionData?.valores?.apresentacao}
                 id="apresentacao"
                 name="apresentacao"
                 rows={5}
                 maxLength={LIMITE_DA_APRESENTACAO}
-                defaultValue={actionData?.valores?.apresentacao ?? perfil.apresentacao}
                 aria-invalid={certa?.campo === "apresentacao" ? true : undefined}
                 aria-describedby="ajuda-sobre-mim"
                 className={classeDoCampo}
@@ -170,12 +198,13 @@ export default function Perfil({ loaderData, actionData }: Route.ComponentProps)
               <span id="ajuda-onde-trabalhei" className="text-sm font-normal text-tinta-suave">
                 {t.ajudaDeOndeTrabalhei}
               </span>
-              <textarea
+              <TextoDoPerfil
+                salvo={perfil.ondeTrabalhei}
+                digitado={actionData?.valores?.ondeTrabalhei}
                 id="onde_trabalhei"
                 name="onde_trabalhei"
                 rows={4}
                 maxLength={LIMITE_DE_ONDE_TRABALHEI}
-                defaultValue={actionData?.valores?.ondeTrabalhei ?? perfil.ondeTrabalhei}
                 aria-invalid={certa?.campo === "onde_trabalhei" ? true : undefined}
                 aria-describedby="ajuda-onde-trabalhei"
                 className={classeDoCampo}

@@ -101,14 +101,37 @@ describe("tela do perfil", () => {
     expect(JSON.stringify(dados)).not.toContain("-15.79");
   });
 
-  it("salvar devolve o resultado e o campo recusado", async () => {
-    api.POST.mockResolvedValueOnce({ data: perfil, response: new Response() });
-    expect(await salvarPerfil(argumentos({ apresentacao: "a", onde_trabalhei: "" }))).toEqual({ resultado: "salvo", campo: null });
-    api.POST.mockResolvedValueOnce({ error: { code: "campo_invalido", details: "apresentacao" }, response: new Response(null, { status: 422 }) });
-    expect(await salvarPerfil(argumentos({ apresentacao: "me chama no zap", onde_trabalhei: "" }))).toEqual({
+  /** O sucesso sai por redirecionamento: o que interessa é o status, o endereço e o que foi ao servidor. */
+  const comSucesso = async (dados: Record<string, string>) => {
+    const saida = (await salvarPerfil(argumentos(dados)).then(
+      () => null,
+      (lancado: unknown) => lancado,
+    )) as Response | null;
+    expect([saida?.status, saida?.headers.get("Location")]).toEqual([303, "/perfil?salvo=1"]);
+  };
+
+  it("só vai o texto que a pessoa mexeu; sem mexer, nada é enviado", async () => {
+    api.POST.mockResolvedValue({ data: perfil, response: new Response() });
+    const mostrado = { apresentacao_antes: "Sou garçom.", onde_trabalhei_antes: "Bar A\nBar B" };
+    await comSucesso({ ...mostrado, apresentacao: "Sou garçom e barman.", onde_trabalhei: "Bar A\nBar B" });
+    // A quebra de linha escrita de outro jeito não é mudança.
+    await comSucesso({ ...mostrado, apresentacao: "Sou garçom.", onde_trabalhei: "Bar A\r\nBar B" });
+    await comSucesso({ ...mostrado, apresentacao: "Sou garçom.", onde_trabalhei: "" });
+    expect(api.POST.mock.calls.map(([, opcoes]) => (opcoes as { body: unknown }).body)).toEqual([{ apresentacao: "Sou garçom e barman." }, { onde_trabalhei: null }]);
+  });
+
+  it("recusa devolve o que foi mexido; o outro campo segue o que está gravado", async () => {
+    api.POST.mockResolvedValue({ error: { code: "campo_invalido", details: "apresentacao" }, response: new Response(null, { status: 422 }) });
+    expect(await salvarPerfil(argumentos({ apresentacao_antes: "", onde_trabalhei_antes: "Bar A", apresentacao: "me chama no zap", onde_trabalhei: "Bar A" }))).toEqual({
       resultado: "campo_recusado",
       campo: "apresentacao",
-      valores: { apresentacao: "me chama no zap", ondeTrabalhei: "" },
+      valores: { apresentacao: "me chama no zap", ondeTrabalhei: undefined },
     });
+  });
+
+  it("tela aberta antes desta versão manda os dois, como ela dizia", async () => {
+    api.POST.mockResolvedValue({ data: perfil, response: new Response() });
+    await comSucesso({ apresentacao: "a", onde_trabalhei: "" });
+    expect((api.POST.mock.calls[0]?.[1] as { body: unknown }).body).toEqual({ apresentacao: "a", onde_trabalhei: null });
   });
 });
