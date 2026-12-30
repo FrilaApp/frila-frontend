@@ -16,6 +16,7 @@ import { semRepetir } from "../../servidor/sessao";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { publico } from "../../textos/publico";
 import { profissionalCadastro } from "../../textos/profissional-cadastro";
+import { profissionalEditar } from "../../textos/profissional-editar";
 import { textos } from "../../textos/pt-BR";
 import { telaDesatualizada } from "../../textos/tela-desatualizada";
 import type { Route } from "./+types/perfil";
@@ -185,6 +186,9 @@ export default function Perfil({ loaderData, actionData }: Route.ComponentProps)
                 : t.semAvaliacoes}
             </dd>
           </dl>
+          <Link to="/perfil/regioes" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
+            {profissionalEditar.regioes.link}
+          </Link>
           <p className="text-sm text-tinta-suave">{t.noApp}</p>
           {mostrarFoto === null ? <NaoDeuParaConferir frase={falhaAoLer.opcoesDaFoto} /> : null}
           {mostrarFoto ? (

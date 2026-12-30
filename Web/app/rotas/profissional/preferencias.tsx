@@ -15,6 +15,7 @@ import { lerMeuPerfil } from "../../servidor/profissional/perfil";
 import { type Antecedencia, ANTECEDENCIAS, dataQueExiste, salvarPreferencias } from "../../servidor/profissional/preferencias";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { profissionalCadastro } from "../../textos/profissional-cadastro";
+import { profissionalEditar } from "../../textos/profissional-editar";
 import { profissionalPreferencias } from "../../textos/profissional-preferencias";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/preferencias";
@@ -180,7 +181,14 @@ export default function PreferenciasDeChamadas({ loaderData, actionData }: Route
           </label>
           {preferencias.semAparelho ? <p className="font-semibold">{t.semAparelho}</p> : null}
           {preferencias.semServicoComPreco ? <p className="font-semibold">{t.semServicoComPreco}</p> : null}
-          {preferencias.semRegiao ? <p className="font-semibold">{t.semRegiao}</p> : null}
+          {preferencias.semRegiao ? (
+            <p className="font-semibold">
+              {t.semRegiao}{" "}
+              <Link to="/perfil/regioes" className="inline-flex min-h-11 items-center underline underline-offset-4">
+                {profissionalEditar.regioes.link}
+              </Link>
+            </p>
+          ) : null}
           <input type="hidden" name="de_quem_antes" value={preferencias.deQuemJaTrabalhou ? "sim" : "nao"} />
           <label className={classeDaCaixa}>
             <input type="checkbox" name="de_quem_ja_trabalhou" value="sim" defaultChecked={preferencias.deQuemJaTrabalhou} className="mt-1 size-5 shrink-0" aria-describedby="sub-de-quem" />
