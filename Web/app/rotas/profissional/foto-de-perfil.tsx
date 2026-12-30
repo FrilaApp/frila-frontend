@@ -76,6 +76,8 @@ export async function loader({ context, request }: Route.LoaderArgs) {
     aviso,
     // A volta de um "remover" de tela desatualizada: nada foi removido.
     velha: new URL(request.url).searchParams.get("velha") === "1",
+    // Depois das leituras: se a da configuração foi recusada, a tela não oferece repetir.
+    semRepetir: semRepetir(sessao).semRepetir,
   };
 }
 

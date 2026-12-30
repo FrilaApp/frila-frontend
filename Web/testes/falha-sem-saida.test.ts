@@ -5,7 +5,7 @@
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createRoutesStub, RouterContextProvider } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao } from "../app/contexto";
 import * as suspensa from "../app/rotas/conta/suspensa";
@@ -41,6 +41,7 @@ import * as publicarVaga from "../app/rotas/contratante/publicar-vaga";
 import * as busca from "../app/rotas/contratante/busca";
 import * as cadastroProfissional from "../app/rotas/profissional/cadastro";
 import { middlewareDeSessao } from "../app/servidor/middleware-de-sessao";
+import { falhaAoLer } from "../app/textos/falha-ao-ler";
 import { textos } from "../app/textos/pt-BR";
 
 vi.mock("cloudflare:workers", () => ({
@@ -369,5 +370,27 @@ describe("leitura que responde 401 com a sessão aceita", () => {
     const boa = await carregar(rota, caminho, params, COOKIES);
     expect(boa.para).toBeNull();
     expect(boa.html).not.toContain(BOTAO);
+  });
+});
+
+// O cancelar só é lido num turno que ainda não começou: sem um, a volta das telas não chega à configuração.
+describe("turno da casa que ainda se cancela, com a configuração recusada", () => {
+  const caminho = `/casa/turnos/${ID}?casa=${CASA}`;
+  const turno = { id: ID, posicao_id: ID, estado: "confirmada", verificacao: "pendente", valor_acordado_centavos: 15000, pode_avaliar: false, a_caminho_em: null, checkin_em: null, checkout_em: null, contraparte: { id: ID, nome: "Pessoa Sintética" }, vaga: vagaDoPainel };
+  beforeEach(() => void (DADOS.meus_turnos = [turno]));
+  afterEach(() => void (DADOS.meus_turnos = []));
+
+  it.each(["suspensa", "desligado", "incompativel"] as const)("%s: diz que não conferiu, sem o botão de repetir", async (caso) => {
+    servidorQueRecusa("configuracao_do_app", caso);
+    const { html } = await abrir(turnoDaCasa, caminho, { turnoId: ID });
+    expect(html).toContain(falhaAoLer.cancelarTurno);
+    expect(html).not.toContain(BOTAO);
+  });
+
+  it.each(["falha", "rede"] as const)("%s: oferece ler de novo", async (caso) => {
+    servidorComFalhas({ configuracao_do_app: caso });
+    const { html } = await abrir(turnoDaCasa, caminho, { turnoId: ID });
+    expect(html).toContain(falhaAoLer.cancelarTurno);
+    expect(html).toContain(BOTAO);
   });
 });

@@ -12,7 +12,6 @@ import Foto, { loader as carregarFoto } from "../app/rotas/profissional/foto-de-
 import Perfil, { loader as carregarPerfil } from "../app/rotas/profissional/perfil";
 import { falhaAoLer } from "../app/textos/falha-ao-ler";
 import { profissionalFoto } from "../app/textos/profissional-foto";
-import { textos } from "../app/textos/pt-BR";
 import { argumentos, CASA, ok, recusa } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));

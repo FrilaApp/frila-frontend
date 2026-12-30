@@ -86,6 +86,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
       profissionalId: turno.contraparte.id,
       podeIncluirNaEquipe: turno.verificacao === "verificado",
     },
+    // Depois das leituras: se a da configuração foi recusada, a tela não oferece repetir.
+    semRepetir: semRepetir(sessao).semRepetir,
   };
 }
 

@@ -12,6 +12,7 @@ import { exigirSessao } from "../../servidor/guarda";
 import { temFoto } from "../../servidor/profissional/foto";
 import { LIMITE_DA_APRESENTACAO, LIMITE_DE_ONDE_TRABALHEI, lerMeuPerfil, salvarApresentacao } from "../../servidor/profissional/perfil";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
+import { semRepetir } from "../../servidor/sessao";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { publico } from "../../textos/publico";
 import { profissionalCadastro } from "../../textos/profissional-cadastro";
@@ -72,6 +73,8 @@ export async function loader({ context, request }: Route.LoaderArgs) {
       apresentacao: perfil.apresentacao ?? "",
       ondeTrabalhei: perfil.onde_trabalhei ?? "",
     },
+    // Depois das leituras: se a da foto foi recusada, a tela não oferece repetir.
+    semRepetir: semRepetir(sessao).semRepetir,
   };
 }
 
