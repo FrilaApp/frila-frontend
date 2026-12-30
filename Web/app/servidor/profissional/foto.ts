@@ -168,13 +168,13 @@ export async function enviarFoto(cliente: ClienteDaFoto, jpeg: Uint8Array<ArrayB
 /**
  * Remove as fotos do profissional que a tela mostrou: a publicada e a que ainda está em análise. A que chegou depois,
  * de outro aparelho, fica. `mostradas` vem do navegador e só serve para comparar: o identificador que vai ao servidor é o
- * da leitura. Vazio (tela de antes desta versão): todas, como ela dizia. Funciona com o recurso desligado.
+ * da leitura. Vazio: nenhuma. Funciona com o recurso desligado.
  */
-export async function removerFotos(cliente: ClienteDaFoto, mostradas: readonly string[] = []): Promise<{ ok: true } | { ok: false; motivo: RecusaDaFoto }> {
+export async function removerFotos(cliente: ClienteDaFoto, mostradas: readonly string[]): Promise<{ ok: true } | { ok: false; motivo: RecusaDaFoto }> {
   try {
     const lidas = await cliente.api.GET("/rpc/minhas_midias", { signal: AbortSignal.timeout(5000) });
     if (!lidas.data) return { ok: false, motivo: recusaComum(lidas.response.status, lidas.error?.details) };
-    for (const midia of minhasFotos(lidas.data).filter(({ id }) => mostradas.length === 0 || mostradas.includes(id))) {
+    for (const midia of minhasFotos(lidas.data).filter(({ id }) => mostradas.includes(id))) {
       const { data, error, response } = await cliente.api.POST("/rpc/remover_midia", { body: { midia_id: midia.id }, signal: AbortSignal.timeout(8000) });
       if (!data && response.status !== 404) return { ok: false, motivo: recusaComum(response.status, error?.details) };
     }

@@ -8,6 +8,7 @@ import { BYTES_MAXIMOS, conferirJpeg, limparMetadados, medidasFinais } from "../
 import Tela, { action as enviar, loader as carregar } from "../app/rotas/profissional/foto-de-perfil";
 import { clienteDaFoto, enviarFoto, lerFoto, removerFotos, temFoto } from "../app/servidor/profissional/foto";
 import { textos } from "../app/textos/pt-BR";
+import { telaDesatualizada } from "../app/textos/tela-desatualizada";
 import textoDoWrangler from "../wrangler.jsonc?raw";
 
 const t = textos.profissional.foto;
@@ -205,13 +206,13 @@ describe("ver e remover (servidor)", () => {
   ])("%s ao ler ou remover", async (_nome, resposta, motivo) => {
     mundo.respostas.minhas_midias = resposta;
     expect(await lerFoto(cliente())).toEqual({ estado: motivo });
-    expect(await removerFotos(cliente())).toEqual({ ok: false, motivo });
+    expect(await removerFotos(cliente(), ["m1"])).toEqual({ ok: false, motivo });
     expect(chamados()).not.toContain("remover_midia");
   });
 
   it("remover tira todas as fotos do profissional, e a da casa fica", async () => {
     mundo.respostas.minhas_midias = () => Response.json([daCasa, aprovada, nova, midia("m0", "removida")]);
-    expect(await removerFotos(cliente())).toEqual({ ok: true });
+    expect(await removerFotos(cliente(), ["m1", "m2", "m0"])).toEqual({ ok: true });
     const removidas = mundo.pedidos.filter((p) => p.caminho === "remover_midia").map((p) => JSON.parse(new TextDecoder().decode(p.corpo)) as { midia_id: string });
     expect(removidas.map((r) => r.midia_id)).toEqual(["m2", "m1"]);
   });
@@ -221,6 +222,12 @@ describe("ver e remover (servidor)", () => {
     // "m1" era o que havia quando a tela abriu; "m2" veio depois, e "de-outra-conta" nem é desta.
     expect(await removerFotos(cliente(), ["m1", "de-outra-conta"])).toEqual({ ok: true });
     expect(mundo.pedidos.filter((p) => p.caminho === "remover_midia").map((p) => JSON.parse(new TextDecoder().decode(p.corpo)))).toEqual([{ midia_id: "m1" }]);
+  });
+
+  it("sem saber qual foto a tela mostrava, não remove nenhuma", async () => {
+    mundo.respostas.minhas_midias = () => Response.json([daCasa, nova]);
+    expect(await removerFotos(cliente(), [])).toEqual({ ok: true });
+    expect(chamados()).not.toContain("remover_midia");
   });
 
   it("temFoto é falso sem foto própria ou quando a leitura falha", async () => {
@@ -251,7 +258,8 @@ function formularioComFoto(bytes: Uint8Array<ArrayBuffer> = jpeg()): FormData {
   dados.set("foto", new Blob([bytes], { type: "image/jpeg" }), "foto.jpg");
   return dados;
 }
-const remover = () => new URLSearchParams({ intencao: "remover" });
+/** O que a tela manda: os identificadores das fotos que ela mostrou. */
+const remover = (...mostradas: string[]) => new URLSearchParams([["intencao", "remover"], ...(mostradas.length ? mostradas : ["m1"]).map((id) => ["mostradas", id])]);
 /** O que a action devolve ou lança: o destino do redirecionamento ou os dados. */
 async function resultado(promessa: Promise<unknown>) {
   try {
@@ -509,5 +517,37 @@ describe("a chave do envio no wrangler.jsonc", () => {
   it("ligada no dev e ausente em producao", () => {
     expect(config.vars.FOTO_ENVIAR).toBe("ligado");
     expect(config.env.producao.vars).not.toHaveProperty("FOTO_ENVIAR");
+  });
+});
+
+/** A aba aberta antes da publicação confirma "Remover" sem dizer qual foto mostrava: a que está lá pode ser outra. */
+describe("remover sem saber o que a tela mostrava", () => {
+  const antiga = () => new URLSearchParams({ intencao: "remover" });
+  const lancada = (corpo: URLSearchParams) => enviar(argumentos(corpo)).then(
+    () => null,
+    (erro: unknown) => erro,
+  ) as Promise<Response | null>;
+
+  it.each<[string, () => URLSearchParams]>([
+    ["o envio antigo", antiga],
+    ["identificador vazio", () => new URLSearchParams([["intencao", "remover"], ["mostradas", ""]])],
+    ["identificador repetido", () => new URLSearchParams([["intencao", "remover"], ["mostradas", "m2"], ["mostradas", "m2"]])],
+    ["um bom e um vazio", () => new URLSearchParams([["intencao", "remover"], ["mostradas", "m2"], ["mostradas", ""]])],
+  ])("%s, com a foto nova já no servidor: nada sai, e a página é carregada de novo", async (_caso, corpo) => {
+    mundo.respostas.minhas_midias = () => Response.json([daCasa, nova]);
+    const volta = await lancada(corpo());
+    expect(volta?.status).toBe(302);
+    expect(volta?.headers.get("Location")).toBe(`${ENDERECO}?velha=1`);
+    expect(volta?.headers.get("X-Remix-Reload-Document")).toBe("true");
+    expect(chamados()).not.toContain("remover_midia");
+  });
+
+  it("a página recarregada pede para conferir a foto de agora, e o formulário dela já diz qual é", async () => {
+    mundo.respostas.minhas_midias = () => Response.json([daCasa, nova]);
+    const tela = await html("?velha=1");
+    expect(tela).toContain(telaDesatualizada.foto);
+    expect(tela).toContain('name="mostradas" value="m2"');
+    expect(tela).not.toContain(t.removida);
+    expect(await html()).not.toContain(telaDesatualizada.foto);
   });
 });

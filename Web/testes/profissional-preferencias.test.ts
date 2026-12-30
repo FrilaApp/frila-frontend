@@ -127,6 +127,9 @@ describe("tela de preferências", () => {
     ["sem nada de pausa", { antecedencia: "6", aceita_chamadas: "sim", aceita_chamadas_antes: "nao" }],
     ["a tela que mandava a chave pelo campo antigo", { antecedencia: "6", pausa_antes: "", aceita_chamadas: "sim", aceita_chamadas_antes: "nao" }],
     ["a tela que ainda não dizia a antecedência mostrada", { antecedencia: "6", pausa_antes: "", chamadas_antes: "nao", de_quem_antes: "sim" }],
+    ["referência que não é sim nem não", { antecedencia: "6", pausa_antes: "", chamadas_antes: "talvez", de_quem_antes: "sim", antecedencia_antes: "6" }],
+    ["antecedência mostrada que não é número", { antecedencia: "6", pausa_antes: "", chamadas_antes: "nao", de_quem_antes: "sim", antecedencia_antes: "" }],
+    ["pausa mostrada que não é data", { antecedencia: "6", pausa_antes: "amanhã", chamadas_antes: "nao", de_quem_antes: "sim", antecedencia_antes: "6" }],
   ])("tela aberta antes desta versão, %s: não grava, e a página é carregada de novo", async (_caso, campos) => {
     const volta = (await salvar(argumentos(campos)).then(
       () => null,
@@ -135,6 +138,17 @@ describe("tela de preferências", () => {
     expect(volta?.status).toBe(302);
     expect(volta?.headers.get("Location")).toBe("https://frilabr.com/app/preferencias?velha=1");
     expect(volta?.headers.get("X-Remix-Reload-Document")).toBe("true");
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it.each(["pausa_antes", "chamadas_antes", "de_quem_antes", "antecedencia_antes"])("referência repetida (%s): não grava", async (campo) => {
+    const certos = [["pausa_antes", ""], ["chamadas_antes", "nao"], ["de_quem_antes", "sim"], ["antecedencia_antes", "6"], ["antecedencia", "48"]];
+    const repetidos = [...certos, certos.find(([nome]) => nome === campo) as string[]];
+    const volta = (await salvar(argumentos(repetidos as never)).then(
+      () => null,
+      (lancado: unknown) => lancado,
+    )) as Response | null;
+    expect(volta?.headers.get("Location")).toBe("https://frilabr.com/app/preferencias?velha=1");
     expect(api.POST).not.toHaveBeenCalled();
   });
 

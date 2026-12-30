@@ -95,7 +95,7 @@ async function montarComFoco(Tela: unknown, loaderData: unknown, initialActionDa
 describe("PR 2 (a): frase única, preservação no campo, foco e turno", () => {
   it("perfil (/perfil): preserva onde trabalhei/apresentação e foca no textarea recusado", async () => {
     api.POST.mockResolvedValueOnce(recusa(422, "campo_invalido", "onde_trabalhei"));
-    const resposta = await agirNoPerfil(args("/perfil", { apresentacao: "Garçom experiente", onde_trabalhei: "Chame no 61 99999-0000" }));
+    const resposta = await agirNoPerfil(args("/perfil", { apresentacao: "Garçom experiente", apresentacao_antes: "Antigo", onde_trabalhei: "Chame no 61 99999-0000", onde_trabalhei_antes: "" }));
     const loaderPerfil = {
       estado: "ok" as const,
       linkDaAppStore: null,

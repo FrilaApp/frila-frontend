@@ -1,10 +1,14 @@
-import { RouterContextProvider } from "react-router";
+import { createElement, type ComponentType } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createRoutesStub, RouterContextProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao } from "../app/contexto";
-import { action as salvarPerfil, loader as carregarPerfil } from "../app/rotas/profissional/perfil";
+import Perfil, { action as salvarPerfil, loader as carregarPerfil } from "../app/rotas/profissional/perfil";
 import { criarApi } from "../app/servidor/api";
 import { lerMeuPerfil, salvarApresentacao } from "../app/servidor/profissional/perfil";
+import { textos } from "../app/textos/pt-BR";
+import { telaDesatualizada } from "../app/textos/tela-desatualizada";
 
 const ambiente = { url: "https://exemplo.supabase.co", chavePublicavel: "sb_publishable_teste" };
 const perfil = {
@@ -129,9 +133,80 @@ describe("tela do perfil", () => {
     });
   });
 
-  it("tela aberta antes desta versão manda os dois, como ela dizia", async () => {
-    api.POST.mockResolvedValue({ data: perfil, response: new Response() });
-    await comSucesso({ apresentacao: "a", onde_trabalhei: "" });
-    expect((api.POST.mock.calls[0]?.[1] as { body: unknown }).body).toEqual({ apresentacao: "a", onde_trabalhei: null });
+});
+
+/**
+ * A aba aberta antes da publicação manda o formulário sem dizer o que a tela mostrava. Gravar daí apagaria o que foi
+ * escrito em outro aparelho: nada é gravado, a página é carregada de novo, e o que a pessoa digitou vai junto.
+ */
+describe("salvar o perfil sem saber o que a tela mostrava", () => {
+  const ENDERECO = "https://frilabr.com/app/perfil";
+  const pedido = (corpo: string[][] | null, { cookie = "", consulta = "", usuarioId = "u1" } = {}) => {
+    const context = new RouterContextProvider();
+    context.set(contextoDaSessao, { acesso: "token-sintetico", usuarioId, email: "p@example.com", visitante: null });
+    const request = corpo
+      ? new Request(ENDERECO, { method: "POST", headers: { Origin: "https://frilabr.com" }, body: new URLSearchParams(corpo) })
+      : new Request(`${ENDERECO}${consulta}`, { headers: cookie ? { Cookie: cookie } : {} });
+    return { request, context, params: {}, url: new URL(request.url), matches: [] } as never;
+  };
+  const enviar = (corpo: string[][]) => salvarPerfil(pedido(corpo)).then(
+    (dados) => dados as unknown,
+    (lancado: unknown) => lancado,
+  ) as Promise<Response>;
+  const noServidor = { ...perfil, apresentacao: "Texto de antes.", onde_trabalhei: "Escrito no telefone." };
+  /** O que o navegador devolveria no pedido seguinte. */
+  const cookiesDe = (resposta: Response) => resposta.headers.getSetCookie().map((linha) => linha.split(";")[0]).join("; ");
+  const abrir = async (cookie: string, usuarioId = "u1") => {
+    api.GET.mockResolvedValue({ data: noServidor, response: new Response() });
+    return (await carregarPerfil(pedido(null, { cookie, consulta: "?velha=1", usuarioId }))) as Record<string, unknown>;
+  };
+  const tela = async (loaderData: unknown) => {
+    const Stub = createRoutesStub([{ path: "/", Component: () => createElement(Perfil as ComponentType<Record<string, unknown>>, { loaderData }) }]);
+    return renderToStaticMarkup(createElement(Stub, { initialEntries: ["/"] }));
+  };
+
+  it.each<[string, string[][]]>([
+    ["a tela antiga, sem referência nenhuma", [["apresentacao", "Texto novo digitado."], ["onde_trabalhei", ""]]],
+    ["só uma das referências", [["apresentacao", "a"], ["onde_trabalhei", "b"], ["apresentacao_antes", "a"]]],
+    ["referência repetida", [["apresentacao", "a"], ["onde_trabalhei", "b"], ["apresentacao_antes", "a"], ["apresentacao_antes", ""], ["onde_trabalhei_antes", "b"]]],
+    ["campo repetido", [["apresentacao", "a"], ["apresentacao", "c"], ["onde_trabalhei", "b"], ["apresentacao_antes", ""], ["onde_trabalhei_antes", ""]]],
+    ["referência sem o campo", [["apresentacao", "a"], ["apresentacao_antes", "a"], ["onde_trabalhei_antes", "Escrito no telefone."]]],
+  ])("%s: não grava, e a página é carregada de novo", async (_caso, corpo) => {
+    const volta = await enviar(corpo);
+    expect(volta.status).toBe(302);
+    expect(volta.headers.get("Location")).toBe(`${ENDERECO}?velha=1`);
+    expect(volta.headers.get("X-Remix-Reload-Document")).toBe("true");
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("o que foi digitado volta nos campos, com o que está salvo ao lado, e salvar de novo manda só o que difere", async () => {
+    const volta = await enviar([["apresentacao", "Texto novo digitado.\r\nCom duas linhas e acento: é."], ["onde_trabalhei", ""]]);
+    for (const linha of volta.headers.getSetCookie()) {
+      expect(linha).toContain("HttpOnly");
+      expect(linha).toContain("Max-Age=60");
+    }
+    const dados = await abrir(cookiesDe(volta));
+    const html = await tela(dados);
+    expect(html).toContain("Texto novo digitado.\nCom duas linhas e acento: é.</textarea>");
+    expect(html).toContain(telaDesatualizada.perfil);
+    // O que está no servidor aparece, e é a referência do próximo envio.
+    expect(html).toContain("Salvo agora: Texto de antes.");
+    expect(html).toContain('name="apresentacao_antes" value="Texto de antes."');
+    // Campo que veio vazio e tem texto salvo mostra o salvo: salvar sem olhar não apaga o que veio do telefone.
+    expect(html).toContain("Escrito no telefone.</textarea>");
+    expect(html).not.toContain(textos.profissional.perfil.resultado.salvo);
+  });
+
+  it("o que foi digitado é de quem digitou: outra conta não o vê, e sem a marca no endereço também não", async () => {
+    const cookie = cookiesDe(await enviar([["apresentacao", "Só meu."], ["onde_trabalhei", "Só meu também."]]));
+    expect(JSON.stringify(await abrir(cookie, "outra-conta"))).not.toContain("Só meu");
+    api.GET.mockResolvedValue({ data: noServidor, response: new Response() });
+    expect(JSON.stringify(await carregarPerfil(pedido(null, { cookie })))).not.toContain("Só meu");
+  });
+
+  it("o texto no limite cabe num cookie, mesmo com letra de três bytes", async () => {
+    const volta = await enviar([["apresentacao", "漢".repeat(600)], ["onde_trabalhei", "漢".repeat(400)]]);
+    for (const linha of volta.headers.getSetCookie()) expect(linha.length).toBeLessThan(4096);
+    expect((await abrir(cookiesDe(volta))).digitado).toEqual({ apresentacao: "漢".repeat(600), ondeTrabalhei: "漢".repeat(400) });
   });
 });

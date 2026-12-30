@@ -54,13 +54,26 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   };
 }
 
+/** Os campos escondidos que dizem o que a tela mostrava, e a forma de cada um. */
+const MOSTRADO_NA_TELA = [
+  ["pausa_antes", /^(\d{4}-\d{2}-\d{2})?$/],
+  ["chamadas_antes", /^(sim|nao)$/],
+  ["de_quem_antes", /^(sim|nao)$/],
+  ["antecedencia_antes", /^\d{1,3}$/],
+] as const;
+
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
   const formulario = await request.formData();
   // Sem os campos que dizem o que a tela mostrava, ela é de antes desta versão: gravar daqui poderia repor o que a pessoa
   // mudou em outro aparelho. O código dela não sabe dizer isso, então a página é carregada inteira (endereço completo,
   // como em `volta-ao-inicio`).
-  if (["pausa_antes", "chamadas_antes", "de_quem_antes", "antecedencia_antes"].some((campo) => !formulario.has(campo))) {
+  // Referência que falta, repetida ou com valor que a tela não escreveria vale o mesmo que tela de antes.
+  const incompleta = MOSTRADO_NA_TELA.some(([campo, forma]) => {
+    const valores = formulario.getAll(campo);
+    return valores.length !== 1 || !forma.test(String(valores[0]));
+  });
+  if (incompleta) {
     throw redirectDocument(new URL(`${BASE}/preferencias?velha=1`, request.url).toString());
   }
   const antecedencia = Number(formulario.get("antecedencia"));

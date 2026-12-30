@@ -94,7 +94,7 @@ const ENVIOS: Envio[] = [
   ["transferir a administração", membros as Acao, { casa: CASA, intencao: "transferir", confirmado: "sim", membro_id: ID }],
   ["sair da equipe", porQueRecebo as Acao, { intencao: "sair", estabelecimento_id: ID }],
   ["pedir revisão do despacho", porQueRecebo as Acao, { relato: "Relato sintético do pedido" }],
-  ["remover a foto", foto as Acao, { intencao: "remover" }],
+  ["remover a foto", foto as Acao, { intencao: "remover", mostradas: ID }],
 ];
 
 const SEM_RESPOSTA: [string, () => Promise<unknown>][] = [

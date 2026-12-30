@@ -125,7 +125,7 @@ describe("meu perfil", () => {
   const loaderData = { estado: "ok", perfil: { funcoes: ["Garçom"], regioes: null, total: 0, positivas: 0, apresentacao: "", ondeTrabalhei: "" }, mostrarFoto: false, linkDaAppStore: null };
 
   it("servidor calado: a caixa, sem dizer que não salvou", async () => {
-    const resposta = await enviar(perfil.action, "/perfil", { apresentacao: "Texto sintético.", onde_trabalhei: "" });
+    const resposta = await enviar(perfil.action, "/perfil", { apresentacao: "Texto sintético.", apresentacao_antes: "", onde_trabalhei: "", onde_trabalhei_antes: "" });
     expect(resposta.duvida).toBe(true);
     const pagina = desenhar(perfil.default, loaderData, resposta);
     expect(pagina).toContain(duvidaNaConta.perfil);
@@ -134,7 +134,7 @@ describe("meu perfil", () => {
 
   it("recusa com código segue sendo recusa", async () => {
     api.POST.mockResolvedValue(recusa(422, "campo_invalido"));
-    expect((await enviar(perfil.action, "/perfil", { apresentacao: "Texto.", onde_trabalhei: "" })).duvida).toBeUndefined();
+    expect((await enviar(perfil.action, "/perfil", { apresentacao: "Texto.", apresentacao_antes: "", onde_trabalhei: "", onde_trabalhei_antes: "" })).duvida).toBeUndefined();
   });
 });
 
@@ -227,7 +227,7 @@ describe("a conexão cai no primeiro envio, nas telas de conta e no turno da cas
   const turno = { id: "t1", posicaoId: "p1", funcao: "Garçom", vagaDireta: false, profissional: "Pessoa Sintética", periodo: "domingo", valor: "R$ 150,00", estado: "confirmada", chegada: "nao_registrada", podeVerCodigo: true, podeConfirmar: true, atraso: { pode: false, reabre: false, desdeOAceite: false }, buscaEncerrada: false, reaberturaIncerta: false, podeCancelar: true, podeAvaliar: false, respostaDada: null, profissionalId: "pr1", podeIncluirNaEquipe: false };
 
   it.each([
-    ["perfil", perfil, { estado: "ok", perfil: { funcoes: ["Garçom"], regioes: null, total: 0, positivas: 0, apresentacao: "", ondeTrabalhei: "" }, mostrarFoto: false, linkDaAppStore: null }, { apresentacao: "Texto." }, duvidaNaConta.perfil],
+    ["perfil", perfil, { estado: "ok", perfil: { funcoes: ["Garçom"], regioes: null, total: 0, positivas: 0, apresentacao: "", ondeTrabalhei: "" }, mostrarFoto: false, linkDaAppStore: null }, { apresentacao: "Texto.", apresentacao_antes: "", onde_trabalhei: "", onde_trabalhei_antes: "" }, duvidaNaConta.perfil],
     ["criar conta", cadastro, { documentoLigado: false, email: null, indisponivel: false, termosVersao: VERSAO_DOS_TERMOS }, { perfil: "contratante" }, duvidaNaConta.cadastro],
     ["documento", documento, { profissional: false, indisponivel: false }, { documento: "sintetico" }, duvidaNaConta.documento],
     ["turno da casa", turnoDaCasa, { estado: "ok", casaId: "c1", turno }, { intencao: "confirmar_presenca" }, duvidaNaCasa.turno],

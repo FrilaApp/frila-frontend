@@ -1,19 +1,22 @@
-import { type ComponentProps, useState } from "react";
-import { Form, Link, redirect, useLocation, useNavigation } from "react-router";
+import { type ComponentProps, useEffect, useState } from "react";
+import { Form, Link, redirect, redirectDocument, useLocation, useNavigation } from "react-router";
 
 import { emDuvida, EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
+import { BASE } from "../../servidor/porteiro";
 import { lerConfiguracaoDoApp } from "../../servidor/configuracao";
 import { apiDoUsuario, fotoEnviarLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { temFoto } from "../../servidor/profissional/foto";
 import { LIMITE_DA_APRESENTACAO, LIMITE_DE_ONDE_TRABALHEI, lerMeuPerfil, salvarApresentacao } from "../../servidor/profissional/perfil";
+import { guardarDigitado, lerDigitado } from "../../servidor/profissional/perfil-digitado";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { publico } from "../../textos/publico";
 import { profissionalCadastro } from "../../textos/profissional-cadastro";
 import { textos } from "../../textos/pt-BR";
+import { telaDesatualizada } from "../../textos/tela-desatualizada";
 import type { Route } from "./+types/perfil";
 
 const t = textos.profissional.perfil;
@@ -42,6 +45,8 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   // Só a volta de um envio que deu certo traz a marca no endereço.
   const salvo = new URL(request.url).searchParams.has("salvo");
+  // A volta de um envio de tela desatualizada: nada foi gravado.
+  const velha = new URL(request.url).searchParams.get("velha") === "1";
   const api = apiDoUsuario(sessao);
   const leitura = await lerMeuPerfil(api);
   if (leitura.estado === "sem_perfil") {
@@ -56,6 +61,8 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   return {
     estado: "ok" as const,
     salvo,
+    velha,
+    digitado: velha ? lerDigitado(request, sessao.usuarioId) : undefined,
     linkDaAppStore: null,
     mostrarFoto: await temPaginaDaFoto(api),
     perfil: {
@@ -72,11 +79,22 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
   const formulario = await request.formData();
+  // A tela desta versão manda cada texto e o que mostrava dele, uma vez cada. Sem isso não dá para saber o que a pessoa
+  // mexeu, e gravar apagaria o que foi escrito em outro aparelho: nada é gravado, e a página vem de novo.
+  const inteiro = ["apresentacao", "apresentacao_antes", "onde_trabalhei", "onde_trabalhei_antes"].every((campo) => {
+    const valores = formulario.getAll(campo);
+    return valores.length === 1 && typeof valores[0] === "string";
+  });
+  if (!inteiro) {
+    const digitado = { apresentacao: String(formulario.get("apresentacao") ?? ""), ondeTrabalhei: String(formulario.get("onde_trabalhei") ?? "") };
+    const cookies = guardarDigitado(request, sessao.usuarioId, digitado).map((linha): [string, string] => ["Set-Cookie", linha]);
+    // Endereço completo, como nas preferências: o código da tela antiga não sabe dizer isso.
+    throw redirectDocument(new URL(`${BASE}/perfil?velha=1`, request.url).toString(), { headers: cookies });
+  }
   // Só o campo que a pessoa mexeu: o outro pode ter mudado em outro aparelho depois que a tela abriu.
   const mexido = (campo: string) => {
-    const agora = String(formulario.get(campo) ?? "");
-    const antes = formulario.get(`${campo}_antes`);
-    return antes === null || semDiferencaDeLinha(agora) !== semDiferencaDeLinha(String(antes)) ? agora : undefined;
+    const agora = String(formulario.get(campo));
+    return semDiferencaDeLinha(agora) !== semDiferencaDeLinha(String(formulario.get(`${campo}_antes`))) ? agora : undefined;
   };
   const apresentacao = mexido("apresentacao");
   const ondeTrabalhei = mexido("onde_trabalhei");
@@ -100,12 +118,20 @@ export async function action({ context, request }: Route.ActionArgs) {
 const semDiferencaDeLinha = (texto: string) => texto.replace(/\r\n?/g, "\n").trim();
 
 /** Um dos textos, com o que ele mostrava ao ser montado: é contra isso que se vê se a pessoa mexeu. */
-function TextoDoPerfil({ salvo, digitado, ...campo }: { salvo: string; digitado: string | undefined } & ComponentProps<"textarea"> & { name: string }) {
+function TextoDoPerfil({ salvo, digitado, voltou, ...campo }: { salvo: string; digitado: string | undefined; voltou: string | undefined } & ComponentProps<"textarea"> & { name: string }) {
   const [mostrado] = useState(salvo);
+  // O que veio de uma tela desatualizada e difere do salvo: os dois ficam à vista, para a pessoa conferir.
+  const difere = voltou !== undefined && semDiferencaDeLinha(voltou) !== semDiferencaDeLinha(mostrado);
+  const idDoSalvo = `salvo-${campo.name}`;
   return (
     <>
       <input type="hidden" name={`${campo.name}_antes`} value={mostrado} />
-      <textarea {...campo} defaultValue={digitado ?? mostrado} />
+      <textarea {...campo} defaultValue={digitado ?? voltou ?? mostrado} aria-describedby={difere ? `${campo["aria-describedby"]} ${idDoSalvo}` : campo["aria-describedby"]} />
+      {difere ? (
+        <span id={idDoSalvo} className="text-sm font-normal wrap-anywhere whitespace-pre-wrap">
+          {mostrado ? telaDesatualizada.salvoAgora.replace("{texto}", () => mostrado) : telaDesatualizada.salvoVazio}
+        </span>
+      ) : null}
     </>
   );
 }
@@ -128,10 +154,16 @@ export default function Perfil({ loaderData, actionData }: Route.ComponentProps)
   const local = useLocation();
   const [salvou, setSalvou] = useState("aberta");
   if (loaderData.salvo && salvou !== local.key) setSalvou(local.key);
+  // Mostrado uma vez: o aviso de tela desatualizada sai do endereço sem recarregar, e recarregar ou voltar não o repetem.
+  const { velha } = loaderData;
+  useEffect(() => {
+    if (velha) window.history.replaceState(window.history.state, "", window.location.pathname);
+  }, [velha]);
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
+      {loaderData.velha && !actionData ? <ErroGeral focar={loaderData}>{telaDesatualizada.perfil}</ErroGeral> : null}
       {estado !== "ok" || !perfil ? (
         <>
           <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
@@ -184,6 +216,8 @@ export default function Perfil({ loaderData, actionData }: Route.ComponentProps)
               <TextoDoPerfil
                 salvo={perfil.apresentacao}
                 digitado={actionData?.valores?.apresentacao}
+                // Campo que veio vazio mostra o salvo: salvar sem olhar não apagaria o que foi escrito em outro aparelho.
+                voltou={loaderData.digitado?.apresentacao || undefined}
                 id="apresentacao"
                 name="apresentacao"
                 rows={5}
@@ -201,6 +235,7 @@ export default function Perfil({ loaderData, actionData }: Route.ComponentProps)
               <TextoDoPerfil
                 salvo={perfil.ondeTrabalhei}
                 digitado={actionData?.valores?.ondeTrabalhei}
+                voltou={loaderData.digitado?.ondeTrabalhei || undefined}
                 id="onde_trabalhei"
                 name="onde_trabalhei"
                 rows={4}
