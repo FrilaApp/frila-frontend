@@ -67,6 +67,16 @@
         }
       }
     },
+    "Presença confirmada pela equipe do Frila." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presença confirmada pela equipe do Frila."
+          }
+        }
+      }
+    },
     "Não foi possível ler os convites pendentes." : {
       "extractionState" : "manual",
       "localizations" : {

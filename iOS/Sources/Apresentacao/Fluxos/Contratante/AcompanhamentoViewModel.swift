@@ -644,6 +644,7 @@ public final class AcompanhamentoViewModel {
             checkinEm: checkinEm ?? posicao.checkinEm,
             checkinTipo: checkinTipo ?? posicao.checkinTipo,
             checkinConfirmadoEm: checkinConfirmadoEm ?? posicao.checkinConfirmadoEm,
+            checkinConfirmadoPor: posicao.checkinConfirmadoPor,
             cancelamento: cancelamento ?? posicao.cancelamento
         )
     }

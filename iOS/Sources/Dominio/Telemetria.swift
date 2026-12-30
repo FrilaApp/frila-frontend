@@ -148,7 +148,7 @@ public actor RegistradorDeTelemetria {
         guard let erro = erro as? ErroDaApi else { return true }
         if erro.codigoOriginal == "400" || erro.codigoOriginal == "http_400" { return false }
         switch erro.codigo {
-        case .semRede, .desconhecido, .respostaInvalida, .limiteExcedido, .naoAutenticado, .semPermissao, .contaSuspensa: return true
+        case .semRede, .desconhecido, .respostaInvalida, .limiteExcedido, .naoAutenticado, .semPermissao, .contaSuspensa, .senhaPendente: return true
         default: return false
         }
     }
