@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { falhaAoLer } from "../../textos/falha-ao-ler";
+import { FraseDeFalha } from "../../componentes/frase-de-falha";
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
+import { semRepetir } from "../../servidor/sessao";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { registrarEvento } from "../../servidor/eventos";
 import { exigirSessao } from "../../servidor/guarda";
@@ -14,13 +18,14 @@ import { enderecoNaTela } from "../../servidor/removido";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
+import { profissionalTurno } from "../../textos/profissional-turno";
 import { textos } from "../../textos/pt-BR";
 import { FormularioDaAvaliacao } from "../avaliacao-do-turno";
 import { digitoSobrando, normalizarCodigoOtp } from "../../componentes/codigo-otp";
 import type { Route } from "./+types/turno";
 import { FormularioDePresenca } from "./localizacao";
 
-const t = textos.profissional.turno;
+const t = profissionalTurno;
 const tt = textos.profissional.turnos;
 const tv = textos.profissional.vagas;
 
@@ -38,7 +43,7 @@ export function meta() {
 export async function loader({ context, params }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const leitura = await listarMeusTurnos(apiDoUsuario(sessao));
-  if (leitura.estado !== "ok") return { estado: leitura.estado, turno: null };
+  if (leitura.estado !== "ok") return { estado: leitura.estado, turno: null, ...semRepetir(sessao) };
   const turno = leitura.turnos.find((item) => item.id === params.turnoId);
   if (!turno) return data({ estado: "nao_encontrado" as const, turno: null }, { status: 404 });
   const confirmado = turno.estado === "confirmada";
@@ -101,8 +106,7 @@ export async function action({ context, request }: Route.ActionArgs) {
   if (intencao === "chegar" || intencao === "validar" || intencao === "encerrar") {
     const turnoId = String(formulario.get("turno_id") ?? "");
     const distancia = distanciaDoFormulario(formulario.get("distancia_m"));
-    // O toque de novo sem posição não sai: o servidor trocaria a distância da chegada boa por nenhuma, e a casa
-    // voltaria a não conseguir gerar o código.
+    // O toque de novo tem uma conferência própria antes de sair.
     const deNovo = intencao === "chegar" && formulario.get("de_novo") === "sim" ? { deNovo: true as const } : {};
     if ("deNovo" in deNovo && distancia === null) return { presenca: "sem_localizacao" as const, ...deNovo };
     // Sem JavaScript, ou com o toque antes de a página carregar, ninguém leu a posição nem perguntou: pergunta aqui.
@@ -147,7 +151,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 
 /** Os limites do contrato (`fazer_checkin`), como nos apps: até 200 m a chegada vale pela distância; o código pede 50 m. */
 const CHEGADA = { avisos: t.chegadaNaoEnviada, longe: { limiteM: 200, aviso: t.chegadaNaoEnviada.longe }, semLocalizacao: t.registrarSemLocalizacao };
-// De longe ou sem posição, o toque de novo trocaria a distância da chegada boa por uma que não libera o código da casa.
+// Limites do toque de novo.
 const NOVA_CHEGADA = { avisos: t.novaChegadaNaoEnviada, longe: { limiteM: 50, aviso: t.novaChegadaNaoEnviada.longe } };
 // A saída vale de qualquer distância, como nos apps: só a falta de posição pergunta antes.
 const SAIDA = { avisos: t.saidaNaoEnviada, semLocalizacao: t.registrarSaidaSemLocalizacao };
@@ -158,7 +162,7 @@ const classeDoBotaoSecundario = "min-h-12 w-full rounded-controle border border-
 const AVISO_DO_ESTADO = {
   perfil_incompativel: tv.perfilIncompativel,
   conta_suspensa: tv.contaSuspensa,
-  indisponivel: tv.indisponivel,
+  indisponivel: falhaAoLer.turno,
 } as const;
 
 /** O próprio lugar do toque mostra o resultado: o campo do código, "Presença confirmada", "Saída registrada", "Sua resposta". */
@@ -227,7 +231,10 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
           <p>{t.naoEncontradoCorpo}</p>
         </>
       ) : estado !== "ok" || !turno ? (
-        <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
+        <>
+          <p role="alert"><FraseDeFalha frase={AVISO_DO_ESTADO[estado]} /></p>
+          {estado === "indisponivel" ? <TentarDeNovo /> : null}
+        </>
       ) : (
         <>
           <h1 className="font-titulo text-3xl font-bold first-letter:uppercase">{turno.funcao}</h1>

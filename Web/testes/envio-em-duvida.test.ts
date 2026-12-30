@@ -9,6 +9,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { envioEmDuvida as d } from "../app/textos/envio-em-duvida";
+import { profissionalTurno } from "../app/textos/profissional-turno";
 import { textos } from "../app/textos/pt-BR";
 import { duvidaNaCasa as daCasa } from "../app/textos/envio-em-duvida-casa";
 import { duvidaNaConta as daConta } from "../app/textos/envio-em-duvida-pessoa";
@@ -176,7 +177,8 @@ const TELAS: Record<string, Tela> = {
     frase: daConta.perfil, abre: d.atualizar, perde: true,
     loader: { estado: "ok", perfil: { funcoes: ["Garçom"], regioes: null, total: 0, positivas: 0, apresentacao: "", ondeTrabalhei: "" }, mostrarFoto: false, linkDaAppStore: null },
     casos: [
-      { nome: "salvo", resposta: { resultado: "salvo", campo: null } },
+      // O "salvo" vem do endereço, pelo loader: não há resposta de sucesso guardada.
+      { nome: "salvo", resposta: {}, limpa: undefined, avisos: { salvo: true } },
       { nome: "recusa", resposta: { resultado: "indisponivel", campo: "apresentacao", valores: { apresentacao: "Texto", ondeTrabalhei: "" } }, limpa: { valores: { apresentacao: "Texto", ondeTrabalhei: "" } } },
     ],
   },
@@ -192,7 +194,7 @@ const TELAS: Record<string, Tela> = {
     frase: daConta.preferencias, abre: d.atualizar, perde: true,
     loader: { estado: "ok", preferencias: { aceitaChamadas: true, deQuemJaTrabalhou: false, antecedencia: null, semAparelho: false, semServicoComPreco: false, semRegiao: false } },
     casos: [
-      { nome: "salvas", resposta: { erro: null } },
+      { nome: "salvas", resposta: {}, avisos: { salvas: true } },
       { nome: "recusa", resposta: { erro: "indisponivel" } },
     ],
   },
@@ -309,7 +311,7 @@ it("o link para outra lista leva só a casa", () => {
 
 // Na queda do navegador, estas três não repetem a resposta anterior, e ainda assim têm de dizer onde conferir.
 describe.each([
-  { arquivo: "profissional/turno.tsx", loader: { estado: "ok", turno: { ...meuTurno, podeAvaliar: false } } as Record<string, unknown>, frase: daConta.turno, campos: { intencao: "a_caminho" } as Record<string, string>, resposta: { resultado: "a_caminho" }, resultado: textos.profissional.turno.resultado.a_caminho },
+  { arquivo: "profissional/turno.tsx", loader: { estado: "ok", turno: { ...meuTurno, podeAvaliar: false } } as Record<string, unknown>, frase: daConta.turno, campos: { intencao: "a_caminho" } as Record<string, string>, resposta: { resultado: "a_caminho" }, resultado: profissionalTurno.resultado.a_caminho },
   { arquivo: "profissional/vaga.tsx", loader: { estado: "ok", vaga: vagaDoProfissional, candidatura: null, turnoId: null, turnoCanceladoId: null }, frase: daConta.vaga, campos: { intencao: "candidatar" }, resposta: { resultado: "retirada" }, resultado: textos.profissional.vaga.resultado.retirada },
   { arquivo: "profissional/chamada.tsx", loader: { estado: "ok", chamada }, frase: daConta.chamada, campos: { resposta: "aceitar" }, resposta: { resultado: "aceita" }, resultado: textos.profissional.chamadas.resultado.aceita },
 ])("$arquivo: o envio sem resposta mostra a caixa, e não só a faixa", ({ arquivo, loader, frase, campos, resposta, resultado }) => {

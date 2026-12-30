@@ -34,19 +34,25 @@ export type ResultadoDaApresentacao =
   | { ok: false; motivo: "longo_demais"; campo: CampoDaApresentacao }
   | { ok: false; motivo: "recurso_desligado" | "sem_sessao" | "indisponivel" };
 
-/** Texto vazio limpa o campo (null). Os dois campos vão juntos: o que a tela mostrou é o que fica. */
+/** Só vai o campo que veio (o servidor mantém o outro). Texto vazio limpa o campo (null). */
 export async function salvarApresentacao(
   api: Api | null,
-  textos: Record<CampoDaApresentacao, string>,
+  textos: Partial<Record<CampoDaApresentacao, string>>,
 ): Promise<ResultadoDaApresentacao> {
-  const apresentacao = textos.apresentacao.trim();
-  const ondeTrabalhei = textos.onde_trabalhei.trim();
-  if (apresentacao.length > LIMITE_DA_APRESENTACAO) return { ok: false, motivo: "longo_demais", campo: "apresentacao" };
-  if (ondeTrabalhei.length > LIMITE_DE_ONDE_TRABALHEI) return { ok: false, motivo: "longo_demais", campo: "onde_trabalhei" };
+  const apresentacao = textos.apresentacao?.trim();
+  const ondeTrabalhei = textos.onde_trabalhei?.trim();
+  if (apresentacao !== undefined && apresentacao.length > LIMITE_DA_APRESENTACAO) return { ok: false, motivo: "longo_demais", campo: "apresentacao" };
+  if (ondeTrabalhei !== undefined && ondeTrabalhei.length > LIMITE_DE_ONDE_TRABALHEI) return { ok: false, motivo: "longo_demais", campo: "onde_trabalhei" };
+  const body = {
+    ...(apresentacao === undefined ? {} : { apresentacao: apresentacao || null }),
+    ...(ondeTrabalhei === undefined ? {} : { onde_trabalhei: ondeTrabalhei || null }),
+  };
+  // Nada mexido, nada enviado: o servidor recusa pedido sem campo, e não há o que mudar.
+  if (Object.keys(body).length === 0) return { ok: true };
   if (!api) return { ok: false, motivo: "indisponivel" };
   try {
     const { data, error, response } = await api.POST("/rpc/atualizar_apresentacao_profissional", {
-      body: { apresentacao: apresentacao || null, onde_trabalhei: ondeTrabalhei || null },
+      body,
       signal: AbortSignal.timeout(8000),
     });
     if (data) return { ok: true };

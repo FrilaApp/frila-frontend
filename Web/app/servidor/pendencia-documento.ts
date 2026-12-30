@@ -1,3 +1,4 @@
+import { TELA_DA_CONTA } from "../conta-da-tela";
 import type { Api } from "./api";
 import { lerMinhaConta } from "./conta";
 import { listarMeusTurnos, type Turno } from "./profissional/turnos";
@@ -12,7 +13,7 @@ export function turnoAdiaDocumento(turno: Turno, agora = Date.now()): boolean {
   return turno.estado === "confirmada" && agora >= inicio - 60 * 60_000 && agora <= fim;
 }
 
-const SAIDAS = new Set(["/conta/suspensa", "/conta/documento", "/conta", "/conta/meus-dados", "/conta/apple-exclusao", "/sair", "/definir-senha", "/aceitar-termos", "/saude", "/sem-conexao", "/avisos/registro"]);
+const SAIDAS = new Set(["/conta/suspensa", "/conta/documento", "/conta", "/conta/meus-dados", "/conta/apple-exclusao", "/sair", "/definir-senha", "/aceitar-termos", "/saude", "/sem-conexao", "/avisos/registro", TELA_DA_CONTA]);
 
 /** Só é chamado com flag ligada e sessão validada. Nenhum documento bruto entra em URL/cookie/contexto. */
 export async function destinoDocumentoPendente(api: Api | null, caminho: string): Promise<string | null> {

@@ -13,6 +13,8 @@ import * as denunciarCasa from "../app/rotas/profissional/denunciar";
 import Foto from "../app/rotas/profissional/foto-de-perfil";
 import Turno, { action as agirNoTurno } from "../app/rotas/profissional/turno";
 import { envioEmDuvida } from "../app/textos/envio-em-duvida";
+import { profissionalTurno } from "../app/textos/profissional-turno";
+import { profissionalFoto } from "../app/textos/profissional-foto";
 import { textos } from "../app/textos/pt-BR";
 import { argumentos, ok, recusa } from "./contratante-apoio";
 import { abrir, fecharTela } from "./queda-apoio";
@@ -46,10 +48,10 @@ describe("a casa confirmou a presença enquanto o profissional digitava o códig
     const resposta = await agirNoTurno(argumentos("/turnos/t1", { intencao: "validar", turno_id: ID, codigo: "123456" }));
     expect(resposta).toEqual({ presenca: "ja_confirmada" });
     const pagina = html(Turno, { estado: "ok", turno }, resposta);
-    expect(textos.profissional.turno.presenca.ja_confirmada).toBe("A sua presença já está confirmada.");
+    expect(profissionalTurno.presenca.ja_confirmada).toBe("A sua presença já está confirmada.");
     expect(pagina).toMatch(/<p[^>]*role="status"[^>]*>A sua presença já está confirmada\.<\/p>/);
     expect(pagina).not.toContain(envioEmDuvida.titulo);
-    expect(pagina).not.toContain(textos.profissional.turno.presenca.indisponivel);
+    expect(pagina).not.toContain(profissionalTurno.presenca.indisponivel);
   });
 });
 
@@ -102,7 +104,7 @@ describe.each(LADOS)("denúncia %s que o servidor recusa porque o alvo saiu do a
 it("a foto cujo arquivo não subiu diz que não foi gravada, e pede para escolher de novo", () => {
   const loaderData = { estado: "ok", ligado: true, podeEnviar: true, midia: null, publicada: false, foto: null, aviso: null };
   const pagina = html(Foto, loaderData, { de: "enviar", falha: "nao_gravada" });
-  expect(textos.profissional.foto.falhas.nao_gravada).toBe("A foto não foi gravada. Escolha a foto de novo.");
-  expect(pagina).toContain(textos.profissional.foto.falhas.nao_gravada);
+  expect(profissionalFoto.falhas.nao_gravada).toBe("A foto não foi gravada. Escolha a foto de novo.");
+  expect(pagina).toContain(profissionalFoto.falhas.nao_gravada);
   expect(pagina).not.toContain(envioEmDuvida.titulo);
 });

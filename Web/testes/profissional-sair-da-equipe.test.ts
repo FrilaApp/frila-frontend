@@ -5,7 +5,7 @@ import { contextoDaSessao } from "../app/contexto";
 import { action as enviar, loader as carregar } from "../app/rotas/profissional/por-que-recebo-vagas";
 import { criarApi } from "../app/servidor/api";
 import { sairDaEquipe } from "../app/servidor/profissional/equipe";
-import { textos } from "../app/textos/pt-BR";
+import { profissionalPorQueRecebo } from "../app/textos/profissional-por-que-recebo";
 
 const ambiente = { url: "https://exemplo.supabase.co", chavePublicavel: "sb_publishable_teste" };
 const casa = "11111111-1111-4111-8111-111111111111";
@@ -112,8 +112,8 @@ describe("rota por-que-recebo-vagas: sair da equipe", () => {
   });
 
   it("o aviso do endereço vem pronto do loader", async () => {
-    expect(await carregar(argumentos(null, { busca: "?saiu=1" }))).toMatchObject({ aviso: textos.profissional.porQueRecebo.saida.saiu });
-    expect(await carregar(argumentos(null, { busca: "?saiu=ja" }))).toMatchObject({ aviso: textos.profissional.porQueRecebo.saida.naoEsta });
+    expect(await carregar(argumentos(null, { busca: "?saiu=1" }))).toMatchObject({ aviso: profissionalPorQueRecebo.saida.saiu });
+    expect(await carregar(argumentos(null, { busca: "?saiu=ja" }))).toMatchObject({ aviso: profissionalPorQueRecebo.saida.naoEsta });
     expect(await carregar(argumentos(null, { busca: "?saiu=qualquer" }))).toMatchObject({ aviso: null });
   });
 });

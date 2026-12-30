@@ -1,21 +1,31 @@
 import { type SubmitEvent, useEffect, useRef, useState } from "react";
-import { Form, Link, redirect, useNavigation, useSubmit } from "react-router";
+import { Form, Link, redirect, redirectDocument, useNavigation, useSubmit } from "react-router";
 
+import { FraseDeFalha } from "../../componentes/frase-de-falha";
+import { NaoDeuParaConferir, TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
+import { CAMPO_DA_CONTA } from "../../conta-da-tela";
 import { prepararFoto } from "../../foto/preparar";
+import { marcaDoDocumento } from "../../pwa/conta-da-aba";
+import { semRepetir } from "../../servidor/sessao";
+import { BASE } from "../../servidor/porteiro";
 import { lerConfiguracaoDoApp } from "../../servidor/configuracao";
 import { fotoDesteAmbiente, fotoEnviarLigado } from "../../servidor/deste-ambiente";
+import { ehUuid } from "../../servidor/contratante/publicar-vaga";
 import { exigirSessao } from "../../servidor/guarda";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { type ClienteDaFoto, enviarFoto, lerFormularioDaFoto, lerFoto, removerFotos, pedirNovaAnalise } from "../../servidor/profissional/foto";
 import { lerMeuPerfil } from "../../servidor/profissional/perfil";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { profissionalCadastro } from "../../textos/profissional-cadastro";
+import { falhaAoLer } from "../../textos/falha-ao-ler";
+import { profissionalFoto } from "../../textos/profissional-foto";
 import { textos } from "../../textos/pt-BR";
+import { telaDesatualizada } from "../../textos/tela-desatualizada";
 import type { Route } from "./+types/foto-de-perfil";
 
-const t = textos.profissional.foto;
+const t = profissionalFoto;
 const tp = textos.profissional.perfil;
 const tv = textos.profissional.vagas;
 
@@ -32,16 +42,16 @@ async function recursoLigado(cliente: ClienteDaFoto): Promise<boolean | null> {
   return leitura.estado === "ok" ? leitura.configuracao.recursos?.foto_de_perfil === true : null;
 }
 
-const SEM_DADOS = { ligado: false, podeEnviar: false, midia: null, publicada: false, foto: null, aviso: null };
+const SEM_DADOS = { ligado: false, naoConferido: false, podeEnviar: false, midia: null, publicada: false, foto: null, mostradas: [] as string[], aviso: null, velha: false };
 
 export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const cliente = fotoDesteAmbiente(sessao);
-  if (!cliente) return { estado: "indisponivel" as const, ...SEM_DADOS };
+  if (!cliente) return { estado: "indisponivel" as const, ...SEM_DADOS, ...semRepetir(sessao) };
   const [perfil, ligado, atual] = await Promise.all([lerMeuPerfil(cliente.api), recursoLigado(cliente), lerFoto(cliente)]);
   if (atual.estado === "sem_sessao") throw redirect("/entrar");
   if (perfil.estado === "sem_perfil" || perfil.estado === "perfil_incompativel") return { estado: perfil.estado, ...SEM_DADOS };
-  if (atual.estado !== "ok") return { estado: atual.estado, ...SEM_DADOS };
+  if (atual.estado !== "ok") return { estado: atual.estado, ...SEM_DADOS, ...semRepetir(sessao) };
   const feito = new URL(request.url).searchParams.get("feito");
   const emAnalise = atual.midia?.estado === "em_analise" || atual.midia?.estado === "enviando";
   const aviso =
@@ -49,18 +59,27 @@ export async function loader({ context, request }: Route.LoaderArgs) {
       ? t.enviada
       : feito === "analise" && emAnalise
       ? t.novaAnalisePedida
-      : feito === "removida" && atual.midia === null
-      ? t.removida
+      : feito === "removida"
+      ? // Sobrou foto: chegou depois de a tela ser aberta, e a pessoa precisa saber que ela está lá.
+        atual.midia === null
+        ? t.removida
+        : t.removidaComOutra
       : null;
   return {
     estado: "ok" as const,
-    // Sem conseguir ler a configuração, o recurso vale desligado (falha fechada).
+    // Sem a configuração lida, nada se libera (falha fechada), e a tela não diz que está desligado: diz que não conferiu.
     ligado: ligado === true,
+    naoConferido: ligado === null,
     podeEnviar: ligado === true && fotoEnviarLigado(),
     midia: atual.midia,
     publicada: atual.publicada,
     foto: atual.foto,
+    mostradas: atual.mostradas,
     aviso,
+    // A volta de um "remover" de tela desatualizada: nada foi removido.
+    velha: new URL(request.url).searchParams.get("velha") === "1",
+    // Depois das leituras: se a da configuração foi recusada, a tela não oferece repetir.
+    semRepetir: semRepetir(sessao).semRepetir,
   };
 }
 
@@ -96,8 +115,14 @@ export async function action({ context, request }: Route.ActionArgs): Promise<{ 
   }
 
   if (de === "remover") {
+    // A tela desta versão diz quais fotos mostrava. Sem isso, a que está lá pode não ser a que a pessoa viu: nada sai, e
+    // a página vem de novo para ela conferir.
+    const mostradas = formulario.getAll("mostradas").map(String);
+    if (mostradas.length === 0 || !mostradas.every(ehUuid) || new Set(mostradas).size !== mostradas.length) {
+      throw redirectDocument(new URL(`${BASE}/perfil/foto?velha=1`, request.url).toString());
+    }
     const envio = acompanharEnvio(cliente.api);
-    const feito = await removerFotos({ ...cliente, api: envio.api });
+    const feito = await removerFotos({ ...cliente, api: envio.api }, mostradas);
     if (feito.ok) throw redirect("/perfil/foto?feito=removida");
     if (feito.motivo === "sem_sessao") throw redirect("/entrar");
     return envio.comDuvida({ de, falha: feito.motivo });
@@ -129,7 +154,11 @@ const AVISO_DO_ESTADO = {
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function FotoDePerfil({ loaderData, actionData }: Route.ComponentProps) {
-  const { estado, ligado, podeEnviar, midia, publicada, foto, aviso } = loaderData;
+  const { estado, ligado, naoConferido, podeEnviar, midia, publicada, foto, mostradas, aviso, velha } = loaderData;
+  // Mostrado uma vez: recarregar ou voltar não repetem o aviso.
+  useEffect(() => {
+    if (velha) window.history.replaceState(window.history.state, "", window.location.pathname);
+  }, [velha]);
   const navegacao = useNavigation();
   const enviar = useSubmit();
   const formulario = useRef<HTMLFormElement>(null);
@@ -155,7 +184,7 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
   const falhaDaAnalise = !ocupado && certa?.de === "nova_analise" ? certa.falha : null;
   const semAprovacao = ligado && (midia?.estado === "recusada" || midia?.estado === "nao_publicada");
   const cabeAnalise = semAprovacao && midia?.novaAnalise !== undefined;
-  const situacao = !midia ? null : ligado ? t.estado[midia.estado as keyof typeof t.estado] : { titulo: t.guardada, texto: t.recursoDesligadoComFoto };
+  const situacao = !midia ? null : ligado || naoConferido ? t.estado[midia.estado as keyof typeof t.estado] : { titulo: t.guardada, texto: t.recursoDesligadoComFoto };
 
   useEffect(() => setPronto(true), []);
   useEffect(() => {
@@ -188,6 +217,8 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
         setPreparando(false);
       }
       const dados = new FormData();
+      // Montado à mão: o evento `formdata` de um formulário não passa por aqui.
+      dados.set(CAMPO_DA_CONTA, marcaDoDocumento());
       dados.set("intencao", "enviar");
       // Nome fixo: o nome do arquivo no aparelho não interessa a ninguém.
       dados.set("foto", jpeg, "foto.jpg");
@@ -201,10 +232,12 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
+      {velha && !actionData ? <ErroGeral focar={loaderData}>{telaDesatualizada.foto}</ErroGeral> : null}
       <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.foto} para="tela" avisos={["feito"]} />
       {estado !== "ok" ? (
         <>
-          <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
+          <p role="alert"><FraseDeFalha frase={AVISO_DO_ESTADO[estado]} /></p>
+          {estado === "indisponivel" ? <TentarDeNovo /> : null}
           {estado === "sem_perfil" ? (
             <Link to="/perfil/cadastro" className={`${classeDoBotao} inline-flex items-center justify-center`}>
               {profissionalCadastro.abrir}
@@ -285,7 +318,8 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
           ) : (
             <>
               {/* Com o recurso desligado e uma foto guardada, o cartão acima já explica. */}
-              {!ligado && !midia ? <p>{t.falhas.recurso_desligado}</p> : null}
+              {!ligado && !naoConferido && !midia ? <p>{t.falhas.recurso_desligado}</p> : null}
+              {naoConferido ? <NaoDeuParaConferir frase={falhaAoLer.opcoesDaFoto} /> : null}
               {ligado ? <p>{t.envioIndisponivel}</p> : null}
               {falhaDoEnvio ? (
                 <ErroGeral>
@@ -296,10 +330,14 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
           )}
 
           {midia ? (
-            <details>
+            // Outras fotos, outra pergunta: depois de remover, ela volta fechada sobre a que sobrou.
+            <details key={mostradas.join()}>
               <summary className={`${classeDoLink} cursor-pointer`}>{t.remover}</summary>
               <Form method="post" action="/perfil/foto" className="flex flex-col gap-2 pt-2">
                 <input type="hidden" name="intencao" value="remover" />
+                {mostradas.map((id) => (
+                  <input key={id} type="hidden" name="mostradas" value={id} />
+                ))}
                 <p className="font-semibold">{t.perguntaRemover}</p>
                 <p id="efeito-de-remover">{podeEnviar ? `${t.efeitoRemover} ${t.outraDepois}` : t.efeitoRemover}</p>
                 <button type="submit" disabled={ocupado} aria-describedby="efeito-de-remover" className={classeDoSecundario}>

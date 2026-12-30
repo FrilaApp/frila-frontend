@@ -93,7 +93,11 @@ public struct TelaMeuTurno: View {
         .task { await medirAbertura(.meuTurno, carregar: viewModel.carregar, pronto: detalheNaTela) }
         .task { await viewModel.aguardarLiberacaoDaAvaliacao() }
         // Na tela, e não na seção de presença: a seção some quando não há o que mostrar, e ainda assim o relógio conta.
-        .modifier(RelogioDaPresenca(presenca: viewModel.presenca))
+        .acompanhandoORelogio(id: viewModel.presenca != nil) {
+            await viewModel.presenca?.acompanharORelogio()
+        } reler: {
+            viewModel.presenca?.conferirPrazos()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .filaDeAcoesAtualizada)) { _ in
             Task { await viewModel.carregarRecusasDaFila() }
         }

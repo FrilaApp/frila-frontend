@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import MembrosDaCasa, * as membros from "../app/rotas/contratante/membros";
 import { duvidaNaCasa } from "../app/textos/envio-em-duvida-casa";
-import { textos } from "../app/textos/pt-BR";
+import { contratanteMembros } from "../app/textos/contratante-membros";
 import { argumentos, CASA, ok, OUTRA_CASA, recusa, redirecionamento, semResposta } from "./contratante-apoio";
 import { abrir, fecharTela } from "./queda-apoio";
 
@@ -15,7 +15,7 @@ const chave = vi.hoisted(() => ({ ligada: true }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, cancelarConviteLigado: () => chave.ligada }));
 
 const { action, loader } = membros;
-const t = textos.contratanteMembros;
+const t = contratanteMembros;
 const CONVITE = "b027f000-0000-4000-8000-0000000000e1";
 const convite = { convite_id: CONVITE, email: "convidada@example.com", papel: "operador", criado_em: "2026-12-20T13:00:00Z", expira_em: "2026-12-27T13:00:00Z" };
 const pedido = (extra: Record<string, string> = {}) => argumentos("/casa/membros", { intencao: "cancelar_convite", casa: CASA, convite_id: CONVITE, confirmado: "sim", ...extra });

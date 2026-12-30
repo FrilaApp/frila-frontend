@@ -139,8 +139,7 @@ public final class PerfilProfissionalViewModel {
             if let buscarPontoBase {
                 sugestoes = try await buscarPontoBase(texto)
             } else {
-                let response = try await MKLocalSearch(request: request).start()
-                sugestoes = response.mapItems
+                sugestoes = try await ConsultaAoServicoDeMapas.buscar(request)
             }
         } catch {
             sugestoes = []

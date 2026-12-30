@@ -99,11 +99,18 @@ public struct TelaChamadaDireta: View {
             // O sistema rola só até a linha de texto e deixa a borda da caixa sob o rodapé. No responsável, de uma linha, a
             // caixa inteira aparece junto com o cursor, esteja ele onde estiver.
             .frilaSegueAEscrita(rolagem, escrevendo: campoEmFoco != nil, texto: textoEmEdicao, alvo: campoEmFoco ?? .recado,
-                                cursorSempreNoFim: campoEmFoco == .responsavel)
+                                cursorSempreNoFim: campoEmFoco == .responsavel,
+                                // O teclado de texto é mais alto que o numérico e pode terminar de subir depois da troca de
+                                // foco, sem o ajuste do sistema: o responsável volta a ficar inteiro à vista.
+                                acompanhaOTeclado: campoEmFoco == .responsavel)
             .frilaBarraOkNoTeclado(quando: escrevendoORecado) { campoEmFoco = nil }
             // Vindo de outro campo o teclado já está aberto, sem um "abriu" para o ajuste esperar, e com a letra no máximo
             // o pé do responsável ficava sob o teclado. Sem âncora, só rola se a caixa não estiver inteira à vista.
             .onChange(of: campoEmFoco) { _, novo in
+                #if DEBUG
+                // Só para o teste de tela: imita a máquina lenta em que a rolagem corre antes de o teclado terminar de subir.
+                if ProcessInfo.processInfo.arguments.contains("-FRILA_ATRASA_A_TROCA_DE_CAMPO") { Thread.sleep(forTimeInterval: 0.05) }
+                #endif
                 if novo == .responsavel { rolagem.scrollTo(Campo.responsavel) }
             }
         }

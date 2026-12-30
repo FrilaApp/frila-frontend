@@ -86,8 +86,8 @@ it("as 3 abertas divididas entre páginas também contam: a conta vem da leitura
     return (await loader(argumentos(`/casa/chamadas?casa=${CASA}`))).itens.map((item) => item.podeChamarOutra);
   };
   expect(await naPagina(ok({ itens: abertas, proximo_cursor: null }))).toEqual([false]);
-  // Sem essa leitura, vale o que está na página, e o servidor recusa se passar do limite.
-  expect(await naPagina(recusa(500))).toEqual([true]);
+  // Sem essa leitura e com mais chamadas por ler, não se sabe quantas esperam resposta: sem o link.
+  expect(await naPagina(recusa(500))).toEqual([false]);
 });
 
 it("as abertas da leitura filtrada e as da página somam, sem repetir", async () => {
@@ -104,4 +104,23 @@ it("as abertas da leitura filtrada e as da página somam, sem repetir", async ()
   expect(await oferece([a, b], [b, c])).toBe(false);
   // A leitura das abertas veio inteira: a terceira foi respondida entre as duas leituras e não conta mais.
   expect(await oferece([a, b], [b, c], null)).toBe(true);
+});
+
+it("sem prova de quantas esperam resposta: diz que não conferiu e oferece ler de novo, em vez do link", async () => {
+  const tela = async (dasAbertas: unknown, proximo_cursor: string | null) => {
+    api.GET.mockImplementation(async (caminho: string, opcoes?: { params?: { query?: { estado?: string } } }) => {
+      if (caminho === "/rpc/meus_estabelecimentos") return ok([{ id: CASA, nome: "Bar", papel: "operador" }]);
+      if (caminho === "/rpc/painel_estabelecimento") return doPainel(vaga("v"));
+      return opcoes?.params?.query?.estado === "aberta" ? dasAbertas : ok({ itens: [chamada("v", "recusada")], proximo_cursor });
+    });
+    const loaderData = await loader(argumentos(`/casa/chamadas?casa=${CASA}`));
+    const roteador = createMemoryRouter([{ path: "/", element: createElement(Chamadas as never, { loaderData } as never) }]);
+    const html = renderToStaticMarkup(createElement(RouterProvider, { router: roteador }));
+    roteador.dispose();
+    return { naoConferiu: html.includes(textos.contratante.painel.porChamada.naoConferidas), botao: html.includes("Tentar de novo"), link: html.includes("&amp;vaga=v") };
+  };
+  expect(await tela(recusa(500), "2")).toEqual({ naoConferiu: true, botao: true, link: false });
+  // Com a lista inteira numa página, ela mesma é a prova.
+  expect(await tela(recusa(500), null)).toEqual({ naoConferiu: false, botao: false, link: true });
+  expect(await tela(ok({ itens: [], proximo_cursor: null }), "2")).toEqual({ naoConferiu: false, botao: false, link: true });
 });

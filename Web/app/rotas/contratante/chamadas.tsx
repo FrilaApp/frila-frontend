@@ -1,9 +1,10 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { NaoDeuParaConferir, TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
-import { aindaPodeChamar, cancelarChamada, CHAMADAS_ABERTAS_POR_VAGA, type FalhaNaChamada, juntarChamadas, lerAbertas, publicarParaTodos } from "../../servidor/contratante/chamadas";
+import { abertasLidas, aindaPodeChamar, cancelarChamada, CHAMADAS_ABERTAS_POR_VAGA, type FalhaNaChamada, juntarChamadas, lerAbertas, publicarParaTodos } from "../../servidor/contratante/chamadas";
 import { lerPainel, vagasParaATela } from "../../servidor/contratante/painel";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
@@ -11,6 +12,7 @@ import { listarChamadas } from "../../servidor/profissional/chamadas";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
+import { semRepetir } from "../../servidor/sessao";
 import { textos } from "../../textos/pt-BR";
 import { PUBLICAR_VAGA_NOVA } from "../../textos/vaga-sem-endereco";
 import type { Route } from "./+types/chamadas";
@@ -42,19 +44,27 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const agora = new Date();
   const [chamadas, painel, abertas] = await Promise.all([listarChamadas(api, busca.get("cursor")), lerPainel(api, casa.id, agora), lerAbertas(api)]);
   const aviso = busca.get("cancelada") === "1" ? t.cancelada : busca.get("publicada") === "1" ? t.publicada : null;
-  if (chamadas.estado !== "ok") return { casa: { id: casa.id, nome: casa.nome }, estado: "indisponivel" as const, itens: [], proximoCursor: null, aviso };
+  if (chamadas.estado !== "ok") return { casa: { id: casa.id, nome: casa.nome }, estado: chamadas.estado, itens: [], proximoCursor: null, aviso };
   // A chamada não diz se a vaga dela ainda está sem ninguém: quem sabe é o painel. Sem ele, vale o estado da chamada, e a
   // busca confere a vaga de novo antes de deixar chamar.
   const semNinguem = painel.estado === "ok" ? new Set(vagasParaATela(painel.painel).filter((vaga) => vaga.soPorChamada).map((vaga) => vaga.id)) : null;
   // Quem parou de procurar não publica de novo a mesma vaga por aqui.
   const parou = new Set(painel.estado === "ok" ? vagasParaATela(painel.painel).filter((vaga) => vaga.buscaEncerrada).map((vaga) => vaga.id) : []);
   const jaOferecidas = new Set<string>();
-  const conhecidas = juntarChamadas(abertas, chamadas.itens);
+  // Só há prova de quantas esperam resposta com as abertas inteiras ou com todas as chamadas numa página só.
+  const abertasConferidas = Boolean(abertasLidas(abertas)?.completa) || (!busca.get("cursor") && !chamadas.proximoCursor);
+  let naoConferidas = false;
+  const conhecidas = juntarChamadas(abertasLidas(abertas), chamadas.itens);
   const cheia = (vagaId: string) => conhecidas.filter((chamada) => chamada.vaga_id === vagaId && chamada.estado === "aberta").length >= CHAMADAS_ABERTAS_POR_VAGA;
   const podeChamarOutra = ({ vaga_id, estado, inicio_em }: (typeof chamadas.itens)[number]) => {
     const pode = !jaOferecidas.has(vaga_id) && !cheia(vaga_id) && !parou.has(vaga_id) && aindaPodeChamar(inicio_em, agora) && (semNinguem ? semNinguem.has(vaga_id) : PODE_PUBLICAR.has(estado));
-    if (pode) jaOferecidas.add(vaga_id);
-    return pode;
+    if (!pode) return false;
+    if (!abertasConferidas) {
+      naoConferidas = true;
+      return false;
+    }
+    jaOferecidas.add(vaga_id);
+    return true;
   };
   // A leitura traz as chamadas de todas as casas da conta: a tela mostra as desta.
   const itens = chamadas.itens
@@ -75,7 +85,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       // Uma chave por vaga nesta tela; o servidor também devolve a mesma vaga nova pela vaga direta.
       chave: crypto.randomUUID(),
     }));
-  return { casa: { id: casa.id, nome: casa.nome }, estado: "ok" as const, itens, proximoCursor: chamadas.proximoCursor, aviso };
+  return { casa: { id: casa.id, nome: casa.nome }, estado: "ok" as const, itens, proximoCursor: chamadas.proximoCursor, aviso, naoConferidas, semRepetir: semRepetir(sessao).semRepetir };
 }
 
 export async function action({ request, context }: Route.ActionArgs): Promise<{ falha: Exclude<FalhaNaChamada, "sem_sessao"> }> {
@@ -98,6 +108,14 @@ export async function action({ request, context }: Route.ActionArgs): Promise<{ 
 
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
 const classeDoSecundario = "min-h-11 self-start rounded-controle border border-borda px-4 font-semibold disabled:opacity-60";
+
+/** Por que a lista não veio. Só a falha temporária ganha "Tentar de novo". */
+const FRASE_DA_FALHA = {
+  indisponivel: t.erros.carregar,
+  conta_suspensa: t.erros.conta_suspensa,
+  recurso_desligado: t.erros.recurso_desligado,
+  perfil_incompativel: textos.contratante.painel.perfilProfissional,
+} as const;
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function ChamadasDaCasa({ loaderData, actionData }: Route.ComponentProps) {
@@ -129,8 +147,10 @@ export default function ChamadasDaCasa({ loaderData, actionData }: Route.Compone
           ) : null}
         </ErroGeral>
       ) : null}
-      {loaderData.estado === "indisponivel" ? <p role="alert">{t.erros.carregar}</p> : null}
+      {loaderData.estado !== "ok" ? <p role="alert">{FRASE_DA_FALHA[loaderData.estado]}</p> : null}
+      {loaderData.estado === "indisponivel" ? <TentarDeNovo /> : null}
       {loaderData.estado === "ok" && itens.length === 0 ? <p>{t.vazio}</p> : null}
+      {loaderData.estado === "ok" && loaderData.naoConferidas ? <NaoDeuParaConferir frase={textos.contratante.painel.porChamada.naoConferidas} /> : null}
 
       <ul className="flex flex-col gap-3">
         {itens.map((item) => (

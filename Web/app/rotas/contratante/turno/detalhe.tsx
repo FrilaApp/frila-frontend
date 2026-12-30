@@ -1,9 +1,12 @@
 import { useEffect, useRef } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { FraseDeFalha } from "../../../componentes/frase-de-falha";
+import { NaoDeuParaConferir, TentarDeNovo } from "../../../componentes/tentar-de-novo";
 import { EnvioEmDuvida, semDuvida } from "../../../componentes/envio-em-duvida";
 import { ErroDoCampo, ErroGeral } from "../../../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../../../componentes/foco-no-erro";
+import { semRepetir } from "../../../servidor/sessao";
 import { avaliarOProfissional } from "../../../servidor/contratante/turno/avaliacao";
 import { confirmarPresenca, gerarCodigo, reabrirPorAtraso } from "../../../servidor/contratante/turno/presenca";
 import { buscaEncerradaNaVaga } from "../../../servidor/contratante/painel";
@@ -17,6 +20,7 @@ import { desistirDoTurno } from "../../../servidor/profissional/turnos";
 import { duvidaNaCasa } from "../../../textos/envio-em-duvida-casa";
 import { acompanharEnvio } from "../../../servidor/sem-resposta";
 import { contratanteTurno } from "../../../textos/contratante-turno";
+import { falhaAoLer } from "../../../textos/falha-ao-ler";
 import { textos } from "../../../textos/pt-BR";
 import { FormularioDaAvaliacao } from "../../avaliacao-do-turno";
 import type { Route } from "./+types/detalhe";
@@ -35,18 +39,19 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const api = apiDoUsuario(sessao);
   const casas = await listarMinhasCasas(api);
-  if (casas.estado !== "ok") return { estado: casas.estado, casaId: null, turno: null };
+  if (casas.estado !== "ok") return { estado: casas.estado, casaId: null, turno: null, ...semRepetir(sessao) };
   const casa = casaDaTela(casas.casas, new URL(request.url).searchParams.get("casa"));
   const leitura = casa ? await listarTurnosDaCasa(api, casa.id) : ({ estado: "ok", turnos: [] } as const);
-  if (leitura.estado !== "ok") return { estado: leitura.estado, casaId: casa?.id ?? null, turno: null };
+  if (leitura.estado !== "ok") return { estado: leitura.estado, casaId: casa?.id ?? null, turno: null, ...semRepetir(sessao) };
   const turno = leitura.turnos.find((item) => item.id === params.turnoId);
   if (!casa || !turno) return data({ estado: "nao_encontrado" as const, casaId: casa?.id ?? null, turno: null }, { status: 404 });
   const presencaPendente = turno.estado !== "cancelada" && turno.checkin_em !== null && turno.verificacao === "pendente";
   // A tolerância é do servidor (422 antes dela); a tela só não oferece o botão antes da hora.
   const atraso = reaberturaPorAtraso(turno, new Date());
   // Nasce junto com o aviso do bloqueio, que leva para cá, e atrás do mesmo recurso.
-  const podeCancelar =
-    turno.estado === "confirmada" && turno.checkin_em === null && Date.now() < Date.parse(turno.vaga.inicio_em) && (await aceiteDoBloqueioLigado(api));
+  const cancelavel = turno.estado === "confirmada" && turno.checkin_em === null && Date.now() < Date.parse(turno.vaga.inicio_em);
+  const aceite = cancelavel ? await aceiteDoBloqueioLigado(api) : false;
+  const podeCancelar = aceite === true;
   // Só para não prometer que o lugar reabre: quem não vai ver essas frases não paga a leitura.
   const buscaEncerrada = !pararDeProcurarLigado() || !(podeCancelar || atraso.pode) ? false : await buscaEncerradaNaVaga(api, casa.id, turno.vaga);
   // Não deu para saber se a busca parou: a tela não promete que o lugar reabre.
@@ -72,6 +77,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
       buscaEncerrada: buscaEncerrada === true,
       reaberturaIncerta,
       podeCancelar,
+      // Sem a configuração lida, não se sabe se dá: a tela avisa em vez de sumir com o cancelar.
+      cancelamentoNaoConferido: aceite === null,
       // Avaliar abre depois do fim, com presença verificada (o servidor diz em pode_avaliar). Ausente não é nulo.
       podeAvaliar: turno.pode_avaliar,
       respostaDada: turno.avaliacao ? turno.avaliacao.resposta : null,
@@ -79,6 +86,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
       profissionalId: turno.contraparte.id,
       podeIncluirNaEquipe: turno.verificacao === "verificado",
     },
+    // Depois das leituras: se a da configuração foi recusada, a tela não oferece repetir.
+    semRepetir: semRepetir(sessao).semRepetir,
   };
 }
 
@@ -179,7 +188,8 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold first-letter:uppercase">{turno ? turno.funcao : t.turno.titulo}</h1>
-      {estado === "nao_encontrado" ? <p>{t.turno.naoEncontrado}</p> : estado !== "ok" ? <p role="alert">{t.avisos[estado]}</p> : null}
+      {estado === "nao_encontrado" ? <p>{t.turno.naoEncontrado}</p> : estado !== "ok" ? <p role="alert"><FraseDeFalha frase={t.avisos[estado]} /></p> : null}
+      {estado === "indisponivel" ? <TentarDeNovo /> : null}
       <EnvioEmDuvida resposta={actionData} frase={duvidaNaCasa.turno} para="turnos" casa={casaId} />
       {resultado && !RECUSAS.has(resultado) ? (
         <p role="status" className="font-semibold">
@@ -274,6 +284,7 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
               </button>
             </Form>
           ) : null}
+          {turno.cancelamentoNaoConferido ? <NaoDeuParaConferir frase={falhaAoLer.cancelarTurno} /> : null}
           {turno.podeCancelar ? (
             <Form id="cancelar" method="post" className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
               <h2 className="font-semibold">{t.cancelar.titulo}</h2>

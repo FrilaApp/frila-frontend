@@ -17,9 +17,7 @@ public extension View {
             .padding(.bottom, FrilaEspaco.item)
             .frame(maxWidth: .infinity)
             .modifier(RodapeAcimaDoTeclado())
-            // Desce até o pé da tela e até o teclado: sem isto, o conteúdo aparecia abaixo do botão, na faixa do indicador
-            // de início ou atrás do "OK".
-            .background { FrilaCor.fundo.ignoresSafeArea(edges: .bottom) }
+            .background { FundoDoRodape() }
             .overlay(alignment: .top) {
                 Rectangle()
                     .fill(FrilaCor.divisoria)
@@ -27,6 +25,22 @@ public extension View {
                     .accessibilityHidden(true)
             }
         }
+    }
+}
+
+/// O fundo dos rodapés presos. Desce até o pé da tela e até o teclado: sem isto, o conteúdo aparecia abaixo do botão,
+/// na faixa do indicador de início ou atrás do "OK".
+struct FundoDoRodape: View {
+    var body: some View {
+        cor.ignoresSafeArea(edges: .bottom)
+    }
+
+    private var cor: Color {
+        #if DEBUG
+        // Só para teste de tela: com a cor da tela, um vazio no rodapé não se distingue do que está atrás dele.
+        if ProcessInfo.processInfo.arguments.contains("-FRILA_RODAPE_EM_COR_DE_PROVA") { return FrilaCor.provaDoRodape }
+        #endif
+        return FrilaCor.fundo
     }
 }
 

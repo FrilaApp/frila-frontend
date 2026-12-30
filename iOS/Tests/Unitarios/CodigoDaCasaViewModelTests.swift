@@ -3,7 +3,9 @@ import Foundation
 @testable import FrilaApresentacao
 @testable import FrilaDados
 import FrilaDominio
+import SwiftUI
 import Testing
+import UIKit
 
 private final class ApiClienteDubleCheckinCasa: ApiClienteEncaminhador, @unchecked Sendable {
     var aoGerarCodigo: ((UUID) async throws -> CodigoDeCheckin)?
@@ -68,14 +70,17 @@ struct CodigoDaCasaViewModelTests {
 
         // Avança 4 segundos
         instanteAtual = instanteAtual + .seconds(4)
-        await vm.passo()
+        vm.passo()
         #expect(vm.segundosRestantes == 6)
 
         // Avança 6 segundos adicionais (atinge zero)
         instanteAtual = instanteAtual + .seconds(6)
-        await vm.passo()
+        vm.passo()
 
-        // Deve ter disparado a renovação e carregado o novo código
+        // Vencido, a contagem só adianta a próxima pergunta: quem pergunta é o laço.
+        #expect(vm.renovando)
+        #expect(chamadas == 1)
+        await vm.perguntarDeNovo()
         #expect(chamadas == 2)
         #expect(vm.estado == .mostrando(codigo: "987654"))
         #expect(!vm.renovando)
@@ -122,8 +127,8 @@ struct CodigoDaCasaViewModelTests {
         #expect(vm.estado == .semCodigoParaEsteCheckin, "o check-in já foi feito: a casa não espera a chegada")
 
         // A releitura de 5 em 5 s continua: o profissional pode voltar e tocar de novo a menos de 50 m.
-        await vm.verificarConfirmacao()
-        await vm.verificarConfirmacao()
+        await vm.perguntarDeNovo()
+        await vm.perguntarDeNovo()
         #expect(chamadas == 3)
         #expect(vm.estado == .semCodigoParaEsteCheckin)
     }
@@ -144,7 +149,7 @@ struct CodigoDaCasaViewModelTests {
 
         // O profissional entra e toca de novo a menos de 50 m: o servidor passa a devolver o código.
         codigoDisponivel = true
-        await vm.verificarConfirmacao()
+        await vm.perguntarDeNovo()
 
         #expect(vm.estado == .mostrando(codigo: "031784"))
         #expect(vm.segundosRestantes == 240)
@@ -165,12 +170,12 @@ struct CodigoDaCasaViewModelTests {
         await vm.carregar()
         #expect(vm.estado == .semCodigoParaEsteCheckin)
 
-        await vm.verificarConfirmacao()
+        await vm.perguntarDeNovo()
         #expect(chamadas == 2, "a releitura bateu no servidor")
         #expect(vm.estado == .semCodigoParaEsteCheckin)
 
         erroDaVez = ErroDaApi(codigo: .semRede)
-        await vm.verificarConfirmacao()
+        await vm.perguntarDeNovo()
         #expect(chamadas == 3, "a releitura bateu no servidor")
         #expect(vm.estado == .semCodigoParaEsteCheckin, "erro de rede na releitura não troca para falhou")
     }
@@ -255,7 +260,8 @@ struct CodigoDaCasaViewModelTests {
 
         // Recupera a conexão e tenta novamente
         falhar = false
-        await vm.tentarDeNovo()
+        vm.tentarDeNovo()
+        await vm.perguntarDeNovo()
 
         #expect(vm.estado == .mostrando(codigo: "777888"))
         #expect(vm.segundosRestantes == 300)
@@ -294,9 +300,9 @@ struct CodigoDaCasaViewModelTests {
         #expect(vm.estado == .mostrando(codigo: "123456"))
     }
 
-    @Test("verificarConfirmacao dispara aoConfirmar quando servidor responde checkin_ja_confirmado")
+    @Test("A releitura dispara aoConfirmar quando o servidor responde checkin_ja_confirmado")
     @MainActor
-    func verificarConfirmacaoDisparaAoConfirmarQuandoJaVerificado() async {
+    func releituraDisparaAoConfirmarQuandoJaVerificado() async {
         let api = ApiClienteDubleCheckinCasa()
         var jaConfirmou = false
         api.aoGerarCodigo = { id in
@@ -326,7 +332,7 @@ struct CodigoDaCasaViewModelTests {
 
         // Profissional validou no backend
         jaConfirmou = true
-        await vm.verificarConfirmacao()
+        await vm.perguntarDeNovo()
 
         #expect(vm.estado == .jaVerificado)
         #expect(confirmacaoDisparada)
@@ -349,18 +355,18 @@ struct CodigoDaCasaViewModelTests {
         #expect(vm.estado == .mostrando(codigo: "847291"))
 
         passouDe15Min = true
-        await vm.verificarConfirmacao()
+        await vm.perguntarDeNovo()
         #expect(vm.estado == .semCodigoParaEsteCheckin)
         let depois = chamadas
 
-        await vm.verificarConfirmacao()
+        await vm.perguntarDeNovo()
         #expect(chamadas == depois + 1, "sem código para este check-in, a releitura continua batendo no servidor")
         #expect(vm.estado == .semCodigoParaEsteCheckin)
     }
 
-    @Test("verificarConfirmacao não relê quando há chamada em voo")
+    @Test("A releitura não sai quando há chamada em voo")
     @MainActor
-    func verificarConfirmacaoNaoReleComChamadaEmVoo() async {
+    func releituraNaoSaiComChamadaEmVoo() async {
         let api = ApiClienteDubleCheckinCasa()
         var chamadas = 0
         api.aoGerarCodigo = { id in
@@ -378,16 +384,16 @@ struct CodigoDaCasaViewModelTests {
 
         // Dispara carga inicial e releitura concorrente
         async let t1: () = vm.carregar()
-        async let t2: () = vm.verificarConfirmacao()
+        async let t2: () = vm.perguntarDeNovo()
         _ = await (t1, t2)
 
         #expect(chamadas == 1)
         #expect(vm.estado == .mostrando(codigo: "123456"))
     }
 
-    @Test("verificarConfirmacao não executa requisição quando a tarefa foi cancelada ao sair da tela")
+    @Test("A releitura não sai quando a tarefa foi cancelada ao sair da tela")
     @MainActor
-    func verificarConfirmacaoParaAoCancelarTarefa() async {
+    func releituraParaAoCancelarTarefa() async {
         let api = ApiClienteDubleCheckinCasa()
         var chamadas = 0
         api.aoGerarCodigo = { id in
@@ -407,7 +413,7 @@ struct CodigoDaCasaViewModelTests {
         // Tarefa cancelada (como ao fechar ou sair da tela)
         let tarefaCancelada = Task { @MainActor in
             #expect(Task.isCancelled)
-            await vm.verificarConfirmacao()
+            await vm.perguntarDeNovo()
         }
         tarefaCancelada.cancel()
         await tarefaCancelada.value
@@ -443,9 +449,478 @@ struct CodigoDaCasaViewModelTests {
 
         // Nova oscilação de rede com código em exibição: mantém mostrando com o código
         falhaDeRede = true
-        await vm.verificarConfirmacao()
+        await vm.perguntarDeNovo()
         #expect(vm.estado == .mostrando(codigo: "654321"))
         #expect(vm.segundosRestantes == 300)
+    }
+}
+
+private extension CodigoDaCasaViewModel {
+    /// A pergunta seguinte do laço, sem esperar o intervalo dele.
+    @MainActor
+    func perguntarDeNovo() async {
+        let inicio = Date()
+        guard let periodo = try? Periodo(inicio: inicio, fim: inicio.addingTimeInterval(3600)) else { return }
+        adiantar()
+        _ = await volta(periodo, agora: inicio, turnoAberto: true)
+    }
+}
+
+/// Meia-noite de um dia qualquer em Brasília, e o meio-dia do mesmo dia.
+private let meiaNoite = Date(timeIntervalSince1970: 1_799_982_000)
+private let meioDia = meiaNoite.addingTimeInterval(12 * 3600)
+
+/// Um cartão na tela, com o relógio monotônico, a hora do aparelho, o painel e o servidor na mão do teste.
+@MainActor
+private final class CartaoNaTela {
+    enum Resposta {
+        case codigo(validade: Int)
+        case erro(CodigoErroAPI)
+    }
+
+    var instante = ContinuousClock.now
+    var aparelho: Date
+    let periodo: Periodo
+    var servidor: Resposta = .erro(.foraDaJanela)
+    var turnoAberto: @MainActor () -> Bool = { true }
+    var relerPainel: @MainActor () async -> Void = {}
+    var segurarResposta = false
+    private var segurada: CheckedContinuation<Void, Never>?
+    private(set) var pedidos = 0
+    private(set) var releiturasDoPainel = 0
+    private(set) var vm: CodigoDaCasaViewModel!
+    private var voltasRestantes = 0
+    private var laco: Task<Void, Never>?
+
+    /// O turno dura 4 h a partir de `inicio`; o check-in abre uma hora antes.
+    init(inicio: Date = meioDia, aparelho: Date) throws {
+        periodo = try Periodo(inicio: inicio, fim: inicio.addingTimeInterval(4 * 3600))
+        self.aparelho = aparelho
+        let api = ApiClienteDubleCheckinCasa()
+        api.aoGerarCodigo = { [unowned self] id in try await responder(id) }
+        vm = CodigoDaCasaViewModel(turnoID: UUID(), api: api, agora: { [unowned self] in instante })
+    }
+
+    private func responder(_ turnoID: UUID) async throws -> CodigoDeCheckin {
+        pedidos += 1
+        if segurarResposta {
+            segurarResposta = false
+            await withCheckedContinuation { segurada = $0 }
+        }
+        switch servidor {
+        case let .codigo(validade):
+            return CodigoDeCheckin(turnoID: turnoID, codigo: "049215", expiraEm: Date().addingTimeInterval(300), segundosRestantes: validade)
+        case let .erro(codigo):
+            throw ErroDaApi(codigo: codigo)
+        }
+    }
+
+    func contarReleitura() { releiturasDoPainel += 1 }
+
+    /// Solta a resposta que ficou presa.
+    func responderAgora() {
+        segurada?.resume()
+        segurada = nil
+    }
+
+    private func avancarRelogios() {
+        instante = instante + .seconds(1)
+        aparelho += 1
+    }
+
+    // MARK: O laço
+
+    func entrar() async {
+        vm.adiantar()
+        await volta()
+    }
+
+    /// Um segundo na tela: uma volta do laço.
+    func segundo() async {
+        avancarRelogios()
+        await volta()
+    }
+
+    func passar(_ segundos: Int) async {
+        for _ in 0 ..< segundos { await segundo() }
+    }
+
+    private func volta() async {
+        if await vm.volta(periodo, agora: aparelho, turnoAberto: turnoAberto()) {
+            releiturasDoPainel += 1
+            await relerPainel()
+        }
+    }
+
+    func tocar() async { vm.tentarDeNovo() }
+    func voltarAoApp() async { vm.adiantar() }
+    var pedindo: Bool { vm.pedindo }
+    var encerrado: Bool { vm.turnoEncerrado }
+
+    /// O laço de verdade, com o segundo na mão do teste, por `segundos` voltas; o painel relido não segura o laço.
+    func acompanhar(voltas segundos: Int, relerPainel: @escaping @MainActor @Sendable () async -> Void) async {
+        voltasRestantes = segundos
+        laco = Task {
+            await vm.acompanhar(
+                periodo, hora: { self.aparelho }, turnoAberto: { true }, relerPainel: relerPainel,
+                dormir: { await self.dormirUmSegundo() }
+            )
+        }
+        await laco?.value
+    }
+
+    private func dormirUmSegundo() async {
+        avancarRelogios()
+        voltasRestantes -= 1
+        if voltasRestantes == 0 { laco?.cancel() }
+        await Task.yield()
+    }
+}
+
+/// A fase do app na mão do teste.
+@Observable @MainActor
+private final class FaseDoApp {
+    var fase = ScenePhase.active
+}
+
+/// O cartão de verdade, com a fase que o teste manda.
+private struct CartaoComFase: View {
+    let app: FaseDoApp
+    let viewModel: CodigoDaCasaViewModel
+    let periodo: Periodo
+
+    var body: some View {
+        CartaoDoCodigoDaCasa(viewModel: viewModel, periodo: periodo, turnoAberto: { true }, relerPainel: {})
+            .environment(\.scenePhase, app.fase)
+    }
+}
+
+@Suite("O cartão do código e a fase do app")
+@MainActor
+struct CartaoDoCodigoDaCasaFaseTests {
+    private func esperar(ate prazo: Duration, _ condicao: () -> Bool) async {
+        let fim = ContinuousClock.now + prazo
+        while !condicao(), ContinuousClock.now < fim { try? await Task.sleep(for: .milliseconds(100)) }
+    }
+
+    @Test("Ativo, inativo e ativo: nada é pedido com o app inativo, e a volta pergunta na hora", .timeLimit(.minutes(1)))
+    func ativoInativoAtivo() async throws {
+        let api = ApiClienteDubleCheckinCasa()
+        var pedidos = 0
+        api.aoGerarCodigo = { id in
+            pedidos += 1
+            return CodigoDeCheckin(turnoID: id, codigo: "049215", expiraEm: Date().addingTimeInterval(300), segundosRestantes: 300)
+        }
+        let inicio = Date()
+        let app = FaseDoApp()
+        let tela = CartaoComFase(
+            app: app, viewModel: CodigoDaCasaViewModel(turnoID: UUID(), api: api),
+            periodo: try Periodo(inicio: inicio, fim: inicio.addingTimeInterval(4 * 3600))
+        )
+        let cena = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let janela = UIWindow(windowScene: cena)
+        janela.rootViewController = UIHostingController(rootView: tela)
+        janela.makeKeyAndVisible()
+        defer {
+            janela.isHidden = true
+            janela.rootViewController = nil
+        }
+
+        await esperar(ate: .seconds(10)) { pedidos == 1 }
+        #expect(pedidos == 1)
+
+        // Com o código na tela a releitura é de 5 em 5 s: em 7 s inativo sairia ao menos uma.
+        app.fase = .inactive
+        try await Task.sleep(for: .seconds(7))
+        #expect(pedidos == 1)
+
+        app.fase = .active
+        await esperar(ate: .seconds(3)) { pedidos == 2 }
+        #expect(pedidos == 2)
+    }
+}
+
+/// O painel da casa com um check-in manual por confirmar, numa posição que o teste fecha quando quiser.
+private final class ApiClienteDePainel: ApiClienteEncaminhador, @unchecked Sendable {
+    var cumprida = false
+    let turnoID = UUID()
+    let posicaoID = UUID()
+
+    override func painelEstabelecimento(id: UUID, periodo: Periodo) async throws -> Painel {
+        let inicio = meioDia
+        let vaga = VagaResumo(
+            id: UUID(), funcao: "Garçom", local: "CLS 405", regiaoAdministrativa: "Plano Piloto",
+            periodo: try Periodo(inicio: inicio, fim: inicio.addingTimeInterval(4 * 3600)), valor: Dinheiro(centavos: 12000),
+            origem: nil
+        )
+        let posicao = PosicaoNoPainel(
+            id: posicaoID, estado: cumprida ? .cumprida : .confirmada, profissional: nil, turnoID: turnoID,
+            verificacao: .pendente, emAtraso: false
+        )
+        return Painel(
+            estabelecimentoID: id,
+            vagas: [VagaNoPainel(vaga: vaga, modo: .urgencia, estado: .publicada, alertaVagaVazia: false, candidatosPendentes: 0, posicoes: [posicao])],
+            checkinsPendentes: [turnoID]
+        )
+    }
+}
+
+@Suite("O laço que pergunta o código da casa")
+@MainActor
+struct LacoDoCodigoDaCasaTests {
+    @Test("Virada da meia-noite com o aparelho 20 min atrasado: o código vem em até um minuto")
+    func viradaComAparelhoAtrasado() async throws {
+        // Turno de 01h a 05h: o check-in abre à 0h, e o aparelho ainda marca 23h40 da véspera.
+        let cartao = try CartaoNaTela(inicio: meiaNoite.addingTimeInterval(3600), aparelho: meiaNoite.addingTimeInterval(-20 * 60))
+        await cartao.entrar()
+        #expect(cartao.vm.estado == .foraDaJanela)
+
+        cartao.servidor = .codigo(validade: 300)
+        await cartao.passar(60)
+
+        #expect(cartao.vm.estado == .mostrando(codigo: "049215"))
+        #expect(cartao.pedidos == 2)
+    }
+
+    @Test("Virada da meia-noite com o aparelho 20 min adiantado: a rede volta e o código vem sozinho")
+    func viradaComAparelhoAdiantado() async throws {
+        // Turno até 23h55; o servidor está em 23h50 e o aparelho já marca 00h10 do dia seguinte.
+        let cartao = try CartaoNaTela(inicio: meiaNoite.addingTimeInterval(19 * 3600 + 55 * 60), aparelho: meiaNoite.addingTimeInterval(24 * 3600 + 10 * 60))
+        cartao.servidor = .erro(.semRede)
+        await cartao.entrar()
+        #expect(cartao.vm.estado == .falhou)
+
+        cartao.servidor = .codigo(validade: 300)
+        await cartao.passar(60)
+
+        #expect(cartao.vm.estado == .mostrando(codigo: "049215"))
+    }
+
+    @Test("Toque com a consulta suspensa: nada fica carregando, o erro devolve o botão e a tentativa seguinte traz o código")
+    func toqueDuranteAConsulta() async throws {
+        let cartao = try CartaoNaTela(aparelho: meioDia.addingTimeInterval(-2 * 3600))
+        await cartao.entrar()
+        await cartao.passar(59)
+        cartao.segurarResposta = true
+        let presa = Task { await cartao.segundo() }
+        while cartao.pedidos < 2 { await Task.yield() }
+
+        await cartao.tocar()
+        #expect(cartao.vm.estado == .foraDaJanela, "o toque não apaga o que está na tela")
+        #expect(cartao.pedindo)
+        #expect(cartao.pedidos == 2, "uma consulta por vez")
+
+        cartao.servidor = .erro(.semRede)
+        cartao.responderAgora()
+        await presa.value
+        #expect(cartao.vm.estado == .foraDaJanela)
+
+        // O toque dado durante a consulta vale para logo depois dela; o erro desliga o "pedindo".
+        await cartao.segundo()
+        #expect(cartao.pedidos == 3)
+        #expect(cartao.vm.estado == .foraDaJanela)
+        #expect(!cartao.pedindo)
+
+        cartao.servidor = .codigo(validade: 300)
+        await cartao.tocar()
+        await cartao.segundo()
+        #expect(cartao.vm.estado == .mostrando(codigo: "049215"))
+        #expect(cartao.pedidos == 4)
+    }
+
+    @Test("Toque durante uma consulta que traz o código: a própria resposta o atende, sem segundo pedido")
+    func toqueAtendidoPelaResposta() async throws {
+        let cartao = try CartaoNaTela(aparelho: meioDia.addingTimeInterval(-2 * 3600))
+        await cartao.entrar()
+        await cartao.passar(59)
+        cartao.segurarResposta = true
+        let presa = Task { await cartao.segundo() }
+        while cartao.pedidos < 2 { await Task.yield() }
+
+        await cartao.tocar()
+        cartao.servidor = .codigo(validade: 300)
+        cartao.responderAgora()
+        await presa.value
+        #expect(cartao.vm.estado == .mostrando(codigo: "049215"))
+        #expect(!cartao.pedindo)
+
+        await cartao.passar(4)
+        #expect(cartao.pedidos == 2)
+        await cartao.segundo()
+        #expect(cartao.pedidos == 3, "a releitura dos 5 s")
+    }
+
+    @Test("Consulta cancelada no ar não gasta o minuto do painel, e o toque que a pediu continua valendo")
+    func consultaCanceladaNoAr() async throws {
+        let cartao = try CartaoNaTela(aparelho: meioDia.addingTimeInterval(-2 * 3600))
+        await cartao.entrar()
+        await cartao.passar(59)
+        cartao.segurarResposta = true
+        let presa = Task { await cartao.segundo() }
+        while cartao.pedidos < 2 { await Task.yield() }
+
+        presa.cancel()
+        cartao.responderAgora()
+        await presa.value
+        #expect(cartao.releiturasDoPainel == 1, "a consulta cancelada não relê o painel")
+
+        // O app volta: pergunta na hora, e o painel é relido porque o minuto não foi gasto.
+        await cartao.entrar()
+        #expect(cartao.pedidos == 3)
+        #expect(cartao.releiturasDoPainel == 2)
+
+        // Longe dos dias do turno só o toque pergunta.
+        let longe = try CartaoNaTela(aparelho: meioDia.addingTimeInterval(2 * 86_400))
+        await longe.entrar()
+        await longe.tocar()
+        longe.segurarResposta = true
+        let cancelada = Task { await longe.segundo() }
+        while longe.pedidos < 2 { await Task.yield() }
+        cancelada.cancel()
+        longe.responderAgora()
+        await cancelada.value
+        #expect(longe.pedindo)
+
+        await longe.segundo()
+        #expect(longe.pedidos == 3)
+        #expect(!longe.pedindo)
+    }
+
+    @Test("Vencimento, intervalo, toque e volta ao app na mesma hora: um pedido só")
+    func umPedidoPorVez() async throws {
+        let cartao = try CartaoNaTela(aparelho: meioDia)
+        // O código vence aos 10 s: na mesma volta caem o vencimento e a releitura dos 5 s.
+        cartao.servidor = .codigo(validade: 10)
+        await cartao.entrar()
+        await cartao.passar(4)
+        cartao.servidor = .codigo(validade: 5)
+        await cartao.segundo()
+        cartao.servidor = .codigo(validade: 300)
+        await cartao.passar(4)
+        #expect(cartao.pedidos == 2, "a entrada e a releitura dos 5 s")
+
+        await cartao.tocar()
+        await cartao.voltarAoApp()
+        await cartao.segundo()
+        #expect(cartao.pedidos == 3)
+
+        await cartao.passar(4)
+        #expect(cartao.pedidos == 3)
+        await cartao.segundo()
+        #expect(cartao.pedidos == 4)
+    }
+
+    @Test("Turno que o servidor já deu por encerrado: nem intervalo, nem vencimento, nem toque perguntam")
+    func paraDepoisDoFim() async throws {
+        let cartao = try CartaoNaTela(aparelho: meioDia.addingTimeInterval(4 * 3600 + 60))
+        await cartao.entrar()
+        cartao.turnoAberto = { false }
+
+        await cartao.passar(300)
+        await cartao.tocar()
+        await cartao.voltarAoApp()
+        await cartao.segundo()
+
+        #expect(cartao.pedidos == 1)
+        #expect(cartao.vm.estado == .foraDaJanela)
+        #expect(cartao.encerrado)
+        #expect(!cartao.pedindo)
+
+        let comCodigo = try CartaoNaTela(aparelho: meioDia)
+        comCodigo.servidor = .codigo(validade: 30)
+        await comCodigo.entrar()
+        comCodigo.turnoAberto = { false }
+
+        await comCodigo.passar(29)
+        #expect(comCodigo.vm.estado == .mostrando(codigo: "049215"), "o código na tela fica até vencer")
+        await comCodigo.passar(31)
+        #expect(comCodigo.vm.estado == .foraDaJanela)
+        #expect(comCodigo.pedidos == 1)
+    }
+
+    @Test("A posição vira cumprida até 5 min depois do fim: o cartão para, e a chegada por confirmar fica na tela")
+    func posicaoViraCumprida() async throws {
+        let api = ApiClienteDePainel()
+        let painel = AcompanhamentoViewModel(api: api, estabelecimentoID: UUID())
+        await painel.carregar()
+        let turnoID = api.turnoID
+        let cartao = try CartaoNaTela(aparelho: meioDia.addingTimeInterval(4 * 3600 + 1))
+        cartao.turnoAberto = { painel.turno(turnoID: turnoID).map { $0.posicao.estado == .confirmada } ?? true }
+        cartao.relerPainel = { await painel.atualizarEmSilencio(para: turnoID) }
+
+        // Depois do fim o servidor responde "fora da janela", como antes de abrir: quem encerra é o painel.
+        await cartao.entrar()
+        await cartao.passar(240)
+        #expect(cartao.pedidos == 5)
+        #expect(cartao.releiturasDoPainel == 5)
+
+        api.cumprida = true
+        await cartao.passar(60)
+        await cartao.passar(600)
+
+        #expect(cartao.pedidos == 6)
+        #expect(cartao.releiturasDoPainel == 6)
+        #expect(cartao.encerrado)
+        #expect(cartao.vm.estado == .foraDaJanela)
+        let turno = try #require(painel.turno(turnoID: turnoID))
+        #expect(turno.posicao.estado == .cumprida)
+        #expect(painel.chegada(turno) == .manualPendente, "o cartão e a confirmação continuam na tela")
+    }
+
+    // Com o painel esperado dentro do laço, o teste para no prazo em vez de ficar pendurado.
+    @Test("Painel que não responde não segura o laço, e é relido no máximo uma vez por minuto", .timeLimit(.minutes(1)))
+    func painelLentoNaoTrava() async throws {
+        let cartao = try CartaoNaTela(aparelho: meioDia.addingTimeInterval(-2 * 3600))
+        await cartao.acompanhar(voltas: 181) {
+            cartao.contarReleitura()
+            try? await Task.sleep(for: .seconds(3600))
+        }
+
+        #expect(cartao.pedidos == 4)
+        #expect(cartao.releiturasDoPainel == 4)
+        #expect(cartao.vm.estado == .foraDaJanela)
+    }
+
+    @Test("Ritmo: 1 min fora da janela, 5 s perto da abertura e com o código; o painel só é relido sem código, uma vez por minuto")
+    func ritmo() async throws {
+        let abertura = meioDia.addingTimeInterval(-3600)
+        let longe = try CartaoNaTela(aparelho: abertura.addingTimeInterval(-3600))
+        await longe.entrar()
+        await longe.passar(59)
+        #expect(longe.pedidos == 1)
+        await longe.segundo()
+        #expect(longe.pedidos == 2)
+        #expect(longe.releiturasDoPainel == 2)
+
+        let perto = try CartaoNaTela(aparelho: abertura.addingTimeInterval(-4 * 60))
+        await perto.entrar()
+        await perto.passar(60)
+        #expect(perto.pedidos == 13)
+        #expect(perto.releiturasDoPainel == 2)
+
+        let comCodigo = try CartaoNaTela(aparelho: meioDia)
+        comCodigo.servidor = .codigo(validade: 300)
+        await comCodigo.entrar()
+        await comCodigo.passar(60)
+        #expect(comCodigo.pedidos == 13)
+        #expect(comCodigo.releiturasDoPainel == 0)
+    }
+
+    @Test("Da véspera ao dia seguinte do turno pergunta sozinho; fora disso, só quando a pessoa pede", arguments: [
+        (-2.0, false), (-1.0, true), (1.0, true), (2.0, false),
+    ])
+    func diasDoTurno(dias: Double, pergunta: Bool) async throws {
+        let cartao = try CartaoNaTela(aparelho: meioDia.addingTimeInterval(dias * 86_400))
+        await cartao.entrar()
+
+        await cartao.passar(60)
+        await cartao.voltarAoApp()
+        await cartao.segundo()
+        #expect(cartao.pedidos == (pergunta ? 3 : 1))
+
+        await cartao.tocar()
+        await cartao.segundo()
+        #expect(cartao.pedidos == (pergunta ? 4 : 2))
     }
 }
 
@@ -596,7 +1071,7 @@ struct CheckinSemiautoLocalPostgrestIntegrationTests {
 
         // 5. COM A INSTÂNCIA vmCasa PRESERVADA EM MEMÓRIA (sem reabrir), executa a verificação periódica de polling
         #expect(!atualizacaoAutomaticaDisparada, "Antes do polling, a confirmação ainda não disparou")
-        await vmCasa.verificarConfirmacao()
+        await vmCasa.perguntarDeNovo()
 
         let estadoAposConfirmacao = await vmCasa.estado
         #expect(estadoAposConfirmacao == .jaVerificado, "Ao detectar 409 checkin_ja_confirmado, o estado passa para .jaVerificado")

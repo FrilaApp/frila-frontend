@@ -1,8 +1,11 @@
 import { useState } from "react";
 import { Form, Link, redirect, useNavigation, useRevalidator } from "react-router";
 
+import { FraseDeFalha } from "../../componentes/frase-de-falha";
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
+import { semRepetir } from "../../servidor/sessao";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { type Cancelamento, cancelarConvite, type Convite, convidarMembro, lerConvites, lerMembros, type MudancaDeMembro, mudarMembro, PAPEIS, type Papel } from "../../servidor/contratante/membros";
 import { ehUuid } from "../../servidor/contratante/publicar-vaga";
@@ -10,11 +13,11 @@ import { apiDoUsuario, cancelarConviteLigado } from "../../servidor/deste-ambien
 import { exigirSessao } from "../../servidor/guarda";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
-import { textos } from "../../textos/pt-BR";
+import { contratanteMembros } from "../../textos/contratante-membros";
 import type { Route } from "./+types/membros";
 import { preencher } from "./comum";
 
-const t = textos.contratanteMembros;
+const t = contratanteMembros;
 const instante = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 /** O aviso de sucesso vem do endereço: o envio que cai depois dele abre a dúvida e o tira (ver `pwa/sem-internet.tsx`). */
@@ -46,6 +49,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const convites = casa.papel === "administrador" && cancelarConviteLigado() ? await lerConvites(apiDoUsuario(sessao), casa.id) : null;
   if (convites?.estado === "sem_sessao") throw redirect("/entrar");
   return {
+    ...semRepetir(sessao),
     casa: { id: casa.id, nome: casa.nome, administrador: casa.papel === "administrador" },
     ...lista,
     estado,
@@ -210,7 +214,7 @@ export default function MembrosDaCasa({ loaderData, actionData }: Route.Componen
       {avisoDaVez && semDuvida(actionData) === actionData ? <p role="status">{avisoDaVez}</p> : null}
       <section className="flex flex-col gap-4" aria-labelledby="lista-de-membros">
         <h2 id="lista-de-membros" className="font-titulo text-xl font-bold">{t.lista}</h2>
-        {estado !== "ok" ? <p role="status">{t.falhasDaLista[estado]}</p> : membros.length === 0 ? <p>{t.vazia}</p> : (
+        {estado !== "ok" ? <><p role="status"><FraseDeFalha frase={t.falhasDaLista[estado]} /></p>{estado === "indisponivel" ? <TentarDeNovo /> : null}</> : membros.length === 0 ? <p>{t.vazia}</p> : (
           <ul className="flex flex-col gap-4">
             {membros.map((membro) => (
               <li key={membro.membro_id} className="flex flex-col gap-3 rounded-cartao border border-borda bg-superficie p-4">
@@ -301,7 +305,7 @@ export default function MembrosDaCasa({ loaderData, actionData }: Route.Componen
               </button>
             </>
           ) : null}
-          {convites.estado !== "ok" ? <p role="status">{t.convites.indisponivel}</p> : convites.lista.length === 0 ? (listaVelha ? null : <p>{t.convites.vazia}</p>) : (
+          {convites.estado !== "ok" ? <><p role="status"><FraseDeFalha frase={t.convites.indisponivel} /></p><TentarDeNovo /></> : convites.lista.length === 0 ? (listaVelha ? null : <p>{t.convites.vazia}</p>) : (
             <ul className="flex flex-col gap-4">
               {convites.lista.map((pendente) => (
                 <li key={pendente.convite_id} className="flex flex-col gap-2 rounded-cartao border border-borda bg-superficie p-4">

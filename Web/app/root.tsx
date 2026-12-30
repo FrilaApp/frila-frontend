@@ -1,22 +1,29 @@
 import { env } from "cloudflare:workers";
 import { useEffect } from "react";
-import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, useHref, useLocation, useRouteLoaderData } from "react-router";
+import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, useHref, useLocation, useRouteLoaderData, type ShouldRevalidateFunctionArgs } from "react-router";
 
 import type { Route } from "./+types/root";
 import "./app.css";
 import "./navegadores.css";
+import { Carregando } from "./componentes/carregando";
+import { TentarDeNovo } from "./componentes/tentar-de-novo";
 import fonteDoTitulo from "./marca/fontes/ProdigySans-Bold.woff2?url";
 import { AvisoDoNavegadorEmbutido } from "./pwa/aviso-do-navegador-embutido";
 import { comecarNoNavegador } from "./pwa/navegador";
 import { useDestinoDepoisDaRecarga } from "./pwa/pedaco-sumido";
 import { contextoDaSessao, contextoDoAuth } from "./contexto";
-import { AvisoSemInternet, segurarQuedaDaRede } from "./pwa/sem-internet";
+import { AvisoSemInternet, ehQuedaDaRede, segurarQuedaDaRede } from "./pwa/sem-internet";
 import { avisarFimDaSessao } from "./pwa/sessao-nas-abas";
+import { useContaDaAba } from "./pwa/conta-da-aba";
+import { AvisoDaContaAberta } from "./componentes/aviso-da-conta-aberta";
+import { ContaDaTelaQueGrava } from "./componentes/conta-da-tela-que-grava";
+import { fraseDaConta } from "./conta-da-tela";
 import "./letra-grande.css";
 import "./botao-desligado.css";
 import { lerAparencia } from "./servidor/aparencia";
-import { paginaForaDaSessao } from "./servidor/fora-da-sessao";
+import { paginaForaDaSessao, rotaDe } from "./servidor/fora-da-sessao";
 import { middlewareDeSessao } from "./servidor/middleware-de-sessao";
+import { BASE } from "./servidor/porteiro";
 import { lerConfigDoPush } from "./servidor/push";
 import { textos } from "./textos/pt-BR";
 
@@ -30,13 +37,22 @@ export const middleware: Route.MiddlewareFunction[] = [middlewareDeSessao];
 export const clientMiddleware: Route.ClientMiddlewareFunction[] = [segurarQuedaDaRede];
 
 export function loader({ request, context }: Route.LoaderArgs) {
+  // O resumo da conta da sessão: a aba o guarda e o manda em cada envio. Com a hora da leitura, ela o anuncia às outras.
+  const { conta, lidaEm } = context.get(contextoDaSessao) ?? {};
   // Página sem sessão: as outras abas deste navegador precisam saber que ela acabou. O Auth fora do ar não prova isso, e
   // a tela de "sem conexão" é guardada na instalação, então não diz como a sessão está agora.
   // A página que não olha a sessão também não afirma nada sobre ela, nem limpa a assinatura dos avisos.
   const foraDaSessao = paginaForaDaSessao(request);
   const acabou = !foraDaSessao && !context.get(contextoDaSessao) && context.get(contextoDoAuth) !== "indisponivel" && !new URL(request.url).pathname.endsWith("/sem-conexao");
+  // O e-mail só vai na tela que grava na conta sem dizer qual.
+  const contaDaRota = fraseDaConta(rotaDe(request).slice(BASE.length)) ? context.get(contextoDaSessao)?.email : undefined;
   // Sem os avisos configurados, o navegador não pergunta nem guarda nada sobre eles.
-  return { aparencia: lerAparencia(request), ...(acabou ? { semSessao: true as const } : {}), ...(foraDaSessao ? { foraDaSessao } : {}), ...(lerConfigDoPush(env) ? { avisos: true as const } : {}) };
+  return { ...(conta ? { conta, contaEm: lidaEm } : {}), ...(contaDaRota ? { contaDaRota } : {}), aparencia: lerAparencia(request), ...(acabou ? { semSessao: true as const } : {}), ...(foraDaSessao ? { foraDaSessao } : {}), ...(lerConfigDoPush(env) ? { avisos: true as const } : {}) };
+}
+
+/** A conta da tela vem do carregamento da raiz: chegando por um link a uma tela que a diz, ela é relida. */
+export function shouldRevalidate({ nextUrl, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
+  return defaultShouldRevalidate || fraseDaConta(nextUrl.pathname.slice(BASE.length)) !== undefined;
 }
 
 export const links: Route.LinksFunction = () => [
@@ -78,6 +94,7 @@ export default function App() {
   useEffect(() => comecarNoNavegador(), []);
   useDestinoDepoisDaRecarga();
   const dados = useRouteLoaderData<typeof loader>("root");
+  useContaDaAba(dados?.conta, dados?.contaEm);
   useEffect(() => {
     if (dados?.semSessao) avisarFimDaSessao();
   }, [dados]);
@@ -102,7 +119,10 @@ export default function App() {
     <>
       <AvisoSemInternet />
       <AvisoDoNavegadorEmbutido />
+      <AvisoDaContaAberta temConta={dados?.conta !== undefined} />
+      <ContaDaTelaQueGrava email={dados?.contaDaRota} />
       <Outlet />
+      <Carregando />
     </>
   );
 }
@@ -110,8 +130,10 @@ export default function App() {
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   const naoEncontrado = isRouteErrorResponse(error) && error.status === 404;
-  const titulo = naoEncontrado ? textos.erro.naoEncontradoTitulo : textos.erro.inesperadoTitulo;
-  const corpo = naoEncontrado ? textos.erro.naoEncontradoCorpo : textos.erro.inesperadoCorpo;
+  // Abrir outra tela sem internet cai aqui: a frase diz que foi a internet, e não um defeito.
+  const semInternet = ehQuedaDaRede(error);
+  const titulo = naoEncontrado ? textos.erro.naoEncontradoTitulo : semInternet ? textos.pwa.semConexao.titulo : textos.erro.inesperadoTitulo;
+  const corpo = naoEncontrado ? textos.erro.naoEncontradoCorpo : semInternet ? textos.pwa.semConexao.corpo : textos.erro.inesperadoCorpo;
   // Link comum (recarrega a página): funciona mesmo com a chave desligada, quando só o início existe.
   const inicio = useHref("/");
 
@@ -120,6 +142,7 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
       <title>{titulo}</title>
       <h1 className="font-titulo text-3xl font-bold">{titulo}</h1>
       <p className="text-tinta-suave">{corpo}</p>
+      {naoEncontrado ? null : <TentarDeNovo />}
       <p>
         <a href={inicio} className="font-semibold underline underline-offset-4">
           {textos.erro.voltarAoInicio}

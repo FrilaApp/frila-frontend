@@ -35,7 +35,8 @@ export async function lerAteOLimite(origem: { body: ReadableStream<Uint8Array> |
     if (done) break;
     total += value.length;
     if (total > limite) {
-      await leitor.cancel();
+      // Sem esperar: numa cópia (`request.clone()`), cancelar só termina quando o outro lado cancela também.
+      void leitor.cancel().catch(() => {});
       return null;
     }
     partes.push(value);

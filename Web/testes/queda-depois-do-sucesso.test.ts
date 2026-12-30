@@ -10,10 +10,14 @@ import * as equipe from "../app/rotas/contratante/equipe";
 import * as membros from "../app/rotas/contratante/membros";
 import * as vaga from "../app/rotas/contratante/vaga";
 import * as foto from "../app/rotas/profissional/foto-de-perfil";
+import * as perfil from "../app/rotas/profissional/perfil";
 import * as porQueRecebo from "../app/rotas/profissional/por-que-recebo-vagas";
+import * as preferencias from "../app/rotas/profissional/preferencias";
 import { envioEmDuvida } from "../app/textos/envio-em-duvida";
 import { duvidaNaCasa as daCasa } from "../app/textos/envio-em-duvida-casa";
 import { duvidaNaConta as daConta } from "../app/textos/envio-em-duvida-pessoa";
+import { contratanteMembros } from "../app/textos/contratante-membros";
+import { profissionalPreferencias } from "../app/textos/profissional-preferencias";
 import { textos } from "../app/textos/pt-BR";
 import { abrir, fecharTela, type Rota } from "./queda-apoio";
 
@@ -36,6 +40,8 @@ const TELAS: [string, Rota, object, string, string][] = [
   ["contratante/vaga.tsx", vaga, { ...loaderDaVaga, cancelada: true }, textos.contratante.acoes.cancelada, daCasa.vaga],
   ["contratante/vaga.tsx", vaga, { ...loaderDaVaga, escolhido: true }, textos.contratante.vaga.escolhido, daCasa.vaga],
   ["profissional/foto-de-perfil.tsx", foto, { estado: "ok", ligado: true, podeEnviar: true, midia: null, publicada: false, foto: null, aviso: AVISO }, AVISO, daConta.foto],
+  ["profissional/perfil.tsx", perfil, { estado: "ok", salvo: true, perfil: { funcoes: ["Garçom"], regioes: null, total: 0, positivas: 0, apresentacao: "", ondeTrabalhei: "" }, mostrarFoto: false, linkDaAppStore: null }, textos.profissional.perfil.resultado.salvo, daConta.perfil],
+  ["profissional/preferencias.tsx", preferencias, { estado: "ok", velha: false, salvas: true, preferencias: { aceitaChamadas: false, deQuemJaTrabalhou: true, antecedencia: 6, pausadoAte: null, semAparelho: false, semServicoComPreco: false, semRegiao: false } }, profissionalPreferencias.salvas, daConta.preferencias],
   ["profissional/por-que-recebo-vagas.tsx", porQueRecebo, { estado: "ok", aviso: AVISO, criterios }, AVISO, daConta.porQueRecebo],
 ];
 
@@ -66,7 +72,7 @@ describe("o convite que já estava na tela", () => {
   const loaderData = { casa, membros: [], estado: "ok", aviso: null };
   const convite = { link: "https://frilabr.com/app/convite#sintetico", ate: "02/01, 18:00", email: "pessoa@exemplo.invalid", papel: "operador" };
   const anterior = daCasa.conviteAnterior.replace("{quando}", convite.ate);
-  const pronto = textos.contratanteMembros.pronto.replace("{quando}", convite.ate);
+  const pronto = contratanteMembros.pronto.replace("{quando}", convite.ate);
   const semResposta = { falha: "indisponivel", email: convite.email, papel: convite.papel, duvida: true };
 
   it.each([
@@ -80,7 +86,7 @@ describe("o convite que já estava na tela", () => {
     expect(tela.texto()).toContain(daCasa.convidar);
     expect(tela.texto()).toContain(anterior);
     expect(tela.texto()).not.toContain(pronto);
-    expect(tela.texto()).not.toContain(textos.contratanteMembros.erros.indisponivel);
+    expect(tela.texto()).not.toContain(contratanteMembros.erros.indisponivel);
   });
 
   it("cai uma remoção: a frase é a das pessoas, e o convite segue como anterior", async () => {
@@ -94,7 +100,7 @@ describe("o convite que já estava na tela", () => {
   it("o convite seguinte que dá certo volta a ser o convite pronto", async () => {
     const tela = await abrir(membros, loaderData, [convite, null, { ...convite, ate: "03/01, 18:00" }]);
     for (let envio = 0; envio < 3; envio++) await tela.mandar({ intencao: "convidar" });
-    expect(tela.texto()).toContain(textos.contratanteMembros.pronto.replace("{quando}", "03/01, 18:00"));
+    expect(tela.texto()).toContain(contratanteMembros.pronto.replace("{quando}", "03/01, 18:00"));
     expect(tela.texto()).not.toContain(anterior);
   });
 });

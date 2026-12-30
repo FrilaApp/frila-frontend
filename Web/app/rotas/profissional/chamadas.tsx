@@ -1,5 +1,7 @@
 import { Link } from "react-router";
 
+import { falhaAoLer } from "../../textos/falha-ao-ler";
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { listarChamadas } from "../../servidor/profissional/chamadas";
@@ -37,7 +39,7 @@ const AVISO_DO_ESTADO = {
   recurso_desligado: t.desligado,
   perfil_incompativel: tv.perfilIncompativel,
   conta_suspensa: tv.contaSuspensa,
-  indisponivel: tv.indisponivel,
+  indisponivel: falhaAoLer.chamadas,
 } as const;
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
 
@@ -49,6 +51,7 @@ export default function Chamadas({ loaderData }: Route.ComponentProps) {
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       {estado !== "ok" ? <p role="status">{AVISO_DO_ESTADO[estado]}</p> : <p className="text-tinta-suave">{t.corpo}</p>}
+      {estado === "indisponivel" ? <TentarDeNovo /> : null}
       {estado === "ok" && chamadas.length === 0 ? <p role="status">{t.vazia}</p> : null}
       <ul className="flex flex-col gap-3">
         {chamadas.map((c) => (

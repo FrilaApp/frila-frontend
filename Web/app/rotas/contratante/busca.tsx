@@ -11,6 +11,9 @@ import {
   lerFiltros,
   lerRegioes,
 } from "../../servidor/contratante/busca";
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
+import { FraseDeFalha } from "../../componentes/frase-de-falha";
+import { semRepetir } from "../../servidor/sessao";
 import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../../componentes/envio-em-duvida";
 import { AvisoDeMudanca, useMudouDepoisDaDuvida } from "../../componentes/mudou-depois-da-duvida";
 import { CAMPOS_DA_CHAMADA, type ChamadaIncerta, identidadeDaChamada, lerChamadaIncerta, MAXIMO_DE_CHAMADAS_EM_DUVIDA, termosQueIriam } from "../../identidade-da-chamada";
@@ -40,11 +43,12 @@ import { exigirSessao } from "../../servidor/guarda";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { dataCivil } from "../../servidor/protocolo";
 import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
+import { contratanteBusca } from "../../textos/contratante-busca";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/busca";
 import { avisoDoValor, enderecoDaVaga, enviandoEste, preencher } from "./comum";
 
-const t = textos.contratanteBusca;
+const t = contratanteBusca;
 const tc = t.chamada;
 
 export function meta() {
@@ -83,6 +87,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     grupos: funcoes.estado === "ok" ? porCategoria(funcoes.funcoes) : [],
     regioes: regioes ?? [],
     catalogoIndisponivel: funcoes.estado !== "ok" || !regioes,
+    ...semRepetir(sessao),
   };
 }
 
@@ -555,10 +560,8 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
       ) : null}
       {semLerAVaga ? (
         <div role="alert" className="flex flex-col gap-2 font-semibold">
-          <p>{tc.vagaSemLer}</p>
-          <Link to="." reloadDocument className={classeDoLink}>
-            {tc.tentarDeNovo}
-          </Link>
+          <p><FraseDeFalha frase={tc.vagaSemLer} /></p>
+          <TentarDeNovo />
         </div>
       ) : (
         <Form ref={formularioDaBusca} method="post" className="flex flex-col gap-4" noValidate>

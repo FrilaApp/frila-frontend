@@ -9,6 +9,7 @@ import * as entry from "../app/entry.server";
 import {cookiesDaSessao} from "../app/servidor/sessao";
 import {respostaAntesDoApp} from "../app/servidor/porteiro";
 import {comCabecalhosDeSeguranca} from "../app/servidor/cabecalhos";
+import { marcaDaConta } from "../app/servidor/push";
 vi.mock("cloudflare:workers",()=>({env:{WEB_LIGADA:"1",AMBIENTE:"dev",SUPABASE_URL:"https://sintetico.supabase.co",SUPABASE_CHAVE_PUBLICAVEL:"sb_publishable_sintetica"}}));
 const A="11111111-1111-4111-8111-111111111111",B="22222222-2222-4222-8222-222222222222";
 // Ajuste da Safira: o vencimento é calculado uma vez (antes, duas chamadas em segundos diferentes davam tokens diferentes).
@@ -35,7 +36,7 @@ const routes:any={root:{id:"root",path:"",module:root},turno:{id:"turno",parentI
 for(const r of Object.values(routes) as any[]){r.module={...r.module,default:UNSAFE_withComponentProps(r.module.default),...(r.module.ErrorBoundary?{ErrorBoundary:UNSAFE_withErrorBoundaryProps(r.module.ErrorBoundary)}:{})};}
 const manifest:any={};for(const [id,r] of Object.entries(routes) as any)manifest[id]={id,parentId:r.parentId,path:r.path,module:`/app/${id}.js`,imports:[],css:[],hasLoader:!!r.module.loader,hasAction:!!r.module.action,hasErrorBoundary:!!r.module.ErrorBoundary};
 const handler=createRequestHandler({entry:{module:entry},routes,assets:{version:"teste",url:"/app/manifest.js",routes:manifest,entry:{module:"/app/entry.js",imports:[]}},basename:"/app",publicPath:"/app/",assetsBuildDirectory:"",future:{},ssr:true,isSpaMode:false,prerender:[],routeDiscovery:{mode:"initial",manifestPath:"/__manifest"}} as never,"test");
-async function pedir(path:string,campos:Record<string,string>|null=null,origem:string|null="https://frilabr.com",id:string|null=A){const r=new Request(`https://frilabr.com/app/${path}`,{method:campos?"POST":"GET",headers:{...(id?{Cookie:cookie(id)}:{}),...(origem?{Origin:origem}:{})},...(campos?{body:new URLSearchParams(campos)}:{})});return comCabecalhosDeSeguranca(respostaAntesDoApp(r,{webLigada:true})??await handler(r));}
+async function pedir(path:string,campos:Record<string,string>|null=null,origem:string|null="https://frilabr.com",id:string|null=A){const r=new Request(`https://frilabr.com/app/${path}`,{method:campos?"POST":"GET",headers:{...(id?{Cookie:cookie(id)}:{}),...(origem?{Origin:origem}:{})},...(campos?{body:new URLSearchParams(id?{...campos,de_conta:await marcaDaConta(id)}:campos)}:{})});return comCabecalhosDeSeguranca(respostaAntesDoApp(r,{webLigada:true})??await handler(r));}
 const envios=()=>pedidos.filter(r=>r.method==="POST");
 const conferencias=()=>pedidos.filter(r=>new URL(r.url).pathname.endsWith("/user"));
 

@@ -77,27 +77,30 @@ public final class CadastroEstabelecimentoViewModel {
     public private(set) var estabelecimentoCriado: Estabelecimento?
     private let cadastrar: (CadastroEstabelecimento) async throws -> Estabelecimento
     private let consultarLocal: (Double, Double) async throws -> MetadadosDeLocal?
+    private let prazoDoMapa: Duration
 
     public init(
         api: any ApiCliente,
-        consultarLocal: @escaping (Double, Double) async throws -> MetadadosDeLocal? = CadastroEstabelecimentoViewModel.consultarLocalComGeocoder
+        consultarLocal: @escaping (Double, Double) async throws -> MetadadosDeLocal? = CadastroEstabelecimentoViewModel.consultarLocalComGeocoder,
+        prazoDoMapa: Duration = PrazoDaAbertura.padrao
     ) {
         cadastrar = { try await api.cadastrarEstabelecimento($0) }
         self.consultarLocal = consultarLocal
+        self.prazoDoMapa = prazoDoMapa
     }
 
     public init(
         cadastrar: @escaping (CadastroEstabelecimento) async throws -> Estabelecimento,
-        consultarLocal: @escaping (Double, Double) async throws -> MetadadosDeLocal? = { _, _ in nil }
+        consultarLocal: @escaping (Double, Double) async throws -> MetadadosDeLocal? = { _, _ in nil },
+        prazoDoMapa: Duration = PrazoDaAbertura.padrao
     ) {
         self.cadastrar = cadastrar
         self.consultarLocal = consultarLocal
+        self.prazoDoMapa = prazoDoMapa
     }
 
     public static func consultarLocalComGeocoder(latitude: Double, longitude: Double) async throws -> MetadadosDeLocal? {
-        let placemarks = try await CLGeocoder().reverseGeocodeLocation(CLLocation(latitude: latitude, longitude: longitude))
-        guard let primeiro = placemarks.first else { return nil }
-        return MetadadosDeLocal(area: primeiro.administrativeArea, codigoDoPais: primeiro.isoCountryCode)
+        try await ConsultaAoServicoDeMapas.lugar(latitude: latitude, longitude: longitude)
     }
 
     public var documentoFormatado: String {
@@ -129,7 +132,7 @@ public final class CadastroEstabelecimentoViewModel {
         carregandoBusca = true
         defer { carregandoBusca = false }
         let request = Self.requisicaoDeBusca(para: endereco)
-        do { sugestoes = try await MKLocalSearch(request: request).start().mapItems }
+        do { sugestoes = try await ConsultaAoServicoDeMapas.buscar(request) }
         catch { sugestoes = [] }
     }
 
@@ -327,7 +330,10 @@ public final class CadastroEstabelecimentoViewModel {
         enviando = true
         defer { enviando = false }
         if classificacaoCobertura == .indeterminado {
-            let metadados = try? await consultarLocal(coordenada.latitude, coordenada.longitude)
+            // Sem resposta no prazo vale como sem resposta: não deu para confirmar, e nada é enviado.
+            let metadados = try? await ConsultaAoServicoDeMapas.comPrazo(prazoDoMapa) { [consultarLocal] in
+                try await consultarLocal(coordenada.latitude, coordenada.longitude)
+            }
             switch CoberturaDoDF.classificar(coordenada, area: metadados?.area, codigoDoPais: metadados?.codigoDoPais) {
             case .foraDoDF:
                 enderecoEscolhido = EnderecoEscolhido(coordenada: ponto, area: metadados?.area, codigoDoPais: metadados?.codigoDoPais, cidade: nil)
@@ -419,15 +425,21 @@ public struct TelaCadastroEstabelecimento: View {
     private let aoPublicarPrimeiraVaga: () -> Void
 
     public init(api: any ApiCliente, fila: (any FilaDeAcoes)? = nil, responsavelNome: String, sair: @escaping () -> Void = {}, excluirConta: (() -> Void)? = nil, aoPublicarPrimeiraVaga: @escaping () -> Void = {}) {
-        let model = CadastroEstabelecimentoViewModel(api: api)
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("-FRILA_CADASTRO_UI_TEST") {
+        let testeDeTela = ProcessInfo.processInfo.arguments.contains("-FRILA_CADASTRO_UI_TEST")
+        // O teste de tela não depende do serviço de mapas da Apple: o ponto do roteiro fica no Plano Piloto.
+        let model = testeDeTela
+            ? CadastroEstabelecimentoViewModel(api: api, consultarLocal: { _, _ in MetadadosDeLocal(area: "DF", codigoDoPais: "BR") })
+            : CadastroEstabelecimentoViewModel(api: api)
+        if testeDeTela {
             model.nome = "Café de teste"
             model.atualizarDocumento("12345678901")
             model.endereco = "Brasília, DF"
             model.regiaoAdministrativa = "Plano Piloto"
             model.ponto = CLLocationCoordinate2D(latitude: -15.78, longitude: -47.93)
         }
+        #else
+        let model = CadastroEstabelecimentoViewModel(api: api)
         #endif
         _model = State(initialValue: model)
         self.api = api

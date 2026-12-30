@@ -1,13 +1,17 @@
 import type { ReactNode } from "react";
 import { data, Link } from "react-router";
 
+import { FraseDeFalha } from "../../componentes/frase-de-falha";
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
+import { semRepetir } from "../../servidor/sessao";
 import { caminhoDeVolta, lerPerfilDoProfissional } from "../../servidor/contratante/perfil-profissional";
 import { apiDoUsuario, fotoDoProfissional } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { contratantePerfil } from "../../textos/contratante-perfil";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/profissional";
 
-const t = textos.contratantePerfil;
+const t = contratantePerfil;
 const preencher = (modelo: string, valores: Record<string, number | string>) =>
   Object.entries(valores).reduce((texto, [chave, valor]) => texto.replace(`{${chave}}`, String(valor)), modelo);
 
@@ -28,7 +32,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
     fotoDoProfissional(sessao, params.profissionalId),
   ]);
   if (leitura.estado === "nao_encontrado") return data({ estado: "nao_encontrado" as const, volta, perfil: null }, { status: 404 });
-  if (leitura.estado !== "ok") return { estado: "indisponivel" as const, volta, perfil: null };
+  if (leitura.estado !== "ok") return { estado: "indisponivel" as const, volta, perfil: null, ...semRepetir(sessao) };
   const p = leitura.perfil;
   const r = p.reputacao;
   return {
@@ -79,7 +83,10 @@ export default function PerfilDoProfissional({ loaderData }: Route.ComponentProp
           <p>{t.indisponivelCorpo}</p>
         </>
       ) : estado !== "ok" || !perfil ? (
-        <p role="alert">{t.falhou}</p>
+        <>
+          <p role="alert"><FraseDeFalha frase={t.falhou} /></p>
+          {estado === "indisponivel" ? <TentarDeNovo /> : null}
+        </>
       ) : (
         <>
           {perfil.foto ? (

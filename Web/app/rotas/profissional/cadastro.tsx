@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useRef } from "react";
 import { Form, Link, redirect, type ShouldRevalidateFunctionArgs, useNavigation } from "react-router";
 
+import { semRepetir } from "../../servidor/sessao";
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { emDuvida, EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { AvisoDeMudanca, useMudouDepoisDaDuvida } from "../../componentes/mudou-depois-da-duvida";
 import { incertasDoFormulario } from "../../identidade-do-envio";
@@ -63,6 +65,7 @@ export async function loader({ context }: Route.LoaderArgs) {
     funcoes: funcoes.estado === "ok" ? porCategoria(funcoes.funcoes).map((grupo) => ({ categoria: grupo.categoria, funcoes: grupo.funcoes.map(({ id, nome }) => ({ id, nome })) })) : [],
     // O centro de cada região fica no servidor: ao navegador vai só se ela serve de ponto base.
     regioes: (regioes ?? []).map(({ id, nome }) => ({ id, nome, comCentro: centroDaRegiao(id) !== null })),
+    ...semRepetir(sessao),
   };
 }
 
@@ -183,16 +186,19 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
   // o perfil já vale, e ela segue.
   let aGravar = await oQueGravar();
   if (!aGravar) return fica(passo, t.erros.naoDeuParaConferir);
+  let regioesSalvas = false;
   if (aGravar.regioes) {
     const gravadas = await definirRegioes(api, aGravar.regioes);
     if (!gravadas.ok && gravadas.motivo === "sem_sessao") throw redirect("/entrar");
     if (!gravadas.ok && gravadas.motivo !== "recurso_desligado") return fica(passo, t.erros.regioesNaoSalvas);
+    regioesSalvas = gravadas.ok;
   }
 
   // Sem serviço oferecido, nada é enviado: mandar a lista vazia apagaria os serviços de um perfil que já existia.
   if (aGravar.servicos.length > 0) {
     aGravar = await oQueGravar();
-    if (!aGravar) return fica(passo, t.erros.naoDeuParaConferir);
+    // A primeira gravação valeu: a pessoa fica sabendo disso, e não só de que faltou conferir.
+    if (!aGravar) return fica(passo, regioesSalvas ? t.erros.regioesSalvasSemConferir : t.erros.naoDeuParaConferir);
   }
   if (aGravar.servicos.length > 0) {
     const salvos = await definirServicos(api, aGravar.servicos);
@@ -399,12 +405,7 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
       <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 p-6">
         <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
         <p role={loaderData.situacao === "indisponivel" ? "alert" : "status"}>{t.avisos[loaderData.situacao]}</p>
-        {loaderData.situacao === "indisponivel" ? (
-          // Página inteira de novo: funciona também sem JavaScript.
-          <Link to="/perfil/cadastro" reloadDocument className={classeDoLink}>
-            {t.avisos.tentarDeNovo}
-          </Link>
-        ) : null}
+        {loaderData.situacao === "indisponivel" ? <TentarDeNovo /> : null}
         {loaderData.situacao === "ja_tem_perfil" ? (
           <Link to="/perfil" className={classeDoLink}>
             {t.avisos.verPerfil}

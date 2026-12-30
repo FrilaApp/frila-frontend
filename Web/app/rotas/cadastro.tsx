@@ -1,9 +1,12 @@
 import { useState } from "react";
+import { FraseDeFalha } from "../componentes/frase-de-falha";
+import { TentarDeNovo } from "../componentes/tentar-de-novo";
 import { EnvioEmDuvida, semDuvida } from "../componentes/envio-em-duvida";
 import { ErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../componentes/foco-no-erro";
 import { FormDeSair } from "../componentes/form-de-sair";
 import { PRIVACIDADE, TERMOS } from "../paginas-publicas";
+import { semRepetir } from "../servidor/sessao";
 import { formatoDocumentoValido, normalizarDocumento, mascararDocumento } from "../servidor/documento";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
@@ -38,7 +41,7 @@ export async function loader({ context }: Route.LoaderArgs) {
     throw redirect("/");
   }
   // A versão dos termos vai no formulário: o aceite grava a versão que a pessoa viu, não a deste deploy.
-  return { documentoLigado: authDesteAmbiente()?.documentoLigado === true, email: sessao.email, indisponivel: conta.estado === "indisponivel", termosVersao: VERSAO_DOS_TERMOS };
+  return { documentoLigado: authDesteAmbiente()?.documentoLigado === true, email: sessao.email, indisponivel: conta.estado === "indisponivel", termosVersao: VERSAO_DOS_TERMOS, ...semRepetir(sessao) };
 }
 
 export async function action({ request, context }: Route.ActionArgs): Promise<Retorno> {
@@ -120,7 +123,8 @@ export default function Cadastro({ loaderData, actionData }: Route.ComponentProp
       <p className="text-tinta-suave">
         {t.corpo} <strong className="wrap-anywhere text-tinta">{loaderData.email ?? textos.conta.semEmail}</strong>.
       </p>
-      {loaderData.indisponivel ? <p role="status">{t.contaIndisponivel}</p> : null}
+      {loaderData.indisponivel ? <p role="status"><FraseDeFalha frase={t.contaIndisponivel} /></p> : null}
+      {loaderData.indisponivel ? <TentarDeNovo /> : null}
 
       <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate>
         <input type="hidden" name="termos_versao" value={loaderData.termosVersao} />
