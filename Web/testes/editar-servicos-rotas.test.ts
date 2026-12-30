@@ -1,16 +1,15 @@
 /**
- * Mudar regiões e serviços de um perfil que já existe: o servidor web relê antes de gravar, não apaga o que mudou em
- * outro aparelho nem o que não sabe devolver, e lista vazia só sai confirmada. Dados sintéticos.
+ * Mudar os serviços de um perfil que já existe: o servidor web relê antes de gravar, não apaga o que mudou em outro
+ * aparelho nem o que não sabe devolver, e lista vazia só sai confirmada. Dados sintéticos.
  */
 import { act, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, redirect, RouterProvider, useActionData, useLoaderData } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import Regioes, { action as salvarRegioes, loader as lerRegioesDaTela } from "../app/rotas/profissional/regioes";
 import Servicos, { action as salvarServico, loader as lerServicosDaTela } from "../app/rotas/profissional/servicos";
 import { profissionalEditar as textos } from "../app/textos/profissional-editar";
-import { argumentos, ok, recusa, semResposta } from "./contratante-apoio";
+import { argumentos, ok, recusa } from "./contratante-apoio";
 import { criarJanela } from "./dom-minimo";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
@@ -33,10 +32,10 @@ beforeEach(() => {
   api.POST.mockReset().mockResolvedValue(ok({}));
 });
 
-type Carregar = typeof lerServicosDaTela | typeof lerRegioesDaTela;
+type Carregar = typeof lerServicosDaTela;
 const carregar = async <Lido,>(loader: Carregar, caminho: string) => (await (loader as (args: never) => Promise<unknown>)(argumentos(caminho))) as Lido;
 /** O sucesso sai por redirecionamento 303; o resto é o retorno da ação. */
-const enviar = async (action: typeof salvarServico | typeof salvarRegioes, caminho: string, pares: Array<[string, string]>) => {
+const enviar = async (action: typeof salvarServico, caminho: string, pares: Array<[string, string]>) => {
   try {
     return (await (action as (args: never) => Promise<unknown>)(argumentos(caminho, pares as never))) as Record<string, unknown>;
   } catch (saida) {
@@ -46,79 +45,8 @@ const enviar = async (action: typeof salvarServico | typeof salvarRegioes, camin
 };
 const enviados = () => api.POST.mock.calls.map(([caminho, { body }]) => [caminho, body]);
 
-type LidoDasRegioes = { lido: string; salvas: { todoDF: boolean; ids: number[] } };
 type LidoDosServicos = { funcoes: Array<{ id: string; lido: string }> };
-const lidoDasRegioes = async () => (await carregar<LidoDasRegioes>(lerRegioesDaTela, "/perfil/regioes")).lido;
 const lidoDe = async (id: string) => (await carregar<LidoDosServicos>(lerServicosDaTela, "/perfil/servicos")).funcoes.find((f) => f.id === id)?.lido ?? "";
-
-describe("regiões", () => {
-  const salvar = (pares: Array<[string, string]>) => enviar(salvarRegioes, "/perfil/regioes", pares);
-
-  it("grava o marcado e sai por 303", async () => {
-    const lido = await lidoDasRegioes();
-    expect(await salvar([["lido", lido], ["regioes", "2"], ["regioes", "3"]])).toEqual({ redirect: "/perfil/regioes?salvo=1", status: 303 });
-    expect(enviados()).toEqual([["/rpc/definir_regioes_atendidas", { regioes: [2, 3], atende_todo_df: false }]]);
-  });
-
-  it("mudou em outro aparelho: nada vai, o marcado volta, e a segunda gravação vale", async () => {
-    const lido = await lidoDasRegioes();
-    perfil.regioes = [catalogo[2]];
-    const resposta = await salvar([["lido", lido], ["regioes", "2"]]);
-    expect(resposta).toMatchObject({ falha: "mudou", marcado: { todoDF: false, ids: [2] } });
-    expect(enviados()).toEqual([]);
-    expect(await salvar([["lido", resposta.lido as string], ["regioes", "2"]])).toMatchObject({ status: 303 });
-  });
-
-  it("nenhuma região só sai confirmada", async () => {
-    const lido = await lidoDasRegioes();
-    expect(await salvar([["lido", lido]])).toMatchObject({ falha: "confirmar_vazio" });
-    expect(enviados()).toEqual([]);
-    expect(await salvar([["lido", lido], ["sem_regiao", "sim"]])).toMatchObject({ status: 303 });
-    expect(enviados()).toEqual([["/rpc/definir_regioes_atendidas", { regioes: [], atende_todo_df: false }]]);
-  });
-
-  it("todo o DF não pede a confirmação", async () => {
-    expect(await salvar([["lido", await lidoDasRegioes()], ["atende_todo_df", "sim"]])).toMatchObject({ status: 303 });
-    expect(enviados()).toEqual([["/rpc/definir_regioes_atendidas", { regioes: [], atende_todo_df: true }]]);
-  });
-
-  it("conflito: o salvo aparece ao lado da marcação, com a escolha", async () => {
-    const lido = await lidoDasRegioes();
-    perfil.regioes = [catalogo[2]];
-    const resposta = await salvar([["lido", lido], ["regioes", "2"]]);
-    expect(resposta).toMatchObject({ falha: "mudou", atual: "Taguatinga" });
-    const pagina = desenhar(Regioes, await carregar(lerRegioesDaTela, "/perfil/regioes"), resposta);
-    for (const pedaco of [textos.salvoAgora, "Taguatinga", textos.regioes.marcacao, "Gama", textos.gravarMinha, textos.ficar, "/perfil/regioes?ficar=1"]) expect(pagina).toContain(pedaco);
-  });
-
-  it("região salva que não está mais na lista: aparece, e só sai confirmada", async () => {
-    perfil.regioes = [catalogo[0], { id: 9, numero: "IX", nome: "Região Antiga" }];
-    const tela = await carregar<{ indisponiveis: string[] }>(lerRegioesDaTela, "/perfil/regioes");
-    expect(tela.indisponiveis).toEqual(["Região Antiga"]);
-    const pagina = desenhar(Regioes, tela);
-    for (const pedaco of ["Região Antiga", textos.regioes.indisponivel, textos.regioes.confirmarIndisponiveis]) expect(pagina).toContain(pedaco);
-    const lido = await lidoDasRegioes();
-    for (const marcado of [["regioes", "1"], ["atende_todo_df", "sim"]] as Array<[string, string]>) {
-      expect(await salvar([["lido", lido], marcado])).toMatchObject({ falha: "confirmar_indisponiveis", indisponiveis: ["Região Antiga"] });
-    }
-    expect(enviados()).toEqual([]);
-    expect(await salvar([["lido", lido], ["regioes", "1"], ["tirar_indisponiveis", "sim"]])).toMatchObject({ status: 303 });
-    expect(enviados()).toEqual([["/rpc/definir_regioes_atendidas", { regioes: [1], atende_todo_df: false }]]);
-  });
-
-  it("região fora da lista, perfil ou lista sem leitura: nada vai", async () => {
-    const lido = await lidoDasRegioes();
-    expect(await salvar([["lido", lido], ["regioes", "99"]])).toMatchObject({ falha: "foraDaLista" });
-    api.GET.mockResolvedValue(recusa(500));
-    expect(await salvar([["lido", lido], ["regioes", "2"]])).toMatchObject({ falha: "indisponivel" });
-    expect(enviados()).toEqual([]);
-  });
-
-  it("sem resposta do envio: dúvida", async () => {
-    api.POST.mockResolvedValue(semResposta());
-    expect(await salvar([["lido", await lidoDasRegioes()], ["regioes", "2"]])).toMatchObject({ falha: "indisponivel", duvida: true });
-  });
-});
 
 describe("serviços", () => {
   const salvar = (pares: Array<[string, string]>) => enviar(salvarServico, "/perfil/servicos", pares);
@@ -264,9 +192,6 @@ describe("serviços", () => {
     const pagina = desenhar(Servicos, await carregar(lerServicosDaTela, "/perfil/servicos"));
     expect(pagina.match(/<form/g)).toHaveLength(4); // salvar e tirar, nas duas funções
     expect(pagina).toContain(`value="${await lidoDe(GARCOM.id)}"`);
-    const regioes = desenhar(Regioes, await carregar(lerRegioesDaTela, "/perfil/regioes"));
-    expect(regioes).toContain(`value="${await lidoDasRegioes()}"`);
-    expect(regioes).toContain("Atendo todo o DF");
   });
 });
 

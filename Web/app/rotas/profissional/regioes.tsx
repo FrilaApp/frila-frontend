@@ -8,7 +8,7 @@ import { lerRegioes } from "../../servidor/contratante/busca";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { definirRegioes, lerRegioesAtendidas } from "../../servidor/profissional/cadastro";
-import { marcaDe } from "../../servidor/profissional/editar-servicos";
+import { marcaDe } from "../../servidor/profissional/marca";
 import { lerMeuPerfil, type PerfilDetalhado } from "../../servidor/profissional/perfil";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { semRepetir } from "../../servidor/sessao";
