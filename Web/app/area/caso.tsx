@@ -495,7 +495,7 @@ function Perdido({ caso, volta }: { caso: CasoNaTela | null; volta: Volta | null
 type Perda = "perdido" | "encerrado" | "precisa_codigo" | "termo_pendente";
 
 export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: EnvioDoCaso }) {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const navegacao = useNavigation();
   const noAr = navegacao.formData;
   // Se este caso já esteve aberto aqui e deixou de estar, a pessoa o perdeu.
@@ -541,7 +541,7 @@ export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: En
           {perda.current === "encerrado" ? (
             <p>{t.encerrado.corpo}</p>
           ) : (
-            <Link to={pathname} reloadDocument className={link}>
+            <Link to={{ pathname, search }} reloadDocument className={link}>
               {textosDaArea.semLeitura.atualizar}
             </Link>
           )}

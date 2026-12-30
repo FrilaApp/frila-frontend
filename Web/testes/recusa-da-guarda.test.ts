@@ -63,6 +63,12 @@ describe("para onde a recusa da guarda leva", () => {
     expect((await pedir("/preferencias", "POST", 403, "sem_permissao")).para).toBeNull();
     expect((await pedir("/preferencias", "POST", 401, "nao_autenticado")).para).toBeNull();
   });
+
+  it("um 401 comum numa leitura não encerra a sessão de ninguém", async () => {
+    const saida = await pedir("/preferencias", "GET", 401, "nao_autenticado");
+    expect(saida.para).toBeNull();
+    expect(saida.cookies.join()).not.toContain("Max-Age=0");
+  });
 });
 
 // Com o documento ligado, o porteiro lê a conta antes da action, ainda com a sessão antiga, e essa leitura pode ser

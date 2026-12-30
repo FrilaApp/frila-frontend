@@ -5,12 +5,14 @@ import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, 
 import type { Route } from "./+types/root";
 import "./app.css";
 import "./navegadores.css";
+import { Carregando } from "./componentes/carregando";
+import { TentarDeNovo } from "./componentes/tentar-de-novo";
 import fonteDoTitulo from "./marca/fontes/ProdigySans-Bold.woff2?url";
 import { AvisoDoNavegadorEmbutido } from "./pwa/aviso-do-navegador-embutido";
 import { comecarNoNavegador } from "./pwa/navegador";
 import { useDestinoDepoisDaRecarga } from "./pwa/pedaco-sumido";
 import { contextoDaSessao, contextoDoAuth } from "./contexto";
-import { AvisoSemInternet, segurarQuedaDaRede } from "./pwa/sem-internet";
+import { AvisoSemInternet, ehQuedaDaRede, segurarQuedaDaRede } from "./pwa/sem-internet";
 import { avisarFimDaSessao } from "./pwa/sessao-nas-abas";
 import "./letra-grande.css";
 import "./botao-desligado.css";
@@ -103,6 +105,7 @@ export default function App() {
       <AvisoSemInternet />
       <AvisoDoNavegadorEmbutido />
       <Outlet />
+      <Carregando />
     </>
   );
 }
@@ -110,8 +113,10 @@ export default function App() {
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   const naoEncontrado = isRouteErrorResponse(error) && error.status === 404;
-  const titulo = naoEncontrado ? textos.erro.naoEncontradoTitulo : textos.erro.inesperadoTitulo;
-  const corpo = naoEncontrado ? textos.erro.naoEncontradoCorpo : textos.erro.inesperadoCorpo;
+  // Abrir outra tela sem internet cai aqui: a frase diz que foi a internet, e não um defeito.
+  const semInternet = ehQuedaDaRede(error);
+  const titulo = naoEncontrado ? textos.erro.naoEncontradoTitulo : semInternet ? textos.pwa.semConexao.titulo : textos.erro.inesperadoTitulo;
+  const corpo = naoEncontrado ? textos.erro.naoEncontradoCorpo : semInternet ? textos.pwa.semConexao.corpo : textos.erro.inesperadoCorpo;
   // Link comum (recarrega a página): funciona mesmo com a chave desligada, quando só o início existe.
   const inicio = useHref("/");
 
@@ -120,6 +125,7 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
       <title>{titulo}</title>
       <h1 className="font-titulo text-3xl font-bold">{titulo}</h1>
       <p className="text-tinta-suave">{corpo}</p>
+      {naoEncontrado ? null : <TentarDeNovo />}
       <p>
         <a href={inicio} className="font-semibold underline underline-offset-4">
           {textos.erro.voltarAoInicio}

@@ -9,11 +9,9 @@ import { contratanteBusca } from "./contratante-busca";
 import { contratanteChamadas } from "./contratante-chamadas";
 import { contratanteEquipe } from "./contratante-equipe";
 import { contratanteMembros } from "./contratante-membros";
-import { contratantePerfil } from "./contratante-perfil";
 import { contratanteModeracao } from "./contratante-moderacao";
 import { profissional } from "./profissional";
 import { pwa } from "./pwa";
-import { relatorioTurnos } from "./relatorio-turnos";
 import { suporte } from "./suporte";
 import { suspensao } from "./suspensao";
 
@@ -39,7 +37,6 @@ export const textos = {
   // Lado do profissional (arquivo próprio: o lado do contratante tem o seu).
   profissional,
   // Perfil do profissional visto pela casa (arquivo próprio).
-  contratantePerfil,
   // Denunciar e bloquear do lado da casa (arquivo próprio).
   contratanteModeracao,
   // Escala de evento em lote do lado da casa (arquivo próprio).
@@ -51,7 +48,6 @@ export const textos = {
   // Pessoas da casa e o convite (arquivo próprio).
   contratanteMembros,
   // Relatório dos turnos para baixar (arquivo próprio).
-  relatorioTurnos,
   // Equipe de confiança do lado da casa (arquivo próprio).
   contratanteEquipe,
   // Quem já trabalhou na casa, somado por pessoa (arquivo próprio).

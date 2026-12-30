@@ -1,11 +1,14 @@
 import { useEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation, useSearchParams } from "react-router";
 
+import { falhaAoLer } from "../../textos/falha-ao-ler";
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { EscreverAoSuporte } from "../../componentes/escrever-ao-suporte";
 import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
+import { FraseDeFalha } from "../../componentes/frase-de-falha";
 import { TentarDeNovo } from "../../componentes/tentar-de-novo";
+import { semRepetir } from "../../servidor/sessao";
 import { escolherCandidato, lerCandidatos, candidatosParaATela } from "../../servidor/contratante/candidatos";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerVagasPorChamada, publicarParaTodos } from "../../servidor/contratante/chamadas";
@@ -47,7 +50,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   const agora = new Date();
   const painel = await lerPainelDaVaga(api, casa.id, params.vagaId, instanteDoEndereco(endereco.searchParams.get("inicio")), agora);
   if (painel.estado === "sem_sessao") throw redirect("/entrar");
-  if (painel.estado !== "ok") return { estado: painel.estado, casaId: casa.id } as const;
+  if (painel.estado !== "ok") return { estado: painel.estado, casaId: casa.id, ...semRepetir(sessao) } as const;
   const vaga = detalheDaVaga(painel.painel, params.vagaId, agora);
   if (!vaga) return { estado: "nao_encontrada", casaId: casa.id } as const;
 
@@ -74,6 +77,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     chaves: { repetir: crypto.randomUUID(), restantes: crypto.randomUUID(), publicar: crypto.randomUUID() },
     dataMinima: dataNoDf(agora),
     dataMaxima: dataMaximaInicioVaga(agora),
+    ...semRepetir(sessao),
   } as const;
 }
 
@@ -147,7 +151,7 @@ export async function action({ request, params, context }: Route.ActionArgs): Pr
   return envio.comDuvida({ erro: t.erros[escolha.motivo], onde: "escolher" });
 }
 
-const MENSAGEM = { sem_permissao: tp.semPermissao, indisponivel: tp.indisponivel, nao_encontrada: t.naoEncontrada } as const;
+const MENSAGEM = { sem_permissao: tp.semPermissao, indisponivel: falhaAoLer.vaga, nao_encontrada: t.naoEncontrada } as const;
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentProps) {
@@ -165,7 +169,8 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
     return (
       <main className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-6 p-6">
         {voltar}
-        <p role="status">{MENSAGEM[loaderData.estado]}</p>
+        <p role="status"><FraseDeFalha frase={MENSAGEM[loaderData.estado]} /></p>
+        {loaderData.estado === "indisponivel" ? <TentarDeNovo /> : null}
       </main>
     );
   }

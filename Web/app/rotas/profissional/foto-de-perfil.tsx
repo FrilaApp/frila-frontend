@@ -1,9 +1,12 @@
 import { type SubmitEvent, useEffect, useRef, useState } from "react";
 import { Form, Link, redirect, redirectDocument, useNavigation, useSubmit } from "react-router";
 
+import { FraseDeFalha } from "../../componentes/frase-de-falha";
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { prepararFoto } from "../../foto/preparar";
+import { semRepetir } from "../../servidor/sessao";
 import { BASE } from "../../servidor/porteiro";
 import { lerConfiguracaoDoApp } from "../../servidor/configuracao";
 import { fotoDesteAmbiente, fotoEnviarLigado } from "../../servidor/deste-ambiente";
@@ -40,11 +43,11 @@ const SEM_DADOS = { ligado: false, podeEnviar: false, midia: null, publicada: fa
 export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const cliente = fotoDesteAmbiente(sessao);
-  if (!cliente) return { estado: "indisponivel" as const, ...SEM_DADOS };
+  if (!cliente) return { estado: "indisponivel" as const, ...SEM_DADOS, ...semRepetir(sessao) };
   const [perfil, ligado, atual] = await Promise.all([lerMeuPerfil(cliente.api), recursoLigado(cliente), lerFoto(cliente)]);
   if (atual.estado === "sem_sessao") throw redirect("/entrar");
   if (perfil.estado === "sem_perfil" || perfil.estado === "perfil_incompativel") return { estado: perfil.estado, ...SEM_DADOS };
-  if (atual.estado !== "ok") return { estado: atual.estado, ...SEM_DADOS };
+  if (atual.estado !== "ok") return { estado: atual.estado, ...SEM_DADOS, ...semRepetir(sessao) };
   const feito = new URL(request.url).searchParams.get("feito");
   const emAnalise = atual.midia?.estado === "em_analise" || atual.midia?.estado === "enviando";
   const aviso =
@@ -224,7 +227,8 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
       <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.foto} para="tela" avisos={["feito"]} />
       {estado !== "ok" ? (
         <>
-          <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
+          <p role="alert"><FraseDeFalha frase={AVISO_DO_ESTADO[estado]} /></p>
+          {estado === "indisponivel" ? <TentarDeNovo /> : null}
           {estado === "sem_perfil" ? (
             <Link to="/perfil/cadastro" className={`${classeDoBotao} inline-flex items-center justify-center`}>
               {profissionalCadastro.abrir}

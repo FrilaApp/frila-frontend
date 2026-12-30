@@ -34,7 +34,7 @@ function servidor(mudancas: object = {}, daVaga: object = {}) {
 }
 async function tela(actionData?: unknown, endereco = ENDERECO) {
   const loaderData = await loader(argumentos(endereco));
-  const roteador = createMemoryRouter([{ path: "/", element: createElement(Busca as never, { loaderData, actionData } as never) }]);
+  const roteador = createMemoryRouter([{ path: "*", element: createElement(Busca as never, { loaderData, actionData } as never) }], { initialEntries: [endereco] });
   const html = renderToStaticMarkup(createElement(RouterProvider, { router: roteador }));
   roteador.dispose();
   return html;
@@ -122,8 +122,15 @@ it("sem conseguir ler a vaga: erro e tentar de novo, nunca a busca comum", async
   api.GET.mockImplementation(async (caminho: string) => (caminho === "/rpc/painel_estabelecimento" ? recusa(500) : resto?.(caminho)));
   const html = await tela();
   expect(html).toContain(textos.contratanteBusca.chamada.vagaSemLer);
-  expect(html).toContain("Tentar de novo</a>");
   expect(html).not.toContain('name="funcao_id"');
+  // O link traz a casa e a vaga: seguido depois que a leitura volta, abre a busca daquela vaga, e não a comum.
+  const destino = /<a[^>]*href="([^"]*)"[^>]*>Tentar de novo<\/a>/.exec(html)?.[1]?.replaceAll("&amp;", "&") ?? "";
+  expect(destino).toBe(ENDERECO);
+  servidor();
+  const depois = await tela(undefined, destino);
+  expect(depois).toContain("para esta vaga");
+  expect(depois).not.toContain(textos.contratanteBusca.chamada.vagaSemLer);
+  api.GET.mockImplementation(async (caminho: string) => (caminho === "/rpc/painel_estabelecimento" ? recusa(500) : resto?.(caminho)));
 
   // A leitura caiu depois da busca: a lista fica, só com o recado, e cada chamada segue pelo vaga_id.
   const lista = await action(argumentos(ENDERECO, { ...FILTROS, vaga: VAGA }));

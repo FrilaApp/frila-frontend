@@ -1,5 +1,6 @@
 import { Form, Link } from "react-router";
 
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { formatarDistanciaDaVaga, formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
@@ -141,7 +142,10 @@ export default function Vagas({ loaderData }: Route.ComponentProps) {
           </div>
         </>
       ) : (
-        <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
+        <>
+          <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
+          {estado === "indisponivel" ? <TentarDeNovo /> : null}
+        </>
       )}
       {estado === "conta_suspensa" ? (
         <Link to="/conta/suspensa" className={classeDoLink}>

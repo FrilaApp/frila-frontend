@@ -1,5 +1,7 @@
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { semRepetir } from "../../servidor/sessao";
+import { falhaAoLer } from "../../textos/falha-ao-ler";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { NaoDeuParaConferir, TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
@@ -114,6 +116,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
     // Com o turno em mãos não falta nada a conferir.
     naoConferida: naoConferida && !turnoId,
     aceitaSemLeitura,
+    ...semRepetir(sessao),
   };
 }
 
@@ -147,7 +150,7 @@ const classeDoBotaoSecundario = "min-h-12 w-full rounded-controle border border-
 const AVISO_DO_ESTADO = {
   perfil_incompativel: tv.perfilIncompativel,
   conta_suspensa: tv.contaSuspensa,
-  indisponivel: tv.indisponivel,
+  indisponivel: falhaAoLer.vaga,
 } as const;
 
 function Linha({ rotulo, valor, ajuda }: { rotulo: string; valor: string; ajuda?: string }) {
@@ -191,7 +194,10 @@ export default function DetalheDaVaga({ loaderData, actionData }: Route.Componen
           <TentarDeNovo />
         </>
       ) : estado !== "ok" || !vaga ? (
-        <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
+        <>
+          <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
+          {estado === "indisponivel" ? <TentarDeNovo /> : null}
+        </>
       ) : (
         <>
           <h1 className="font-titulo text-3xl font-bold first-letter:uppercase">

@@ -4,10 +4,11 @@ import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { lerMinhasCasas } from "../../servidor/contratante/casa";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { relatorioTurnos } from "../../textos/relatorio-turnos";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/relatorio";
 
-const t = textos.relatorioTurnos;
+const t = relatorioTurnos;
 const ERROS = new Set(Object.keys(t.erros));
 const diaDoDf = (data: Date) => new Date(data.getTime() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
 

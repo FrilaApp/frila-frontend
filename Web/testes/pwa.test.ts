@@ -42,7 +42,8 @@ describe("página sem conexão", () => {
     const html = await resposta.text();
     expect(resposta.status).toBe(200);
     expect(html).toContain(textos.pwa.semConexao.corpo);
-    expect(html).toContain('<a href="/app/">');
+    // O link vazio recarrega o endereço aberto: a mesma tela em que a pessoa estava.
+    expect(html).toContain('<a href="">');
     expect(html).not.toMatch(/<link|\ssrc=/);
     const csp = resposta.headers.get("Content-Security-Policy") ?? "";
     const fontes = (diretiva: string) => csp.split(";").map((parte) => parte.trim().split(/\s+/)).filter(([nome]) => nome === diretiva).map(([, ...resto]) => resto);
@@ -89,6 +90,7 @@ function serviceWorker(opcoes: {
   rede: (pedido: Request) => Promise<Response>;
   caches?: string[];
   janelas?: Array<{ url: string; focus: () => Promise<void> }>;
+  codigo?: string;
 }) {
   const ouvintes = new Map<string, (evento: unknown) => void>();
   const guardados = new Map<string, Map<string, Response>>((opcoes.caches ?? []).map((nome) => [nome, new Map()]));
@@ -143,7 +145,7 @@ function serviceWorker(opcoes: {
     return opcoes.rede(pedido);
   };
   // O código roda com estes nomes no lugar dos globais do service worker.
-  new Function("self", "caches", "fetch", "Request", "Response", codigoDoServiceWorker)(self, caches, rede, RequestDoSw, Response);
+  new Function("self", "caches", "fetch", "Request", "Response", opcoes.codigo ?? codigoDoServiceWorker)(self, caches, rede, RequestDoSw, Response);
 
   async function disparar(tipo: string, extra: Record<string, unknown> = {}) {
     const esperas: Promise<unknown>[] = [];
@@ -163,8 +165,8 @@ describe("service worker", () => {
   it("ao instalar, guarda só a página sem conexão e o texto neutro do push", async () => {
     const sw = serviceWorker({ rede: async () => new Response("sem conexão") });
     await sw.disparar("install");
-    expect([...sw.guardados.keys()]).toEqual(["frila-casca-v3"]);
-    expect([...(sw.guardados.get("frila-casca-v3")?.keys() ?? [])]).toEqual(["/app/sem-conexao", "/app/avisos/texto-neutro"]);
+    expect([...sw.guardados.keys()]).toEqual(["frila-casca-v4"]);
+    expect([...(sw.guardados.get("frila-casca-v4")?.keys() ?? [])]).toEqual(["/app/sem-conexao", "/app/avisos/texto-neutro"]);
   });
 
   it("com rede, a navegação vem da rede e nada se guarda", async () => {
@@ -172,7 +174,7 @@ describe("service worker", () => {
     await sw.disparar("install");
     const resposta = await sw.disparar("fetch", { request: navegar("/app/turnos"), preloadResponse: Promise.resolve(undefined) });
     expect(await resposta?.text()).toBe("página com sessão");
-    expect([...(sw.guardados.get("frila-casca-v3")?.keys() ?? [])]).toEqual(["/app/sem-conexao", "/app/avisos/texto-neutro"]);
+    expect([...(sw.guardados.get("frila-casca-v4")?.keys() ?? [])]).toEqual(["/app/sem-conexao", "/app/avisos/texto-neutro"]);
   });
 
   it("sem rede, a navegação mostra a página guardada", async () => {
@@ -191,7 +193,15 @@ describe("service worker", () => {
   });
 
   it("ao ativar, apaga só os caches antigos do Frila, nunca os do site", async () => {
-    const sw = serviceWorker({ rede: paginaDaRede, caches: ["frila-casca-v2", "cache-do-site", "frila-aviso-v1", "frila-casca-v3"] });
+    const sw = serviceWorker({ rede: paginaDaRede, caches: ["frila-casca-v2", "frila-casca-v3", "cache-do-site", "frila-aviso-v1", "frila-casca-v4"] });
+    await sw.disparar("activate");
+    expect([...sw.guardados.keys()].sort()).toEqual(["cache-do-site", "frila-casca-v4"]);
+  });
+
+  it("de volta à versão anterior, o cache mais novo também sai", async () => {
+    const anterior = codigoDoServiceWorker.replaceAll("frila-casca-v4", "frila-casca-v3");
+    expect(anterior).not.toBe(codigoDoServiceWorker);
+    const sw = serviceWorker({ rede: paginaDaRede, codigo: anterior, caches: ["cache-do-site", "frila-casca-v3", "frila-casca-v4"] });
     await sw.disparar("activate");
     expect([...sw.guardados.keys()].sort()).toEqual(["cache-do-site", "frila-casca-v3"]);
   });

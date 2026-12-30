@@ -1,9 +1,12 @@
 import { useEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { FraseDeFalha } from "../../componentes/frase-de-falha";
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
+import { semRepetir } from "../../servidor/sessao";
 import { aceiteDoBloqueioLigado } from "../../servidor/configuracao";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
@@ -71,7 +74,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const confirmar = new URL(request.url).searchParams.get("confirmar") ?? "";
   const [leitura, aceite] = await Promise.all([carregarBloqueios(apiDoUsuario(sessao), "estabelecimento"), aceiteDoBloqueioLigado(apiDoUsuario(sessao))]);
-  return { ...leitura, confirmar: ehUuid(confirmar) ? confirmar : null, aceite };
+  return { ...leitura, confirmar: ehUuid(confirmar) ? confirmar : null, aceite, ...semRepetir(sessao) };
 }
 
 /**
@@ -193,7 +196,8 @@ export default function Bloqueados({ loaderData, actionData }: Route.ComponentPr
         </>
       ) : null}
 
-      {!actionData && loaderData.estado !== "ok" ? <p role="alert">{t.resultado[loaderData.estado]}</p> : null}
+      {!actionData && loaderData.estado !== "ok" ? <p role="alert"><FraseDeFalha frase={t.resultado[loaderData.estado]} /></p> : null}
+      {!actionData && loaderData.estado === "indisponivel" ? <TentarDeNovo /> : null}
 
       {loaderData.estado === "ok" && bloqueios.length === 0 && !duvida ? <p role="status">{t.nenhumBloqueio}</p> : null}
 

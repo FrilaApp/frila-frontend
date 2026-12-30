@@ -1,6 +1,8 @@
+import { semRepetir } from "../../../servidor/sessao";
 import { apiDoUsuario } from "../../../servidor/deste-ambiente";
 import { exigirSessao } from "../../../servidor/guarda";
 import { textos } from "../../../textos/pt-BR";
+import { naoDisponivel } from "../../../textos/recusa";
 import { carregarBloqueios, desbloquear, TelaDeBloqueados } from "../../bloqueios";
 import type { Route } from "./+types/bloqueados";
 
@@ -16,7 +18,8 @@ export function meta() {
 /** Os profissionais que a casa bloqueou (o bloqueio vale para todo o estabelecimento), com o desbloquear. */
 export async function loader({ context }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
-  return carregarBloqueios(apiDoUsuario(sessao), "profissional");
+  const lidos = await carregarBloqueios(apiDoUsuario(sessao), "profissional");
+  return { ...lidos, ...semRepetir(sessao) };
 }
 
 export async function action({ context, request }: Route.ActionArgs) {
@@ -25,5 +28,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 }
 
 export default function BloqueadosDaCasa({ loaderData, actionData }: Route.ComponentProps) {
-  return <TelaDeBloqueados dados={loaderData} resposta={actionData} t={t} voltarPara="/casa/turnos" />;
+  // Recusa que repetir não muda: a frase de falha da lista não manda tentar de novo.
+  const textosDaTela = loaderData.semRepetir ? { ...t, resultado: { ...t.resultado, indisponivel: naoDisponivel } } : t;
+  return <TelaDeBloqueados dados={loaderData} resposta={actionData} t={textosDaTela} voltarPara="/casa/turnos" />;
 }

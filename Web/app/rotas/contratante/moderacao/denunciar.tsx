@@ -6,6 +6,7 @@ import { perguntasSobreOProfissional } from "../../../servidor/denuncia-urgente"
 import { apiDoUsuario } from "../../../servidor/deste-ambiente";
 import { exigirSessao } from "../../../servidor/guarda";
 import { enderecoDeBloquear } from "../../../servidor/volta-para-bloquear";
+import { contratantePerfil } from "../../../textos/contratante-perfil";
 import { textos } from "../../../textos/pt-BR";
 import { type LeituraDosMarcados, SEM_AVISO, semAtrasar, turnosDePeCom } from "../../bloqueios";
 import { agirNaDenuncia, CAMPOS_DA_DENUNCIA, carregarDenuncia, TelaDeDenuncia } from "../../moderacao";
@@ -65,5 +66,5 @@ export default function DenunciarProfissional({ loaderData, actionData }: Route.
   const textosDaTela = loaderData.aceite ? { ...t, sobreBloquear: t.sobreBloquearComAceite } : t;
   const casa = loaderData.casa ? `?casa=${loaderData.casa}` : "";
   const bloquearEm = loaderData.alvo ? enderecoDeBloquear("/casa/denunciar", loaderData.alvo, loaderData.casa) : null;
-  return <TelaDeDenuncia dados={loaderData} resposta={actionData} t={volta ? { ...textosDaTela, voltar: textos.contratantePerfil.voltar } : textosDaTela} bloqueadosEm={`/casa/bloqueados${casa}`} turnosEm={`/casa/turnos${casa}`} voltarPara={volta ?? `/casa/turnos${casa}`} bloquearEm={bloquearEm} sobreBloquearNaCaixa={loaderData.aceite === true} />;
+  return <TelaDeDenuncia dados={loaderData} resposta={actionData} t={volta ? { ...textosDaTela, voltar: contratantePerfil.voltar } : textosDaTela} bloqueadosEm={`/casa/bloqueados${casa}`} turnosEm={`/casa/turnos${casa}`} voltarPara={volta ?? `/casa/turnos${casa}`} bloquearEm={bloquearEm} sobreBloquearNaCaixa={loaderData.aceite === true} />;
 }

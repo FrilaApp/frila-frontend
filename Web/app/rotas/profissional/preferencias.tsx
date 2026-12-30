@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Form, Link, redirect, redirectDocument, useLocation, useNavigation } from "react-router";
 
+import { falhaAoLer } from "../../textos/falha-ao-ler";
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { emDuvida, EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { useSemPaginaGuardada } from "../../componentes/sem-pagina-guardada";
@@ -107,7 +109,7 @@ const AVISO_DO_ESTADO = {
   sem_perfil: textos.profissional.perfil.semPerfil,
   perfil_incompativel: tv.perfilIncompativel,
   conta_suspensa: tv.contaSuspensa,
-  indisponivel: tv.indisponivel,
+  indisponivel: falhaAoLer.preferencias,
 } as const;
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
@@ -146,6 +148,7 @@ export default function PreferenciasDeChamadas({ loaderData, actionData }: Route
       {estado !== "ok" || !preferencias ? (
         <>
           <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
+          {estado === "indisponivel" ? <TentarDeNovo /> : null}
           {estado === "sem_perfil" ? (
             <Link to="/perfil/cadastro" className={`${classeDoBotao} inline-flex items-center justify-center`}>
               {profissionalCadastro.abrir}

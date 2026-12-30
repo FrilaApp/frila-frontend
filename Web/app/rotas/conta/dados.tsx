@@ -23,6 +23,7 @@ import { cookieDoDispositivo, cookiesDeSaida, ehPedidoSeguro } from "../../servi
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { publico } from "../../textos/publico";
 import { contaDados } from "../../textos/conta-dados";
+import { relatorioTurnos } from "../../textos/relatorio-turnos";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/dados";
 
@@ -212,7 +213,7 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
       </section>
 
       <Link to="/conta/relatorio" className={classeDoLink}>
-        {textos.relatorioTurnos.abrir}
+        {relatorioTurnos.abrir}
       </Link>
 
       <section className="flex flex-col gap-1" aria-labelledby="titulo-ajuda">

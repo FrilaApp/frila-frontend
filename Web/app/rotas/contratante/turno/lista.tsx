@@ -1,5 +1,8 @@
 import { Link } from "react-router";
 
+import { FraseDeFalha } from "../../../componentes/frase-de-falha";
+import { TentarDeNovo } from "../../../componentes/tentar-de-novo";
+import { semRepetir } from "../../../servidor/sessao";
 import { casaDaTela, chegadaDo, emAndamento, listarMinhasCasas, listarTurnosDaCasa } from "../../../servidor/contratante/turno/turnos";
 import { apiDoUsuario } from "../../../servidor/deste-ambiente";
 import { exigirSessao } from "../../../servidor/guarda";
@@ -22,12 +25,12 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const api = apiDoUsuario(sessao);
   const casas = await listarMinhasCasas(api);
   const vazio = { casa: null, outrasCasas: [] as Casa[], turnos: [] };
-  if (casas.estado !== "ok") return { estado: casas.estado, ...vazio };
+  if (casas.estado !== "ok") return { estado: casas.estado, ...vazio, ...semRepetir(sessao) };
   const casa = casaDaTela(casas.casas, new URL(request.url).searchParams.get("casa"));
   if (!casa) return { estado: "sem_casa" as const, ...vazio };
   const outrasCasas = casas.casas.filter((outra) => outra.id !== casa.id).map(({ id, nome }) => ({ id, nome }));
   const leitura = await listarTurnosDaCasa(api, casa.id);
-  if (leitura.estado !== "ok") return { estado: leitura.estado, ...vazio, casa: { id: casa.id, nome: casa.nome }, outrasCasas };
+  if (leitura.estado !== "ok") return { estado: leitura.estado, ...vazio, casa: { id: casa.id, nome: casa.nome }, outrasCasas, ...semRepetir(sessao) };
   return {
     estado: "ok" as const,
     casa: { id: casa.id, nome: casa.nome },
@@ -54,7 +57,8 @@ export default function TurnosDaCasa({ loaderData }: Route.ComponentProps) {
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.lista.titulo}</h1>
       {casa ? <p className="text-lg font-semibold">{casa.nome}</p> : null}
-      {estado === "sem_casa" ? <p role="status">{t.lista.semCasa}</p> : estado !== "ok" ? <p role="alert">{t.avisos[estado]}</p> : null}
+      {estado === "sem_casa" ? <p role="status">{t.lista.semCasa}</p> : estado !== "ok" ? <p role="alert"><FraseDeFalha frase={t.avisos[estado]} /></p> : null}
+      {estado === "indisponivel" ? <TentarDeNovo /> : null}
       {estado === "ok" && turnos.length === 0 ? <p role="status">{t.lista.vazia}</p> : null}
       <ul className="flex flex-col gap-3">
         {turnos.map((turno) => (

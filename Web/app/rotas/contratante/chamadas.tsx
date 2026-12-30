@@ -1,5 +1,6 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
@@ -42,7 +43,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const agora = new Date();
   const [chamadas, painel, abertas] = await Promise.all([listarChamadas(api, busca.get("cursor")), lerPainel(api, casa.id, agora), lerAbertas(api)]);
   const aviso = busca.get("cancelada") === "1" ? t.cancelada : busca.get("publicada") === "1" ? t.publicada : null;
-  if (chamadas.estado !== "ok") return { casa: { id: casa.id, nome: casa.nome }, estado: "indisponivel" as const, itens: [], proximoCursor: null, aviso };
+  if (chamadas.estado !== "ok") return { casa: { id: casa.id, nome: casa.nome }, estado: chamadas.estado, itens: [], proximoCursor: null, aviso };
   // A chamada não diz se a vaga dela ainda está sem ninguém: quem sabe é o painel. Sem ele, vale o estado da chamada, e a
   // busca confere a vaga de novo antes de deixar chamar.
   const semNinguem = painel.estado === "ok" ? new Set(vagasParaATela(painel.painel).filter((vaga) => vaga.soPorChamada).map((vaga) => vaga.id)) : null;
@@ -99,6 +100,14 @@ export async function action({ request, context }: Route.ActionArgs): Promise<{ 
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
 const classeDoSecundario = "min-h-11 self-start rounded-controle border border-borda px-4 font-semibold disabled:opacity-60";
 
+/** Por que a lista não veio. Só a falha temporária ganha "Tentar de novo". */
+const FRASE_DA_FALHA = {
+  indisponivel: t.erros.carregar,
+  conta_suspensa: t.erros.conta_suspensa,
+  recurso_desligado: t.erros.recurso_desligado,
+  perfil_incompativel: textos.contratante.painel.perfilProfissional,
+} as const;
+
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function ChamadasDaCasa({ loaderData, actionData }: Route.ComponentProps) {
   const navegacao = useNavigation();
@@ -129,7 +138,8 @@ export default function ChamadasDaCasa({ loaderData, actionData }: Route.Compone
           ) : null}
         </ErroGeral>
       ) : null}
-      {loaderData.estado === "indisponivel" ? <p role="alert">{t.erros.carregar}</p> : null}
+      {loaderData.estado !== "ok" ? <p role="alert">{FRASE_DA_FALHA[loaderData.estado]}</p> : null}
+      {loaderData.estado === "indisponivel" ? <TentarDeNovo /> : null}
       {loaderData.estado === "ok" && itens.length === 0 ? <p>{t.vazio}</p> : null}
 
       <ul className="flex flex-col gap-3">
