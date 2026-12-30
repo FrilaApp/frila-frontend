@@ -67,6 +67,17 @@
         }
       }
     },
+    "Nenhum endereço encontrado. Confira o que digitou." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhum endereço encontrado. Confira o que digitou."
+          }
+        }
+      }
+    },
     "Não foi possível ler os convites pendentes." : {
       "extractionState" : "manual",
       "localizations" : {

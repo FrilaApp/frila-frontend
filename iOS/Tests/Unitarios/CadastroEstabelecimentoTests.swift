@@ -281,6 +281,32 @@ struct CadastroEstabelecimentoTests {
         #expect(await enviados.todos.count == 1)
     }
 
+    @Test("Endereço mexido durante a consulta do lugar não vai junto com o ponto de antes", .timeLimit(.minutes(1)))
+    func enviaOQueEstavaNoToque() async {
+        let enviados = Enviados()
+        let servico = ServicoDeMapaMudo()
+        let vm = CadastroEstabelecimentoViewModel(
+            cadastrar: { cadastro in
+                await enviados.guardar(cadastro)
+                return Self.criado(cadastro)
+            },
+            consultarLocal: { _, _ in await servico.consultar() },
+            prazoDoMapa: .seconds(30)
+        )
+        preencher(vm)
+        vm.ponto = .init(latitude: -15.7900, longitude: -47.8800)
+
+        let salvando = Task { await vm.salvar() }
+        while servico.consultas == 0 { await Task.yield() }
+        vm.endereco = "Outro endereço"
+        vm.nome = "Outro nome"
+        servico.responder(MetadadosDeLocal(area: "DF", codigoDoPais: "BR"))
+        await salvando.value
+
+        #expect(await enviados.todos.map(\.endereco) == ["Brasília, DF"])
+        #expect(await enviados.todos.map(\.nome) == ["Bar Frila"])
+    }
+
     @Test("O prazo vencido cancela o pedido em voo")
     func prazoCancelaOPedido() async {
         let servico = ServicoDeMapaMudo()
@@ -568,7 +594,6 @@ struct CadastroEstabelecimentoTests {
     }
 }
 
-/// O que a tela mandou para `cadastrar_estabelecimento`.
 /// Serviço de mapas que só responde quando o teste manda, e que ignora o cancelamento.
 @MainActor
 private final class ServicoDeMapaMudo {
@@ -589,6 +614,7 @@ private final class ServicoDeMapaMudo {
     }
 }
 
+/// O que a tela mandou para `cadastrar_estabelecimento`.
 private actor Enviados {
     private(set) var todos: [CadastroEstabelecimento] = []
     func guardar(_ cadastro: CadastroEstabelecimento) { todos.append(cadastro) }
