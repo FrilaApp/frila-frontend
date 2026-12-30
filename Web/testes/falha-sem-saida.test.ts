@@ -84,6 +84,7 @@ const DADOS: Record<string, unknown> = {
   equipe_de_confianca: [],
   listar_bloqueios: [],
   funcao: [funcao],
+  vagas_abertas: [],
   regiao_administrativa: [{ id: 1, numero: "I", nome: "Plano Piloto" }],
 };
 

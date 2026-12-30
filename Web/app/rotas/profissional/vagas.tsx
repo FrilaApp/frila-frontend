@@ -1,10 +1,12 @@
-import { Form, Link } from "react-router";
+import { Fragment } from "react";
+import { Form, Link, useLocation } from "react-router";
 
 import { TentarDeNovo } from "../../componentes/tentar-de-novo";
+import { lerFuncoes, porCategoria } from "../../servidor/contratante/catalogo";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { formatarDistanciaDaVaga, formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
-import { filtrosDaUrl, listarVagasAbertas, VAGAS_POR_PAGINA } from "../../servidor/profissional/vagas";
+import { filtrosDaUrl, listarVagasAbertas, VAGAS_POR_PAGINA, type FiltrosDaLista } from "../../servidor/profissional/vagas";
 import { contaDados } from "../../textos/conta-dados";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/vagas";
@@ -19,8 +21,13 @@ export function meta() {
 /** Vagas abertas, da mais perto para a mais longe do ponto base. A web não pede a posição do navegador. */
 export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
-  const filtros = filtrosDaUrl(new URL(request.url));
-  const leitura = await listarVagasAbertas(apiDoUsuario(sessao), filtros);
+  const pedido = filtrosDaUrl(new URL(request.url));
+  const api = apiDoUsuario(sessao);
+  // Com função no endereço, o catálogo vem antes: a que saiu dele não filtra calada, porque a tela não teria como mostrá-la.
+  const antes = pedido.funcaoId ? await lerFuncoes(api) : null;
+  const saiu = antes?.estado === "ok" && !antes.funcoes.some((funcao) => funcao.id === pedido.funcaoId);
+  const filtros = saiu ? { ...pedido, funcaoId: null } : pedido;
+  const [leitura, funcoes] = await Promise.all([listarVagasAbertas(api, filtros), antes ?? lerFuncoes(api)]);
   // Só o que a tela mostra, já formatado no servidor.
   const vagas =
     leitura.estado === "ok"
@@ -40,12 +47,15 @@ export async function loader({ context, request }: Route.LoaderArgs) {
     estado: leitura.estado,
     vagas,
     filtros,
+    // Sem o catálogo, a lista continua e o filtro que já valia é mantido.
+    grupos: funcoes.estado === "ok" ? porCategoria(funcoes.funcoes) : [],
     proximo: leitura.estado === "ok" && leitura.temMais ? filtros.deslocamento + VAGAS_POR_PAGINA : null,
   };
 }
 
-function linkComFiltros(filtros: { data: string | null; distanciaMaxKm: number | null }, deslocamento: number): string {
+function linkComFiltros(filtros: Omit<FiltrosDaLista, "deslocamento">, deslocamento: number): string {
   const busca = new URLSearchParams();
+  if (filtros.funcaoId) busca.set("funcao", filtros.funcaoId);
   if (filtros.data) busca.set("data", filtros.data);
   if (filtros.distanciaMaxKm) busca.set("distancia", String(filtros.distanciaMaxKm));
   if (deslocamento > 0) busca.set("deslocamento", String(deslocamento));
@@ -66,7 +76,11 @@ const AVISO_DO_ESTADO = {
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function Vagas({ loaderData }: Route.ComponentProps) {
-  const { estado, vagas, filtros, proximo } = loaderData;
+  const { estado, vagas, filtros, grupos, proximo } = loaderData;
+  const local = useLocation();
+  // Sem recarregar a página, cada campo guardaria o que tinha: a chave os monta de novo quando o filtro muda, e sempre no
+  // endereço sem filtro ("Limpar filtros"), que apaga também o que foi mexido e não aplicado.
+  const campos = local.search ? `${filtros.funcaoId}|${filtros.data}|${filtros.distanciaMaxKm}` : local.key;
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
@@ -78,26 +92,47 @@ export default function Vagas({ loaderData }: Route.ComponentProps) {
           <p className="text-tinta-suave">{t.corpo}</p>
           <Form method="get" className="flex flex-col gap-3 rounded-cartao border border-borda bg-superficie p-4">
             <h2 className="font-semibold">{t.filtros}</h2>
-            <label className="flex flex-col gap-2 font-semibold" htmlFor="data">
-              {t.data}
-              <input id="data" name="data" type="date" defaultValue={filtros.data ?? ""} className={classeDoCampo} />
-            </label>
-            <label className="flex flex-col gap-2 font-semibold" htmlFor="distancia">
-              {t.distancia}
-              <select id="distancia" name="distancia" defaultValue={filtros.distanciaMaxKm ?? ""} className={classeDoCampo}>
-                <option value="">{t.qualquerDistancia}</option>
-                {DISTANCIAS.map((km) => (
-                  <option key={km} value={km}>
-                    {t.distanciaEmKm.replace("{km}", String(km))}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Fragment key={campos}>
+              {grupos.length > 0 ? (
+                <label className="flex flex-col gap-2 font-semibold" htmlFor="funcao">
+                  {t.funcao}
+                  <select id="funcao" name="funcao" defaultValue={filtros.funcaoId ?? ""} className={classeDoCampo}>
+                    <option value="">{t.qualquerFuncao}</option>
+                    {grupos.map(({ categoria, funcoes }) => (
+                      <optgroup key={categoria} label={categoria}>
+                        {funcoes.map(({ id, nome }) => (
+                          <option key={id} value={id}>
+                            {nome}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </label>
+              ) : filtros.funcaoId ? (
+                <input type="hidden" name="funcao" value={filtros.funcaoId} />
+              ) : null}
+              <label className="flex flex-col gap-2 font-semibold" htmlFor="data">
+                {t.data}
+                <input id="data" name="data" type="date" defaultValue={filtros.data ?? ""} className={classeDoCampo} />
+              </label>
+              <label className="flex flex-col gap-2 font-semibold" htmlFor="distancia">
+                {t.distancia}
+                <select id="distancia" name="distancia" defaultValue={filtros.distanciaMaxKm ?? ""} className={classeDoCampo}>
+                  <option value="">{t.qualquerDistancia}</option>
+                  {DISTANCIAS.map((km) => (
+                    <option key={km} value={km}>
+                      {t.distanciaEmKm.replace("{km}", String(km))}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </Fragment>
             <div className="flex flex-wrap items-center gap-4">
               <button type="submit" className={classeDoBotao}>
                 {t.aplicar}
               </button>
-              {filtros.data || filtros.distanciaMaxKm ? (
+              {filtros.funcaoId || filtros.data || filtros.distanciaMaxKm ? (
                 <Link to="/vagas" className={classeDoLink}>
                   {t.limpar}
                 </Link>
