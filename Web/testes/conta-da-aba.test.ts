@@ -69,8 +69,11 @@ describe("o envio leva a conta do documento", () => {
   });
 });
 
+const A = "aaaaaaaa-aaaa-8aaa-aaaa-aaaaaaaaaaaa";
+const B = "bbbbbbbb-bbbb-8bbb-abbb-bbbbbbbbbbbb";
+
 /** Uma web mínima em `/app`: a raiz lê a conta, como a de verdade, e cada endereço é uma tela. */
-async function web(endereco = "/app/definir-senha") {
+async function web(endereco = "/app/definir-senha", { semConta = false } = {}) {
   const { useContaDaAba, porAContaNoEnvio } = await carregar();
   const url = new URL(`https://frilabr.com${endereco}`);
   const { janela, documento, corpo } = criarJanela(url.href, () => {});
@@ -82,7 +85,7 @@ async function web(endereco = "/app/definir-senha") {
   vi.stubGlobal("HTMLIFrameElement", janela.HTMLIFrameElement);
   const canais: Canal[] = [];
   class Canal {
-    onmessage: (() => void) | null = null;
+    onmessage: ((evento: { data: unknown }) => void) | null = null;
     enviado: unknown[] = [];
     constructor() {
       canais.push(this);
@@ -93,11 +96,17 @@ async function web(endereco = "/app/definir-senha") {
     close() {}
   }
   vi.stubGlobal("BroadcastChannel", Canal);
-  let conta: string | undefined = "marca-a";
+  let conta: string | undefined = semConta ? undefined : A;
+  // A hora em que o servidor leu a sessão deste pedido.
+  let relogio = 100;
+  let leituras = 0;
+  const perguntar = vi.fn();
+  vi.stubGlobal("fetch", perguntar);
   let soltar: () => void = () => {};
   let pendencia = false;
   function Raiz() {
-    useContaDaAba((useLoaderData() as { conta?: string }).conta);
+    const lido = useLoaderData() as { conta?: string; contaEm?: number };
+    useContaDaAba(lido.conta, lido.contaEm);
     return createElement(Outlet);
   }
   const rota = createMemoryRouter(
@@ -105,7 +114,8 @@ async function web(endereco = "/app/definir-senha") {
       {
         path: "/",
         loader: ({ request }) => {
-          if (!pendencia || request.url.endsWith("/definir-senha")) return { conta };
+          leituras++;
+          if (!pendencia || request.url.endsWith("/definir-senha")) return conta ? { conta, contaEm: relogio } : {};
           return redirect("/definir-senha");
         },
         // Na web, cada troca de tela relê a raiz.
@@ -124,13 +134,21 @@ async function web(endereco = "/app/definir-senha") {
     recarregar,
     trocar,
     canais,
+    perguntar,
+    leituras: () => leituras,
+    /** As próximas leituras de sessão acontecem nesta hora. */
+    hora: (em: number) => (relogio = em),
+    /** Uma mensagem qualquer pelo canal. */
+    receber: (dado: unknown) => act(async () => void canais.at(-1)?.onmessage?.({ data: dado })),
+    enviados: () => canais.flatMap((canal) => canal.enviado),
     soltar: () => act(async () => soltar()),
     /** A sessão do navegador passa a ser esta, e a tela relê por si (`ir`) ou porque outra aba avisou. */
     sessao: (nova: string | undefined) => (conta = nova),
     /** A conta aberta agora tem pendência: a guarda desvia a releitura para a tela de definir senha. */
     pendurar: () => (pendencia = true),
     reler: () => act(async () => void (await rota.revalidate())),
-    aviso: () => act(async () => void canais.at(-1)?.onmessage?.()),
+    /** Outra aba abriu depois, com a conta que está no navegador agora. */
+    aviso: () => act(async () => void canais.at(-1)?.onmessage?.({ data: { conta: conta ?? B, em: (relogio += 10) } })),
     ir: (para: string | number) => act(async () => void (await rota.navigate(para as never))),
     entrarPorAqui: () => porAContaNoEnvio({ target: { method: "post", action: "https://frilabr.com/app/entrar" }, formData: new FormData() } as unknown as Event),
     fechar: () => act(async () => raiz.unmount()),
@@ -140,8 +158,8 @@ async function web(endereco = "/app/definir-senha") {
 describe("a conta passou a ser outra", () => {
   it("avisada por outra aba: vai à página da conta aberta, e não recarrega a mesma tela, nem a de definir senha", async () => {
     const w = await web("/app/definir-senha");
-    expect(w.canais.at(-1)?.enviado).toEqual(["entrou"]);
-    w.sessao("marca-b");
+    expect(w.enviados()).toEqual([{ conta: A, em: 100 }]);
+    w.sessao(B);
     await w.aviso();
     expect(w.trocar).toHaveBeenCalledExactlyOnceWith("/app/conta-mudou?outra=1");
     expect(w.recarregar).not.toHaveBeenCalled();
@@ -150,17 +168,17 @@ describe("a conta passou a ser outra", () => {
 
   it("no convite, a página diz para abrir o link de novo", async () => {
     const w = await web(`/app/convite#${"a".repeat(64)}`);
-    w.sessao("marca-b");
+    w.sessao(B);
     await w.aviso();
     expect(w.trocar).toHaveBeenCalledExactlyOnceWith("/app/conta-mudou?outra=1&convite=1");
     await w.fechar();
   });
 
-  it("no convite, com a guarda desviando a releitura antes: o convite continua lembrado", async () => {
+  it("no convite, com a guarda desviando uma releitura antes: o convite continua lembrado", async () => {
     const w = await web(`/app/convite#${"a".repeat(64)}`);
-    w.sessao("marca-b");
+    w.sessao(B);
     w.pendurar();
-    await w.aviso();
+    await w.reler();
     expect(w.trocar).toHaveBeenCalledExactlyOnceWith("/app/conta-mudou?outra=1&convite=1");
     await w.fechar();
   });
@@ -168,7 +186,7 @@ describe("a conta passou a ser outra", () => {
   it("saiu do convite antes: nada de convite na página", async () => {
     const w = await web("/app/convite");
     await w.ir("/perfil");
-    w.sessao("marca-b");
+    w.sessao(B);
     await w.aviso();
     expect(w.trocar).toHaveBeenCalledExactlyOnceWith("/app/conta-mudou?outra=1");
     await w.fechar();
@@ -177,7 +195,7 @@ describe("a conta passou a ser outra", () => {
   it("percebida no voltar ou numa releitura da própria tela: a mesma página", async () => {
     const w = await web("/app/perfil");
     await w.ir("/preferencias");
-    w.sessao("marca-b");
+    w.sessao(B);
     await w.ir(-1);
     expect(w.trocar).toHaveBeenCalledExactlyOnceWith("/app/conta-mudou?outra=1");
     expect(w.recarregar).not.toHaveBeenCalled();
@@ -189,7 +207,7 @@ describe("a conta passou a ser outra", () => {
     w.sessao(undefined);
     await w.reler();
     w.entrarPorAqui();
-    w.sessao("marca-b");
+    w.sessao(B);
     await w.ir("/painel");
     expect(w.recarregar).toHaveBeenCalledOnce();
     expect(w.trocar).not.toHaveBeenCalled();
@@ -199,7 +217,7 @@ describe("a conta passou a ser outra", () => {
   it("com envio no ar, espera ele terminar", async () => {
     const w = await web("/app/perfil");
     await act(async () => void w.rota.navigate("/perfil", { formMethod: "post", formData: new FormData() }));
-    w.sessao("marca-b");
+    w.sessao(B);
     await w.aviso();
     expect(w.trocar).not.toHaveBeenCalled();
     await w.soltar();
@@ -212,10 +230,126 @@ describe("a conta passou a ser outra", () => {
     await w.aviso();
     w.sessao(undefined);
     await w.reler();
-    w.sessao("marca-a");
+    w.sessao(A);
     await w.reler();
     expect(w.trocar).not.toHaveBeenCalled();
     expect(w.recarregar).not.toHaveBeenCalled();
+    await w.fechar();
+  });
+});
+
+// Pelo canal vão o resumo da conta e a hora em que o servidor leu a sessão que o deu. Nada se pergunta ao servidor.
+describe("o aviso de outra aba", () => {
+  async function parada() {
+    const w = await web("/app/perfil");
+    await act(async () => void w.rota.navigate("/perfil", { formMethod: "post", formData: new FormData() }));
+    await w.soltar();
+    return { w, antes: { leituras: w.leituras(), resposta: w.rota.state.actionData } };
+  }
+  function intacta({ w, antes }: Awaited<ReturnType<typeof parada>>) {
+    expect(w.leituras()).toBe(antes.leituras);
+    expect(w.rota.state.actionData).toBe(antes.resposta);
+    expect(w.perguntar).not.toHaveBeenCalled();
+    expect(w.trocar).not.toHaveBeenCalled();
+    expect(w.recarregar).not.toHaveBeenCalled();
+  }
+
+  it("da mesma conta: nada é relido, perguntado ou recarregado, e a resposta do envio fica", async () => {
+    const vista = await parada();
+    await vista.w.receber({ conta: A, em: 500 });
+    await vista.w.receber({ conta: A, em: 600 });
+    intacta(vista);
+    await vista.w.fechar();
+  });
+
+  it.each([
+    ["vazia", ""], ["nula", null], ["sem nada", {}], ["a de antes", "entrou"], ["resumo vazio", { conta: "", em: 500 }], ["resumo de outro formato", { conta: "marca-b", em: 500 }],
+    ["sem hora", { conta: B }], ["hora que não é número", { conta: B, em: "500" }], ["hora impossível", { conta: B, em: Number.NaN }], ["hora zero", { conta: B, em: 0 }], ["hora negativa", { conta: B, em: -1 }],
+  ])("mensagem inválida (%s): ignorada", async (_caso, dado) => {
+    const vista = await parada();
+    await vista.w.receber(dado);
+    intacta(vista);
+    await vista.w.fechar();
+  });
+
+  it("de outra conta, lida depois: vai à página da conta, sem reler nem perguntar", async () => {
+    const vista = await parada();
+    await vista.w.receber({ conta: B, em: 500 });
+    expect(vista.w.trocar).toHaveBeenCalledExactlyOnceWith("/app/conta-mudou?outra=1");
+    expect(vista.w.leituras()).toBe(vista.antes.leituras);
+    expect(vista.w.perguntar).not.toHaveBeenCalled();
+    await vista.w.fechar();
+  });
+
+  // Uma aba da outra conta que demorou a carregar anuncia tarde: a leitura dela é mais velha.
+  it("mais velha ou igual à leitura desta aba, ou ao último anúncio: ignorada", async () => {
+    const vista = await parada();
+    for (const dado of [{ conta: B, em: 99 }, { conta: B, em: 100 }, { conta: A, em: 300 }, { conta: B, em: 200 }, { conta: B, em: 300 }]) await vista.w.receber(dado);
+    intacta(vista);
+    await vista.w.receber({ conta: B, em: 301 });
+    expect(vista.w.trocar).toHaveBeenCalledOnce();
+    await vista.w.fechar();
+  });
+
+  it("a leitura da própria aba também conta: depois de reler, anúncio anterior a ela não vale", async () => {
+    const w = await web("/app/perfil");
+    w.hora(400);
+    await w.reler();
+    await w.receber({ conta: B, em: 300 });
+    expect(w.trocar).not.toHaveBeenCalled();
+    await w.fechar();
+  });
+
+  it("anuncia uma vez por documento: trocar de tela, reler e voltar a aparecer não anunciam de novo", async () => {
+    const w = await web("/app/perfil");
+    w.hora(900);
+    await w.ir("/preferencias");
+    await w.ir(-1);
+    await w.reler();
+    await w.receber({ conta: A, em: 950 });
+    expect(w.enviados()).toEqual([{ conta: A, em: 100 }]);
+    await w.fechar();
+  });
+
+  // A aba de entrada, aberta há muito, em que a pessoa entra sem recarregar: vale a hora da leitura, não a da abertura.
+  it("quem entra numa aba já aberta sem conta anuncia a hora em que o servidor leu a sessão dela", async () => {
+    const w = await web("/app/entrar", { semConta: true });
+    expect(w.enviados()).toEqual([]);
+    w.hora(900);
+    w.sessao(B);
+    await w.ir("/painel");
+    expect(w.enviados()).toEqual([{ conta: B, em: 900 }]);
+    await w.fechar();
+  });
+
+  // Sair não recarrega o documento: a entrada seguinte nele é uma leitura nova, que as outras abas precisam saber.
+  it("quem sai e entra de novo na mesma aba, sem recarregar, anuncia a leitura nova, uma vez", async () => {
+    const w = await web("/app/perfil");
+    w.sessao(undefined);
+    await w.ir("/entrar");
+    w.entrarPorAqui();
+    w.hora(900);
+    w.sessao(A);
+    await w.ir("/perfil");
+    await w.ir("/preferencias");
+    await w.reler();
+    expect(w.enviados()).toEqual([{ conta: A, em: 100 }, { conta: A, em: 900 }]);
+    expect(w.recarregar).not.toHaveBeenCalled();
+    expect(w.trocar).not.toHaveBeenCalled();
+    await w.fechar();
+  });
+
+  it.each([
+    ["a conta voltou a ser a da tela", [[B, 500], [A, 600]], 0],
+    ["chegou fora de ordem: a mais nova é a da tela", [[A, 600], [B, 500]], 0],
+    ["a outra conta é a mais nova", [[A, 500], [B, 600]], 1],
+  ] as const)("com envio no ar, vale a mais nova quando ele termina: %s", async (_caso, mensagens, vezes) => {
+    const w = await web("/app/perfil");
+    await act(async () => void w.rota.navigate("/perfil", { formMethod: "post", formData: new FormData() }));
+    for (const [conta, em] of mensagens) await w.receber({ conta, em });
+    expect(w.trocar).not.toHaveBeenCalled();
+    await w.soltar();
+    expect(w.trocar).toHaveBeenCalledTimes(vezes);
     await w.fechar();
   });
 });

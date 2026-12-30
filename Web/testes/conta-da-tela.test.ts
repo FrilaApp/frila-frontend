@@ -297,6 +297,18 @@ describe("a página da conta aberta", () => {
   });
 });
 
+// A hora que a aba anuncia às outras é a da leitura da sessão, e não a de quando a resposta ficou pronta.
+it("a raiz devolve, junto do resumo da conta, a hora em que o servidor leu a sessão", async () => {
+  const relogio = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
+  const pagina = await abrir("/app/perfil", cookiesDe("conta-b"));
+  relogio.mockReturnValue(1_800_000_005_000);
+  const raiz = (context: RouterContextProvider) => carregarRaiz({ context, request: new Request("https://frilabr.com/app/perfil"), params: {} } as never) as { conta?: string; contaEm?: number };
+  expect(raiz(pagina.context)).toMatchObject({ conta: DA_SESSAO, contaEm: 1_800_000_000_000 });
+  const semSessao = await abrir("/app/perfil", "");
+  expect(raiz(semSessao.context)).not.toHaveProperty("contaEm");
+  relogio.mockRestore();
+});
+
 // Telas que gravam na conta sem dizer qual: a raiz diz, no HTML do servidor, sem esperar o JavaScript.
 describe("a conta nas telas que gravam nela", () => {
   async function raiz(caminho: string, cookies = cookiesDe("conta-b")) {

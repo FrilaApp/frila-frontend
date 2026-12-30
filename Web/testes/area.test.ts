@@ -124,6 +124,8 @@ describe("para quem não pode ver, a área não existe", () => {
   });
 
   it("a página é a mesma, byte a byte, de um endereço que não existe", async () => {
+    // Cada página leva a hora em que a sessão foi lida: com o relógio parado, o resto tem de ser igual.
+    vi.useFakeTimers({ toFake: ["Date"] });
     respostas.entrada = rotaInexistente;
     const recusada = await pagina("equipe");
     const inexistente = await pagina("endereco-que-nao-existe");
@@ -137,6 +139,8 @@ describe("para quem não pode ver, a área não existe", () => {
     ["o envio", "equipe", "endereco-que-nao-existe", { intencao: "pedir_codigo" }],
     ["o envio por dados, num caso", "equipe/3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1.data", "endereco-que-nao-existe.data", { intencao: "assumir" }],
   ])("fora da lista, %s responde como o de um endereço que não existe", async (_caso, daArea, outro, envio) => {
+    // Cada página leva a hora em que a sessão foi lida: com o relógio parado, o resto tem de ser igual.
+    vi.useFakeTimers({ toFake: ["Date"] });
     respostas.entrada = rotaInexistente;
     const recusada = await pagina(daArea, true, envio);
     expect(recusada.status).toBe(404);
