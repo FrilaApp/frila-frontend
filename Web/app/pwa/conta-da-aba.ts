@@ -32,7 +32,7 @@ export function prepararContaDaAba(janela: Pick<Window, "addEventListener">, doc
   for (const campo of campos) campo.remove();
 }
 
-/** Outra aba entrou: esta relê e, se a conta for outra, carrega de novo. Pelo canal não passa dado nenhum. */
+/** Uma tela abriu com conta: as outras releem, e a que for de outra conta carrega de novo. Pelo canal não passa dado nenhum. */
 const CANAL = "frila-conta";
 
 export function useContaDaAba(daRaiz: string | undefined): void {

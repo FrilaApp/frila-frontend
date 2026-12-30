@@ -1,6 +1,6 @@
 /**
- * O envio confere a conta da tela: quem manda é o cookie, e a tela pode ter sido montada com a sessão de outra conta.
- * Todo `POST` de quem está na sessão leva o resumo da conta que a tela mostrava, e nada roda se ele não for o dela.
+ * O envio confere a conta da tela. Todo `POST` de quem está na sessão leva o resumo da conta que a tela mostrava, e nada
+ * roda se ele não for o dela.
  *
  * O campo entra em dois lugares, sem mexer em formulário nenhum: o servidor o escreve em cada formulário do HTML (vale
  * sem JavaScript), e o navegador o põe em cada envio (`pwa/conta-da-aba.ts`).
