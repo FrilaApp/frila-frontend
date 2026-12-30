@@ -204,7 +204,7 @@ function desenhar(Tela: unknown, loaderData: unknown, actionData?: unknown): str
 type No = { todos: (nome: string) => No[]; getAttribute: (nome: string) => string | null; name?: string; value?: string };
 
 /** A tela montada, com a ação de verdade: os formulários que ela mostra são os que continuam na página. */
-async function montar() {
+async function montar(respostaDaPagina?: unknown) {
   const { janela, documento, corpo } = criarJanela("https://frilabr.com/app/perfil/servicos", () => {});
   Object.assign(documento, { oninput: null });
   vi.stubGlobal("window", janela);
@@ -227,7 +227,8 @@ async function montar() {
         },
       },
     ],
-    { initialEntries: ["/perfil/servicos"] },
+    // Com a resposta, a página nasce dela, como a que o servidor desenha ao envio e o navegador assume depois.
+    { initialEntries: ["/perfil/servicos"], ...(respostaDaPagina ? { hydrationData: { loaderData: { "0": lida }, actionData: { "0": respostaDaPagina } } } : {}) },
   );
   const { createRoot } = await import("react-dom/client");
   const raiz = createRoot(corpo as unknown as Element);
@@ -304,6 +305,21 @@ describe("o cartão montado", () => {
     await tela.fechar();
   });
 
+  it("página que nasceu do conflito: um envio em outro cartão não troca a marca de tirar pela da releitura", async () => {
+    const lido = await lidoDe(BUFFET.id);
+    perfil.servicos = [garcom, { ...buffet, descricao_pacote: "Buffet para 80 pessoas" }];
+    const comparada = await lidoDe(BUFFET.id);
+    const recusada = await enviar(salvarServico, "/perfil/servicos", [["intencao", "salvar"], ["funcao_id", BUFFET.id], ["lido", lido], ["unidade", "pacote"], ["valor", "950"], ["valor_max", ""], ["pacote", "Buffet para 50 pessoas"]]);
+    perfil.servicos = [garcom, { ...buffet, descricao_pacote: "Buffet para 100 pessoas" }];
+    const tela = await montar(recusada);
+    expect(tela.escondido(tela.formularios()[3] as No, "lido")).toBe(comparada);
+    await enviarDaPagina(tela, tela.formularios()[0] as No, { unidade: "diaria", valor: "180", valor_max: "", horas: "8" });
+    const tirar = tela.formularios()[3] as No;
+    expect(tela.escondido(tirar, "lido")).toBe(comparada);
+    expect(await enviarDaPagina(tela, tirar)).toMatchObject({ falha: "mudou" });
+    await tela.fechar();
+  });
+
   it("depois do conflito, gravar o que está no formulário grava, com o cartão montado", async () => {
     const tela = await montar();
     perfil.servicos = [garcom, { ...buffet, descricao_pacote: "Buffet para 80 pessoas" }];
@@ -346,5 +362,53 @@ describe("sem JavaScript, depois do conflito no outro formulário do cartão", (
     const pedacos = await paginaDa(recusada);
     expect(pedacos.join("<form")).toContain("Buffet para 80 pessoas");
     expect(camposDoForm(pedacos[4] ?? "").lido).toBe(await lidoDe(BUFFET.id));
+  });
+
+  const emOutroAparelho = (descricao_pacote: string) => (perfil.servicos = [garcom, { ...buffet, descricao_pacote }]);
+  const salvarBuffet = (lido: string, valor = "950") => enviar(salvarServico, "/perfil/servicos", [["intencao", "salvar"], ["funcao_id", BUFFET.id], ["lido", lido], ["unidade", "pacote"], ["valor", valor], ["valor_max", ""], ["pacote", "Buffet para 50 pessoas"]]);
+  const tirarBuffet = (lido: string) => enviar(salvarServico, "/perfil/servicos", [["intencao", "tirar"], ["funcao_id", BUFFET.id], ["lido", lido]]);
+
+  it("conflito ao salvar, e a descrição muda de novo antes de a página ser desenhada: tirar dá conflito", async () => {
+    const lido = await lidoDe(BUFFET.id);
+    emOutroAparelho("Buffet para 80 pessoas");
+    const recusada = await salvarBuffet(lido);
+    expect(recusada).toMatchObject({ falha: "mudou", atual: { campos: { pacote: "Buffet para 80 pessoas" } } });
+    emOutroAparelho("Buffet para 100 pessoas");
+    const tirar = (await paginaDa(recusada))[4] ?? "";
+    const segunda = await tirarBuffet(camposDoForm(tirar).lido);
+    expect(segunda).toMatchObject({ falha: "mudou", intencao: "tirar", atual: { campos: { pacote: "Buffet para 100 pessoas" } } });
+    expect(enviados()).toEqual([]);
+    // Agora a versão nova está na tela, e a escolha tira.
+    expect(await tirarBuffet(camposDoForm((await paginaDa(segunda))[4] ?? "").lido)).toMatchObject({ status: 303 });
+  });
+
+  it("conflito ao salvar: tirar o que a comparação mostra diz que é mesmo assim, e tira", async () => {
+    const lido = await lidoDe(BUFFET.id);
+    emOutroAparelho("Buffet para 80 pessoas");
+    const recusada = await salvarBuffet(lido);
+    const tirar = (await paginaDa(recusada))[4] ?? "";
+    expect(tirar).toContain(`>${textos.servicos.tirarMesmo}</button>`);
+    expect(await tirarBuffet(camposDoForm(tirar).lido)).toMatchObject({ status: 303 });
+    expect(enviados()).toEqual([["/rpc/definir_servicos", { servicos: [expect.objectContaining({ funcao_id: GARCOM.id })] }]]);
+  });
+
+  it("o serviço não estava na comparação e apareceu depois: tirar pede uma comparação nova", async () => {
+    const lido = await lidoDe(BUFFET.id);
+    perfil.servicos = [garcom];
+    const recusada = await salvarBuffet(lido);
+    expect(recusada).toMatchObject({ falha: "mudou", atual: null });
+    emOutroAparelho("Buffet para 100 pessoas");
+    const tirar = (await paginaDa(recusada))[4] ?? "";
+    expect(tirar).toContain(`>${textos.servicos.sim}</button>`);
+    expect(await tirarBuffet(camposDoForm(tirar).lido)).toMatchObject({ falha: "mudou", atual: { campos: { pacote: "Buffet para 100 pessoas" } } });
+    expect(enviados()).toEqual([]);
+  });
+
+  it("salvar recusado por um campo, e o serviço muda antes de a página ser desenhada: tirar dá conflito", async () => {
+    const recusada = await salvarBuffet(await lidoDe(BUFFET.id), "5");
+    expect(recusada).toMatchObject({ falha: "campo" });
+    emOutroAparelho("Buffet para 100 pessoas");
+    expect(await tirarBuffet(camposDoForm((await paginaDa(recusada))[4] ?? "").lido)).toMatchObject({ falha: "mudou" });
+    expect(enviados()).toEqual([]);
   });
 });
