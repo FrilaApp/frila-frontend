@@ -83,10 +83,11 @@ export default function Vagas({ loaderData }: Route.ComponentProps) {
           <p className="text-tinta-suave">{t.corpo}</p>
           <Form method="get" className="flex flex-col gap-3 rounded-cartao border border-borda bg-superficie p-4">
             <h2 className="font-semibold">{t.filtros}</h2>
+            {/* Cada campo tem o seu filtro como chave: sem recarregar, "Limpar filtros" o deixaria com o valor antigo. */}
             {grupos.length > 0 ? (
               <label className="flex flex-col gap-2 font-semibold" htmlFor="funcao">
                 {t.funcao}
-                <select id="funcao" name="funcao" defaultValue={filtros.funcaoId ?? ""} className={classeDoCampo}>
+                <select key={filtros.funcaoId} id="funcao" name="funcao" defaultValue={filtros.funcaoId ?? ""} className={classeDoCampo}>
                   <option value="">{t.qualquerFuncao}</option>
                   {grupos.map(({ categoria, funcoes }) => (
                     <optgroup key={categoria} label={categoria}>
@@ -104,11 +105,11 @@ export default function Vagas({ loaderData }: Route.ComponentProps) {
             ) : null}
             <label className="flex flex-col gap-2 font-semibold" htmlFor="data">
               {t.data}
-              <input id="data" name="data" type="date" defaultValue={filtros.data ?? ""} className={classeDoCampo} />
+              <input key={filtros.data} id="data" name="data" type="date" defaultValue={filtros.data ?? ""} className={classeDoCampo} />
             </label>
             <label className="flex flex-col gap-2 font-semibold" htmlFor="distancia">
               {t.distancia}
-              <select id="distancia" name="distancia" defaultValue={filtros.distanciaMaxKm ?? ""} className={classeDoCampo}>
+              <select key={filtros.distanciaMaxKm} id="distancia" name="distancia" defaultValue={filtros.distanciaMaxKm ?? ""} className={classeDoCampo}>
                 <option value="">{t.qualquerDistancia}</option>
                 {DISTANCIAS.map((km) => (
                   <option key={km} value={km}>

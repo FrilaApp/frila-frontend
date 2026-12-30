@@ -1,6 +1,6 @@
-import { createElement } from "react";
+import { act, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createRoutesStub, RouterContextProvider } from "react-router";
+import { createMemoryRouter, createRoutesStub, RouterContextProvider, RouterProvider, useLoaderData } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao } from "../app/contexto";
@@ -9,6 +9,7 @@ import Vagas, { loader as carregarVagas } from "../app/rotas/profissional/vagas"
 import { criarApi } from "../app/servidor/api";
 import { formatarDistancia, formatarDistanciaDaVaga, formatarPeriodo, formatarValor } from "../app/servidor/profissional/formato";
 import { aceitaCandidatura, filtrosDaUrl, listarVagasAbertas, lerVaga, type Vaga, type VagaNaLista } from "../app/servidor/profissional/vagas";
+import { criarJanela } from "./dom-minimo";
 
 const ambiente = { url: "https://exemplo.supabase.co", chavePublicavel: "sb_publishable_teste" };
 const VAGA_ID = "7b84c3e2-8e3b-4f9e-a0e2-1a2b3c4d5e6f";
@@ -384,6 +385,32 @@ describe("filtro por função", () => {
     expect(html).toContain("Limpar filtros");
     expect(html).toContain(`href="/vagas?funcao=${FUNCAO}&amp;deslocamento=60"`);
     expect(html).toContain(`href="/vagas?funcao=${FUNCAO}"`);
+  });
+
+  it("quando os filtros mudam sem recarregar (Limpar filtros), os campos são montados de novo", async () => {
+    const { janela: navegador, documento, corpo } = criarJanela("https://frilabr.com/app/vagas", () => {});
+    vi.stubGlobal("window", navegador);
+    vi.stubGlobal("document", documento);
+    vi.stubGlobal("HTMLIFrameElement", navegador.HTMLIFrameElement);
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const com = { funcaoId: FUNCAO, data: "2026-11-21", distanciaMaxKm: 10, deslocamento: 0 };
+    const ler = (url: string) => ({ estado: "ok", vagas: [], filtros: new URL(url).searchParams.size ? com : { funcaoId: null, data: null, distanciaMaxKm: null, deslocamento: 0 }, grupos, proximo: null });
+    function Montada() {
+      return createElement(Vagas as never, { loaderData: useLoaderData() } as never);
+    }
+    const roteador = createMemoryRouter([{ path: "/vagas", element: createElement(Montada), loader: ({ request }) => ler(request.url) }], { initialEntries: ["/vagas?funcao=1"] });
+    const { createRoot } = await import("react-dom/client");
+    const raiz = createRoot(corpo as unknown as Element);
+    await act(async () => raiz.render(createElement(RouterProvider, { router: roteador })));
+    type No = { todos: (nome: string) => unknown[] };
+    const campos = () => [...(corpo as unknown as No).todos("SELECT"), ...(corpo as unknown as No).todos("INPUT")];
+    const antes = campos();
+    expect(antes).toHaveLength(3);
+    await act(async () => void (await roteador.navigate("/vagas")));
+    for (const [indice, campo] of campos().entries()) expect(campo, String(indice)).not.toBe(antes[indice]);
+    await act(async () => raiz.unmount());
+    roteador.dispose();
+    vi.unstubAllGlobals();
   });
 
   it("sem o catálogo, a lista continua e o filtro que valia segue no formulário", () => {
