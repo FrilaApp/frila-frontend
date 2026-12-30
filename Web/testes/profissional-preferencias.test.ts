@@ -97,6 +97,15 @@ describe("tela de preferências", () => {
     expect((await carregar(argumentos(null))).preferencias).toEqual({ aceitaChamadas: false, deQuemJaTrabalhou: true, antecedencia: 6, pausadoAte: null, semAparelho: false, semServicoComPreco: false, semRegiao: false });
   });
 
+  it("o servidor tem 12 h, que a tela não oferece: mostra 6, e salvar outra coisa não troca as 12", async () => {
+    api.GET.mockResolvedValue({ data: { funcoes: [], reputacao: {}, regioes: [], atende_todo_df: true, cursos: [], idiomas: [], servicos: [], preferencia_chamadas: { aceita_chamadas: false, aceita_de_quem_ja_trabalhou: true, antecedencia_minima_h: 12, pendencias_para_busca: [] } }, response: new Response() });
+    const { preferencias } = await carregar(argumentos(null));
+    expect(preferencias?.antecedencia).toBe(6);
+    // A tela manda de volta o que mostrou; a pessoa só desmarca "quem já trabalhou".
+    await salvar(argumentos({ pausa_antes: "", chamadas_antes: "nao", de_quem_antes: "sim", antecedencia_antes: String(preferencias?.antecedencia), antecedencia: "6" }));
+    expect(api.POST.mock.calls[0]?.[1].body).toEqual({ aceita_de_quem_ja_trabalhou: false });
+  });
+
   it("cada campo só vai quando mudou; ligar leva a versão", async () => {
     const mostrava = { pausa_antes: "", de_quem_antes: "sim", antecedencia_antes: "6" };
     await salvar(argumentos({ ...mostrava, chamadas_antes: "nao", aceita_chamadas: "sim", de_quem_ja_trabalhou: "sim", antecedencia: "48" }));

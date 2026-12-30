@@ -1,7 +1,7 @@
 import type { components } from "../../contrato/tipos.gerado";
 import type { Api } from "../api";
 import { enderecoNaTela, semMarcaDeTexto } from "../removido";
-import { prazo } from "./casa";
+import { prazo, recusaDaCasa } from "./casa";
 
 export type Painel = components["schemas"]["Painel"];
 export type VagaNoPainel = components["schemas"]["VagaNoPainel"];
@@ -19,19 +19,20 @@ export function janelaDoPainel(agora: Date): { de: string; ate: string } {
 export type LeituraDoPainel =
   | { estado: "ok"; painel: Painel }
   | { estado: "sem_permissao" }
+  | { estado: "conta_suspensa" }
   | { estado: "sem_sessao" }
   | { estado: "indisponivel" };
 
 export async function lerPainel(api: Api | null, casaId: string, agora: Date, periodo = janelaDoPainel(agora)): Promise<LeituraDoPainel> {
   if (!api) return { estado: "indisponivel" };
   try {
-    const { data, response } = await api.GET("/rpc/painel_estabelecimento", {
+    const { data, error, response } = await api.GET("/rpc/painel_estabelecimento", {
       params: { query: { estabelecimento_id: casaId, ...periodo } },
       signal: prazo(),
     });
     if (data) return { estado: "ok", painel: data };
     if (response.status === 401) return { estado: "sem_sessao" };
-    if (response.status === 403) return { estado: "sem_permissao" };
+    if (response.status === 403) return { estado: recusaDaCasa(error) };
     return { estado: "indisponivel" };
   } catch {
     return { estado: "indisponivel" };

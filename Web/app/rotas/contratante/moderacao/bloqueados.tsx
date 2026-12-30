@@ -28,7 +28,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 }
 
 export default function BloqueadosDaCasa({ loaderData, actionData }: Route.ComponentProps) {
-  // Recusa que repetir não muda: a frase de falha da lista não manda tentar de novo.
+  // Recusa que repetir não muda: a frase do envio também não manda tentar de novo.
   const textosDaTela = loaderData.semRepetir ? { ...t, resultado: { ...t.resultado, indisponivel: naoDisponivel } } : t;
   return <TelaDeBloqueados dados={loaderData} resposta={actionData} t={textosDaTela} voltarPara="/casa/turnos" />;
 }

@@ -7,6 +7,10 @@ export type CadastroDaCasa = components["schemas"]["MeuEstabelecimento"];
 export const PRAZO_MS = 5000;
 export const prazo = () => AbortSignal.timeout(PRAZO_MS);
 
+/** O 403 de uma leitura da casa. Sem `details`, é quem não faz parte dela; com ele, o motivo é outro (contrato). */
+export const recusaDaCasa = (erro: { details?: unknown } | undefined) =>
+  !erro?.details ? ("sem_permissao" as const) : erro.details === "conta_suspensa" ? ("conta_suspensa" as const) : ("indisponivel" as const);
+
 export type LeituraDasCasas =
   | { estado: "ok"; casas: CasaDaConta[] }
   /** Conta de profissional: o contrato responde 422 perfil_incompativel, e não lista vazia. */

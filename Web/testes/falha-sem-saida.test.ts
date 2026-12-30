@@ -54,6 +54,7 @@ const ID = "0a1b2c3d-0000-4000-8000-0000000000b1";
 const CASO = {
   suspensa: [403, { code: "sem_permissao", details: "conta_suspensa" }],
   desligado: [403, { code: "sem_permissao", details: "recurso_desligado" }],
+  semDetalhe: [403, { code: "sem_permissao" }],
   incompativel: [422, { code: "perfil_incompativel" }],
   falha: [500, { message: "falha sintetica" }],
   sessao: [401, { code: "nao_autenticado" }],
@@ -393,6 +394,44 @@ describe("turno da casa que ainda se cancela, com a configuração recusada", ()
     servidorComFalhas({ configuracao_do_app: caso });
     const { html } = await abrir(turnoDaCasa, caminho, { turnoId: ID });
     expect(html).toContain(falhaAoLer.cancelarTurno);
+    expect(html).toContain(BOTAO);
+  });
+});
+
+// Recusa por outro motivo não é sair da casa: só o 403 sem `details` quer dizer isso (contrato).
+describe("a frase diz o que foi recusado", () => {
+  const LEITURAS: Array<[string, unknown, string, string, Record<string, string>?]> = [
+    ["painel", painel, "/painel", "painel_estabelecimento"],
+    ["vaga da casa", vagaDaCasa, `/painel/vagas/${ID}?casa=${CASA}`, "painel_estabelecimento", { vagaId: ID }],
+    ["turnos da casa", turnosDaCasa, `/casa/turnos?casa=${CASA}`, "meus_turnos"],
+    ["turno da casa", turnoDaCasa, `/casa/turnos/${ID}?casa=${CASA}`, "meus_turnos", { turnoId: ID }],
+  ];
+  const SAIU = /faz(?:em)? (?:mais )?parte/;
+
+  describe.each(LEITURAS)("%s", (_nome, rota, caminho, leitura, params = {}) => {
+    it("conta suspensa: diz que está suspensa, e não que saiu da casa", async () => {
+      servidorQueRecusa(leitura, "suspensa");
+      const { html } = await abrir(rota, caminho, params);
+      expect(html).toContain("suspensa");
+      expect(html).not.toMatch(SAIU);
+    });
+
+    it("recurso desligado: não diz que saiu da casa", async () => {
+      servidorQueRecusa(leitura, "desligado");
+      expect((await abrir(rota, caminho, params)).html).not.toMatch(SAIU);
+    });
+
+    it("sem motivo na recusa: é de quem não faz parte da casa", async () => {
+      servidorQueRecusa(leitura, "semDetalhe");
+      expect((await abrir(rota, caminho, params)).html).toMatch(SAIU);
+    });
+  });
+
+  it.each([["casas bloqueadas", bloqueados, "/bloqueados"], ["profissionais bloqueados", bloqueadosDaCasa, "/casa/bloqueados"]] as const)("%s: a lista que não carregou não fala em envio", async (_nome, rota, caminho) => {
+    servidorQueRecusa("listar_bloqueios", "falha");
+    const { html } = await abrir(rota, caminho, {});
+    expect(html).toContain(falhaAoLer.bloqueios);
+    expect(html).not.toContain("para enviar");
     expect(html).toContain(BOTAO);
   });
 });

@@ -164,6 +164,17 @@ describe("salvar o perfil sem saber o que a tela mostrava", () => {
     expect(api.POST).not.toHaveBeenCalled();
   });
 
+  it("arquivo no lugar de uma referência, num envio multipart: não grava", async () => {
+    const corpo = new FormData();
+    for (const [nome, valor] of [["apresentacao", "a"], ["onde_trabalhei", "b"], ["onde_trabalhei_antes", "b"]] as const) corpo.set(nome, valor);
+    corpo.set("apresentacao_antes", new File(["a"], "antes.txt"));
+    const context = new RouterContextProvider();
+    context.set(contextoDaSessao, { acesso: "token-sintetico", usuarioId: "u1", email: "p@example.com", visitante: null });
+    const request = new Request("https://frilabr.com/app/perfil", { method: "POST", headers: { Origin: "https://frilabr.com", Accept: "*/*" }, body: corpo });
+    expect(await salvarPerfil({ request, context, params: {}, url: new URL(request.url), matches: [] } as never)).toMatchObject({ resultado: "indisponivel", duvida: true });
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
   it("sem JavaScript, a página vem de novo, sem cookie e sem o texto no endereço", async () => {
     const volta = (await salvarPerfil(pedido(incompletos[0]?.[1] ?? [], { aceita: "text/html,application/xhtml+xml" })).then(
       () => null,

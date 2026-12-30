@@ -83,7 +83,7 @@ export async function action({ context, request }: Route.ActionArgs) {
   const formulario = await request.formData();
   // A tela desta versão manda cada texto e o que mostrava dele, uma vez cada. Sem isso não dá para saber o que a pessoa
   // mexeu, e gravar apagaria o que foi escrito em outro aparelho: nada é gravado.
-  const inteiro = ["apresentacao", "apresentacao_antes", "onde_trabalhei", "onde_trabalhei_antes"].every((campo) => formulario.getAll(campo).length === 1);
+  const inteiro = ["apresentacao", "apresentacao_antes", "onde_trabalhei", "onde_trabalhei_antes"].every((campo) => formulario.getAll(campo).length === 1 && typeof formulario.get(campo) === "string");
   if (!inteiro) {
     // Sem JavaScript a resposta é outra página, sem o que foi digitado: ela vem de novo e diz isso.
     if (request.headers.get("Accept")?.includes("text/html")) throw redirect("/perfil?velha=1", 303);
