@@ -201,6 +201,22 @@ const TELAS: Record<string, Tela> = {
       { nome: "salvo", resposta: {}, limpa: undefined, avisos: { salvo: "salvar" } },
     ],
   },
+  "profissional/horarios.tsx": {
+    frase: profissionalEditar.duvida, abre: d.atualizar, perde: true,
+    loader: { estado: "ok", salvo: false, ficar: false, impedido: false, janelas: ["1-08:00-12:00"], lido: "m" },
+    casos: [
+      { nome: "recusa", resposta: { falha: "indisponivel", janelas: ["1-08:00-12:00"], lido: "m" }, limpa: { janelas: ["1-08:00-12:00"], lido: "m" } },
+      { nome: "salvos", resposta: {}, limpa: undefined, avisos: { salvo: true } },
+    ],
+  },
+  "profissional/ponto.tsx": {
+    frase: profissionalEditar.duvida, abre: d.atualizar, perde: true,
+    loader: { estado: "ok", salvo: false, ficar: false, atual: "Centro de Gama", lido: "m", regioes: [{ id: 2, nome: "Gama" }] },
+    casos: [
+      { nome: "recusa", resposta: { falha: "indisponivel", regiao: "2", lido: "m" }, limpa: { regiao: "2", lido: "m" } },
+      { nome: "salvo", resposta: {}, limpa: undefined, avisos: { salvo: true } },
+    ],
+  },
   "profissional/por-que-recebo-vagas.tsx": {
     frase: daConta.porQueRecebo, abre: d.atualizar, perde: true,
     loader: { estado: "ok", aviso: null, criterios: { funcoes: [], horarios: [], distancia: "10 km", equipes: [], frequencia: "A cada 10 minutos", contestacao: null } },
@@ -321,6 +337,8 @@ it.each([
   ["profissional/por-que-recebo-vagas.tsx", "/por-que-recebo-vagas?saiu=ja", "/por-que-recebo-vagas"],
   ["profissional/perfil.tsx", "/perfil?origem=aviso", "/perfil?origem=aviso"],
   ["profissional/regioes.tsx", "/perfil/regioes?salvo=1", "/perfil/regioes"],
+  ["profissional/horarios.tsx", "/perfil/horarios?salvo=1", "/perfil/horarios"],
+  ["profissional/ponto.tsx", "/perfil/ponto?ficar=1", "/perfil/ponto"],
   ["profissional/servicos.tsx", "/perfil/servicos?salvo=salvar&funcao=f1", "/perfil/servicos"],
   ["profissional/regioes.tsx", "/perfil/regioes?ficar=1", "/perfil/regioes"],
 ])("%s: atualizar mantém a página e os filtros, e tira só os avisos antigos", (arquivo, endereco, esperado) => {

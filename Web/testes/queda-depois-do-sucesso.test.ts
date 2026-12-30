@@ -10,7 +10,9 @@ import * as equipe from "../app/rotas/contratante/equipe";
 import * as membros from "../app/rotas/contratante/membros";
 import * as vaga from "../app/rotas/contratante/vaga";
 import * as foto from "../app/rotas/profissional/foto-de-perfil";
+import * as horarios from "../app/rotas/profissional/horarios";
 import * as perfil from "../app/rotas/profissional/perfil";
+import * as ponto from "../app/rotas/profissional/ponto";
 import * as porQueRecebo from "../app/rotas/profissional/por-que-recebo-vagas";
 import * as preferencias from "../app/rotas/profissional/preferencias";
 import * as regioes from "../app/rotas/profissional/regioes";
@@ -47,6 +49,8 @@ const TELAS: [string, Rota, object, string, string][] = [
   ["profissional/preferencias.tsx", preferencias, { estado: "ok", velha: false, salvas: true, preferencias: { aceitaChamadas: false, deQuemJaTrabalhou: true, antecedencia: 6, pausadoAte: null, semAparelho: false, semServicoComPreco: false, semRegiao: false } }, profissionalPreferencias.salvas, daConta.preferencias],
   ["profissional/regioes.tsx", regioes, { estado: "ok", salvo: true, indisponiveis: [], catalogo: [], salvas: { todoDF: true, ids: [] }, lido: "m" }, profissionalEditar.regioes.salvas, profissionalEditar.duvida],
   ["profissional/servicos.tsx", servicos, { estado: "ok", salvo: "salvar", impedimento: null, total: 0, funcoes: [] }, profissionalEditar.servicos.salvo, profissionalEditar.duvida],
+  ["profissional/horarios.tsx", horarios, { estado: "ok", salvo: true, ficar: false, impedido: false, janelas: [], lido: "m" }, profissionalEditar.horarios.salvos, profissionalEditar.duvida],
+  ["profissional/ponto.tsx", ponto, { estado: "ok", salvo: true, ficar: false, atual: "Centro de Gama", lido: "m", regioes: [] }, profissionalEditar.ponto.salvo, profissionalEditar.duvida],
   ["profissional/por-que-recebo-vagas.tsx", porQueRecebo, { estado: "ok", aviso: AVISO, criterios }, AVISO, daConta.porQueRecebo],
 ];
 

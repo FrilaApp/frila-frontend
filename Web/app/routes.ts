@@ -62,6 +62,8 @@ export default [
   // Mudar as regiões e os serviços de um perfil que já existe
   route("perfil/regioes", "rotas/profissional/regioes.tsx"),
   route("perfil/servicos", "rotas/profissional/servicos.tsx"),
+  route("perfil/horarios", "rotas/profissional/horarios.tsx"),
+  route("perfil/ponto", "rotas/profissional/ponto.tsx"),
   // A própria foto de perfil: ver, enviar, trocar e remover (RN37)
   route("perfil/foto", "rotas/profissional/foto-de-perfil.tsx"),
   route("chamadas", "rotas/profissional/chamadas.tsx"),
