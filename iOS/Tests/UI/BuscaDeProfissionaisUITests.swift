@@ -626,7 +626,7 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         let pessoa = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'selecionar-profissional-'")).firstMatch
         XCTAssertTrue(pessoa.waitForExistence(timeout: 15) || procurar(pessoa, em: app), "a busca traz profissionais")
         XCTAssertTrue(procurar(pessoa, em: app))
-        pessoa.tap()
+        tocarNaLista(pessoa, em: app, tentativas: 60)
         let chamar = app.buttons["chamar-selecionados"]
         // Em AX5 o botão fica no fim da lista, milhares de pontos abaixo: o `procurar` desiste antes e se contenta com o
         // elemento existir, e o toque cairia fora da tela. Rola até ele ficar tocável.
