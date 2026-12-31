@@ -94,6 +94,85 @@ class AppDeepLinkNavegacaoTest {
         assertNull(avisoDoLink(null))
     }
 
+    // ---- NUapsI9J: link HTTPS de convite ----
+
+    @Test
+    fun `intent https de convite em frilabr com path estrito resolve MainActivity e extrai link canonico`() {
+        val token = "A".repeat(64)
+        val intent = intentPara("https://frilabr.com/app/convite#$token")
+
+        assertEquals(
+            ComponentName(contexto, MainActivity::class.java),
+            intent.resolveActivity(contexto.packageManager),
+        )
+        assertEquals(
+            "https://frilabr.com/app/convite#${token.lowercase()}",
+            extrairLinkDeConviteDoIntent(intent, permitirHostDev = false),
+        )
+    }
+
+    @Test
+    fun `intent https de convite dev resolve MainActivity em debug e e recusado fora de debug`() {
+        val token = "b".repeat(64)
+        val intent = intentPara("https://frila-web-dev.frilabr.workers.dev/app/convite#$token")
+
+        assertEquals(
+            ComponentName(contexto, MainActivity::class.java),
+            intent.resolveActivity(contexto.packageManager),
+        )
+        assertEquals(
+            "https://frila-web-dev.frilabr.workers.dev/app/convite#$token",
+            extrairLinkDeConviteDoIntent(intent, permitirHostDev = true),
+        )
+        assertNull(extrairLinkDeConviteDoIntent(intent, permitirHostDev = false))
+    }
+
+    @Test
+    fun `links de convite invalidos nao passam na extracao nem abrem o app`() {
+        val token = "c".repeat(64)
+        val externosInvalidos = listOf(
+            "https://evil.example/app/convite#$token",
+            "https://frilabr.com/app/convite/extra#$token",
+            "http://frilabr.com/app/convite#$token",
+            "https://frilabr.com/app/outra-rota#$token",
+        )
+        for (url in externosInvalidos) {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(contexto.packageName)
+            assertNull("não devia resolver MainActivity: $url", intent.resolveActivity(contexto.packageManager))
+            assertNull("não devia extrair link inválido: $url", extrairLinkDeConviteDoIntent(intent, permitirHostDev = true))
+        }
+
+        val comQuery = Intent(Intent.ACTION_VIEW, Uri.parse("https://frilabr.com/app/convite?x=1#$token"))
+        assertNull(extrairLinkDeConviteDoIntent(comQuery, permitirHostDev = true))
+
+        val fragmentoCurto = Intent(Intent.ACTION_VIEW, Uri.parse("https://frilabr.com/app/convite#abc123"))
+        assertNull(extrairLinkDeConviteDoIntent(fragmentoCurto, permitirHostDev = true))
+
+        val acaoErrada = Intent(Intent.ACTION_MAIN, Uri.parse("https://frilabr.com/app/convite#$token"))
+        assertNull(extrairLinkDeConviteDoIntent(acaoErrada, permitirHostDev = true))
+    }
+
+    @Test
+    fun `guarda de sessao e perfil para abrir convite por link`() {
+        val contratante = PapelDaRaiz.Contratante("casa-1", Rotas.minhasVagas("casa-1"))
+        assertTrue(podeAbrirConvitePorLink(contratante, contaContratante = true, padraoAtual = Rotas.MINHAS_VAGAS, autenticado = true))
+        assertTrue(podeAbrirConvitePorLink(null, contaContratante = true, padraoAtual = Rotas.CADASTRO_ESTABELECIMENTO, autenticado = true))
+        assertFalse(podeAbrirConvitePorLink(PapelDaRaiz.Profissional, contaContratante = false, padraoAtual = Rotas.FEED, autenticado = true))
+        assertFalse(podeAbrirConvitePorLink(contratante, contaContratante = true, padraoAtual = Rotas.MINHAS_VAGAS, autenticado = false))
+        assertFalse(podeAbrirConvitePorLink(contratante, contaContratante = true, padraoAtual = Rotas.ENTRADA, autenticado = true))
+        assertFalse(podeAbrirConvitePorLink(contratante, contaContratante = true, padraoAtual = Rotas.ABERTURA, autenticado = true))
+        assertFalse(podeAbrirConvitePorLink(contratante, contaContratante = true, padraoAtual = Rotas.CONTA_SUSPENSA, autenticado = true))
+        assertFalse(podeAbrirConvitePorLink(contratante, contaContratante = true, padraoAtual = Rotas.CRIAR_PERFIL, autenticado = true))
+
+        assertTrue(deveAguardarAutenticacaoParaConvite(Rotas.ABERTURA, autenticado = true))
+        assertTrue(deveAguardarAutenticacaoParaConvite(Rotas.ENTRADA, autenticado = false))
+        assertTrue(deveAguardarAutenticacaoParaConvite(Rotas.CODIGO, autenticado = false))
+        assertTrue(deveAguardarAutenticacaoParaConvite(Rotas.DESBLOQUEIO, autenticado = true))
+        assertFalse(deveAguardarAutenticacaoParaConvite(Rotas.MINHAS_VAGAS, autenticado = true))
+        assertFalse(deveAguardarAutenticacaoParaConvite(Rotas.FEED, autenticado = true))
+        assertFalse(deveAguardarAutenticacaoParaConvite(Rotas.CONTA_SUSPENSA, autenticado = true))
+    }
+
     private fun intentPara(uri: String): Intent =
         Intent(Intent.ACTION_VIEW, Uri.parse(uri)).setPackage(contexto.packageName).also {
             assertNotNull(it.resolveActivity(contexto.packageManager))

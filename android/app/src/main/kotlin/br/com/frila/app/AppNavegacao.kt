@@ -477,6 +477,9 @@ fun AppNavegacao(
     /** O `frila://` de fora que chegou com o app aberto, pendente até a navegação decidir ([podeSeguirLinkComAppAberto]). */
     linkComAppAberto: StateFlow<Uri?>? = null,
     aoConsumirLinkComAppAberto: () -> Unit = {},
+    /** Link HTTPS de convite (`https://.../app/convite#<64 hex>`) recebido por intent inicial ou com app aberto (NUapsI9J). */
+    linkDeConvite: StateFlow<String?>? = null,
+    aoConsumirLinkDeConvite: () -> Unit = {},
     /**
      * Quem é membro de um estabelecimento ganha no perfil os atalhos da equipe de confiança e da
      * publicação de vaga; contratante sem casa ganha o do cadastro. Nulo (grafo sem o serviço) esconde
@@ -536,6 +539,10 @@ fun AppNavegacao(
     // RN: o papel da conta diz que abas a raiz mostra. Vem da abertura; quando só a rota diz quem é (link que cai direto
     // numa raiz do profissional, grafo sem a abertura), a rota decide, e o papel fica lembrado para a aba Conta.
     var papelDaRaiz by rememberSaveable(stateSaver = SalvadorDoPapelDaRaiz) { mutableStateOf<PapelDaRaiz?>(null) }
+    // Contratante sem casa não tem abas (papelDaRaiz == null), mas pode aceitar convite de equipe por link.
+    var contaContratante by rememberSaveable { mutableStateOf(false) }
+    // Link de convite em memória aguardando pré-preenchimento na tela "Tenho um convite" (nunca vai para a rota nem logs).
+    var conviteRecebidoParaPreencher by remember { mutableStateOf<String?>(null) }
     // "Trocar de casa": a casa que a pessoa escolheu vale até ela sair do app; sem escolha, vale a primeira por nome.
     var casaEscolhidaId by rememberSaveable { mutableStateOf<String?>(null) }
     // O papel veio do servidor nesta abertura. Sem rede a abertura usa o último destino guardado, e o toque num push
@@ -544,6 +551,9 @@ fun AppNavegacao(
     val padraoAtual = padraoDoTopoDaPilha(navController)
     LaunchedEffect(padraoAtual) {
         if (papelDaRaiz == null) papelPelaRota(padraoAtual)?.let { papelDaRaiz = it }
+        if (padraoAtual == Rotas.CADASTRO_ESTABELECIMENTO || padraoAtual == Rotas.TENHO_UM_CONVITE) {
+            contaContratante = true
+        }
     }
     val comBarraDaRaiz = temBarraDaRaiz(papelDaRaiz, padraoAtual)
 
@@ -552,9 +562,12 @@ fun AppNavegacao(
     fun sairPara(rota: String) {
         guardaBiometrico.liberarAposLimparSessao()
         papelDaRaiz = null
+        contaContratante = false
+        conviteRecebidoParaPreencher = null
         papelConfirmadoNoServidor = false
         // O aviso pendente era da conta que saiu.
         aoConsumirAvisoDoToque()
+        aoConsumirLinkDeConvite()
         // A casa escolhida em "Trocar de casa" é da conta que saiu: a próxima abertura vale a padrão do servidor.
         casaEscolhidaId = null
         if (navController.currentDestination?.route == rota && navController.previousBackStackEntry == null) return
@@ -626,6 +639,23 @@ fun AppNavegacao(
             NavDeepLinkRequest.Builder.fromUri(link).build(),
             navOptions { launchSingleTop = true },
         )
+    }
+
+    val convitePendente = linkDeConvite?.collectAsStateWithLifecycle()?.value
+    LaunchedEffect(convitePendente, papelDaRaiz, contaContratante, padraoAtual) {
+        val link = convitePendente ?: return@LaunchedEffect
+        val autenticado = armazenamentoDeSessao.estaAutenticado()
+        // No cold start deslogado ou durante abertura/desbloqueio, o convite aguarda em memória
+        // até sessão e perfil ficarem resolvidos; logout/troca limpa via sairPara.
+        if (deveAguardarAutenticacaoParaConvite(padraoAtual, autenticado)) return@LaunchedEffect
+        aoConsumirLinkDeConvite()
+        if (!podeAbrirConvitePorLink(papelDaRaiz, contaContratante, padraoAtual, autenticado)) {
+            return@LaunchedEffect
+        }
+        conviteRecebidoParaPreencher = link
+        if (padraoAtual != Rotas.TENHO_UM_CONVITE) {
+            navController.navigate(Rotas.TENHO_UM_CONVITE) { launchSingleTop = true }
+        }
     }
 
     // O app abriu sem o servidor (sem rede, rede lenta) ou por um link, e ninguém confirmou o papel desde então: pergunta uma vez por
@@ -945,6 +975,7 @@ fun AppNavegacao(
                                 // Cada abertura decide a casa pelo servidor; uma escolha de antes não vale para esta conta.
                                 casaEscolhidaId = null
                                 papelConfirmadoNoServidor = doServidor
+                                contaContratante = destino is DestinoDaConta.Contratante
                                 val casa = (destino as? DestinoDaConta.Contratante)?.casa
                                 if (destino is DestinoDaConta.Contratante && casa == null) {
                                     // Contratante ainda sem casa não tem abas: o Perfil (Sair, Excluir conta) fica como
@@ -2076,6 +2107,11 @@ fun AppNavegacao(
             composable(Rotas.TENHO_UM_CONVITE) {
                 RotaProtegida(guardaBiometrico) {
                     val viewModel: TenhoUmConviteViewModel = koinViewModel()
+                    LaunchedEffect(conviteRecebidoParaPreencher) {
+                        val link = conviteRecebidoParaPreencher ?: return@LaunchedEffect
+                        viewModel.editar(link)
+                        conviteRecebidoParaPreencher = null
+                    }
                     TelaTenhoUmConvite(
                         viewModel = viewModel,
                         aoVoltar = { navController.popBackStack() },

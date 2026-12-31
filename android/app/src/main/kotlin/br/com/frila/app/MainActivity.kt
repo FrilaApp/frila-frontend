@@ -56,13 +56,17 @@ internal fun abrirNavegadorLoginSocial(contexto: Context, url: String): Boolean 
 class MainActivity : FragmentActivity() {
     private val callbackOAuthSocial = MutableStateFlow<String?>(null)
     private val linkComAppAberto = MutableStateFlow<Uri?>(null)
+    private val linkDeConvite = MutableStateFlow<String?>(null)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         val callback = extrairCallbackOAuthSocialDoIntent(intent)
+        val convite = if (callback == null) extrairLinkDeConviteDoIntent(intent) else null
         if (callback != null) {
             callbackOAuthSocial.value = callback
+        } else if (convite != null) {
+            linkDeConvite.value = convite
         } else if (intent.action == Intent.ACTION_VIEW) {
             intent.data?.takeIf { it.scheme == "frila" }?.let { linkComAppAberto.value = it }
         }
@@ -70,7 +74,12 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        extrairCallbackOAuthSocialDoIntent(intent)?.let { callbackOAuthSocial.value = it }
+        val callbackInicial = extrairCallbackOAuthSocialDoIntent(intent)
+        if (callbackInicial != null) {
+            callbackOAuthSocial.value = callbackInicial
+        } else {
+            extrairLinkDeConviteDoIntent(intent)?.let { linkDeConvite.value = it }
+        }
         // O app desenha de borda a borda em todas as versões (no Android 15+ já é obrigatório): as telas recuam para as
         // barras do sistema e o rodapé ancorado sobe com o teclado. Sem isto, no Android 14 ou menos o teclado cobria o botão.
         enableEdgeToEdge()
@@ -157,6 +166,8 @@ class MainActivity : FragmentActivity() {
                             aoConsumirAvisoDoToque = CaixaDoAvisoDoToque::consumir,
                             linkComAppAberto = linkComAppAberto,
                             aoConsumirLinkComAppAberto = { linkComAppAberto.value = null },
+                            linkDeConvite = linkDeConvite,
+                            aoConsumirLinkDeConvite = { linkDeConvite.value = null },
                             aoPronto = {
                                 MedidorDeColdStart.marcarInterfacePronta(this@MainActivity)
                                 registrarAbertura("interface do app pronta", inicioDaActivity, aberturaCobrindo.get())
