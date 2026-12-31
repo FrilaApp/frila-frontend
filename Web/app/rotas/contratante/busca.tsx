@@ -28,6 +28,7 @@ import {
   type FalhaDaChamada,
   lerTermos,
   lerTermosDaVagaAberta,
+  mesmaQuantia,
   pedidoDoTrabalho,
   pedidoPelaVaga,
   RECADO_MAXIMO,
@@ -394,6 +395,20 @@ function TermosDaChamada({ termos, erros, diaDaBusca }: { termos: TermosDigitado
     setValorDigitado(termos.valor);
   }
   const avisoValor = avisoDoValor(valorDigitado);
+  // Mudou o valor, a confirmação cai. A comparação é com o que estava no campo, que nem sempre é o da última resposta.
+  const campoDoValor = useRef<HTMLInputElement>(null);
+  const campoDoTotal = useRef<HTMLInputElement>(null);
+  const valorNoCampo = useRef(termos.valor);
+  const conferirOTotal = (agora: string) => {
+    if (campoDoTotal.current && !mesmaQuantia(valorNoCampo.current, agora)) campoDoTotal.current.checked = false;
+    valorNoCampo.current = agora;
+  };
+  const [comScript, setComScript] = useState(false);
+  useEffect(() => {
+    // O que a pessoa mudou antes de o JavaScript chegar não passou pelo `onChange`.
+    if (campoDoValor.current) conferirOTotal(campoDoValor.current.value);
+    setComScript(true);
+  }, []);
   const sobre = (campo: CampoDosTermos, ajuda?: string) => ({
     "aria-invalid": erros[campo] ? true : undefined,
     "aria-describedby": [erros[campo] ? `erro-${campo}` : null, ajuda].filter(Boolean).join(" ") || undefined,
@@ -436,8 +451,12 @@ function TermosDaChamada({ termos, erros, diaDaBusca }: { termos: TermosDigitado
           name="valor"
           type="text"
           inputMode="decimal"
+          ref={campoDoValor}
           defaultValue={termos.valor}
-          onChange={(evento) => setValorDigitado(evento.target.value)}
+          onChange={(evento) => {
+            conferirOTotal(evento.target.value);
+            setValorDigitado(evento.target.value);
+          }}
           className={classeDoCampo}
           {...sobre("valor", avisoValor ? "ajuda-valor-total aviso-valor" : "ajuda-valor-total")}
         />
@@ -449,9 +468,10 @@ function TermosDaChamada({ termos, erros, diaDaBusca }: { termos: TermosDigitado
         <ErroDoCampo id="erro-valor">{erro("valor")}</ErroDoCampo>
       </label>
       <label className="flex min-h-12 items-center gap-3">
-        <input type="checkbox" name="total" value="sim" defaultChecked={termos.total} className="size-5 shrink-0" {...sobre("total")} />
+        <input ref={campoDoTotal} type="checkbox" name="total" value="sim" defaultChecked={termos.total} className="size-5 shrink-0" {...sobre("total")} />
         <span>{tc.total}</span>
       </label>
+      {!comScript && termos.total ? <input type="hidden" name="valor_confirmado" value={termos.valor} /> : null}
       <ErroDoCampo id="erro-total">{erro("total")}</ErroDoCampo>
       <label className={classeDoRotulo}>
         {tc.responsavel}

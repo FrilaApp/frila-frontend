@@ -20,12 +20,20 @@ export type TermosLidos = { inicio_em: string; fim_em: string; valor_centavos: n
 export const RECADO_MAXIMO = 300;
 const prazo = () => AbortSignal.timeout(8000);
 
+/** O mesmo valor escrito de outro jeito: "180", "180,00" e o "180," de quem ainda está digitando. */
+export function mesmaQuantia(antes: string, depois: string): boolean {
+  const ler = (bruto: string) => valorEmCentavos(bruto.trim().replace(/[.,]$/, ""));
+  return ler(antes) === ler(depois);
+}
+
 export function termosDoFormulario(formulario: FormData): TermosDigitados {
   const texto = (campo: string) => String(formulario.get(campo) ?? "").trim();
   const marcado = (campo: string) => formulario.get(campo) === "sim";
+  // Sem JavaScript, a caixa que a página traz marcada vale só para o valor com que ela veio (`valor_confirmado`).
+  const confirmado = texto("valor_confirmado");
   return {
     dia: texto("dia"), inicio: texto("inicio"), fim: texto("fim"), valor: texto("valor"), responsavel_local: texto("responsavel_local"),
-    recado: texto("recado"), total: marcado("total"),
+    recado: texto("recado"), total: marcado("total") && (!confirmado || mesmaQuantia(confirmado, texto("valor"))),
     inclui_refeicao: marcado("inclui_refeicao"), inclui_transporte: marcado("inclui_transporte"), exige_material_proprio: marcado("exige_material_proprio"),
   };
 }
