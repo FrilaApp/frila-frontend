@@ -148,6 +148,7 @@ struct CatalogoStringsTests {
             TextosDoProfissional.Turnos.vazioTitulo,
             TextosDoProfissional.Turnos.vazioMensagem,
             TextosDoProfissional.Turnos.erroAoCarregar,
+            TextosDoProfissional.Turnos.desatualizada,
             TextosDoProfissional.Turnos.comoChegar,
             TextosDoProfissional.Turnos.lembretes,
             TextosDoProfissional.Turnos.quemRecebe,

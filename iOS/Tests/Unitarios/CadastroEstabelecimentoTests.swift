@@ -243,6 +243,93 @@ struct CadastroEstabelecimentoTests {
         #expect(vm.erro == nil)
     }
 
+    @Test("Geocodificador que não responde: o prazo solta o botão, o digitado fica, a resposta atrasada não salva e outro toque tenta de novo",
+          .timeLimit(.minutes(1)))
+    func geocodificadorQueNaoResponde() async throws {
+        let enviados = Enviados()
+        let servico = ServicoDeMapaMudo()
+        let vm = CadastroEstabelecimentoViewModel(
+            cadastrar: { cadastro in
+                await enviados.guardar(cadastro)
+                return Self.criado(cadastro)
+            },
+            consultarLocal: { _, _ in await servico.consultar() },
+            prazoDoMapa: .milliseconds(50)
+        )
+        preencher(vm)
+        // Marcador movido: sem o que a busca disse do endereço, salvar precisa perguntar ao geocodificador.
+        vm.ponto = .init(latitude: -15.7900, longitude: -47.8800)
+
+        await vm.salvar()
+
+        #expect(!vm.enviando)
+        #expect(!vm.concluido)
+        #expect(vm.erro == .coberturaNaoConfirmada)
+        #expect(!vm.foraDoDF, "estourar o prazo não é estar fora da área")
+        #expect(vm.nome == "Bar Frila")
+        #expect(vm.endereco == "Brasília, DF")
+
+        servico.responder(MetadadosDeLocal(area: "DF", codigoDoPais: "BR"))
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!vm.concluido)
+        #expect(vm.erro == .coberturaNaoConfirmada)
+        #expect(await enviados.todos.isEmpty, "a resposta atrasada não salva sozinha")
+
+        await vm.salvar()
+        #expect(vm.concluido)
+        #expect(servico.consultas == 2)
+        #expect(await enviados.todos.count == 1)
+    }
+
+    @Test("Endereço mexido durante a consulta do lugar não vai junto com o ponto de antes", .timeLimit(.minutes(1)))
+    func enviaOQueEstavaNoToque() async {
+        let enviados = Enviados()
+        let servico = ServicoDeMapaMudo()
+        let vm = CadastroEstabelecimentoViewModel(
+            cadastrar: { cadastro in
+                await enviados.guardar(cadastro)
+                return Self.criado(cadastro)
+            },
+            consultarLocal: { _, _ in await servico.consultar() },
+            prazoDoMapa: .seconds(30)
+        )
+        preencher(vm)
+        vm.ponto = .init(latitude: -15.7900, longitude: -47.8800)
+
+        let salvando = Task { await vm.salvar() }
+        while servico.consultas == 0 { await Task.yield() }
+        vm.endereco = "Outro endereço"
+        vm.nome = "Outro nome"
+        servico.responder(MetadadosDeLocal(area: "DF", codigoDoPais: "BR"))
+        await salvando.value
+
+        #expect(await enviados.todos.map(\.endereco) == ["Brasília, DF"])
+        #expect(await enviados.todos.map(\.nome) == ["Bar Frila"])
+    }
+
+    @Test("O prazo vencido cancela o pedido em voo")
+    func prazoCancelaOPedido() async {
+        let servico = ServicoDeMapaMudo()
+        var cancelamentos = 0
+
+        await #expect(throws: ErroDaApi(codigo: .semRede, codigoOriginal: "prazo_do_mapa")) {
+            try await ConsultaAoServicoDeMapas.comPrazo(.milliseconds(50), cancelar: { cancelamentos += 1 }) {
+                await servico.consultar()
+            }
+        }
+
+        #expect(cancelamentos == 1)
+        servico.responder(nil)
+    }
+
+    @Test("Quem responde dentro do prazo não é cancelado")
+    func respostaNoPrazo() async throws {
+        var cancelamentos = 0
+        let resposta = try await ConsultaAoServicoDeMapas.comPrazo(.seconds(30), cancelar: { cancelamentos += 1 }) { "DF" }
+        #expect(resposta == "DF")
+        #expect(cancelamentos == 0)
+    }
+
     @Test("O cadastro envia a região administrativa, sem os espaços das pontas (contrato 0.2.20)")
     func enviaARegiaoAdministrativa() async throws {
         let enviados = Enviados()
@@ -504,6 +591,26 @@ struct CadastroEstabelecimentoTests {
         await vm.buscarEndereco()
         #expect(!vm.carregandoBusca)
         #expect(vm.sugestoes.count == 1)
+    }
+}
+
+/// Serviço de mapas que só responde quando o teste manda, e que ignora o cancelamento.
+@MainActor
+private final class ServicoDeMapaMudo {
+    private(set) var consultas = 0
+    private var resposta: MetadadosDeLocal??
+    private var esperas: [CheckedContinuation<MetadadosDeLocal?, Never>] = []
+
+    func consultar() async -> MetadadosDeLocal? {
+        consultas += 1
+        if let resposta { return resposta }
+        return await withCheckedContinuation { esperas.append($0) }
+    }
+
+    func responder(_ nova: MetadadosDeLocal?) {
+        resposta = .some(nova)
+        esperas.forEach { $0.resume(returning: nova) }
+        esperas = []
     }
 }
 

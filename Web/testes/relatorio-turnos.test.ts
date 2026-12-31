@@ -117,6 +117,25 @@ describe("relatório dos turnos: o arquivo", () => {
     expect(lerPedido({ de: "2026-11-01", ate: "2026-11-15", formato: "csv", casa: "x" })).toBeNull();
   });
 
+  it("dezembro inteiro, no horário de Brasília, sai no pedido com no máximo 31 dias", async () => {
+    funcoes.POST.mockResolvedValue(arquivo("data;funcao\n", "text/csv; charset=utf-8"));
+    await baixar(argumentos("/conta/relatorio/arquivo", { de: "2026-12-01", ate: "2026-12-31", formato: "csv", casa: CASA }));
+    const corpo = funcoes.POST.mock.lastCall?.[1].body as { de: string; ate: string };
+    expect(corpo).toMatchObject({ de: "2026-12-01T03:00:00.000Z", ate: "2027-01-01T02:59:59.000Z" });
+    const dias = (Date.parse(corpo.ate) - Date.parse(corpo.de)) / 86_400_000;
+    expect(dias).toBeGreaterThan(30);
+    expect(dias).toBeLessThanOrEqual(31);
+  });
+
+  it("a página e a recusa do intervalo falam em 31 dias", async () => {
+    api.GET.mockResolvedValue(recusa(422, "perfil_incompativel"));
+    const loaderData = await loader(argumentos("/conta/relatorio?erro=intervalo"));
+    const Stub = createRoutesStub([{ path: "*", Component: () => createElement(Relatorio as ComponentType<Record<string, unknown>>, { loaderData }) }]);
+    const html = renderToStaticMarkup(createElement(Stub, { initialEntries: ["/conta/relatorio"] }));
+    expect(html).toContain("Até 31 dias por relatório.");
+    expect(html).toContain("O período passou de 31 dias. Escolha um intervalo menor.");
+  });
+
   it("baixa o arquivo do servidor como anexo no-store", async () => {
     funcoes.POST.mockResolvedValue(arquivo("data;funcao\n", "text/csv; charset=utf-8"));
     const resposta = (await baixar(argumentos("/conta/relatorio/arquivo", { de: "2026-11-01", ate: "2026-11-15", formato: "csv", casa: CASA }))) as Response;
@@ -127,18 +146,19 @@ describe("relatório dos turnos: o arquivo", () => {
     expect(await resposta.text()).toBe("data;funcao\n");
   });
 
-  it("período sem turnos (204), mais de 30 dias e datas ruins voltam com o aviso", async () => {
+  it("período sem turnos (204), intervalo grande demais e datas ruins voltam com o aviso", async () => {
     const pedido = { de: "2026-11-01", ate: "2026-11-15", formato: "pdf", casa: CASA };
+    const mandado = "&de=2026-11-01&ate=2026-11-15&formato=pdf";
     funcoes.POST.mockResolvedValue({ data: undefined, response: new Response(null, { status: 204 }) });
-    expect(await redirecionamento(baixar(argumentos("/conta/relatorio/arquivo", pedido)))).toBe(`/conta/relatorio?erro=vazio&casa=${CASA}`);
+    expect(await redirecionamento(baixar(argumentos("/conta/relatorio/arquivo", pedido)))).toBe(`/conta/relatorio?erro=vazio&casa=${CASA}${mandado}`);
     funcoes.POST.mockResolvedValue(recusa(422, "intervalo_maximo_excedido"));
-    expect(await redirecionamento(baixar(argumentos("/conta/relatorio/arquivo", pedido)))).toBe(`/conta/relatorio?erro=intervalo&casa=${CASA}`);
+    expect(await redirecionamento(baixar(argumentos("/conta/relatorio/arquivo", pedido)))).toBe(`/conta/relatorio?erro=intervalo&casa=${CASA}${mandado}`);
     funcoes.POST.mockResolvedValue(recusa(403, "sem_permissao"));
-    expect(await redirecionamento(baixar(argumentos("/conta/relatorio/arquivo", pedido)))).toBe(`/conta/relatorio?erro=sem_permissao&casa=${CASA}`);
+    expect(await redirecionamento(baixar(argumentos("/conta/relatorio/arquivo", pedido)))).toBe(`/conta/relatorio?erro=sem_permissao&casa=${CASA}${mandado}`);
     funcoes.POST.mockResolvedValue(recusa(401));
     expect(await redirecionamento(baixar(argumentos("/conta/relatorio/arquivo", pedido)))).toBe("/entrar");
     funcoes.POST.mockReset();
-    expect(await redirecionamento(baixar(argumentos("/conta/relatorio/arquivo", { ...pedido, de: "" })))).toBe(`/conta/relatorio?erro=datas&casa=${CASA}`);
+    expect(await redirecionamento(baixar(argumentos("/conta/relatorio/arquivo", { ...pedido, de: "" })))).toBe(`/conta/relatorio?erro=datas&casa=${CASA}&ate=2026-11-15&formato=pdf`);
     expect(funcoes.POST).not.toHaveBeenCalled();
   });
 });

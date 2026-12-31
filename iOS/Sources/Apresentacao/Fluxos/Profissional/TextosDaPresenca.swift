@@ -62,6 +62,7 @@ extension TextosDoProfissional {
             guard let metros else { return String(localized: "Check-in verificado às \(hora).", bundle: bundleApresentacao) }
             return String(localized: "Check-in verificado às \(hora), a \(metros) m do endereço.", bundle: bundleApresentacao)
         }
+        static let confirmadaPelaEquipe = String(localized: "Presença confirmada pela equipe do Frila.", bundle: bundleApresentacao)
         static func checkinAguardando(_ hora: String) -> String {
             String(localized: "Check-in manual feito às \(hora). Aguardando a confirmação da casa, que pode confirmar até 24 horas depois do fim do turno.", bundle: bundleApresentacao)
         }

@@ -302,6 +302,10 @@ public actor ApiClienteEmMemoria: ApiCliente {
     private let entradaNaFilaRecusada: Bool?
     private var entradaJaFicouSemRede = false
     private let relogio: any Relogio
+    #if DEBUG
+    /// Só para teste de tela (`-FRILA_CODIGO_ABRE_EM <segundos>`): até quando o código responde `fora_da_janela`.
+    private var codigoAbreEm: Date?
+    #endif
     private let envelopes: [String: EnvelopeErroAPI]
     private let catalogo: [Funcao]
     private let regioesAdministrativasCadastradas: [RegiaoAdministrativa]
@@ -688,7 +692,13 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 default: 24 * 60 * 60
                 }
                 let baseVaga = (cenario == .vagaEncerradaContratante || ehCicloContratante || cenario == .turnoNaoVerificadoContratante) ? Self.copia(vaga, estado: .encerrada) : vaga
-                self.vagas = [try Self.noFuturo(baseVaga, agora: relogio.agora, inicioEm: ateInicio)]
+                #if DEBUG
+                // Só para teste de tela (`-FRILA_VAGA_COMECA_EM <segundos>`, negativo para a que já começou).
+                let comecaEm = Self.segundos(de: "-FRILA_VAGA_COMECA_EM") ?? ateInicio
+                #else
+                let comecaEm = ateInicio
+                #endif
+                self.vagas = [try Self.noFuturo(baseVaga, agora: relogio.agora, inicioEm: comecaEm)]
             }
             if cenario == .painelVazio || cenario == .contratanteSemEstabelecimento { self.vagas = [] }
             if cenario == .painelContratante || (cenario == .equipeDeConfiancaComMembro || cenario.deChamada) || cenario.checkinManualPendente || cenario == .atrasoNoTurno
@@ -1425,7 +1435,15 @@ public actor ApiClienteEmMemoria: ApiCliente {
         if let cursos = apresentacao.cursos, cursos.contains(where: { contemContatoOuPix($0) }) {
             throw ErroDaApi(codigo: .campoInvalido, detalhes: "cursos")
         }
-        self.apresentacaoProfissional = apresentacao
+        var nova = apresentacao
+        let atual = apresentacaoProfissional
+        if apresentacao.manter.contains(.apresentacao) { nova.apresentacao = atual?.apresentacao }
+        if apresentacao.manter.contains(.ondeTrabalhei) { nova.ondeTrabalhei = atual?.ondeTrabalhei }
+        if apresentacao.manter.contains(.experienciaFaixa) { nova.experienciaFaixa = atual?.experienciaFaixa }
+        if apresentacao.manter.contains(.cursos) { nova.cursos = atual?.cursos }
+        if apresentacao.manter.contains(.idiomas) { nova.idiomas = atual?.idiomas }
+        nova.manter = []
+        self.apresentacaoProfissional = nova
         return try await meuPerfilDetalhado()
     }
 
@@ -3087,6 +3105,13 @@ public actor ApiClienteEmMemoria: ApiCliente {
         guard let checkin = checkins[turnoID] else { throw erro("checkin_pendente") }
         guard checkin.verificacao == .pendente else { throw erro("checkin_ja_confirmado") }
         guard !caminhoDoCodigoEncerrado.contains(turnoID) else { throw erro("codigo_bloqueado", detalhes: BloqueioDoCodigo.encerrado.rawValue) }
+        #if DEBUG
+        if let segundos = Self.segundos(de: "-FRILA_CODIGO_ABRE_EM") {
+            let abre = codigoAbreEm ?? relogio.agora.addingTimeInterval(segundos)
+            codigoAbreEm = abre
+            if relogio.agora < abre { throw erro("fora_da_janela") }
+        }
+        #endif
         if cenario == .checkinPorCodigoCasaEspera { throw erro("checkin_pendente") }
         let vigente = codigoEmVigor(turnoID: turnoID) ?? {
             let emitido = CodigoEmitido(

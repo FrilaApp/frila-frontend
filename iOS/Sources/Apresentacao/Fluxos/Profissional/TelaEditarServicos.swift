@@ -19,6 +19,7 @@ private enum CampoNumericoDeServico: Hashable {
 
 public struct TelaEditarServicos: View {
     @State private var modelo: ServicosDoProfissionalViewModel
+    @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
     @FocusState private var focoNumerico: CampoNumericoDeServico?
     @FocusState private var focoNoTexto: CampoDeTextoDoServico?
     public init(modelo: ServicosDoProfissionalViewModel) { _modelo = State(initialValue: modelo) }
@@ -51,7 +52,14 @@ public struct TelaEditarServicos: View {
             }
             .onChange(of: modelo.recusasDeTexto) { _, _ in
                 guard let id = modelo.rascunhosRecusados.first, let campo = modelo.erro?.detalhes else { return }
-                leitor.scrollTo(CampoDeTextoDoServico(rascunho: id, campo: campo), anchor: .top)
+                let destino = CampoDeTextoDoServico(rascunho: id, campo: campo)
+                // Na letra máxima o rótulo, o campo e o começo da frase não cabem juntos, e a frase ficava atrás do botão:
+                // sobe o campo, sem o rótulo. A do pacote fica no fim do cartão, longe do campo.
+                if tamanhoDoTexto.isAccessibilitySize, campo == "inclui" {
+                    leitor.scrollTo(CaixaDoCampoDoServico(campo: destino), anchor: .top)
+                } else {
+                    leitor.scrollTo(destino, anchor: .top)
+                }
             }
             // O identificador da tela fica na rolagem, antes do rodapé: posto depois, ele cobria o do botão "Salvar alterações".
             .accessibilityIdentifier("tela-editar-servicos")
@@ -106,6 +114,9 @@ public struct TelaEditarServicos: View {
 
 /// Onde a rolagem para para mostrar a última linha de um campo de texto de um serviço.
 private struct FimDoCampoDoServico: Hashable { let campo: CampoDeTextoDoServico? }
+
+/// A caixa de texto sem o rótulo, para a rolagem parar nela.
+private struct CaixaDoCampoDoServico: Hashable { let campo: CampoDeTextoDoServico }
 
 private struct BarraOkQuandoTecladoVisivel: ViewModifier {
     @Environment(\.frilaIsKeyboardVisible) private var tecladoVisivel
@@ -162,7 +173,9 @@ private struct EditorDeServico: View {
                     Text("O que está incluído (até 300 caracteres)", bundle: bundleApresentacao)
                 }
                 .focused(focoNoTexto, equals: CampoDeTextoDoServico(rascunho: rascunho.id, campo: "inclui"))
-                .accessibilityIdentifier("inclui-servico").campoDeServico("O que está incluído (até 300 caracteres)")
+                .accessibilityIdentifier("inclui-servico")
+                .id(CaixaDoCampoDoServico(campo: CampoDeTextoDoServico(rascunho: rascunho.id, campo: "inclui")))
+                .campoDeServico("O que está incluído (até 300 caracteres)")
                 .frilaAlvoDaUltimaLinha(FimDoCampoDoServico(campo: CampoDeTextoDoServico(rascunho: rascunho.id, campo: "inclui")))
                 .id(CampoDeTextoDoServico(rascunho: rascunho.id, campo: "inclui"))
                 if campoComErro == "inclui" { erroDoCampo("inclui") }

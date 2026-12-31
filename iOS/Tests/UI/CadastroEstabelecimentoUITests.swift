@@ -196,6 +196,34 @@ final class CadastroEstabelecimentoUITests: XCTestCase {
         XCTAssertEqual(marcador.value as? String, pontoInicial)
     }
 
+    /// Em letra máxima o botão preso no pé tomava quase metade de um iPhone SE, e o arraste de quem queria ler o formulário,
+    /// começado nele, salvava o cadastro. Nesses tamanhos ele fica no fim da rolagem, e arrastar sobre ele só rola.
+    func testEmAX5ArrastarSobreOBotaoDeSalvarNaoSalvaOCadastro() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FRILA_ABRIR_CADASTRO_ESTABELECIMENTO", "-FRILA_CADASTRO_UI_TEST",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        let botao = app.buttons["continuar-cadastro"]
+        XCTAssertTrue(botao.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertFalse(botao.isHittable, "o botão não fica preso sobre o formulário")
+
+        // Devagar e pela margem, até o botão entrar inteiro na tela.
+        for _ in 0..<40 where !(botao.isHittable && botao.frame.maxY <= app.frame.maxY) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.7))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.35)),
+                       withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
+        XCTAssertTrue(botao.isHittable, "rolando, a pessoa chega ao botão")
+
+        let antes = botao.frame.minY
+        let dedo = botao.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+        dedo.press(forDuration: 0.05, thenDragTo: dedo.withOffset(CGVector(dx: 0, dy: 90)),
+                   withVelocity: .default, thenHoldForDuration: 0.1)
+
+        XCTAssertFalse(app.descendants(matching: .any)["publicar-vaga-formulario"].waitForExistence(timeout: 3), "nada foi salvo")
+        XCTAssertGreaterThan(botao.frame.minY, antes, "o arraste rolou a tela")
+    }
+
     func testPublicarVagaEmAccessibilityXXXLControlesDentroDaTelaETocaveis() throws {
         throw XCTSkip("Acessibilidade em AX5 adiada (decisão do Cauê, 21/10)")
         let app = abrir(argumentos: [
@@ -461,8 +489,9 @@ final class CadastroEstabelecimentoUITests: XCTestCase {
         let margem: CGFloat = 16
         let topoMinimo: CGFloat = 100 // abaixo da barra de status e da barra de navegação
 
+        // Em letra de acessibilidade o botão rola com o formulário e pode estar abaixo da janela: o que vale é o menor dos dois.
         func limiteInferior() -> CGFloat {
-            rodape.exists ? rodape.frame.minY - margem : janela.frame.maxY - margem
+            min(rodape.exists ? rodape.frame.minY : .infinity, janela.frame.maxY) - margem
         }
         func cabe() -> Bool {
             campo.exists && campo.frame.minY >= topoMinimo && campo.frame.maxY <= limiteInferior()

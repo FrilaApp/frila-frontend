@@ -953,6 +953,14 @@ struct TelemetriaTests {
         #expect(RegistradorDeTelemetria.deveGuardar(depoisDe: erroMapeado))
     }
 
+    @Test("Recusa de RPC que a pessoa resolve guarda o evento: aparelho por confirmar e senha por definir",
+          arguments: ["dispositivo_nao_verificado", "senha_pendente"])
+    func recusaDeRpcQueSeResolveGuarda(codigo: String) {
+        // O caminho das RPCs: o erro do PostgREST chega sem status, só com o código.
+        let erro = DecodificadorErroAPI.mapear(codigo: codigo, detalhes: nil)
+        #expect(RegistradorDeTelemetria.deveGuardar(depoisDe: erro))
+    }
+
     @Test("Reenvio expurga evento recusado definitivamente com 422 e não bloqueia a fila")
     func reenvioExpurgaRecusa422ENaoBloqueiaFila() async throws {
         let (api, fila, registrador) = try await cenarioOffline()

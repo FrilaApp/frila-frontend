@@ -68,6 +68,14 @@ export const profissionalTurno = {
   // A casa pode ter gerado o código antes do prazo, e aí ele ainda vale.
   chegadaVencida: "Passaram 15 minutos desde a chegada. Se a casa ainda não gerou o código, registre a chegada de novo, já no local, ou peça à casa para confirmar a sua presença.",
   chegarDeNovo: "Registrar a chegada de novo",
+  // Frases do turno cujo endereço não aparece: quando o código não vale, a casa confirma a presença.
+  semEndereco: {
+    semCodigo: "Sem o código? Peça à casa para confirmar a sua presença.",
+    chegada: "Chegada registrada. Peça à casa para confirmar a sua presença.",
+    peloCodigo: "Não deu para confirmar pelo código. Peça à casa para confirmar a sua presença e recarregue a página para ver se ela já confirmou.",
+    prazoDaChegada: "O prazo da chegada acabou, e o código não valeu. Registre a chegada de novo ou peça à casa para confirmar a sua presença.",
+    ajudaDaNovaChegada: "Registre a chegada de novo para a casa conseguir gerar o código. A casa também pode confirmar a sua presença.",
+  },
   encerrar: "Encerrar o turno",
   regraDoEncerrar: "Registra a sua saída agora. Não dá para desfazer.",
   encerrarAgora: "Sim, encerrar agora",
@@ -98,6 +106,7 @@ export const profissionalTurno = {
     codigo_bloqueado: "Muitas tentativas erradas. Espere alguns minutos ou peça à casa para confirmar a sua presença.",
     checkin_pendente: "Primeiro registre a chegada.",
     ja_confirmada: "A sua presença já está confirmada.",
+    ja_registrada: "A sua chegada já está registrada.",
     nao_encontrado: "Este turno não está mais disponível.",
     sem_permissao: "Só quem está confirmado no turno pode fazer isso.",
     indisponivel: "Não deu para enviar agora. Tente de novo em instantes.",

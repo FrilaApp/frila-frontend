@@ -68,9 +68,9 @@ export class No extends EventTarget {
   scrollIntoView() {}
   /** O `reset` de um formulário (a tela da foto o chama ao mostrar o aviso). */
   reset() {}
-  /** O que o React lê de um `<select>`. */
+  /** O que o React lê de um `<select>`. Como no navegador, o `value` da opção é o do atributo. */
   get options(): No[] {
-    return this.todos("OPTION");
+    return this.todos("OPTION").map((opcao) => Object.assign(opcao, { value: opcao.getAttribute("value") ?? opcao.textContent }));
   }
   /** Só `[atributo="valor"]`, com `:not(#id)` opcional: o primeiro na ordem da página. */
   querySelector(seletor: string): No | null {

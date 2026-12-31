@@ -242,7 +242,8 @@ struct MeuTurnoViewModelTests {
         let vm = MeusTurnosViewModel(repositorio: repo)
 
         await vm.carregar()
-        #expect(vm.estado == .falha(TextosDoProfissional.Lista.semConexaoMensagem))
+        // A frase de turnos sem conexão: a que havia falava em carregar vagas.
+        #expect(vm.estado == .falha(MensagemDoErroAPI.texto(ErroDaApi(codigo: .semRede))))
     }
 
     @Test("Meus turnos atualizar chama repositório novamente")

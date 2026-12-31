@@ -86,8 +86,8 @@ public final class AcompanhamentoViewModel {
     private let fila: (any FilaDeAcoes)?
     private let armazenamentoAvaliacoes: any ArmazenamentoAvaliacoes
     private var avaliacoesLocais: [UUID: Bool] = [:]
-    /// O relógio não participa de Observation: quem espera o fim previsto muda este número para a
-    /// tela reavaliar `podeAvaliar` e o aviso de espera.
+    /// O relógio não participa de Observation: quem relê o relógio muda este número para a tela reavaliar o que depende
+    /// dele (`podeAvaliar`, o aviso de espera e os dois cancelamentos).
     private var revisaoDoRelogio = 0
     /// Um só view model da avaliação por turno (ver `MeuTurnoViewModel.avaliacaoViewModel`): o
     /// painel é relido com frequência, e cada releitura redesenha a tela do turno.
@@ -393,13 +393,15 @@ public final class AcompanhamentoViewModel {
     /// Só a posição confirmada, antes do fim previsto, e sem cancelamento já na fila deste
     /// aparelho. Depois do início ainda pode: a folha avisa que o turno fica descoberto.
     public func podeCancelar(_ turno: TurnoAcompanhado) -> Bool {
-        turno.posicao.estado == .confirmada && turno.vaga.periodo.fim > agora()
+        _ = revisaoDoRelogio
+        return turno.posicao.estado == .confirmada && turno.vaga.periodo.fim > agora()
             && !recusadas.contains(turno.id) && !cancelamentosNaFila.contains(turno.posicao.id)
     }
 
     /// A vaga que ainda não fechou: nem cancelada, nem encerrada, nem com o início já passado (RN12).
     public func podeCancelarVaga(_ vaga: VagaNoPainel) -> Bool {
-        vaga.estado != .cancelada && vaga.estado != .encerrada && vaga.vaga.periodo.inicio > agora()
+        _ = revisaoDoRelogio
+        return vaga.estado != .cancelada && vaga.estado != .encerrada && vaga.vaga.periodo.inicio > agora()
             && !cancelamentosNaFila.contains(vaga.vaga.id)
     }
 
@@ -492,6 +494,16 @@ public final class AcompanhamentoViewModel {
         guard elegivelParaAvaliar(turno), !jaAvaliado(turno) else { return nil }
         let fim = turno.vaga.periodo.fim
         return fim > agora() ? fim : nil
+    }
+
+    func conferirORelogio() { revisaoDoRelogio &+= 1 }
+
+    /// Com a tela aberta, "Cancelar posição" some no fim do turno e "Cancelar vaga" no início dela, sem toque.
+    func acompanharORelogio(dormir: @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }) async {
+        await ReleituraDoRelogio.acompanhar(
+            marcos: { (painel?.vagas ?? []).flatMap { [$0.vaga.periodo.inicio, $0.vaga.periodo.fim] } },
+            agora: agora, dormir: dormir, reler: conferirORelogio
+        )
     }
 
     /// Espera o `fim` previsto com a tela aberta e então reavalia `podeAvaliar` e relê o painel, para
@@ -644,6 +656,7 @@ public final class AcompanhamentoViewModel {
             checkinEm: checkinEm ?? posicao.checkinEm,
             checkinTipo: checkinTipo ?? posicao.checkinTipo,
             checkinConfirmadoEm: checkinConfirmadoEm ?? posicao.checkinConfirmadoEm,
+            checkinConfirmadoPor: posicao.checkinConfirmadoPor,
             cancelamento: cancelamento ?? posicao.cancelamento
         )
     }

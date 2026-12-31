@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Frila API
-  version: 0.2.159
+  version: 0.2.164
   summary: Contrato entre o app do Frila, em iOS, Android e web, e o backend no Supabase.
   description: |
     Contrato escrito **antes** do backend (decisão B16, 21/09/2026), para que iOS, Android e web
@@ -65,7 +65,9 @@ info:
     | HTTP | `code` | Quando |
     |---|---|---|
     | 401 | `nao_autenticado`, `PGRST301` e afins | Token ausente, expirado, inválido ou de conta já encerrada/anonimizada (RF25) |
+    | 401 | `dispositivo_nao_verificado` | A sessão é de um aparelho que ainda não foi conferido. Recusado antes da função, por toda a API autenticada menos `estado_autenticacao`, e pelas Edge Functions que exigem aparelho conferido: nada é gravado. O app entra de novo, com o código do aparelho (0.2.161 documenta o que o servidor já faz) |
     | 403 | `sem_permissao` | Autenticado, mas sem papel para a ação (RF21); ou profissional sem turno verificado prévio na casa ao incluir na equipe (UC11). `details`: `conta_suspensa` quando a conta está suspensa e a ação exige conta ativa (RN13), ou `sem_turno_cumprido` (UC11) |
+    | 403 | `senha_pendente` | A conta precisa definir a senha antes de usar a API. Recusado antes da função, menos em `estado_autenticacao` e `minha_conta`: nada é gravado. O app leva à tela de definir a senha (0.2.161 documenta o que o servidor já faz) |
     | 404 | `nao_encontrado` | O recurso não existe ou não é visível para quem pede (inclui bloqueio, RF26, e vaga ocultada pela moderação da Equipe Frila, diretriz 1.2) |
     | 409 | `posicao_ja_preenchida` | Alguém chegou antes (RN19). **Funcionamento normal no modo urgência** |
     | 409 | `vaga_encerrada` | A vaga fechou, já começou ou foi cancelada por outro autor. Reenvio pelo mesmo contratante autor do cancelamento devolve 200 (0.2.35). Posição reaberta por atraso: a partir de `fim_em - 1 h` |
@@ -107,7 +109,7 @@ info:
     | 422 | `horario_invalido` | Fim antes do início, ou turno no passado |
     | 422 | `inelegivel` | `details`: `turno_sobreposto` (RN21), `perfil_suspenso` (RN13) ou `funcao_incompativel` (RN05) |
     | 422 | `avaliacao_indisponivel` | `details`: `antes_do_fim` ou `sem_presenca_verificada` (RN07) |
-    | 422 | `fora_da_janela` | Check-in ou check-out fora da janela que a regra permite para o turno (RN22); desde a 0.2.80 (check-in) e a 0.2.83 (check-out), inclui toques que chegam ao servidor depois do limite (fim previsto para check-in, fim previsto + 60 min para check-out). `details: antes_do_inicio` no check-out feito antes do início do turno (0.2.130). Desde a 0.2.139, também a contestação de uma decisão depois do prazo (`details: contestacao`) |
+    | 422 | `fora_da_janela` | Check-in ou check-out fora da janela que a regra permite para o turno (RN22); desde a 0.2.80 (check-in) e a 0.2.83 (check-out), inclui toques que chegam ao servidor depois do limite (fim previsto para check-in, fim previsto + 60 min para check-out); o reenvio do registro já gravado não entra nessa recusa (0.2.160). `details: antes_do_inicio` no check-out feito antes do início do turno (0.2.130). Desde a 0.2.139, também a contestação de uma decisão depois do prazo (`details: contestacao`) |
     | 422 | `fora_do_raio` | Leitura do código de check-in com distância superior ao raio de validação (50 m provisório). Não conta como tentativa errada (0.2.76) |
     | 422 | `sem_localizacao` | Leitura do código de check-in sem posição do aparelho (`distancia_m` nulo). Não conta como tentativa errada; orienta confirmação manual (0.2.76) |
     | 422 | `codigo_invalido` | Código de check-in recusado (0.2.68): errado, vencido ou de outro turno lido dentro do raio de validação (0.2.76). Um código só, sem `details`. Conta como tentativa errada |
@@ -118,6 +120,7 @@ info:
     | 422 | `evidencia_incompleta` | `confirmar_envio_verificacao` sem todas as partes no bucket; `details`: `frente`, `verso` ou `selfie`, a primeira que falta (RN14) |
     | 403 | `sem_permissao` + `precisa_codigo` ou `termo_pendente` | Área da equipe (0.2.152): falta o código de entrada, ele venceu ou a área fechou por inatividade; ou falta aceitar o termo |
     | 409 | `caso_ja_assumido` | Área da equipe (0.2.152): outra pessoa está com o caso e ainda não é a última hora |
+    | 409 | `perfil_mudou` | 0.2.164: a `versao_vista` é antiga e a gravação mudaria o conjunto. `details`: `servicos` ou `regioes`. Nada foi gravado |
     | 409 | `caso_mudou` | Área da equipe (0.2.152): a `versao` enviada é antiga. Nada foi feito, e `caso` traz como está agora |
     | 409 | `caso_nao_esta_com_voce` | Área da equipe (0.2.152): a ação é de quem está com o caso |
     | 409 | `caso_encerrado` | Área da equipe (0.2.152): o caso já foi encerrado |
@@ -127,6 +130,42 @@ info:
     | 503 | `indisponivel` | Dependência indisponível; inclui pepper HMAC ausente e falha transitória do GoTrue no login |
 
     ## Estado
+
+    **Versão 0.2.164, de 30/12/2026.** Versão dos serviços e das regiões. Sem o parâmetro novo, nada muda.
+    - **`versao_dos_servicos` e `versao_das_regioes`** em `PerfilProfissionalDetalhado`: vêm em `meu_perfil_detalhado` e na
+      resposta das duas gravações quando o pedido traz `versao_vista`. São textos opacos: o app só guarda e devolve.
+    - **`versao_vista`**, opcional, em `definir_servicos` (a versão dos serviços) e em `definir_regioes_atendidas` (a das
+      regiões). Se o conjunto mudou depois dessa versão e a gravação mudaria o que está guardado, a resposta é
+      `409 perfil_mudou`, com `details` `servicos` ou `regioes`, e nada é gravado. O app lê o perfil de novo, mostra o
+      que está guardado e deixa a pessoa decidir. Repetir um pedido que já valeu, sem outra mudança no meio, responde
+      sucesso.
+    - **Para os apps:** guarde a última versão lida e mande essa. Depois de trocar as funções do perfil, leia o perfil de
+      novo antes de gravar serviços: tirar uma função tira o serviço dela e muda a versão.
+
+    **Versão 0.2.163, de 30/12/2026.** Um campo novo nas respostas, opcional e nulo. Nenhuma função e nenhum código de
+    erro novo, e o app que não conhece o campo não precisa mudar.
+    - **`checkin_confirmado_por`** em `Turno` e `PosicaoNoPainel`: quem confirmou a presença. `estabelecimento`: a casa,
+      à mão ou pelo código. `equipe_frila`: uma pessoa da Equipe Frila, com a casa sem ninguém na equipe. A tela diz
+      "confirmada pela equipe do Frila" e nunca atribui essa confirmação à casa. Nulo quando não houve confirmação.
+
+    **Versão 0.2.162, de 30/12/2026.** Nenhuma função, nenhum campo e nenhum código de erro novo, e nenhuma resposta
+    muda de formato.
+    - **Distância dispensada:** o servidor pode dispensar a distância em `fazer_checkin`, `gerar_codigo_checkin`,
+      `validar_codigo_checkin` e `fazer_checkout`. Quando dispensa, o `distancia_m` enviado, inclusive nulo, não é
+      gravado nem devolvido, a localização sozinha não verifica a presença, e o código pede uma chegada recente
+      (`409 checkin_pendente` sem ela).
+
+    **Versão 0.2.161, de 30/12/2026.** Só o catálogo de erros: nenhuma função, nenhum campo, nenhum comportamento novo,
+    e nenhum app precisa mudar.
+    - **`401 dispositivo_nao_verificado` e `403 senha_pendente`** entram na tabela de erros. O servidor já os devolvia,
+      antes de qualquer função, e o catálogo não os listava. Um cliente que só trata como recusa certa o que está na
+      tabela passa a reconhecê-los.
+
+    **Versão 0.2.160, de 28/12/2026.** Nenhuma função, nenhum campo e nenhum código de erro novo, e nenhum app precisa mudar.
+    - **Reenvio da chegada e da saída depois do limite:** `fazer_checkin` e `fazer_checkout` respondem `200` com o registro já
+      gravado quando recebem de novo o mesmo turno e o mesmo `registrado_em`, em posição não cancelada, mesmo depois do limite, sem
+      gravar nada. Substitui o item "Repetição" da 0.2.83. A primeira chegada e a primeira saída tardias seguem recusadas com
+      `422 fora_da_janela`.
 
     **Versão 0.2.159, de 28/12/2026.** Um recurso novo e opcional; nenhum app antigo precisa mudar, e nenhuma função, nenhum
     parâmetro e nenhum código de erro novo.
@@ -3234,6 +3273,10 @@ paths:
                   maxItems: 10
                   items:
                     $ref: '#/components/schemas/ServicoOferecido'
+                versao_vista:
+                  type: string
+                  description: |
+                    0.2.164. Opcional. A `versao_dos_servicos` da última leitura. Sem ele, grava sem conferir.
       responses:
         '200':
           description: Serviços gravados.
@@ -3253,6 +3296,15 @@ paths:
                 $ref: '#/components/schemas/Erro'
         '404':
           $ref: '#/components/responses/NaoEncontrado'
+        '409':
+          description: |
+            `perfil_mudou` (0.2.164), só com `versao_vista`: o conjunto mudou depois dela e a gravação mudaria o que está
+            guardado. `details`: `servicos` ou `regioes`. Nada foi gravado.
+            Vale também quando o pedido, feito sobre a versão antiga, já não seria aceito (`422`), como com uma função tirada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
         '422':
           $ref: '#/components/responses/RegraRecusou'
 
@@ -3283,6 +3335,10 @@ paths:
                     minimum: 1
                 atende_todo_df:
                   type: boolean
+                versao_vista:
+                  type: string
+                  description: |
+                    0.2.164. Opcional. A `versao_das_regioes` da última leitura. Sem ele, grava sem conferir.
       responses:
         '200':
           description: Regiões gravadas.
@@ -3302,6 +3358,14 @@ paths:
                 $ref: '#/components/schemas/Erro'
         '404':
           $ref: '#/components/responses/NaoEncontrado'
+        '409':
+          description: |
+            `perfil_mudou` (0.2.164), só com `versao_vista`: o conjunto mudou depois dela e a gravação mudaria o que está
+            guardado. `details`: `servicos` ou `regioes`. Nada foi gravado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
         '422':
           $ref: '#/components/responses/RegraRecusou'
 
@@ -6472,7 +6536,11 @@ paths:
         início até o fim previsto do turno) é recusado com `422 fora_da_janela` (RN22). Além da conferência
         da janela pelo instante informado pelo aparelho (`registrado_em`), o servidor recusa com `422 fora_da_janela`
         qualquer toque que ele receber após o término previsto do turno (`fim_em`), sem tolerância
-        (tolerância zero, 0.2.80), inclusive toques guardados offline e sincronizados após o fim. A conta de
+        (tolerância zero, 0.2.80), inclusive toques guardados offline e sincronizados após o fim. A exceção é
+        o reenvio da chegada já gravada (o mesmo turno e o mesmo `registrado_em`), em posição não cancelada: responde `200` com o
+        registro, sem gravar nada. Já com a chegada verificada, ou gravada quando o check-in por código não vale para o
+        estabelecimento, qualquer reenvio responde `200` com o registro, com qualquer `registrado_em`, mesmo depois do limite ou em
+        posição cancelada, sem gravar nada. A conta de
         demonstração/revisão da App Store (`usuario.demonstracao`) atravessa a janela de turno sem recusa
         de `fora_da_janela` para permitir inspeção assíncrona da diretriz 2.1, mas mantém a trava de
         `registro_no_futuro`.
@@ -6637,7 +6705,8 @@ paths:
         - Bloqueio vigente vence antes da distância: se o código já estiver bloqueado por tentativas erradas
           anteriores (3 erros = bloqueio temporário de 5 min; 6 erros = encerramento definitivo), responde
           `409 codigo_bloqueado` imediatamente, antes de conferir a posição ou comparar o código.
-        - A localização é conferida ANTES de comparar o código digitado (0.2.76):
+        - A localização é conferida ANTES de comparar o código digitado (0.2.76), salvo quando o servidor
+          dispensa a distância (0.2.162, em **Estado**):
           - Leitura sem posição (`distancia_m` nulo): recusa com `422 sem_localizacao`. Não olha o código,
             não avança o contador de erros e não bloqueia. O aplicativo orienta o profissional a solicitar a
             confirmação manual de presença pela casa.
@@ -6745,8 +6814,9 @@ paths:
         desfaz, então a tela só mostra "Encerrar o turno" depois do início, e pede confirmação no toque. Além da conferência da janela pelo instante informado pelo
         aparelho (`registrado_em`), o servidor recusa com `422 fora_da_janela` qualquer check-out que ele
         **receber** após `fim_em + 60 min`, sem tolerância (tolerância zero, 0.2.83; mesmo desenho da 0.2.80 no
-        check-in), inclusive toques guardados offline e sincronizados após o limite. Reenvios após o limite em
-        turno já com check-out também são recusados com `422 fora_da_janela`, mantendo o check-out anterior intacto.
+        check-in), inclusive toques guardados offline e sincronizados após o limite. O reenvio do check-out já gravado
+        (o mesmo turno e o mesmo `registrado_em`), em posição não cancelada, responde `200` com o registro mesmo depois do limite,
+        sem gravar nada. Com outro `registrado_em` depois do limite, `422 fora_da_janela`.
         Para a tela, "Fazer check-out" só faz sentido até `fim_em + 60 min`; depois disso o servidor recusa. A conta
         de demonstração/revisão da App Store (`usuario.demonstracao`) é isenta da janela de turno (atravessa sem
         recusa de `fora_da_janela`), mantendo a trava de `registro_no_futuro`.
@@ -11248,6 +11318,12 @@ components:
                 $ref: '#/components/schemas/RegiaoAdministrativa'
             atende_todo_df:
               type: boolean
+            versao_dos_servicos:
+              type: string
+              description: 0.2.164. Muda quando qualquer coisa que `definir_servicos` troca muda. Só em `meu_perfil_detalhado` e nas gravações com `versao_vista`.
+            versao_das_regioes:
+              type: string
+              description: 0.2.164. O mesmo, para `definir_regioes_atendidas`.
             preferencia_chamadas:
               description: 0.2.56. Opcional; ausente vale os padrões de `PreferenciaChamadas`.
               $ref: '#/components/schemas/PreferenciaChamadas'
@@ -12539,7 +12615,8 @@ components:
       description: |
         Corpo das ações de presença (`fazer_checkout` e base de `fazer_checkin`). Desde a 0.2.83,
         check-out recebido pelo servidor após `fim_em + 60 min` é recusado com `422 fora_da_janela`
-        mesmo que `registrado_em` esteja dentro da janela permitida.
+        mesmo que `registrado_em` esteja dentro da janela permitida. A exceção é o reenvio da saída já gravada (0.2.160, ver
+        `fazer_checkout`).
       properties:
         turno_id:
           $ref: '#/components/schemas/Uuid'
@@ -12556,7 +12633,8 @@ components:
         0.2.68. O corpo de `fazer_checkin`: `RegistroDePresenca` mais os `sinais` opcionais. O
         check-out continua com `RegistroDePresenca` e não aceita `sinais`. Desde a 0.2.80, toques
         recebidos pelo servidor após o fim previsto do turno são recusados com `422 fora_da_janela`
-        mesmo que `registrado_em` esteja dentro da janela.
+        mesmo que `registrado_em` esteja dentro da janela. A exceção é o reenvio da chegada já gravada (0.2.160, ver
+        `fazer_checkin`).
       allOf:
         - $ref: '#/components/schemas/RegistroDePresenca'
         - type: object
@@ -12701,6 +12779,15 @@ components:
         checkin_confirmado_em:
           oneOf:
             - $ref: '#/components/schemas/Instante'
+            - type: 'null'
+        checkin_confirmado_por:
+          description: |
+            Quem confirmou a presença (0.2.163): `estabelecimento`, ou `equipe_frila` quando foi uma pessoa da Equipe
+            Frila, com a casa sem ninguém na equipe. A tela nunca atribui à casa a confirmação da equipe. Nulo sem
+            confirmação.
+          oneOf:
+            - type: string
+              enum: [estabelecimento, equipe_frila]
             - type: 'null'
         checkout_em:
           oneOf:
@@ -12940,6 +13027,13 @@ components:
             hora em que o código foi validado. Opcional.
           oneOf:
             - $ref: '#/components/schemas/Instante'
+            - type: 'null'
+        checkin_confirmado_por:
+          description: |
+            O mesmo `Turno.checkin_confirmado_por` (0.2.163).
+          oneOf:
+            - type: string
+              enum: [estabelecimento, equipe_frila]
             - type: 'null'
         cancelamento:
           description: |

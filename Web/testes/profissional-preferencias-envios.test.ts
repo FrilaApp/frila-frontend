@@ -61,7 +61,9 @@ async function abrirPagina() {
   const { createRoot } = await import("react-dom/client");
   const raiz = createRoot(corpo as unknown as Element);
   await act(async () => raiz.render(createElement(RouterProvider, { router })));
-  await act(async () => vi.waitFor(() => expect(corpo.todos("FORM")).toHaveLength(1)));
+  // Um `act` por volta: o React só aplica o que chegou quando o `act` termina, e esperar dentro dele travaria.
+  for (let volta = 0; volta < 500 && corpo.todos("FORM").length === 0; volta += 1) await act(async () => void (await new Promise((pronto) => setTimeout(pronto, 10))));
+  expect(corpo.todos("FORM")).toHaveLength(1);
 
   type Campo = No & { name?: string; checked?: boolean; value?: string; disabled?: boolean };
   const campo = (nome: string) => corpo.todos("INPUT").find((no) => (no.getAttribute("name") ?? (no as Campo).name) === nome) as Campo;
