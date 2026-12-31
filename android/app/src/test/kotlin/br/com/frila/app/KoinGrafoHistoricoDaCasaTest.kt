@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.localizacao.ProvedorDeLocalizacao
 import br.com.frila.core.rede.ServicoTurnos
+import br.com.frila.feature.perfil.AtalhoHistorico
 import br.com.frila.feature.perfil.EstadoHistorico
 import br.com.frila.feature.perfil.FormatoExportacao
 import br.com.frila.feature.perfil.HistoricoDeTurnosViewModel
@@ -14,6 +15,8 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.mockk.mockk
 import java.nio.file.Files
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -51,6 +54,8 @@ class KoinGrafoHistoricoDaCasaTest : KoinTest {
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
     private val consultas = CopyOnWriteArrayList<String>()
     private val viewModels = mutableListOf<ViewModel>()
+    @Volatile
+    private var diaDoTurno: LocalDate? = null
 
     private val turnoJson = """
         [{"id": "t1", "posicao_id": "posicao-t1",
@@ -71,9 +76,11 @@ class KoinGrafoHistoricoDaCasaTest : KoinTest {
             apiKey = "chave-teste",
             engine = MockEngine { request ->
                 consultas += request.url.toString()
-                // Hoje ao meio-dia em Brasília: sempre dentro de "este mês", qualquer que seja o dia da execução.
-                val hoje = java.time.ZonedDateTime.now(java.time.ZoneId.of("America/Sao_Paulo")).withHour(12).withMinute(0).withSecond(0).withNano(0)
-                respond(turnoJson.replace("__INICIO__", hoje.toInstant().toString()), HttpStatusCode.OK, json)
+                // Meio-dia em Brasília na data do teste: casa exatamente com o intervalo de 1 dia escolhido no ViewModel.
+                val fuso = ZoneId.of("America/Sao_Paulo")
+                val data = diaDoTurno ?: LocalDate.now(fuso)
+                val inicio = data.atTime(12, 0).atZone(fuso).toInstant().toString()
+                respond(turnoJson.replace("__INICIO__", inicio), HttpStatusCode.OK, json)
             },
         )
         startKoin {
@@ -100,6 +107,13 @@ class KoinGrafoHistoricoDaCasaTest : KoinTest {
         val vm = get<HistoricoDeTurnosViewModel> { parametersOf("casa-1") }.also { viewModels += it }
         val pasta = Files.createTempDirectory("hist-casa").toFile()
         try {
+            // Intervalo explícito de 1 dia relativo à data do ViewModel: evita exceder o limite funcional de 30 dias
+            // quando `ESTE_MES` cai no dia 31 de um mês de 31 dias, preservando o grafo real e a regra de 30 dias.
+            val hoje = vm.estado.value.hoje
+            diaDoTurno = hoje
+            vm.escolher(AtalhoHistorico.INTERVALO)
+            vm.escolherInicio(hoje)
+            vm.escolherFim(hoje)
             vm.escolher(FormatoExportacao.CSV)
             vm.exportar(pasta)
             // `exportar` lança em viewModelScope e a rede simulada responde em outra thread: aguarda o término via StateFlow.
