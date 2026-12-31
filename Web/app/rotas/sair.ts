@@ -22,21 +22,35 @@ export async function action({ request, context }: Route.ActionArgs) {
   // navegador que já cancelou a assinatura e conferiu: ali nada chega, e a remoção é pedida sem segurar a saída.
   const aparelhos = lerAparelhos(request, sessao?.usuarioId ? await marcaDaConta(sessao.usuarioId) : undefined);
   let aparelhosParaApagar = aparelhos;
+  let pushCom401SemConfirmacao = false;
   if (sessao && aparelhos.length > 0) {
     const semAssinatura = (await request.formData().catch(() => null))?.get(CAMPO_SEM_ASSINATURA) === "sim";
     const removidos = await Promise.all(aparelhos.map(({ token }) => removerAparelho(apiDoUsuario(sessao), token)));
     // Achado A4 / P2 #2: qualquer falha transitória (`null`) bloqueia a saída sem assinatura cancelada,
     // mesmo que outro aparelho no lote tenha recebido 401 (`sem_sessao`).
     if (!semAssinatura && removidos.includes(null)) throw voltarAoInicio(request, "sair=falhou");
+    pushCom401SemConfirmacao = !semAssinatura && removidos.includes("sem_sessao");
     // Sem cancelamento da assinatura, só apaga o cookie de aparelhos com remoção ou ausência de vínculo confirmadas.
     aparelhosParaApagar = semAssinatura
       ? aparelhos
       : aparelhos.filter((_, i) => removidos[i] === "removido" || removidos[i] === "sem_vinculo");
   }
-  // P2 #1: 401 em `/rpc/remover_dispositivo` não comprova sessão encerrada no Auth (pode ser token vencido com
-  // sessão ainda ativa). Sempre confirma encerramento no Auth antes de limpar cookies de sessão e sair.
+  const auth = authDesteAmbiente();
+  if (sessao && pushCom401SemConfirmacao) {
+    // A4: 401 em `/rpc/remover_dispositivo` sem cancelamento de assinatura NÃO conclui saída normal enquanto
+    // a sessão ainda existir no Auth. Só conclui se o próprio Auth confirmar sessão já inexistente (401/403/404),
+    // evitando encerrar sessão ativa sem desvínculo confirmado do push.
+    const conferencia = await auth?.conferir(sessao.acesso);
+    if (!conferencia || conferencia.ok || conferencia.motivo !== "recusada") {
+      throw voltarAoInicio(request, "sair=falhou");
+    }
+    const cabecalhos = new Headers();
+    for (const linha of cookiesDeSaida(ehPedidoSeguro(request))) cabecalhos.append("Set-Cookie", linha);
+    for (const linha of apagarAparelhos(aparelhosParaApagar, ehPedidoSeguro(request))) cabecalhos.append("Set-Cookie", linha);
+    throw redirect("/entrar", { headers: apagarPedidoDaExclusao(request, cabecalhos) });
+  }
   const encerrada = sessao
-    ? (await authDesteAmbiente()?.encerrar(sessao.acesso))?.ok === true
+    ? (await auth?.encerrar(sessao.acesso))?.ok === true
     : respostaDoAuth === "recusou" || respostaDoAuth === "sem_cookie";
   if (!encerrada) {
     throw voltarAoInicio(request, "sair=falhou");

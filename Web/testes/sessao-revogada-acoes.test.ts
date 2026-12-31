@@ -179,7 +179,7 @@ describe("YzW5Am3U (Web): sessão revogada / HTTP 401 e refresh recusado", () =>
       await provarVoltaLimpaParaEntrada(resposta, { location: "/entrar" });
     });
 
-    it("HTTP 401 em /rpc/remover_dispositivo com Auth ainda ativo chama /auth/v1/logout, limpa sessão, preserva cookie de push não confirmado e vai para /entrar", async () => {
+    it("(a) push 401 isolado sem sem_assinatura com Auth ainda ativo NÃO conclui saída, não chama logout e mantém sair=falhou", async () => {
       let chamouLogout = 0;
       fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
         const url = urlDe(input);
@@ -195,24 +195,29 @@ describe("YzW5Am3U (Web): sessão revogada / HTTP 401 e refresh recusado", () =>
       const resposta = await enviarPeloMiddleware(sairAction as never, "/sair", {
         cookies: `__Host-frila-acesso=${TOKEN_VALIDO}; __Host-frila-renovacao=${REFRESH_SINTETICO}; frila_aparelho=${TOKEN_PUSH_SINTETICO}`,
       });
-      expect(chamouLogout).toBe(1);
-      await provarVoltaLimpaParaEntrada(resposta, { location: "/entrar" });
-      // Sem sem_assinatura nem confirmação de remoção, o cookie do aparelho push NÃO é apagado.
+      expect(chamouLogout).toBe(0);
+      expect(resposta.status).toBe(302);
+      expect(resposta.headers.get("Location")).toContain("sair=falhou");
+      expect(resposta.headers.getSetCookie().some((c) => c.startsWith("__Host-frila-acesso=;"))).toBe(false);
       expect(resposta.headers.getSetCookie().some((c) => c.startsWith("frila_aparelho="))).toBe(false);
     });
 
-    it("HTTP 401 em /rpc/remover_dispositivo seguido de HTTP 500 no Auth NÃO limpa sessão e mantém sair=falhou", async () => {
+    it("HTTP 401 em /rpc/remover_dispositivo seguido de HTTP 500 na conferência do Auth NÃO limpa sessão e mantém sair=falhou", async () => {
+      let chamadasUser = 0;
       fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
         const url = urlDe(input);
-        if (url.endsWith("/auth/v1/user")) return jsonResponse(200, { id: USUARIO_ID });
+        if (url.endsWith("/auth/v1/user")) {
+          chamadasUser++;
+          return chamadasUser === 1 ? jsonResponse(200, { id: USUARIO_ID }) : jsonResponse(500, { msg: "auth error" });
+        }
         if (url.endsWith("/rpc/remover_dispositivo")) return jsonResponse(401, { code: "PGRST301", message: "JWT expired" });
-        if (url.includes("/auth/v1/logout")) return jsonResponse(500, { msg: "auth error" });
         throw new Error(`Chamada inesperada: ${url}`);
       });
 
       const resposta = await enviarPeloMiddleware(sairAction as never, "/sair", {
         cookies: `__Host-frila-acesso=${TOKEN_VALIDO}; __Host-frila-renovacao=${REFRESH_SINTETICO}; frila_aparelho=${TOKEN_PUSH_SINTETICO}`,
       });
+      expect(chamadasUser).toBe(2);
       expect(resposta.status).toBe(302);
       expect(resposta.headers.get("Location")).toContain("sair=falhou");
       expect(resposta.headers.getSetCookie().some((c) => c.startsWith("__Host-frila-acesso=;"))).toBe(false);
@@ -243,15 +248,12 @@ describe("YzW5Am3U (Web): sessão revogada / HTTP 401 e refresh recusado", () =>
       expect(resposta.headers.get("Location")).toContain("sair=falhou");
     });
 
-    it("lote misto (removido + 401) apaga apenas o cookie do aparelho confirmado e exige confirmação do Auth", async () => {
+    it("(b) lote misto (removido + 401) sem sem_assinatura com Auth ainda ativo NÃO conclui saída e mantém sair=falhou", async () => {
       const marca = await marcaDaConta(USUARIO_ID);
       const tokenConfirmado = "fcm_token_confirmado_111111111111";
       const token401 = "fcm_token_nao_confirmado_22222222";
       const parConfirmado = (await cookieDoRegistro(tokenConfirmado, marca, true)).split(";")[0] ?? "";
       const par401 = (await cookieDoRegistro(token401, marca, true)).split(";")[0] ?? "";
-      const nomeConfirmado = parConfirmado.split("=")[0] ?? "";
-      const nome401 = par401.split("=")[0] ?? "";
-      let chamouLogout = 0;
 
       fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = urlDe(input);
@@ -261,9 +263,39 @@ describe("YzW5Am3U (Web): sessão revogada / HTTP 401 e refresh recusado", () =>
           if (corpo.includes(tokenConfirmado)) return jsonResponse(200, { removido: true });
           return jsonResponse(401, { code: "PGRST301" });
         }
-        if (url.includes("/auth/v1/logout")) {
-          chamouLogout++;
-          return jsonResponse(401, { error_code: "session_not_found" });
+        throw new Error(`Chamada inesperada: ${url}`);
+      });
+
+      const resposta = await enviarPeloMiddleware(sairAction as never, "/sair", {
+        cookies: `__Host-frila-acesso=${TOKEN_VALIDO}; __Host-frila-renovacao=${REFRESH_SINTETICO}; ${parConfirmado}; ${par401}`,
+      });
+      expect(resposta.status).toBe(302);
+      expect(resposta.headers.get("Location")).toContain("sair=falhou");
+      expect(resposta.headers.getSetCookie().some((c) => c.startsWith("__Host-frila-acesso=;"))).toBe(false);
+    });
+
+    it("(d) push 401 + Auth 401/404 confirmando sessão já inexistente limpa sessão, apaga só push confirmado e vai para /entrar", async () => {
+      const marca = await marcaDaConta(USUARIO_ID);
+      const tokenConfirmado = "fcm_token_confirmado_333333333333";
+      const token401 = "fcm_token_nao_confirmado_44444444";
+      const parConfirmado = (await cookieDoRegistro(tokenConfirmado, marca, true)).split(";")[0] ?? "";
+      const par401 = (await cookieDoRegistro(token401, marca, true)).split(";")[0] ?? "";
+      const nomeConfirmado = parConfirmado.split("=")[0] ?? "";
+      const nome401 = par401.split("=")[0] ?? "";
+      let chamadasUser = 0;
+
+      fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = urlDe(input);
+        if (url.endsWith("/auth/v1/user")) {
+          chamadasUser++;
+          return chamadasUser === 1
+            ? jsonResponse(200, { id: USUARIO_ID })
+            : jsonResponse(404, { error_code: "session_not_found" });
+        }
+        if (url.endsWith("/rpc/remover_dispositivo")) {
+          const corpo = input instanceof Request ? await input.clone().text() : String(init?.body ?? "");
+          if (corpo.includes(tokenConfirmado)) return jsonResponse(200, { removido: true });
+          return jsonResponse(401, { code: "PGRST301" });
         }
         throw new Error(`Chamada inesperada: ${url}`);
       });
@@ -271,14 +303,14 @@ describe("YzW5Am3U (Web): sessão revogada / HTTP 401 e refresh recusado", () =>
       const resposta = await enviarPeloMiddleware(sairAction as never, "/sair", {
         cookies: `__Host-frila-acesso=${TOKEN_VALIDO}; __Host-frila-renovacao=${REFRESH_SINTETICO}; ${parConfirmado}; ${par401}`,
       });
-      expect(chamouLogout).toBe(1);
+      expect(chamadasUser).toBe(2);
       await provarVoltaLimpaParaEntrada(resposta, { location: "/entrar" });
       const setCookies = resposta.headers.getSetCookie();
       expect(setCookies.some((c) => c.startsWith(`${nomeConfirmado}=;`) && c.includes("Max-Age=0"))).toBe(true);
       expect(setCookies.some((c) => c.startsWith(`${nome401}=`))).toBe(false);
     });
 
-    it("com sem_assinatura=sim e 401 em /rpc/remover_dispositivo apaga cookie de push após confirmação do Auth", async () => {
+    it("(c) com sem_assinatura=sim (cancelamento confirmado) e 401 no push, Auth 204 conclui saída e limpa sessão + aparelho", async () => {
       let chamouLogout = 0;
       fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
         const url = urlDe(input);
@@ -294,6 +326,26 @@ describe("YzW5Am3U (Web): sessão revogada / HTTP 401 e refresh recusado", () =>
       const resposta = await enviarPeloMiddleware(sairAction as never, "/sair", {
         cookies: `__Host-frila-acesso=${TOKEN_VALIDO}; __Host-frila-renovacao=${REFRESH_SINTETICO}; frila_aparelho=${TOKEN_PUSH_SINTETICO}`,
         dados: { [CAMPO_SEM_ASSINATURA]: "sim" },
+      });
+      expect(chamouLogout).toBe(1);
+      await provarVoltaLimpaParaEntrada(resposta, { location: "/entrar", limpaAparelho: true });
+    });
+
+    it("remoção confirmada do push (200) + Auth 204 conclui saída normal limpando sessão e aparelho", async () => {
+      let chamouLogout = 0;
+      fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+        const url = urlDe(input);
+        if (url.endsWith("/auth/v1/user")) return jsonResponse(200, { id: USUARIO_ID });
+        if (url.endsWith("/rpc/remover_dispositivo")) return jsonResponse(200, { removido: true });
+        if (url.includes("/auth/v1/logout")) {
+          chamouLogout++;
+          return new Response(null, { status: 204 });
+        }
+        throw new Error(`Chamada inesperada: ${url}`);
+      });
+
+      const resposta = await enviarPeloMiddleware(sairAction as never, "/sair", {
+        cookies: `__Host-frila-acesso=${TOKEN_VALIDO}; __Host-frila-renovacao=${REFRESH_SINTETICO}; frila_aparelho=${TOKEN_PUSH_SINTETICO}`,
       });
       expect(chamouLogout).toBe(1);
       await provarVoltaLimpaParaEntrada(resposta, { location: "/entrar", limpaAparelho: true });
