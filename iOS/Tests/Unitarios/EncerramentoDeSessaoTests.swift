@@ -348,11 +348,19 @@ struct SaidaComSessaoRevogadaTests {
             #expect(roteiro.funcoes == ["/functions/v1/definir-senha"])
         }
 
-        #expect(roteiro.renovacoes == (renovar ? 1 : 0))
+        if renovar {
+            // `autoRefreshToken: true` pode disparar um tick concorrente antes da ação;
+            // ambos os refreshes são recusados até o 401 encerrar a sessão local.
+            #expect(roteiro.renovacoes >= 1)
+        } else {
+            #expect(roteiro.renovacoes == 0)
+        }
         #expect(!cliente.haSessaoGuardada)
         var eventos = avisos.makeAsyncIterator()
         try #require(await eventos.next() != nil)
+        let renovacoesAposEncerramento = roteiro.renovacoes
         #expect(await cliente.possuiSessao() == false)
+        #expect(roteiro.renovacoes == renovacoesAposEncerramento)
 
         var limpezas = limpezaConcluida.makeAsyncIterator()
         try #require(await limpezas.next() != nil)
