@@ -541,8 +541,6 @@ fun AppNavegacao(
     var papelDaRaiz by rememberSaveable(stateSaver = SalvadorDoPapelDaRaiz) { mutableStateOf<PapelDaRaiz?>(null) }
     // Contratante sem casa não tem abas (papelDaRaiz == null), mas pode aceitar convite de equipe por link.
     var contaContratante by rememberSaveable { mutableStateOf(false) }
-    // Link de convite em memória aguardando pré-preenchimento na tela "Tenho um convite" (nunca vai para a rota nem logs).
-    var conviteRecebidoParaPreencher by remember { mutableStateOf<String?>(null) }
     // "Trocar de casa": a casa que a pessoa escolheu vale até ela sair do app; sem escolha, vale a primeira por nome.
     var casaEscolhidaId by rememberSaveable { mutableStateOf<String?>(null) }
     // O papel veio do servidor nesta abertura. Sem rede a abertura usa o último destino guardado, e o toque num push
@@ -563,7 +561,6 @@ fun AppNavegacao(
         guardaBiometrico.liberarAposLimparSessao()
         papelDaRaiz = null
         contaContratante = false
-        conviteRecebidoParaPreencher = null
         papelConfirmadoNoServidor = false
         // O aviso pendente era da conta que saiu.
         aoConsumirAvisoDoToque()
@@ -643,16 +640,17 @@ fun AppNavegacao(
 
     val convitePendente = linkDeConvite?.collectAsStateWithLifecycle()?.value
     LaunchedEffect(convitePendente, papelDaRaiz, contaContratante, padraoAtual) {
-        val link = convitePendente ?: return@LaunchedEffect
+        if (convitePendente == null) return@LaunchedEffect
         val autenticado = armazenamentoDeSessao.estaAutenticado()
-        // No cold start deslogado ou durante abertura/desbloqueio, o convite aguarda em memória
-        // até sessão e perfil ficarem resolvidos; logout/troca limpa via sairPara.
+        // No cold start deslogado ou durante etapas intermediárias/abertura/desbloqueio, o convite
+        // aguarda em memória no escopo da Activity; logout/troca limpa via sairPara.
         if (deveAguardarAutenticacaoParaConvite(padraoAtual, autenticado)) return@LaunchedEffect
-        aoConsumirLinkDeConvite()
         if (!podeAbrirConvitePorLink(papelDaRaiz, contaContratante, padraoAtual, autenticado)) {
+            aoConsumirLinkDeConvite()
             return@LaunchedEffect
         }
-        conviteRecebidoParaPreencher = link
+        // Não consome antes de aplicar na tela: se a Activity recriar antes do preenchimento ou
+        // durante aceite em voo / resultado incerto, a pendência sobrevive em memória no ViewModel da Activity.
         if (padraoAtual != Rotas.TENHO_UM_CONVITE) {
             navController.navigate(Rotas.TENHO_UM_CONVITE) { launchSingleTop = true }
         }
@@ -2110,18 +2108,18 @@ fun AppNavegacao(
                 RotaProtegida(guardaBiometrico) {
                     val viewModel: TenhoUmConviteViewModel = koinViewModel()
                     val estadoConvite by viewModel.estado.collectAsStateWithLifecycle()
-                    LaunchedEffect(conviteRecebidoParaPreencher, estadoConvite.enviando, estadoConvite.erro) {
-                        val link = conviteRecebidoParaPreencher ?: return@LaunchedEffect
+                    LaunchedEffect(convitePendente, estadoConvite.enviando, estadoConvite.erro) {
+                        val link = convitePendente ?: return@LaunchedEffect
                         if (viewModel.aplicarLinkRecebido(link)) {
-                            conviteRecebidoParaPreencher = null
+                            aoConsumirLinkDeConvite()
                         }
-                    }
-                    DisposableEffect(Unit) {
-                        onDispose { conviteRecebidoParaPreencher = null }
                     }
                     TelaTenhoUmConvite(
                         viewModel = viewModel,
-                        aoVoltar = { navController.popBackStack() },
+                        aoVoltar = {
+                            aoConsumirLinkDeConvite()
+                            navController.popBackStack()
+                        },
                         aoAbrirCasa = { id ->
                             if (id == null) {
                                 navController.popBackStack()

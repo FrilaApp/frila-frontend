@@ -2,6 +2,8 @@ package br.com.frila.app
 
 import android.app.Application
 import android.content.Intent
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -625,16 +627,18 @@ class AppNavegacaoEquipeDaCasaTest {
         rule.onNodeWithText(TextosEquipeDaCasa.CONVITE_ACEITAR).performClick()
         esperarTexto(TextosEquipeDaCasa.CONVITE_ACEITANDO)
 
-        // Segundo link chega durante aceite em voo: preserva o primeiro aceite em andamento.
+        // Segundo link chega durante aceite em voo: preserva o primeiro aceite em andamento e retém link2 em memória até aplicar.
         fluxoConvite.value = link2
-        rule.waitUntil(5_000) { fluxoConvite.value == null }
+        rule.waitForIdle()
+        assertEquals(link2, fluxoConvite.value)
         rule.onNodeWithText(TextosEquipeDaCasa.CONVITE_ACEITANDO).assertIsDisplayed()
         assertEquals(listOf(token), aceitos)
 
-        // Quando o primeiro aceite conclui, o segundo link aparece explicitamente preenchido sem auto-aceitar.
+        // Quando o primeiro aceite conclui, o segundo link aparece explicitamente preenchido sem auto-aceitar e só então é consumido.
         liberacaoPrimeiro.complete(MembroAdicionadoDto("membro_adicionado", "m1", "casa-1", "u1", papelAoAceitar))
         esperarTexto(TextosEquipeDaCasa.CONVITE_ACEITAR)
         rule.onNodeWithText(link2).assertIsDisplayed()
+        assertEquals(null, fluxoConvite.value)
         assertEquals(listOf(token), aceitos)
 
         // Aceite explícito do segundo convite na mesma tela funciona.
@@ -778,18 +782,115 @@ class AppNavegacaoEquipeDaCasaTest {
         esperarTexto(TextosEquipeDaCasa.CONVITE_INCERTO)
         assertEquals(listOf(token), aceitos)
 
-        // Novo link chega com resultado incerto visível: preserva a mensagem e NÃO repete RPC automaticamente.
+        // Novo link chega com resultado incerto visível: preserva a mensagem, retém link2 em memória e NÃO repete RPC automaticamente.
         fluxoConvite.value = link2
-        rule.waitUntil(5_000) { fluxoConvite.value == null }
+        rule.waitForIdle()
+        assertEquals(link2, fluxoConvite.value)
         rule.onNodeWithText(TextosEquipeDaCasa.CONVITE_INCERTO).assertIsDisplayed()
         rule.onNodeWithText(link1).assertIsDisplayed()
         assertEquals(listOf(token), aceitos)
 
-        // Ação explícita do usuário no fluxo existente (tentar novamente o 1º): ao concluir sem erro, o 2º link é preenchido sem auto-aceitar.
+        // Ação explícita do usuário no fluxo existente (tentar novamente o 1º): ao concluir sem erro, o 2º link é preenchido e consumido sem auto-aceitar.
         rule.onNodeWithText(TextosEquipeDaCasa.CONVITE_ACEITAR).performClick()
         esperarTexto(link2)
         rule.onNodeWithText(TextosEquipeDaCasa.CONVITE_ACEITAR).assertIsDisplayed()
+        assertEquals(null, fluxoConvite.value)
         assertEquals(listOf(token, token), aceitos)
+    }
+
+    @Test
+    fun segundaPendenciaSobreviveRecriacaoDaComposicaoDuranteAceiteEmVooESoConsomeAoAplicar() {
+        every { sessao.estaAutenticado() } returns true
+        val token2 = "fa".repeat(32)
+        val link1 = "https://frilabr.com/app/convite#$token"
+        val link2 = "https://frilabr.com/app/convite#$token2"
+        val fluxoConvite = MutableStateFlow<String?>(link1)
+        val liberacaoPrimeiro = kotlinx.coroutines.CompletableDeferred<MembroAdicionadoDto>()
+        val avaliador = mockk<AvaliadorDeDestino>()
+        coEvery { avaliador.avaliar() } returns ResultadoDaAbertura.Destino(
+            DestinoDaConta.Contratante(casa = CasaDoContratante("casa-1", "Casa casa-1")),
+            doServidor = true,
+        )
+        // Simula o ViewModel retido pela Activity/NavBackStackEntry entre recriações por configuração.
+        val vmConviteRetido = TenhoUmConviteViewModel(
+            aceitar = { t ->
+                aceitos += t
+                if (t == token) liberacaoPrimeiro.await()
+                else MembroAdicionadoDto("membro_adicionado", "m2", "casa-2", "u1", papelAoAceitar)
+            },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        val entrada = mockk<EntradaViewModel>(relaxed = true) { every { estado } returns MutableStateFlow(EstadoEntrada()) }
+        val perfil = mockk<PerfilViewModel>(relaxed = true) { every { estado } returns MutableStateFlow(EstadoPerfil(status = StatusPerfil.SUCESSO)) }
+        val geracao = MutableStateFlow(0)
+
+        rule.setContent {
+            val ciclo by geracao.collectAsState()
+            KoinApplication(application = {
+                modules(
+                    module {
+                        single<ArmazenamentoDeSessao> { sessao }
+                        viewModel { entrada }
+                        viewModel { perfil }
+                        viewModel { vmConviteRetido }
+                        viewModel { (estabelecimentoId: String, nome: String?, recemPublicadaId: String?) ->
+                            MinhasVagasViewModel(
+                                estabelecimentoId = estabelecimentoId,
+                                nomeEstabelecimento = nome,
+                                vagaRecemPublicadaId = recemPublicadaId,
+                                buscarPainel = { id, _, _ -> Result.success(PainelDto(id, emptyList(), emptyList())) },
+                                escopo = CoroutineScope(Dispatchers.Unconfined),
+                            )
+                        }
+                    },
+                )
+            }) {
+                androidx.compose.runtime.key(ciclo) {
+                    nav = rememberNavController()
+                    AppNavegacao(
+                        armazenamentoDeSessao = sessao,
+                        monitorDeConectividade = MonitorDeConectividadeFalso(),
+                        navController = nav,
+                        biometriaHabilitada = true,
+                        servicoMembros = membrosDe(casa("casa-1")),
+                        avaliadorDeDestino = avaliador,
+                        encerramentosDaSessao = encerramentos,
+                        linkDeConvite = fluxoConvite,
+                        aoConsumirLinkDeConvite = { fluxoConvite.value = null },
+                    )
+                }
+            }
+        }
+
+        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.TENHO_UM_CONVITE }
+        esperarTexto(TextosEquipeDaCasa.CONVITE_ACEITAR)
+        assertEquals(null, fluxoConvite.value)
+
+        // Inicia aceite do 1º convite (em voo) e recebe 2º link.
+        rule.onNodeWithText(TextosEquipeDaCasa.CONVITE_ACEITAR).performClick()
+        esperarTexto(TextosEquipeDaCasa.CONVITE_ACEITANDO)
+        fluxoConvite.value = link2
+        rule.waitForIdle()
+        assertEquals(link2, fluxoConvite.value)
+
+        // Simula recriação da árvore de composição (como mudança de configuração mantendo o ViewModel da Activity):
+        // o 2º link continua retido em fluxoConvite e volta a abrir TENHO_UM_CONVITE sem se perder.
+        geracao.value = 1
+        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.TENHO_UM_CONVITE }
+        esperarTexto(TextosEquipeDaCasa.CONVITE_ACEITANDO)
+        assertEquals(link2, fluxoConvite.value)
+
+        // Conclui o 1º aceite: o 2º link é aplicado sem auto-aceitar e só agora é consumido.
+        liberacaoPrimeiro.complete(MembroAdicionadoDto("membro_adicionado", "m1", "casa-1", "u1", papelAoAceitar))
+        esperarTexto(TextosEquipeDaCasa.CONVITE_ACEITAR)
+        rule.onNodeWithText(link2).assertIsDisplayed()
+        assertEquals(null, fluxoConvite.value)
+        assertEquals(listOf(token), aceitos)
+
+        // Nova recriação após consumo não restaura o convite já consumido.
+        geracao.value = 2
+        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.MINHAS_VAGAS }
+        assertEquals(null, fluxoConvite.value)
     }
 
     // ---- Trocar de casa ----
