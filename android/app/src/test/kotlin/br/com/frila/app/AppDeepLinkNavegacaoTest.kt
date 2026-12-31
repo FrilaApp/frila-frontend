@@ -135,12 +135,20 @@ class AppDeepLinkNavegacaoTest {
     @Test
     fun `intent https de convite dev resolve MainActivity em debug e e recusado fora de debug`() {
         val token = "b".repeat(64)
-        val intent = intentPara("https://frila-web-dev.frilabr.workers.dev/app/convite#$token")
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://frila-web-dev.frilabr.workers.dev/app/convite#$token"))
+            .setPackage(contexto.packageName)
 
-        assertEquals(
-            ComponentName(contexto, MainActivity::class.java),
-            intent.resolveActivity(contexto.packageManager),
-        )
+        if (BuildConfig.DEBUG) {
+            assertEquals(
+                ComponentName(contexto, MainActivity::class.java),
+                intent.resolveActivity(contexto.packageManager),
+            )
+        } else {
+            assertNull(
+                "host DEV não pode resolver MainActivity no manifesto release",
+                intent.resolveActivity(contexto.packageManager),
+            )
+        }
         assertEquals(
             "https://frila-web-dev.frilabr.workers.dev/app/convite#$token",
             extrairLinkDeConviteDoIntent(intent, permitirHostDev = true),
