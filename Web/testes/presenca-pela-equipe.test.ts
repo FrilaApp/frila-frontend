@@ -13,6 +13,8 @@ import * as turnosDaCasa from "../app/rotas/contratante/turno/lista";
 import * as vagaDaCasa from "../app/rotas/contratante/vaga";
 import * as turno from "../app/rotas/profissional/turno";
 import * as turnos from "../app/rotas/profissional/turnos";
+import { ENDERECO_QUE_NAO_APARECE } from "../app/servidor/removido";
+import { profissionalTurno } from "../app/textos/profissional-turno";
 
 vi.mock("cloudflare:workers", () => ({
   env: { SUPABASE_URL: "https://servidor.test", SUPABASE_CHAVE_PUBLICAVEL: "sb_publishable_sintetica", WEB_LIGADA: "1" },
@@ -92,5 +94,15 @@ describe("depois da saída registrada", () => {
   it.each(TELAS.slice(0, 4))("%s: continua dizendo que foi a equipe", async (_nome, rota, caminho, params) => {
     servidor({ checkin_confirmado_por: "equipe_frila", estado: "cumprida", checkout_em: instante(0) });
     expect(await abrir(rota, caminho, params)).toContain(PELA_EQUIPE.slice(0, -1));
+  });
+});
+
+describe("turno do profissional confirmado pela equipe, com e sem endereço à vista", () => {
+  const vaga = (local: string) => ({ id: ID, funcao: "Garçom", local, regiao_administrativa: "Plano Piloto", inicio_em: instante(-1), fim_em: instante(4), valor_centavos: 15000, origem: "urgencia" });
+  it.each([["com endereço", "Rua 1", true], ["sem endereço", ENDERECO_QUE_NAO_APARECE, false]])("%s: diz que foi a equipe, e a frase sobre localização segue o endereço", async (_caso, local, avisaDaLocalizacao) => {
+    servidor({ checkin_confirmado_por: "equipe_frila", vaga: vaga(local) });
+    const pagina = await abrir(turno, `/turnos/${ID}`, { turnoId: ID });
+    expect(pagina.split("\n").filter((linha) => linha.includes("equipe do Frila"))).toHaveLength(1);
+    expect(pagina.includes(profissionalTurno.sobreALocalizacao)).toBe(avisaDaLocalizacao);
   });
 });
