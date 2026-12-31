@@ -1,3 +1,4 @@
+import { atalhos } from "./atalhos";
 import { TEXTO_RECUSADO_PUBLICAR } from "./texto-recusado";
 
 /**
@@ -8,7 +9,7 @@ export const contratanteEscala = {
   tituloDaAba: "Publicar escala · Frila",
   titulo: "Publicar escala de evento",
   subtitulo: "Um evento com várias funções: cada uma vira uma vaga. Ou entram todas, ou nenhuma.",
-  abrir: "Publicar escala de evento",
+  abrir: atalhos.escalaDeEvento,
   voltar: "Voltar ao painel",
   endereco: "O evento é no endereço da casa:",
   nome: "Nome do evento",

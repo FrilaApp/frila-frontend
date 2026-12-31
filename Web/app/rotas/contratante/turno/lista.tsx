@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { FraseDeFalha } from "../../../componentes/frase-de-falha";
 import { TentarDeNovo } from "../../../componentes/tentar-de-novo";
 import { semRepetir } from "../../../servidor/sessao";
+import { confirmadaPelaEquipe } from "../../../servidor/presenca-pela-equipe";
 import { casaDaTela, chegadaDo, emAndamento, listarMinhasCasas, listarTurnosDaCasa } from "../../../servidor/contratante/turno/turnos";
 import { apiDoUsuario } from "../../../servidor/deste-ambiente";
 import { exigirSessao } from "../../../servidor/guarda";
@@ -43,6 +44,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
       estado: turno.estado ?? null,
       emAndamento: emAndamento(turno, new Date()),
       chegada: chegadaDo(turno),
+      pelaEquipe: confirmadaPelaEquipe(turno),
     })),
   };
 }
@@ -72,7 +74,8 @@ export default function TurnosDaCasa({ loaderData }: Route.ComponentProps) {
               </span>
               <span>{turno.periodo}</span>
               {turno.estado ? <span className="font-semibold">{turno.emAndamento ? t.lista.emAndamento : t.estado[turno.estado]}</span> : null}
-              {turno.chegada ? <span className="text-tinta-suave">{t.chegada[turno.chegada]}</span> : null}
+              {turno.chegada && !(turno.pelaEquipe && turno.chegada === "verificada") ? <span className="text-tinta-suave">{t.chegada[turno.chegada]}</span> : null}
+              {turno.pelaEquipe ? <span className="text-tinta-suave">{t.confirmadaPelaEquipe}</span> : null}
             </Link>
           </li>
         ))}

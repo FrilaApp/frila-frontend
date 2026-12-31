@@ -1,10 +1,11 @@
 /** Textos das chamadas da casa (3.8: acompanhar, cancelar, publicar para todos). As frases seguem as do app. */
+import { atalhos } from "./atalhos";
 import { SEM_ENDERECO_OU_RESPONSAVEL } from "./vaga-sem-endereco";
 
 export const contratanteChamadas = {
   tituloDaAba: "Chamadas enviadas · Frila",
   titulo: "Chamadas enviadas",
-  abrir: "Chamadas enviadas",
+  abrir: atalhos.chamadasEnviadas,
   vazio: "Nenhuma chamada desta casa ainda.",
   estado: {
     aberta: "Aguardando resposta",
@@ -40,6 +41,6 @@ export const contratanteChamadas = {
     nao_encontrada: "Esta chamada não está mais disponível.",
     indisponivel: "Não foi possível concluir esta ação. Tente novamente.",
     sem_endereco_ou_responsavel: SEM_ENDERECO_OU_RESPONSAVEL,
-    carregar: "Não deu para carregar as chamadas agora. Tente de novo em instantes.",
+    carregar: atalhos.carregarChamadas,
   },
 } as const;

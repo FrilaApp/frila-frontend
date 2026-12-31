@@ -1,6 +1,8 @@
+import { atalhos } from "./atalhos";
+
 /** Textos de denunciar e bloquear do lado da casa (3.18). As frases seguem as do app (TextosDaSeguranca). */
 export const contratanteModeracao = {
-  link: "Denunciar ou bloquear este profissional",
+  link: atalhos.denunciarProfissional,
   tituloDaAba: "Denunciar ou bloquear · Frila",
   titulo: "Denunciar ou bloquear o profissional",
   emergencia: "Em risco imediato, ligue 190 (Polícia Militar) ou 180 (Central de Atendimento à Mulher)",
@@ -38,7 +40,7 @@ export const contratanteModeracao = {
   bloqueada: "Você bloqueou este profissional.",
   alvoInvalido: "Não deu para saber qual profissional denunciar. Volte e abra pelo turno.",
   denunciaNaoEnviada: "A denúncia não foi enviada, porque este profissional não está mais disponível. Para registrar mesmo assim, escreva ao suporte e conte o que aconteceu.",
-  escreverAoSuporte: "Escrever para suporte@frilabr.com",
+  escreverAoSuporte: atalhos.escreverAoSuporte,
   resultado: {
     relato_curto: "Conte com pelo menos 10 letras o que aconteceu.",
     nao_encontrado: "Este profissional não está mais disponível.",

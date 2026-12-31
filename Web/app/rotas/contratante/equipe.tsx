@@ -11,11 +11,11 @@ import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
-import { textos } from "../../textos/pt-BR";
+import { contratanteEquipe } from "../../textos/contratante-equipe";
 import type { Route } from "./+types/equipe";
 import { enviandoEste, preencher } from "./comum";
 
-const t = textos.contratanteEquipe;
+const t = contratanteEquipe;
 
 /** O aviso de sucesso vem do endereço: o envio que cai depois dele abre a dúvida e o tira (ver `pwa/sem-internet.tsx`). */
 export const handle = { duvidaSemResposta: true };

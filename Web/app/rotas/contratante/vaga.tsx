@@ -20,6 +20,7 @@ import { exigirSessao } from "../../servidor/guarda";
 import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { contratanteTurno } from "../../textos/contratante-turno";
+import { contratanteChamadas } from "../../textos/contratante-chamadas";
 import { textos } from "../../textos/pt-BR";
 import { PUBLICAR_VAGA_NOVA, SEM_ENDERECO_OU_RESPONSAVEL } from "../../textos/vaga-sem-endereco";
 import type { Route } from "./+types/vaga";
@@ -28,7 +29,7 @@ import { comDobras, dobrasDoEndereco, enderecoDaVaga, enviandoEste, fraseDaChama
 const t = textos.contratante.vaga;
 const tp = textos.contratante.painel;
 const ta = textos.contratante.acoes;
-const tc = textos.contratanteChamadas;
+const tc = contratanteChamadas;
 
 /** O aviso de sucesso vem do endereço: o envio que cai depois dele abre a dúvida e o tira (ver `pwa/sem-internet.tsx`). */
 export const handle = { duvidaSemResposta: true };
@@ -270,7 +271,7 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
                 {fraseNoLugar && posicao.estado === "aberta" ? <p>{tp.lugarNaoOferecido}</p> : null}
                 {posicao.aCaminho ? <p>{t.aCaminho}</p> : null}
                 {posicao.emAtraso ? <p className="font-semibold">{t.emAtraso}</p> : null}
-                {posicao.verificacao ? <p className="text-tinta-suave">{t.verificacao[posicao.verificacao]}</p> : null}
+                {posicao.verificacao ? <p className="text-tinta-suave">{posicao.pelaEquipe ? t.confirmadaPelaEquipe : t.verificacao[posicao.verificacao]}</p> : null}
                 {posicao.motivoDoCancelamento ? <p className="wrap-anywhere text-tinta-suave">{preencher(t.motivoDoCancelamento, { motivo: posicao.motivoDoCancelamento })}</p> : null}
               </li>
             ))}

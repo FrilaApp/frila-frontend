@@ -8,14 +8,14 @@ import BuscaDaCasa from "../app/rotas/contratante/busca";
 import Denunciar, { loader as carregarDenuncia } from "../app/rotas/contratante/moderacao/denunciar";
 import Perfil, { loader as carregarPerfil } from "../app/rotas/contratante/profissional";
 import { contratantePerfil } from "../app/textos/contratante-perfil";
-import { textos } from "../app/textos/pt-BR";
+import { contratanteModeracao } from "../app/textos/contratante-moderacao";
 import { argumentos, CASA, ok } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, fotoDoProfissional: async () => null }));
 
 const PESSOA = "5d1c2b3a-4e5f-4a6b-8c7d-000000000001";
-const { link, voltar } = textos.contratanteModeracao;
+const { link, voltar } = contratanteModeracao;
 
 function html(tela: unknown, props: unknown) {
   const roteador = createMemoryRouter([{ path: "/", element: createElement(tela as never, props as never) }]);

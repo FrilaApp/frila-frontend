@@ -7,12 +7,12 @@ import { apiDoUsuario } from "../../../servidor/deste-ambiente";
 import { exigirSessao } from "../../../servidor/guarda";
 import { enderecoDeBloquear } from "../../../servidor/volta-para-bloquear";
 import { contratantePerfil } from "../../../textos/contratante-perfil";
-import { textos } from "../../../textos/pt-BR";
+import { contratanteModeracao } from "../../../textos/contratante-moderacao";
 import { type LeituraDosMarcados, SEM_AVISO, semAtrasar, turnosDePeCom } from "../../bloqueios";
 import { agirNaDenuncia, CAMPOS_DA_DENUNCIA, carregarDenuncia, TelaDeDenuncia } from "../../moderacao";
 import type { Route } from "./+types/denunciar";
 
-const t = textos.contratanteModeracao;
+const t = contratanteModeracao;
 
 /** Grava: já no primeiro envio que cai, a tela diz o que ficou sem confirmação. */
 export const handle = { duvidaSemResposta: true, camposDaQueda: CAMPOS_DA_DENUNCIA };

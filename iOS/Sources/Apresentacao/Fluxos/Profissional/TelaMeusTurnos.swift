@@ -112,8 +112,8 @@ public struct TelaMeusTurnos: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: FrilaEspaco.bloco) {
-                if case let .carregada(_, origem) = viewModel.estado, origem == .cache {
-                    AvisoFrila(verbatim: TextosDoProfissional.Turnos.avisoCache, tom: .informativo)
+                if let aviso = viewModel.avisoDaLista {
+                    AvisoFrila(verbatim: aviso, tom: .informativo)
                         .accessibilityIdentifier("aviso-cache-turnos")
                 }
 
@@ -127,6 +127,7 @@ public struct TelaMeusTurnos: View {
         .modifier(NomeDaTelaSoParaOLeitorDeTela(nome: TextosDoProfissional.Turnos.tituloMeusTurnos))
         .refreshable { await viewModel.atualizar() }
         .task { if viewModel.estado == .ociosa { await viewModel.carregar() } }
+        .releQuandoHouverRede { await viewModel.relerComRede() }
         .atualizacaoAutomatica(.meusTurnos, recarregar: viewModel.atualizarEmSilencio)
         .accessibilityIdentifier("tela-meus-turnos")
     }

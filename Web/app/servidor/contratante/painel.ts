@@ -1,4 +1,5 @@
 import type { components } from "../../contrato/tipos.gerado";
+import { confirmadaPelaEquipe } from "../presenca-pela-equipe";
 import type { Api } from "../api";
 import { enderecoNaTela, semMarcaDeTexto } from "../removido";
 import { prazo, recusaDaCasa } from "./casa";
@@ -205,6 +206,8 @@ export type PosicaoNaTela = {
   /** O turno de quem ocupa (ou ocupou) o lugar: é a tela dele que mostra o código e confirma a presença. */
   turnoId: string | null;
   verificacao: VagaNoPainel["posicoes"][number]["verificacao"];
+  /** A presença foi confirmada pela Equipe Frila, e não pela casa. */
+  pelaEquipe: boolean;
   emAtraso: boolean;
   aCaminho: boolean;
   motivoDoCancelamento: string | null;
@@ -276,6 +279,7 @@ export function detalheDaVaga(painel: Painel, vagaId: string, agora = new Date()
       turnoId: posicao.turno_id,
       // Lugar vazio não tem presença a confirmar, mesmo que o banco devolva verificacao = "pendente".
       verificacao: posicao.profissional ? posicao.verificacao : null,
+      pelaEquipe: posicao.profissional ? confirmadaPelaEquipe(posicao) : false,
       emAtraso: posicao.em_atraso,
       aCaminho: posicao.a_caminho_em != null,
       motivoDoCancelamento: motivoDaDesistencia(posicao),

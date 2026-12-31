@@ -1,5 +1,6 @@
 import { semDadoDeSaude } from "./sem-dado-de-saude";
 import { TEXTO_RECUSADO_ENVIAR } from "./texto-recusado";
+import { PRESENCA_PELA_EQUIPE } from "./presenca-pela-equipe";
 
 /** A tela do turno do profissional. Fora do catálogo comum: só ela usa. */
 export const profissionalTurno = {
@@ -87,6 +88,7 @@ export const profissionalTurno = {
   registrarSaidaSemLocalizacao: "Registrar saída sem localização",
   encerrarDepois: "O turno ainda não começou. Depois do início, abra esta tela de novo para encerrar.",
   presencaConfirmada: "Presença confirmada.",
+  confirmadaPelaEquipe: `${PRESENCA_PELA_EQUIPE}.`,
   saidaRegistrada: "Saída registrada.",
   presenca: {
     chegada: "Chegada registrada. Agora digite o código que a casa mostra.",

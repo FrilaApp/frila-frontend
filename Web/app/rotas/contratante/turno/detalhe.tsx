@@ -10,6 +10,7 @@ import { semRepetir } from "../../../servidor/sessao";
 import { avaliarOProfissional } from "../../../servidor/contratante/turno/avaliacao";
 import { confirmarPresenca, gerarCodigo, reabrirPorAtraso } from "../../../servidor/contratante/turno/presenca";
 import { buscaEncerradaNaVaga } from "../../../servidor/contratante/painel";
+import { confirmadaPelaEquipe } from "../../../servidor/presenca-pela-equipe";
 import { casaDaTela, chegadaDo, listarMinhasCasas, listarTurnosDaCasa, reaberturaPorAtraso } from "../../../servidor/contratante/turno/turnos";
 import { aceiteDoBloqueioLigado } from "../../../servidor/configuracao";
 import { apiDoUsuario, pararDeProcurarLigado } from "../../../servidor/deste-ambiente";
@@ -70,6 +71,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
       valor: formatarValor(turno.valor_acordado_centavos),
       estado: turno.estado ?? null,
       chegada: chegadaDo(turno),
+      pelaEquipe: confirmadaPelaEquipe(turno),
       // O código e a confirmação manual só fazem sentido com a chegada registrada e a presença em aberto.
       podeVerCodigo: presencaPendente,
       podeConfirmar: presencaPendente,
@@ -247,7 +249,11 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
             {turno.chegada ? (
               <>
                 <dt className="font-semibold">{t.turno.chegada}</dt>
-                <dd>{t.chegada[turno.chegada]}</dd>
+                <dd>
+                  {/* "Presença verificada" dá lugar a quem confirmou; a saída registrada continua ao lado. */}
+                  {turno.pelaEquipe && turno.chegada === "verificada" ? null : t.chegada[turno.chegada]}
+                  {turno.pelaEquipe ? ` ${t.confirmadaPelaEquipe}` : null}
+                </dd>
               </>
             ) : null}
           </dl>

@@ -5,13 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import PublicarEscala, { action, loader } from "../app/rotas/contratante/publicar-escala";
 import { ITEM_VAZIO } from "../app/servidor/contratante/escala";
+import { contratanteEscala } from "../app/textos/contratante-escala";
 import { textos } from "../app/textos/pt-BR";
 import { argumentos, CASA, CHAVE, GARCOM, ok, recusa, redirecionamento } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, valorParaCompararLigado: () => false }));
 
-const te = textos.contratanteEscala.erros;
+const te = contratanteEscala.erros;
 const tv = textos.contratante.publicar.erros;
 const BARTENDER = "0b7c9a1e-2f3d-4e5a-8b6c-7d8e9f0a1b2c";
 const cadastro = {
@@ -211,7 +212,7 @@ describe("escala em lote: aviso não bloqueante da faixa (B-124)", () => {
     const htmlComAviso = renderizar(["49,99", "2000,01"]);
     expect(htmlComAviso).toContain("Valor muito baixo.");
     expect(htmlComAviso).toContain("Valor muito alto, confira.");
-    const botoes = [...htmlComAviso.matchAll(new RegExp(`<button[^>]*value="publicar"[^>]*>${textos.contratanteEscala.publicar}</button>`, "g"))].map((m) => m[0]);
+    const botoes = [...htmlComAviso.matchAll(new RegExp(`<button[^>]*value="publicar"[^>]*>${contratanteEscala.publicar}</button>`, "g"))].map((m) => m[0]);
     const botaoVisivel = botoes.find((b) => !b.includes("sr-only"));
     expect(botaoVisivel).toBeTruthy();
     expect(botaoVisivel).not.toMatch(/\sdisabled(?=[\s=>])/);
