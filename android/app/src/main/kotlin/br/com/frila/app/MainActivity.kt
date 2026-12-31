@@ -22,6 +22,8 @@ import br.com.frila.core.rede.SegurancaOAuthSocial
 import br.com.frila.core.notificacoes.CaixaDoAvisoDoToque
 import br.com.frila.core.notificacoes.RegistradorDeDispositivo
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.SharingStarted
@@ -52,17 +54,39 @@ internal fun abrirNavegadorLoginSocial(contexto: Context, url: String): Boolean 
     return abrirExterno(contexto, intent)
 }
 
+/**
+ * Retém o link de convite pendente SOMENTE em memória no escopo da `MainActivity` durante a sessão
+ * atual (sobrevive a recriação por mudança de configuração antes do consumo, sem persistir token em
+ * `Bundle`/disco e sem ressuscitar após consumo, descarte ou logout).
+ */
+internal class EstadoDeConviteDaActivity : ViewModel() {
+    val linkDeConvite = MutableStateFlow<String?>(null)
+}
+
 /** `FragmentActivity` (não `ComponentActivity`) porque `BiometricPrompt` exige um host com `FragmentManager` (RN15). */
 class MainActivity : FragmentActivity() {
     private val callbackOAuthSocial = MutableStateFlow<String?>(null)
     private val linkComAppAberto = MutableStateFlow<Uri?>(null)
+    private val estadoDeConvite: EstadoDeConviteDaActivity by lazy {
+        ViewModelProvider(this)[EstadoDeConviteDaActivity::class.java]
+    }
+
+    internal fun linkDeConvitePendenteParaTeste(): String? = estadoDeConvite.linkDeConvite.value
+
+    internal fun consumirLinkDeConvite() {
+        estadoDeConvite.linkDeConvite.value = null
+        inutilizarIntentDeConvite(intent)?.let(::setIntent)
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        setIntent(intent)
         val callback = extrairCallbackOAuthSocialDoIntent(intent)
+        val convite = if (callback == null) extrairLinkDeConviteDoIntent(intent) else null
+        setIntent(inutilizarIntentDeConvite(intent) ?: intent)
         if (callback != null) {
             callbackOAuthSocial.value = callback
+        } else if (convite != null) {
+            estadoDeConvite.linkDeConvite.value = convite
         } else if (intent.action == Intent.ACTION_VIEW) {
             intent.data?.takeIf { it.scheme == "frila" }?.let { linkComAppAberto.value = it }
         }
@@ -70,7 +94,17 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        extrairCallbackOAuthSocialDoIntent(intent)?.let { callbackOAuthSocial.value = it }
+        val callbackInicial = extrairCallbackOAuthSocialDoIntent(intent)
+        if (callbackInicial != null) {
+            callbackOAuthSocial.value = callbackInicial
+        } else if (savedInstanceState == null) {
+            extrairLinkDeConviteDoIntent(intent)?.let {
+                estadoDeConvite.linkDeConvite.value = it
+                inutilizarIntentDeConvite(intent)?.let(::setIntent)
+            }
+        } else {
+            inutilizarIntentDeConvite(intent)?.let(::setIntent)
+        }
         // O app desenha de borda a borda em todas as versões (no Android 15+ já é obrigatório): as telas recuam para as
         // barras do sistema e o rodapé ancorado sobe com o teclado. Sem isto, no Android 14 ou menos o teclado cobria o botão.
         enableEdgeToEdge()
@@ -157,6 +191,8 @@ class MainActivity : FragmentActivity() {
                             aoConsumirAvisoDoToque = CaixaDoAvisoDoToque::consumir,
                             linkComAppAberto = linkComAppAberto,
                             aoConsumirLinkComAppAberto = { linkComAppAberto.value = null },
+                            linkDeConvite = estadoDeConvite.linkDeConvite,
+                            aoConsumirLinkDeConvite = ::consumirLinkDeConvite,
                             aoPronto = {
                                 MedidorDeColdStart.marcarInterfacePronta(this@MainActivity)
                                 registrarAbertura("interface do app pronta", inicioDaActivity, aberturaCobrindo.get())

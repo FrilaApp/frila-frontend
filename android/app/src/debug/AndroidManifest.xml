@@ -15,6 +15,16 @@
                     android:host="auth"
                     android:path="/callback" />
             </intent-filter>
+            <!-- Link HTTPS de convite emitido pela web DEV (NUapsI9J; exclusivo de debug, em Release só frilabr.com). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="frila-web-dev.frilabr.workers.dev"
+                    android:path="/app/convite" />
+            </intent-filter>
         </activity>
     </application>
 

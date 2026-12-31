@@ -99,6 +99,21 @@
                     android:host="frilabr.com"
                     android:path="/app/auth/callback" />
             </intent-filter>
+            <!--
+              Android App Link HTTPS para convite de equipe da casa (NUapsI9J):
+              path estrito /app/convite; preserva compatibilidade do site sem app e o caminho manual
+              em Conta > Tenho um convite. Associação automática de domínio depende de
+              /.well-known/assetlinks.json publicado (frila-marketing#44).
+            -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="frilabr.com"
+                    android:path="/app/convite" />
+            </intent-filter>
         </activity>
 
         <!--

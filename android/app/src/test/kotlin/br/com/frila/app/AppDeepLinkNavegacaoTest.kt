@@ -4,16 +4,34 @@ import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.navigation.NavDestination
 import androidx.navigation.navDeepLink
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import br.com.frila.core.notificacoes.EntradaDoAvisoActivity
+import br.com.frila.core.rede.MonitorDeConectividade
+import br.com.frila.core.rede.MonitorDeConectividadeFalso
+import br.com.frila.core.seguranca.ArmazenamentoDeSessao
+import br.com.frila.feature.entrada.entrada.EntradaViewModel
+import br.com.frila.feature.entrada.entrada.EstadoEntrada
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.AfterClass
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.BeforeClass
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.koin.androidx.viewmodel.dsl.viewModel
+import org.koin.core.context.startKoin
+import org.koin.core.context.stopKoin
+import org.koin.dsl.module
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -21,6 +39,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class AppDeepLinkNavegacaoTest {
+
+    @get:Rule
+    val rule = createEmptyComposeRule()
 
     private val contexto: Application
         get() = RuntimeEnvironment.getApplication()
@@ -94,6 +115,182 @@ class AppDeepLinkNavegacaoTest {
         assertNull(avisoDoLink(null))
     }
 
+    // ---- NUapsI9J: link HTTPS de convite ----
+
+    @Test
+    fun `intent https de convite em frilabr com path estrito resolve MainActivity e extrai link canonico`() {
+        val token = "A".repeat(64)
+        val intent = intentPara("https://frilabr.com/app/convite#$token")
+
+        assertEquals(
+            ComponentName(contexto, MainActivity::class.java),
+            intent.resolveActivity(contexto.packageManager),
+        )
+        assertEquals(
+            "https://frilabr.com/app/convite#${token.lowercase()}",
+            extrairLinkDeConviteDoIntent(intent, permitirHostDev = false),
+        )
+    }
+
+    @Test
+    fun `intent https de convite dev resolve MainActivity em debug e e recusado fora de debug`() {
+        val token = "b".repeat(64)
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://frila-web-dev.frilabr.workers.dev/app/convite#$token"))
+            .setPackage(contexto.packageName)
+
+        if (BuildConfig.DEBUG) {
+            assertEquals(
+                ComponentName(contexto, MainActivity::class.java),
+                intent.resolveActivity(contexto.packageManager),
+            )
+        } else {
+            assertNull(
+                "host DEV não pode resolver MainActivity no manifesto release",
+                intent.resolveActivity(contexto.packageManager),
+            )
+        }
+        assertEquals(
+            "https://frila-web-dev.frilabr.workers.dev/app/convite#$token",
+            extrairLinkDeConviteDoIntent(intent, permitirHostDev = true),
+        )
+        assertNull(extrairLinkDeConviteDoIntent(intent, permitirHostDev = false))
+    }
+
+    @Test
+    fun `links de convite invalidos nao passam na extracao nem abrem o app`() {
+        val token = "c".repeat(64)
+        val externosInvalidos = listOf(
+            "https://evil.example/app/convite#$token",
+            "https://frilabr.com/app/convite/extra#$token",
+            "http://frilabr.com/app/convite#$token",
+            "https://frilabr.com/app/outra-rota#$token",
+        )
+        for (url in externosInvalidos) {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(contexto.packageName)
+            assertNull("não devia resolver MainActivity: $url", intent.resolveActivity(contexto.packageManager))
+            assertNull("não devia extrair link inválido: $url", extrairLinkDeConviteDoIntent(intent, permitirHostDev = true))
+        }
+
+        val comQuery = Intent(Intent.ACTION_VIEW, Uri.parse("https://frilabr.com/app/convite?x=1#$token"))
+        assertNull(extrairLinkDeConviteDoIntent(comQuery, permitirHostDev = true))
+
+        val fragmentoCurto = Intent(Intent.ACTION_VIEW, Uri.parse("https://frilabr.com/app/convite#abc123"))
+        assertNull(extrairLinkDeConviteDoIntent(fragmentoCurto, permitirHostDev = true))
+
+        val acaoErrada = Intent(Intent.ACTION_MAIN, Uri.parse("https://frilabr.com/app/convite#$token"))
+        assertNull(extrairLinkDeConviteDoIntent(acaoErrada, permitirHostDev = true))
+    }
+
+    @Test
+    fun `guarda de sessao e perfil para abrir convite por link`() {
+        val contratante = PapelDaRaiz.Contratante("casa-1", Rotas.minhasVagas("casa-1"))
+        assertTrue(podeAbrirConvitePorLink(contratante, contaContratante = true, padraoAtual = Rotas.MINHAS_VAGAS, autenticado = true))
+        assertTrue(podeAbrirConvitePorLink(null, contaContratante = true, padraoAtual = Rotas.CADASTRO_ESTABELECIMENTO, autenticado = true))
+        assertFalse(podeAbrirConvitePorLink(PapelDaRaiz.Profissional, contaContratante = false, padraoAtual = Rotas.FEED, autenticado = true))
+        assertFalse(podeAbrirConvitePorLink(contratante, contaContratante = true, padraoAtual = Rotas.MINHAS_VAGAS, autenticado = false))
+        assertFalse(podeAbrirConvitePorLink(contratante, contaContratante = true, padraoAtual = Rotas.ENTRADA, autenticado = true))
+        assertFalse(podeAbrirConvitePorLink(contratante, contaContratante = true, padraoAtual = Rotas.ABERTURA, autenticado = true))
+        assertFalse(podeAbrirConvitePorLink(contratante, contaContratante = true, padraoAtual = Rotas.CONTA_SUSPENSA, autenticado = true))
+        assertFalse(podeAbrirConvitePorLink(contratante, contaContratante = true, padraoAtual = Rotas.CRIAR_PERFIL, autenticado = true))
+
+        assertTrue(deveAguardarAutenticacaoParaConvite(Rotas.ABERTURA, autenticado = true))
+        assertTrue(deveAguardarAutenticacaoParaConvite(Rotas.ENTRADA, autenticado = false))
+        assertTrue(deveAguardarAutenticacaoParaConvite(Rotas.CODIGO, autenticado = false))
+        assertTrue(deveAguardarAutenticacaoParaConvite(Rotas.CODIGO, autenticado = true))
+        assertTrue(deveAguardarAutenticacaoParaConvite(Rotas.DEFINIR_SENHA, autenticado = true))
+        assertTrue(deveAguardarAutenticacaoParaConvite(Rotas.CONSENTIMENTO_FALHAS, autenticado = true))
+        assertTrue(deveAguardarAutenticacaoParaConvite(Rotas.CADASTRO, autenticado = true))
+        assertTrue(deveAguardarAutenticacaoParaConvite(Rotas.DESBLOQUEIO, autenticado = true))
+        assertFalse(deveAguardarAutenticacaoParaConvite(Rotas.MINHAS_VAGAS, autenticado = true))
+        assertFalse(deveAguardarAutenticacaoParaConvite(Rotas.FEED, autenticado = true))
+        assertFalse(deveAguardarAutenticacaoParaConvite(Rotas.CONTA_SUSPENSA, autenticado = true))
+        assertFalse(deveAguardarAutenticacaoParaConvite(Rotas.CONTA_EXCLUIDA, autenticado = true))
+        assertFalse(deveAguardarAutenticacaoParaConvite(Rotas.CRIAR_PERFIL, autenticado = true))
+        assertFalse(deveAguardarAutenticacaoParaConvite(Rotas.EXCLUSAO_DE_CONTA, autenticado = true))
+    }
+
+    @Test
+    fun `MainActivity preserva pendencia em memoria na recriacao por configuracao e copia apenas extras permitidos`() {
+        val token1 = "12".repeat(32)
+        val intentInicial = Intent(Intent.ACTION_VIEW, Uri.parse("https://frilabr.com/app/convite#$token1"))
+            .setClass(contexto, MainActivity::class.java)
+            .putExtra(PoliticaDaAbertura.EXTRA_PULAR_ABERTURA, true)
+            .putExtra("extra_externo_nao_permitido", "nao_copiar")
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java, intentInicial).setup()
+        try {
+            rule.waitForIdle()
+            val activityAntes = controller.get()
+            assertEquals("https://frilabr.com/app/convite#$token1", activityAntes.linkDeConvitePendenteParaTeste())
+            // Intent inutilizado, copiando apenas a lista explícita de extras permitidos.
+            assertNull(activityAntes.intent.data)
+            assertEquals(Intent.ACTION_MAIN, activityAntes.intent.action)
+            assertNull(extrairLinkDeConviteDoIntent(activityAntes.intent, permitirHostDev = true))
+            assertTrue(activityAntes.intent.getBooleanExtra(PoliticaDaAbertura.EXTRA_PULAR_ABERTURA, false))
+            assertFalse(activityAntes.intent.hasExtra("extra_externo_nao_permitido"))
+
+            // Recriação por configuração ANTES do consumo: pendência sobrevive em memória no ViewModel da Activity.
+            rule.runOnUiThread { controller.recreate() }
+            rule.waitForIdle()
+            val activityRecriada = controller.get()
+            assertEquals("https://frilabr.com/app/convite#$token1", activityRecriada.linkDeConvitePendenteParaTeste())
+            assertNull(activityRecriada.intent.data)
+        } finally {
+            runCatching { controller.pause().stop().destroy() }
+            rule.waitForIdle()
+        }
+    }
+
+    @Test
+    fun `MainActivity nao ressuscita token apos consumo ou nova instancia com savedInstanceState`() {
+        val token1 = "12".repeat(32)
+        val token2 = "34".repeat(32)
+        val intentInicial = Intent(Intent.ACTION_VIEW, Uri.parse("https://frilabr.com/app/convite#$token1"))
+            .setClass(contexto, MainActivity::class.java)
+            .putExtra(PoliticaDaAbertura.EXTRA_PULAR_ABERTURA, true)
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java, intentInicial).setup()
+        try {
+            rule.waitForIdle()
+            val activity1 = controller.get()
+            assertEquals("https://frilabr.com/app/convite#$token1", activity1.linkDeConvitePendenteParaTeste())
+
+            // onNewIntent também atualiza em memória e inutiliza o Intent imediatamente.
+            rule.runOnUiThread {
+                controller.newIntent(Intent(Intent.ACTION_VIEW, Uri.parse("https://frilabr.com/app/convite#$token2")))
+            }
+            rule.waitForIdle()
+            assertEquals("https://frilabr.com/app/convite#$token2", activity1.linkDeConvitePendenteParaTeste())
+            assertNull(activity1.intent.data)
+
+            // Após consumo/descarte/logout, recriação por configuração NUNCA ressuscita o token.
+            rule.runOnUiThread { activity1.consumirLinkDeConvite() }
+            rule.waitForIdle()
+            assertNull(activity1.linkDeConvitePendenteParaTeste())
+            rule.runOnUiThread { controller.recreate() }
+            rule.waitForIdle()
+            assertNull(controller.get().linkDeConvitePendenteParaTeste())
+            assertNull(controller.get().intent.data)
+        } finally {
+            runCatching { controller.pause().stop().destroy() }
+            rule.waitForIdle()
+        }
+
+        // Sem persistência em Bundle: nova instância restaurada após morte de processo não restaura token do Intent.
+        val intentOriginalReentregue = Intent(Intent.ACTION_VIEW, Uri.parse("https://frilabr.com/app/convite#$token1"))
+            .setClass(contexto, MainActivity::class.java)
+            .putExtra(PoliticaDaAbertura.EXTRA_PULAR_ABERTURA, true)
+        val controllerNovoProcesso = Robolectric.buildActivity(MainActivity::class.java, intentOriginalReentregue).setup(Bundle())
+        try {
+            rule.waitForIdle()
+            assertNull(controllerNovoProcesso.get().linkDeConvitePendenteParaTeste())
+            assertNull(controllerNovoProcesso.get().intent.data)
+        } finally {
+            runCatching { controllerNovoProcesso.pause().stop().destroy() }
+            rule.waitForIdle()
+        }
+    }
+
     private fun intentPara(uri: String): Intent =
         Intent(Intent.ACTION_VIEW, Uri.parse(uri)).setPackage(contexto.packageName).also {
             assertNotNull(it.resolveActivity(contexto.packageManager))
@@ -102,5 +299,37 @@ class AppDeepLinkNavegacaoTest {
     private fun destino(rota: String, padrao: String) = NavDestination("composable").apply {
         route = rota
         addDeepLink(navDeepLink { uriPattern = padrao })
+    }
+
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun iniciarKoin() {
+            runCatching { stopKoin() }
+            startKoin {
+                modules(
+                    module {
+                        single<ArmazenamentoDeSessao> {
+                            mockk(relaxed = true) {
+                                every { estaAutenticado() } returns false
+                                every { isBiometriaAtivada() } returns false
+                            }
+                        }
+                        single<MonitorDeConectividade> { MonitorDeConectividadeFalso() }
+                        viewModel {
+                            mockk<EntradaViewModel>(relaxed = true) {
+                                every { estado } returns MutableStateFlow(EstadoEntrada())
+                            }
+                        }
+                    },
+                )
+            }
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun encerrarKoin() {
+            runCatching { stopKoin() }
+        }
     }
 }
