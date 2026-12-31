@@ -89,6 +89,7 @@ class AppNavegacaoEquipeDaCasaTest {
     val rule = createComposeRule()
 
     private lateinit var nav: NavHostController
+    private var backDispatcher: androidx.activity.OnBackPressedDispatcher? = null
     private val token = "ef".repeat(32)
     private val remocoes = mutableListOf<String>()
     private val aceitos = mutableListOf<String>()
@@ -195,6 +196,7 @@ class AppNavegacaoEquipeDaCasaTest {
                     },
                 )
             }) {
+                backDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
                 nav = rememberNavController()
                 AppNavegacao(
                     armazenamentoDeSessao = sessao,
@@ -891,6 +893,89 @@ class AppNavegacaoEquipeDaCasaTest {
         geracao.value = 2
         rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.MINHAS_VAGAS }
         assertEquals(null, fluxoConvite.value)
+    }
+
+    @Test
+    fun voltarDoSistemaComSegundoConvitePendentePorErroDescartaENaoReabreTenhoUmConvite() {
+        every { sessao.estaAutenticado() } returns true
+        val token2 = "bc".repeat(32)
+        val link1 = "https://frilabr.com/app/convite#$token"
+        val link2 = "https://frilabr.com/app/convite#$token2"
+        val fluxoConvite = MutableStateFlow<String?>(link1)
+        val avaliador = mockk<AvaliadorDeDestino>()
+        coEvery { avaliador.avaliar() } returns ResultadoDaAbertura.Destino(
+            DestinoDaConta.Contratante(casa = CasaDoContratante("casa-1", "Casa casa-1")),
+            doServidor = true,
+        )
+
+        montar(
+            servicoMembros = membrosDe(casa("casa-1")),
+            inicio = Rotas.ABERTURA,
+            linkDeConvite = fluxoConvite,
+            avaliadorDeDestino = avaliador,
+            aceitarConviteCustom = {
+                throw ErroDaApi(CodigoErroAPI.SEM_REDE, ErroDaApi.CODIGO_TEMPO_ESGOTADO, null, "timeout")
+            },
+        )
+
+        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.TENHO_UM_CONVITE }
+        esperarTexto(TextosEquipeDaCasa.CONVITE_ACEITAR)
+        rule.onNodeWithText(TextosEquipeDaCasa.CONVITE_ACEITAR).performClick()
+        esperarTexto(TextosEquipeDaCasa.CONVITE_INCERTO)
+
+        // Segundo link fica pendente por erro visível.
+        fluxoConvite.value = link2
+        rule.waitForIdle()
+        assertEquals(link2, fluxoConvite.value)
+
+        // Voltar do sistema/gesto descarta a pendência e volta para MINHAS_VAGAS sem reabrir TENHO_UM_CONVITE.
+        rule.runOnUiThread { backDispatcher!!.onBackPressed() }
+        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.MINHAS_VAGAS }
+        rule.waitForIdle()
+        assertEquals(null, fluxoConvite.value)
+        assertEquals(Rotas.MINHAS_VAGAS, nav.currentDestination?.route)
+        assertEquals(listOf(token), aceitos)
+    }
+
+    @Test
+    fun voltarDoSistemaComSegundoConvitePendenteEmVooDescartaENaoReabreTenhoUmConvite() {
+        every { sessao.estaAutenticado() } returns true
+        val token2 = "cb".repeat(32)
+        val link1 = "https://frilabr.com/app/convite#$token"
+        val link2 = "https://frilabr.com/app/convite#$token2"
+        val fluxoConvite = MutableStateFlow<String?>(link1)
+        val liberacao = kotlinx.coroutines.CompletableDeferred<MembroAdicionadoDto>()
+        val avaliador = mockk<AvaliadorDeDestino>()
+        coEvery { avaliador.avaliar() } returns ResultadoDaAbertura.Destino(
+            DestinoDaConta.Contratante(casa = CasaDoContratante("casa-1", "Casa casa-1")),
+            doServidor = true,
+        )
+
+        montar(
+            servicoMembros = membrosDe(casa("casa-1")),
+            inicio = Rotas.ABERTURA,
+            linkDeConvite = fluxoConvite,
+            avaliadorDeDestino = avaliador,
+            aceitarConviteCustom = { liberacao.await() },
+        )
+
+        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.TENHO_UM_CONVITE }
+        esperarTexto(TextosEquipeDaCasa.CONVITE_ACEITAR)
+        rule.onNodeWithText(TextosEquipeDaCasa.CONVITE_ACEITAR).performClick()
+        esperarTexto(TextosEquipeDaCasa.CONVITE_ACEITANDO)
+
+        // Segundo link fica pendente durante aceite em voo.
+        fluxoConvite.value = link2
+        rule.waitForIdle()
+        assertEquals(link2, fluxoConvite.value)
+
+        // Voltar do sistema/gesto descarta a pendência e volta para MINHAS_VAGAS sem reabrir TENHO_UM_CONVITE.
+        rule.runOnUiThread { backDispatcher!!.onBackPressed() }
+        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.MINHAS_VAGAS }
+        rule.waitForIdle()
+        assertEquals(null, fluxoConvite.value)
+        assertEquals(Rotas.MINHAS_VAGAS, nav.currentDestination?.route)
+        liberacao.cancel()
     }
 
     // ---- Trocar de casa ----

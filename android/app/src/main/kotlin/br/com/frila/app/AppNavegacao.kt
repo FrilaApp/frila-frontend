@@ -3,6 +3,7 @@ package br.com.frila.app
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.heightIn
@@ -2108,6 +2109,13 @@ fun AppNavegacao(
                 RotaProtegida(guardaBiometrico) {
                     val viewModel: TenhoUmConviteViewModel = koinViewModel()
                     val estadoConvite by viewModel.estado.collectAsStateWithLifecycle()
+                    val sairDaTela: () -> Unit = {
+                        aoConsumirLinkDeConvite()
+                        navController.popBackStack()
+                    }
+                    // Unifica seta e Voltar do sistema/gesto: descarta pendência retida sem depender de onDispose
+                    // (preservando a pendência em recriação por configuração).
+                    BackHandler(onBack = sairDaTela)
                     LaunchedEffect(convitePendente, estadoConvite.enviando, estadoConvite.erro) {
                         val link = convitePendente ?: return@LaunchedEffect
                         if (viewModel.aplicarLinkRecebido(link)) {
@@ -2116,10 +2124,7 @@ fun AppNavegacao(
                     }
                     TelaTenhoUmConvite(
                         viewModel = viewModel,
-                        aoVoltar = {
-                            aoConsumirLinkDeConvite()
-                            navController.popBackStack()
-                        },
+                        aoVoltar = sairDaTela,
                         aoAbrirCasa = { id ->
                             if (id == null) {
                                 navController.popBackStack()
