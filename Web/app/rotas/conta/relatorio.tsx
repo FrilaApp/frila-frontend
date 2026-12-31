@@ -6,6 +6,7 @@ import { lerMinhaConta } from "../../servidor/conta";
 import { lerMinhasCasas, type LeituraDasCasas } from "../../servidor/contratante/casa";
 import type { Api } from "../../servidor/api";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
+import { diaDeCalendario, ehFormato } from "../../servidor/conta/relatorio";
 import { exigirSessao } from "../../servidor/guarda";
 import { semRepetir } from "../../servidor/sessao";
 import { falhaAoLer } from "../../textos/falha-ao-ler";
@@ -43,15 +44,22 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   if (leitura.estado === "sem_sessao") throw redirect("/entrar");
   const casas = leitura.estado === "ok" ? leitura.casas.map((casa) => ({ id: casa.id, nome: casa.nome })) : [];
   const erro = busca.get("erro");
+  // Depois de um aviso, o endereço traz o que a pessoa mandou; o que não for dia ou formato válido é ignorado.
   // Padrão: os últimos 15 dias, como o servidor.
   const hoje = new Date();
+  const dia = (nome: "de" | "ate", padrao: Date) => {
+    const pedido = busca.get(nome) ?? "";
+    return diaDeCalendario(pedido) ? pedido : diaDoDf(padrao);
+  };
+  const formato = busca.get("formato") ?? "";
   return {
     casas,
     deQuem: await deQuemE(api, leitura),
     semRepetir: semRepetir(sessao).semRepetir,
     casaEscolhida: busca.get("casa") ?? casas[0]?.id ?? "",
-    de: diaDoDf(new Date(hoje.getTime() - 14 * 24 * 60 * 60 * 1000)),
-    ate: diaDoDf(hoje),
+    de: dia("de", new Date(hoje.getTime() - 14 * 24 * 60 * 60 * 1000)),
+    ate: dia("ate", hoje),
+    formato: ehFormato(formato) ? formato : "pdf",
     erro: erro && ERROS.has(erro) ? t.erros[erro as keyof typeof t.erros] : null,
   };
 }
@@ -79,7 +87,7 @@ export default function RelatorioDosTurnos({ loaderData }: Route.ComponentProps)
           {casas.length > 0 ? (
             <label className={classeDoRotulo}>
               {t.deQuem}
-              <select name="casa" defaultValue={loaderData.casaEscolhida} className={classeDoCampo}>
+              <select key={loaderData.casaEscolhida} name="casa" defaultValue={loaderData.casaEscolhida} className={classeDoCampo}>
                 {casas.map((casa) => (
                   <option key={casa.id} value={casa.id}>
                     {casa.nome}
@@ -100,18 +108,18 @@ export default function RelatorioDosTurnos({ loaderData }: Route.ComponentProps)
           <div className="grid grid-cols-2 gap-3">
             <label className={classeDoRotulo}>
               {t.de}
-              <input name="de" type="date" required defaultValue={loaderData.de} aria-describedby="ajuda-periodo" className={classeDoCampo} />
+              <input key={loaderData.de} name="de" type="date" required defaultValue={loaderData.de} aria-describedby="ajuda-periodo" className={classeDoCampo} />
             </label>
             <label className={classeDoRotulo}>
               {t.ate}
-              <input name="ate" type="date" required defaultValue={loaderData.ate} aria-describedby="ajuda-periodo" className={classeDoCampo} />
+              <input key={loaderData.ate} name="ate" type="date" required defaultValue={loaderData.ate} aria-describedby="ajuda-periodo" className={classeDoCampo} />
             </label>
           </div>
-          <fieldset className="flex flex-col gap-2">
+          <fieldset key={loaderData.formato} className="flex flex-col gap-2">
             <legend className="font-semibold">{t.formato}</legend>
             {(["pdf", "csv"] as const).map((formato) => (
               <label key={formato} className="flex min-h-12 items-center gap-3 rounded-controle border border-borda bg-superficie px-4">
-                <input type="radio" name="formato" value={formato} defaultChecked={formato === "pdf"} className="size-5 shrink-0" />
+                <input type="radio" name="formato" value={formato} defaultChecked={formato === loaderData.formato} className="size-5 shrink-0" />
                 <span>{t.formatos[formato]}</span>
               </label>
             ))}
