@@ -1,7 +1,7 @@
 /**
  * "Confirmo que este é o valor total" vale para o valor que estava na tela quando a caixa foi marcada. Dados sintéticos.
  */
-import { act, createElement } from "react";
+import { act, createElement, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, createRoutesStub, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -66,9 +66,13 @@ async function abrir(actionData: unknown) {
   vi.stubGlobal("document", documento);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const { createRoot } = await import("react-dom/client");
-  const roteador = createMemoryRouter([{ path: "*", Component: () => createElement(BuscaDaCasa, { loaderData, actionData } as never) }], {
-    initialEntries: ["/casa/busca"],
-  });
+  let chegar: (resposta: unknown) => void = () => {};
+  function Tela() {
+    const [dados, setDados] = useState(actionData);
+    chegar = setDados;
+    return createElement(BuscaDaCasa, { loaderData, actionData: dados } as never);
+  }
+  const roteador = createMemoryRouter([{ path: "*", Component: Tela }], { initialEntries: ["/casa/busca"] });
   const raiz = createRoot(corpo as unknown as Element);
   await act(async () => raiz.render(createElement(RouterProvider, { router: roteador })));
   desmontar = async () => {
@@ -77,19 +81,28 @@ async function abrir(actionData: unknown) {
   };
   const daChamada = () => corpo.todos("FORM").find((f) => f.todos("INPUT").some((no) => no.getAttribute("name") === "cartoes" || (no as No & { name?: string }).name === "cartoes")) as No;
   const campo = (nome: string) => daChamada().todos("INPUT").find((no) => (no.getAttribute("name") ?? (no as No & { name?: string }).name) === nome) as Campo;
-  /** O que o navegador faz a cada tecla: muda o campo e chama o `onChange` da tela (o DOM mínimo não tem eventos). */
-  const digitar = async (valor: string) => {
-    const alvo = campo("valor");
-    const props = Object.entries(alvo).find(([nome]) => nome.startsWith("__reactProps"))?.[1] as { onChange: (evento: unknown) => void };
-    alvo.value = valor;
-    await act(async () => props.onChange({ target: alvo }));
+  const aoMudar = async (alvo: Campo) => {
+    const props = Object.entries(alvo).find(([nome]) => nome.startsWith("__reactProps"))?.[1] as { onChange?: (evento: unknown) => void };
+    await act(async () => props.onChange?.({ target: alvo }));
   };
+  /** O que o navegador faz a cada tecla e a cada toque: muda o campo e chama o `onChange` da tela (o DOM mínimo não tem eventos). */
+  const digitar = async (valor: string) => {
+    campo("valor").value = valor;
+    await aoMudar(campo("valor"));
+  };
+  const marcar = async () => {
+    campo("total").checked = true;
+    await aoMudar(campo("total"));
+  };
+  /** O navegador preenche ou restaura o campo sem avisar a tela. */
+  const preencherSemAvisar = (valor: string) => (campo("valor").value = valor);
+  const responderNaTela = (resposta: unknown) => act(async () => chegar(resposta));
   /** O que o "Chamar" do cartão mandaria agora. */
   const enviar = async () => {
     const envio = Object.fromEntries(new FormDoDom(daChamada()) as unknown as Iterable<[string, string]>);
     return responder({ ...envio, intencao: `chamar:${MARIA}` });
   };
-  return { digitar, enviar, marcada: () => campo("total").checked, marcar: () => (campo("total").checked = true), texto: () => corpo.textContent };
+  return { digitar, enviar, marcar, preencherSemAvisar, responderNaTela, marcada: () => campo("total").checked, texto: () => corpo.textContent };
 }
 
 /** A mesma tela como página, sem JavaScript: os campos que vão no envio, com o que a pessoa mudou. */
@@ -115,7 +128,7 @@ describe("chamar da busca: a confirmação vale para o valor que a pessoa viu", 
   it("marcou com 200 e trocou para 2000: a caixa desmarca e a chamada é recusada com o aviso", async () => {
     const { digitar, marcar, marcada, enviar } = await abrir(semTermos);
     await digitar("200");
-    marcar();
+    await marcar();
     await digitar("2000");
     expect(marcada()).toBe(false);
     const resposta = await enviar();
@@ -130,9 +143,9 @@ describe("chamar da busca: a confirmação vale para o valor que a pessoa viu", 
   it("confirmando de novo, vai o valor novo", async () => {
     const { digitar, marcar, enviar } = await abrir(semTermos);
     await digitar("200");
-    marcar();
+    await marcar();
     await digitar("2000");
-    marcar();
+    await marcar();
     await enviar();
     expect(valorEnviado()).toBe(200_000);
   });
@@ -165,6 +178,40 @@ describe("chamar da busca: a confirmação vale para o valor que a pessoa viu", 
     });
   }
 
+  it("1.000 e 1000,00 são o mesmo valor", async () => {
+    const { digitar, marcar, marcada, enviar } = await abrir(semTermos);
+    await digitar("1.000");
+    await marcar();
+    await digitar("1000,00");
+    expect(marcada()).toBe(true);
+    await enviar();
+    expect(valorEnviado()).toBe(100_000);
+  });
+
+  it("o valor trocado sem aviso à tela não leva a confirmação de antes", async () => {
+    const { digitar, marcar, preencherSemAvisar, enviar, responderNaTela, marcada } = await abrir(semTermos);
+    await digitar("200");
+    await marcar();
+    preencherSemAvisar("2000");
+    const resposta = await enviar();
+    expect(errosDe(resposta)).toEqual({ total: true });
+    expect(api.POST).not.toHaveBeenCalled();
+    await responderNaTela(resposta);
+    expect(marcada()).toBe(false);
+    await marcar();
+    await enviar();
+    expect(valorEnviado()).toBe(200_000);
+  });
+
+  it("recusado por valor vazio, a caixa que estava marcada na tela desmarca", async () => {
+    const { marcar, enviar, responderNaTela, marcada } = await abrir(semTermos);
+    await marcar();
+    const resposta = await enviar();
+    expect(errosDe(resposta)).toEqual({ valor: true, total: true });
+    await responderNaTela(resposta);
+    expect(marcada()).toBe(false);
+  });
+
   it("o aviso de valor fora da faixa continua acompanhando o que é digitado", async () => {
     const { digitar, texto } = await abrir(semTermos);
     expect(texto()).not.toContain(contratante.publicar.avisos.valorAlto);
@@ -187,11 +234,41 @@ describe("chamar da busca: a confirmação vale para o valor que a pessoa viu", 
     expect(valorEnviado()).toBe(200_000);
   });
 
+  for (const [nome, invalido] of [["vazio", ""], ["só com espaços", "   "], ["que não é quantia", "duzentos"]] as const) {
+    it(`sem JavaScript, marcar com o valor ${nome} não confirma o preço digitado depois`, async () => {
+      const marcada = await responder(semScript(semTermos, { total: "sim", valor: invalido }).envio);
+      expect(errosDe(marcada)).toEqual({ valor: true });
+      // A página volta desmarcada; preenchendo 200 sem tocar na caixa, nada sai.
+      const volta = semScript(marcada, { valor: "200" });
+      expect(volta.envio.total).toBeUndefined();
+      const semMarcar = await responder(volta.envio);
+      expect(errosDe(semMarcar)).toEqual({ total: true });
+      expect(api.POST).not.toHaveBeenCalled();
+      await responder({ ...semScript(semMarcar, {}).envio, total: "sim" });
+      expect(api.POST).toHaveBeenCalledTimes(1);
+      expect(valorEnviado()).toBe(20_000);
+    });
+  }
+
+  it("a marca herdada presente e vazia não vale como se não houvesse marca", async () => {
+    for (const valor_confirmado of ["", "   ", "duzentos"]) {
+      expect(errosDe(await responder(formulario({ valor_confirmado }))), valor_confirmado).toEqual({ total: true });
+    }
+    expect(api.POST).not.toHaveBeenCalled();
+    await responder(formulario());
+    expect(valorEnviado()).toBe(20_000);
+  });
+
   it("sem JavaScript, o mesmo valor segue confirmado", async () => {
     const recusada = await depoisDaRecusa();
     for (const valor of ["200", "200,00"]) {
       await responder(semScript(recusada, { valor }).envio);
       expect(valorEnviado(), valor).toBe(20_000);
     }
+    api.POST.mockResolvedValue(recusa(422, "profissional_indisponivel", "antecedencia_insuficiente"));
+    const demil = await responder(formulario({ valor: "1.000" }));
+    api.POST.mockReset().mockResolvedValue(chamada);
+    await responder(semScript(demil, { valor: "1000,00" }).envio);
+    expect(valorEnviado()).toBe(100_000);
   });
 });

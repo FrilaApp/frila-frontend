@@ -38,7 +38,7 @@ import {
 } from "../../servidor/contratante/chamar";
 import { aindaPodeChamar } from "../../servidor/contratante/chamadas";
 import { detalheDaVaga, lerPainel } from "../../servidor/contratante/painel";
-import { diaEHoraDoFormulario, ehUuid } from "../../servidor/contratante/publicar-vaga";
+import { diaEHoraDoFormulario, ehUuid, valorEmCentavos } from "../../servidor/contratante/publicar-vaga";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
@@ -256,7 +256,9 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
   const termos = termosDoFormulario(formulario);
   const proximoCursor = String(formulario.get("proximo_cursor") ?? "") || null;
   if (!cartoes) return { estado: "erro", filtros, falha: "cursor_invalido", ...comIncertas };
-  const lista = (mudancas: Partial<Lista> = {}): Lista => ({ estado: "ok", filtros, cartoes, proximoCursor, termos, errosDosTermos: {}, ...(incertas.length > 0 ? { incertas } : {}), ...mudancas });
+  // Sem quantia válida não há o que ficar confirmado: a caixa volta desmarcada.
+  const naTela = valorEmCentavos(termos.valor) === null ? { ...termos, total: false } : termos;
+  const lista = (mudancas: Partial<Lista> = {}): Lista => ({ estado: "ok", filtros, cartoes, proximoCursor, termos: naTela, errosDosTermos: {}, ...(incertas.length > 0 ? { incertas } : {}), ...mudancas });
   if (repetido) return lista({ aviso: tc.erros.formularioVelho });
   // O botão de cada cartão diz o gesto e de quem: `chamar:<id>`, `usar_vaga:<id>:<vaga>` ou `confirmar:<id>` (aviso J7).
   const [gesto = "", profissionalId = "", vagaAberta = ""] = intencao.split(":");
@@ -403,12 +405,16 @@ function TermosDaChamada({ termos, erros, diaDaBusca }: { termos: TermosDigitado
     if (campoDoTotal.current && !mesmaQuantia(valorNoCampo.current, agora)) campoDoTotal.current.checked = false;
     valorNoCampo.current = agora;
   };
-  const [comScript, setComScript] = useState(false);
+  // A quantia do momento da marca vai no formulário: o envio confere, mesmo se o campo mudar sem avisar a tela.
+  const [valorDaMarca, setValorDaMarca] = useState(termos.total ? termos.valor : null);
   useEffect(() => {
     // O que a pessoa mudou antes de o JavaScript chegar não passou pelo `onChange`.
     if (campoDoValor.current) conferirOTotal(campoDoValor.current.value);
-    setComScript(true);
   }, []);
+  // A resposta que recusa o valor ou pede a confirmação desmarca também a caixa que ficou marcada na tela.
+  useEffect(() => {
+    if ((erros.valor || erros.total) && campoDoTotal.current) campoDoTotal.current.checked = false;
+  }, [erros]);
   const sobre = (campo: CampoDosTermos, ajuda?: string) => ({
     "aria-invalid": erros[campo] ? true : undefined,
     "aria-describedby": [erros[campo] ? `erro-${campo}` : null, ajuda].filter(Boolean).join(" ") || undefined,
@@ -468,10 +474,19 @@ function TermosDaChamada({ termos, erros, diaDaBusca }: { termos: TermosDigitado
         <ErroDoCampo id="erro-valor">{erro("valor")}</ErroDoCampo>
       </label>
       <label className="flex min-h-12 items-center gap-3">
-        <input ref={campoDoTotal} type="checkbox" name="total" value="sim" defaultChecked={termos.total} className="size-5 shrink-0" {...sobre("total")} />
+        <input
+          ref={campoDoTotal}
+          type="checkbox"
+          name="total"
+          value="sim"
+          defaultChecked={termos.total}
+          onChange={(evento) => setValorDaMarca(evento.target.checked ? (campoDoValor.current?.value ?? "") : null)}
+          className="size-5 shrink-0"
+          {...sobre("total")}
+        />
         <span>{tc.total}</span>
       </label>
-      {!comScript && termos.total ? <input type="hidden" name="valor_confirmado" value={termos.valor} /> : null}
+      {valorDaMarca !== null ? <input type="hidden" name="valor_confirmado" value={valorDaMarca} /> : null}
       <ErroDoCampo id="erro-total">{erro("total")}</ErroDoCampo>
       <label className={classeDoRotulo}>
         {tc.responsavel}
