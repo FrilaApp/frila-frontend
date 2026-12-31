@@ -23,11 +23,21 @@ final class CheckinPorCodigoUITests: XCTestCase {
         return app
     }
 
+    /// Anda só o que falta, devagar e pela margem esquerda: com o arraste rápido, em tela baixa com letra máxima, o
+    /// elemento passava da área para um lado e para o outro.
     private func rolarAte(_ elemento: XCUIElement, em app: XCUIApplication) {
         let altura = app.windows.firstMatch.frame.height
-        for _ in 0..<12 {
+        for _ in 0..<30 {
             if elemento.exists, elemento.isHittable, elemento.frame.minY > 100, elemento.frame.maxY < altura - 40 { return }
-            if elemento.exists, elemento.frame.minY <= 100 { app.swipeDown() } else { app.swipeUp() }
+            var passo = -altura / 4
+            if elemento.exists {
+                let falta = elemento.frame.minY <= 100 ? 101 - elemento.frame.minY : -(elemento.frame.maxY - (altura - 41))
+                // No mínimo 40 pt, para o gesto não virar toque; no máximo um quarto da tela, para não pular o elemento.
+                passo = max(40, min(abs(falta), altura / 4)) * (falta < 0 ? -1 : 1)
+            }
+            let dedo = app.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: 0.5))
+            dedo.press(forDuration: 0.1, thenDragTo: dedo.withOffset(CGVector(dx: 0, dy: passo)),
+                       withVelocity: .slow, thenHoldForDuration: 0.2)
         }
     }
 

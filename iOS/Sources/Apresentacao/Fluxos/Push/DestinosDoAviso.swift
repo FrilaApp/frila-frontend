@@ -220,16 +220,26 @@ enum BuscaDoTurnoDoAviso: Equatable {
     case semConexao
     case falha
 
-    /// Falha de leitura não vira "não encontrado": sem ler, não dá para dizer que o turno não é da conta.
-    static func procurar(_ turnoID: UUID, em repositorio: any TurnoRepositorio) async -> BuscaDoTurnoDoAviso {
+    /// Falha de leitura não vira "não encontrado": sem ler do servidor, não dá para dizer que o turno não é da conta. A
+    /// cópia do aparelho serve para achar, e não para negar: o turno recém-confirmado ainda não está nela.
+    static func procurar(
+        _ turnoID: UUID, em repositorio: any TurnoRepositorio, faltaRede: @Sendable () async -> Bool = { true }
+    ) async -> BuscaDoTurnoDoAviso {
         do {
-            guard let meu = try await repositorio.ler().turnos.first(where: { $0.id == turnoID }) else { return .naoEncontrado }
-            return .achou(meu)
+            let leitura = try await repositorio.ler()
+            if let meu = leitura.turnos.first(where: { $0.id == turnoID }) { return .achou(meu) }
+            if leitura.origem == .rede { return .naoEncontrado }
+            return await faltaRede() ? .semConexao : .falha
         } catch let erro as ErroDaApi where erro.codigo == .semRede {
-            return .semConexao
+            return await faltaRede() ? .semConexao : .falha
         } catch {
             return .falha
         }
+    }
+
+    /// A releitura da volta da rede troca só o que ainda não se sabia: "sem conexão" ou a falha.
+    func comARedeDeVolta(_ lida: BuscaDoTurnoDoAviso) -> BuscaDoTurnoDoAviso {
+        self == .semConexao || self == .falha ? lida : self
     }
 }
 
@@ -238,6 +248,7 @@ enum BuscaDoTurnoDoAviso: Equatable {
 /// Sem o turno, o estado segue o padrão de estados do MidFi do Fabrício (círculo de 72 pt, título e apoio).
 struct DestinoDoTurnoDoAviso<Conteudo: View>: View {
     @State private var estado = BuscaDoTurnoDoAviso.carregando
+    @Environment(\.monitorDeConexao) private var monitor
     private let turnoID: UUID
     private let repositorio: any TurnoRepositorio
     private let verMeusTurnos: () -> Void
@@ -272,6 +283,7 @@ struct DestinoDoTurnoDoAviso<Conteudo: View>: View {
             .navigationTitle(Text(verbatim: TextosDoProfissional.Turnos.tituloMeuTurno))
             .navigationBarTitleDisplayMode(.inline)
             .task { await carregar() }
+            .releQuandoHouverRede { await relerComRede() }
         }
     }
 
@@ -286,7 +298,7 @@ struct DestinoDoTurnoDoAviso<Conteudo: View>: View {
             BotaoSecundario(verbatim: TextosDoPush.Turno.verMeusTurnos, acao: verMeusTurnos)
                 .accessibilityIdentifier("ver-meus-turnos")
         case .semConexao:
-            AvisoFrila(verbatim: TextosDoProfissional.Lista.semConexaoMensagem, tom: .alerta)
+            AvisoFrila(verbatim: MensagemDoErroAPI.texto(ErroDaApi(codigo: .semRede)), tom: .alerta)
             BotaoSecundario("Tentar novamente") { Task { await carregar() } }
         case .falha:
             EstadoErro(verbatim: TextosDoPush.Turno.falha) { Task { await carregar() } }
@@ -295,6 +307,17 @@ struct DestinoDoTurnoDoAviso<Conteudo: View>: View {
 
     private func carregar() async {
         estado = .carregando
-        estado = await BuscaDoTurnoDoAviso.procurar(turnoID, em: repositorio)
+        estado = await procurar()
+    }
+
+    /// A rede voltou: sem carregamento por cima, e só uma resposta do servidor troca o que está na tela.
+    private func relerComRede() async {
+        guard estado == .semConexao || estado == .falha else { return }
+        let lida = await procurar()
+        estado = estado.comARedeDeVolta(lida)
+    }
+
+    private func procurar() async -> BuscaDoTurnoDoAviso {
+        await BuscaDoTurnoDoAviso.procurar(turnoID, em: repositorio) { [monitor] in await RedeDaTela.falta(em: monitor) }
     }
 }

@@ -1674,6 +1674,7 @@ enum ContratoAPI {
         let checkinTipo: TipoRegistro?
         let checkinDistanciaM: Int?
         let checkinConfirmadoEm: Date?
+        let checkinConfirmadoPor: QuemConfirmouPresenca?
         let confirmadoEm: Date?
         let checkoutEm: Date?
         let checkoutDistanciaM: Int?
@@ -1694,6 +1695,7 @@ enum ContratoAPI {
             case checkinTipo = "checkin_tipo"
             case checkinDistanciaM = "checkin_distancia_m"
             case checkinConfirmadoEm = "checkin_confirmado_em"
+            case checkinConfirmadoPor = "checkin_confirmado_por"
             case confirmadoEm = "confirmado_em"
             case checkoutEm = "checkout_em"
             case checkoutDistanciaM = "checkout_distancia_m"
@@ -1716,6 +1718,8 @@ enum ContratoAPI {
             checkinTipo = try container.decodeIfPresent(String.self, forKey: .checkinTipo).flatMap(TipoRegistro.init(rawValue:))
             checkinDistanciaM = try container.decodeIfPresent(Int.self, forKey: .checkinDistanciaM)
             checkinConfirmadoEm = try container.decodeIfPresent(Date.self, forKey: .checkinConfirmadoEm)
+            checkinConfirmadoPor = try container.decodeIfPresent(String.self, forKey: .checkinConfirmadoPor)
+                .flatMap(QuemConfirmouPresenca.init(rawValue:))
             confirmadoEm = try container.decodeIfPresent(Date.self, forKey: .confirmadoEm)
             checkoutEm = try container.decodeIfPresent(Date.self, forKey: .checkoutEm)
             checkoutDistanciaM = try container.decodeIfPresent(Int.self, forKey: .checkoutDistanciaM)
@@ -1738,7 +1742,8 @@ enum ContratoAPI {
                 contatoVisivelAte: contatoVisivelAte,
                 aCaminhoEm: aCaminhoEm,
                 checkin: checkinEm.map {
-                    Presenca(instante: $0, tipo: checkinTipo, distanciaMetros: checkinDistanciaM, confirmadaEm: checkinConfirmadoEm)
+                    Presenca(instante: $0, tipo: checkinTipo, distanciaMetros: checkinDistanciaM, confirmadaEm: checkinConfirmadoEm,
+                             confirmadaPor: checkinConfirmadoPor)
                 },
                 checkout: checkoutEm.map { Presenca(instante: $0, distanciaMetros: checkoutDistanciaM) },
                 verificacao: verificacao,
@@ -2134,6 +2139,7 @@ enum ContratoAPI {
         let checkinEm: Date?
         let checkinTipo: TipoRegistro?
         let checkinConfirmadoEm: Date?
+        let checkinConfirmadoPor: QuemConfirmouPresenca?
         let cancelamento: CancelamentoDaPosicaoDTO?
 
         enum CodingKeys: String, CodingKey {
@@ -2144,6 +2150,7 @@ enum ContratoAPI {
             case checkinEm = "checkin_em"
             case checkinTipo = "checkin_tipo"
             case checkinConfirmadoEm = "checkin_confirmado_em"
+            case checkinConfirmadoPor = "checkin_confirmado_por"
         }
 
         init(from decoder: Decoder) throws {
@@ -2162,6 +2169,8 @@ enum ContratoAPI {
                 checkinTipo = nil
             }
             checkinConfirmadoEm = try container.decodeIfPresent(Date.self, forKey: .checkinConfirmadoEm)
+            checkinConfirmadoPor = try container.decodeIfPresent(String.self, forKey: .checkinConfirmadoPor)
+                .flatMap(QuemConfirmouPresenca.init(rawValue:))
             cancelamento = try container.decodeIfPresent(CancelamentoDaPosicaoDTO.self, forKey: .cancelamento)
         }
 
@@ -2170,7 +2179,7 @@ enum ContratoAPI {
                 id: id, estado: estado, profissional: profissional?.dominio(), turnoID: turnoID, verificacao: verificacao,
                 emAtraso: emAtraso, aCaminhoEm: aCaminhoEm,
                 checkinEm: checkinEm, checkinTipo: checkinTipo, checkinConfirmadoEm: checkinConfirmadoEm,
-                cancelamento: cancelamento?.dominio()
+                checkinConfirmadoPor: checkinConfirmadoPor, cancelamento: cancelamento?.dominio()
             )
         }
     }

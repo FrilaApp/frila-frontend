@@ -60,6 +60,12 @@ enum TextosDoAcompanhamento {
     static let seloNaoVerificada = String(localized: "Presença não verificada", bundle: bundleApresentacao)
     static let seloCancelada = String(localized: "Cancelada", bundle: bundleApresentacao)
 
+    /// A confirmação da Equipe Frila nunca é atribuída à casa; as outras dizem só a hora.
+    static func linhaDaConfirmacao(hora: String?, por: QuemConfirmouPresenca?) -> String? {
+        if por == .equipeFrila { return TextosDoProfissional.Presenca.confirmadaPelaEquipe }
+        return hora.map { String(format: checkinConfirmado, $0) }
+    }
+
     static func detalheDoCheckin(em hora: String, tipo: TipoRegistro?) -> String {
         switch tipo {
         case .geolocalizado:
@@ -479,9 +485,11 @@ struct TelaTurnoDoContratante: View {
                         .accessibilityIdentifier("detalhe-checkin-\(turnoID)")
                 }
             }
-            if let confirmadoEm = turno.posicao.checkinConfirmadoEm {
+            if let linha = TextosDoAcompanhamento.linhaDaConfirmacao(
+                hora: turno.posicao.checkinConfirmadoEm.map(formatador.hora), por: turno.posicao.checkinConfirmadoPor
+            ) {
                 FrilaLinhaDeDado(icone: "checkmark") {
-                    Text(verbatim: String(format: TextosDoAcompanhamento.checkinConfirmado, formatador.hora(confirmadoEm)))
+                    Text(verbatim: linha)
                         .accessibilityIdentifier("detalhe-confirmacao-\(turnoID)")
                 }
             }
