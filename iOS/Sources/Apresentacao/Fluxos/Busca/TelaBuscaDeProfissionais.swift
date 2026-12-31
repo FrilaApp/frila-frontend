@@ -585,7 +585,8 @@ private struct FolhaDeChamadaDaBusca: View {
                 .frilaSegueAEscrita(leitor, escrevendo: escrevendoORecado, texto: rascunho.recado, alvo: AlvoDaEscrita.ultimaLinha)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(FrilaCor.fundo)
+            // Cobre também a área do teclado: sem o rodapé, aparecia o branco da folha atrás do "Ok".
+            .background(FrilaCor.fundo.ignoresSafeArea())
             .navigationTitle(Text(verbatim: TextosBuscaDeProfissionais.folhaTitulo))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
