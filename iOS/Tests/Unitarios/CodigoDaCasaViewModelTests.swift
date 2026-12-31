@@ -939,6 +939,9 @@ struct CheckinSemiautoLocalPostgrestIntegrationTests {
     private let casaEmail = "dono-piloto@test.invalid"
     private let profID = UUID(uuidString: "c8440000-0000-4000-8000-000000000032")!
     private let profEmail = "prof-piloto@test.invalid"
+    // Uma sessão fixa por conta, a mesma dos dados de partida.
+    private let casaSessaoID = UUID(uuidString: "c8440000-0000-4000-8000-0000000000a1")!
+    private let profSessaoID = UUID(uuidString: "c8440000-0000-4000-8000-0000000000a2")!
 
     private func b64url(_ data: Data) -> String {
         data.base64EncodedString()
@@ -955,6 +958,7 @@ struct CheckinSemiautoLocalPostgrestIntegrationTests {
             "email": email,
             "role": "authenticated",
             "aud": "authenticated",
+            "session_id": (sub == casaID ? casaSessaoID : profSessaoID).uuidString.lowercased(),
             "iat": now,
             "exp": now + 7200
         ])
