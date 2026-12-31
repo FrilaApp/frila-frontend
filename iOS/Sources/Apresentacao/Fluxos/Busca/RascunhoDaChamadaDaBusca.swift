@@ -51,8 +51,9 @@ public final class RascunhoDaChamadaDaBusca: Identifiable {
     public var valorCentavos: Int? { Self.centavos(valorTexto) }
 
     private static func centavos(_ texto: String) -> Int? {
-        // "180," ainda está sendo digitado: vale 180.
-        let completo = texto.hasSuffix(",") ? String(texto.dropLast()) : texto
+        // "180," ainda está sendo digitado: vale 180. Só a vírgula única: "180,50," não é um valor.
+        let digitando = texto.hasSuffix(",") && texto.filter { $0 == "," }.count == 1
+        let completo = digitando ? String(texto.dropLast()) : texto
         guard let centavos = (try? ServicoEmEdicao.centavos(completo)) ?? nil, centavos > 0 else { return nil }
         return centavos
     }

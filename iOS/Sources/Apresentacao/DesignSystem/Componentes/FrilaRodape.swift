@@ -78,6 +78,11 @@ struct SubidaDoRodape: PreferenceKey {
 /// do topo do teclado. Onde o sistema já acerta, a sobra é zero. Usado pelos rodapés presos (`rodapeAncorado`,
 /// `rodapeAncoradoSe` e `rodapeAncoradoDoPerfilSe`).
 struct RodapeAcimaDoTeclado: ViewModifier {
+    /// Recolhido, o rodapé não sobe nem avisa que subiu, mas segue ouvindo o teclado.
+    private let recolhido: Bool
+
+    init(recolhido: Bool = false) { self.recolhido = recolhido }
+
     #if canImport(UIKit) && os(iOS)
     /// O topo do teclado encostado no pé da tela, com a barra dele; `nil` sem teclado.
     @State private var topoDoTeclado: CGFloat?
@@ -88,7 +93,7 @@ struct RodapeAcimaDoTeclado: ViewModifier {
     @State private var fim: CGFloat = 0
 
     private var sobra: CGFloat {
-        guard let topoDoTeclado else { return 0 }
+        guard !recolhido, let topoDoTeclado else { return 0 }
         return max(0, fim - topoDoTeclado)
     }
 

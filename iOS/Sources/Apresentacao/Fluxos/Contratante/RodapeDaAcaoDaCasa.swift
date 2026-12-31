@@ -6,23 +6,29 @@ extension View {
     /// quando há ação principal a mostrar: com `visivel` falso, não reserva espaço nem desenha o fio. Serve às telas da
     /// casa em que o botão laranja aparece conforme o estado (confirmar presença, chamar selecionados, enviar chamada).
     /// O erro da ação e o texto do que o toque faz vão dentro do grupo, antes do botão.
-    func rodapeAncoradoSe<Conteudo: View>(_ visivel: Bool, @ViewBuilder _ conteudo: () -> Conteudo) -> some View {
+    ///
+    /// `recolhido` tira o grupo da tela por um momento (sem altura, conteúdo nem fio) sem tirá-lo da árvore: assim ele
+    /// continua sabendo onde está o teclado e, ao voltar com o teclado já aberto, volta no lugar certo.
+    func rodapeAncoradoSe<Conteudo: View>(_ visivel: Bool, recolhido: Bool = false,
+                                          @ViewBuilder _ conteudo: () -> Conteudo) -> some View {
         safeAreaInset(edge: .bottom, spacing: 0) {
             if visivel {
                 VStack(spacing: FrilaEspaco.item) {
-                    conteudo()
+                    if !recolhido { conteudo() }
                 }
                 .padding(.horizontal, FrilaEspaco.grupo)
-                .padding(.top, FrilaEspaco.bloco)
-                .padding(.bottom, FrilaEspaco.item)
+                .padding(.top, recolhido ? 0 : FrilaEspaco.bloco)
+                .padding(.bottom, recolhido ? 0 : FrilaEspaco.item)
                 .frame(maxWidth: .infinity)
-                .modifier(RodapeAcimaDoTeclado())
-                .background { FundoDoRodape() }
+                .modifier(RodapeAcimaDoTeclado(recolhido: recolhido))
+                .background { if !recolhido { FundoDoRodape() } }
                 .overlay(alignment: .top) {
-                    Rectangle()
-                        .fill(FrilaCor.divisoria)
-                        .frame(height: 1)
-                        .accessibilityHidden(true)
+                    if !recolhido {
+                        Rectangle()
+                            .fill(FrilaCor.divisoria)
+                            .frame(height: 1)
+                            .accessibilityHidden(true)
+                    }
                 }
             }
         }

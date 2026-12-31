@@ -100,6 +100,20 @@ struct BuscaDeProfissionaisTelasTests {
         #expect(rascunho.podeEnviar == continua)
     }
 
+    @Test("Duas vírgulas ou ponto de milhar não são um valor, e desfazem a confirmação", arguments: ["180,50,", "1.800", "180,,"])
+    func textoQueNaoEValor(texto: String) {
+        let fixo = agora
+        let rascunho = RascunhoDaChamadaDaBusca(horario: nil, responsavel: "Bistrô", agora: { fixo })
+        rascunho.valorTexto = "180,50"
+        rascunho.totalConfirmado = true
+
+        rascunho.valorTexto = texto
+
+        #expect(rascunho.valorCentavos == nil)
+        #expect(!rascunho.totalConfirmado)
+        #expect(!rascunho.podeEnviar)
+    }
+
     @Test("A confirmação desfeita não volta com o valor, e vale também para o envio seguinte na mesma folha")
     func confirmacaoDesfeitaNaoVoltaSozinha() throws {
         let fixo = agora
