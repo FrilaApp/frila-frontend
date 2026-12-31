@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import Painel, { loader as carregarPainel } from "../app/rotas/contratante/painel";
 import VagaDaCasa, { action as agirNaVaga, loader as carregarVaga } from "../app/rotas/contratante/vaga";
+import { contratanteChamadas } from "../app/textos/contratante-chamadas";
 import { textos } from "../app/textos/pt-BR";
 import { argumentos, CASA, CHAVE, ok, recusa, redirecionamento } from "./contratante-apoio";
 
@@ -100,10 +101,10 @@ it("publicar para todos leva a vaga da chamada; a recusa volta com a mesma chave
   expect(api.POST.mock.calls[0]).toMatchObject(["/rpc/publicar_a_partir_da_chamada", { body: { vaga_id: DIRETA, chave: CHAVE } }]);
   api.POST.mockResolvedValueOnce(recusa(409, "vaga_encerrada"));
   const resposta = await agirNaVaga(daVaga({ intencao: "publicar", casa: CASA, chave: CHAVE }));
-  expect(resposta).toEqual({ erro: textos.contratanteChamadas.erros.vaga_encerrada, onde: "publicar", chave: CHAVE });
+  expect(resposta).toEqual({ erro: contratanteChamadas.erros.vaga_encerrada, onde: "publicar", chave: CHAVE });
   servidor([vaga(DIRETA, "chamada_direta")], lista(chamada("recusada")));
   const html = await tela("vaga", resposta);
-  expect(html).toContain(textos.contratanteChamadas.erros.vaga_encerrada);
+  expect(html).toContain(contratanteChamadas.erros.vaga_encerrada);
   expect(html).toContain(`name="chave" value="${CHAVE}"`);
 });
 
@@ -295,7 +296,7 @@ it.each(["painel", "vaga"] as const)("com as chamadas sem leitura, %s diz que n�
   expect(html).not.toContain(`&amp;vaga=${DIRETA}`);
   // O que só depende das datas continua.
   if (qual === "vaga") expect(html).toContain("Publicar para todos</button>");
-  if (qual === "painel") expect(html).toContain(textos.contratanteChamadas.erros.carregar);
+  if (qual === "painel") expect(html).toContain(contratanteChamadas.erros.carregar);
 });
 
 it("com quem saiu e as chamadas sem leitura, o aviso vem antes da saída, com ler de novo", async () => {

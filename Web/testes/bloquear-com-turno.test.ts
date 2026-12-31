@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import DaCasa, { loader as carregarDaCasa } from "../app/rotas/contratante/moderacao/denunciar";
 import DoProfissional, { loader as carregarDoProfissional } from "../app/rotas/profissional/denunciar";
+import { contratanteModeracao } from "../app/textos/contratante-moderacao";
 import { textos } from "../app/textos/pt-BR";
 import { catalogoInteiro } from "./catalogo-inteiro";
 import { argumentos, CASA, ok, OUTRA_CASA, recusa } from "./contratante-apoio";
@@ -37,7 +38,7 @@ async function tela(lado: "casa" | "profissional", endereco: string, actionData?
 }
 const doProfissional = (actionData?: object) => tela("profissional", `/denunciar?alvo=${ALVO}`, actionData);
 const daCasa = (resto = `&casa=${CASA}`) => tela("casa", `/casa/denunciar?alvo=${ALVO}${resto}`);
-const [tp, tc] = [textos.profissional.moderacao, textos.contratanteModeracao];
+const [tp, tc] = [textos.profissional.moderacao, contratanteModeracao];
 /** O que o aviso diz, sem as marcações. */
 const aviso = (html: string) => /<div id="aviso-do-turno"[^>]*>(.*?)<\/a><\/div><\/div>/s.exec(html)?.[1] ?? null;
 const comeco = (texto: string) => texto.split("{")[0] ?? "";

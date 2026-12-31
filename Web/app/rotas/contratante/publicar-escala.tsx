@@ -36,12 +36,13 @@ import { apiDoUsuario, valorParaCompararLigado } from "../../servidor/deste-ambi
 import { exigirSessao } from "../../servidor/guarda";
 import { duvidaAoPublicar } from "../../textos/envio-em-duvida-publicar";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
+import { contratanteEscala } from "../../textos/contratante-escala";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/publicar-escala";
 import { avisoDoValor, enviandoEste, preencher, textoDoCampoRecusado } from "./comum";
 import { ParaComparar, useTurnoEscolhido } from "./para-comparar";
 
-const t = textos.contratanteEscala;
+const t = contratanteEscala;
 const tv = textos.contratante.publicar;
 
 type ErrosDoItem = Partial<Record<CampoDaVaga, string>>;

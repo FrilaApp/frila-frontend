@@ -20,6 +20,7 @@ import { exigirSessao } from "../../servidor/guarda";
 import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { contratanteTurno } from "../../textos/contratante-turno";
+import { contratanteChamadas } from "../../textos/contratante-chamadas";
 import { textos } from "../../textos/pt-BR";
 import { PUBLICAR_VAGA_NOVA, SEM_ENDERECO_OU_RESPONSAVEL } from "../../textos/vaga-sem-endereco";
 import type { Route } from "./+types/vaga";
@@ -28,7 +29,7 @@ import { comDobras, dobrasDoEndereco, enderecoDaVaga, enviandoEste, fraseDaChama
 const t = textos.contratante.vaga;
 const tp = textos.contratante.painel;
 const ta = textos.contratante.acoes;
-const tc = textos.contratanteChamadas;
+const tc = contratanteChamadas;
 
 /** O aviso de sucesso vem do endereço: o envio que cai depois dele abre a dúvida e o tira (ver `pwa/sem-internet.tsx`). */
 export const handle = { duvidaSemResposta: true };

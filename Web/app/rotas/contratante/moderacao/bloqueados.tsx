@@ -1,12 +1,12 @@
 import { semRepetir } from "../../../servidor/sessao";
 import { apiDoUsuario } from "../../../servidor/deste-ambiente";
 import { exigirSessao } from "../../../servidor/guarda";
-import { textos } from "../../../textos/pt-BR";
+import { contratanteModeracao } from "../../../textos/contratante-moderacao";
 import { naoDisponivel } from "../../../textos/recusa";
 import { carregarBloqueios, desbloquear, TelaDeBloqueados } from "../../bloqueios";
 import type { Route } from "./+types/bloqueados";
 
-const t = textos.contratanteModeracao;
+const t = contratanteModeracao;
 
 /** Grava: já no primeiro envio que cai, a tela diz o que ficou sem confirmação. */
 export const handle = { duvidaSemResposta: true, camposDaQueda: ["alvo"] };

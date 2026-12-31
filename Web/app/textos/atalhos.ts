@@ -7,4 +7,11 @@ export const atalhos = {
   porQueReceboVagas: "Por que recebo vagas",
   fotoDePerfil: "Foto de perfil",
   preferenciasDeChamadas: "Preferências de chamadas",
+  escalaDeEvento: "Publicar escala de evento",
+  chamadasEnviadas: "Chamadas enviadas",
+  carregarChamadas: "Não deu para carregar as chamadas agora. Tente de novo em instantes.",
+  equipeDeConfianca: "Equipe de confiança",
+  incluirNaEquipe: "Incluir na equipe",
+  denunciarProfissional: "Denunciar ou bloquear este profissional",
+  escreverAoSuporte: "Escrever para suporte@frilabr.com",
 };

@@ -15,6 +15,7 @@ import Turno, { action as agirNoTurno } from "../app/rotas/profissional/turno";
 import { envioEmDuvida } from "../app/textos/envio-em-duvida";
 import { profissionalTurno } from "../app/textos/profissional-turno";
 import { profissionalFoto } from "../app/textos/profissional-foto";
+import { contratanteModeracao } from "../app/textos/contratante-moderacao";
 import { textos } from "../app/textos/pt-BR";
 import { argumentos, ok, recusa } from "./contratante-apoio";
 import { abrir, fecharTela } from "./queda-apoio";
@@ -57,7 +58,7 @@ describe("a casa confirmou a presença enquanto o profissional digitava o códig
 
 const LADOS = [
   ["de uma casa", denunciarCasa, textos.profissional.moderacao, { alvo: ID, turno: null, chave: ID, soBloquear: false, marcados: { turnos: [], completa: true } }],
-  ["de um profissional", denunciarProfissional, textos.contratanteModeracao, { alvo: ID, turno: null, chave: ID, soBloquear: false, marcados: { turnos: [], completa: true }, casa: null, volta: null }],
+  ["de um profissional", denunciarProfissional, contratanteModeracao, { alvo: ID, turno: null, chave: ID, soBloquear: false, marcados: { turnos: [], completa: true }, casa: null, volta: null }],
 ] as const;
 
 describe.each(LADOS)("denúncia %s que o servidor recusa porque o alvo saiu do ar", (_nome, rota, t, loaderData) => {
