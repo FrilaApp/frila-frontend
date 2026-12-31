@@ -148,16 +148,17 @@ describe("relatório dos turnos: o arquivo", () => {
 
   it("período sem turnos (204), intervalo grande demais e datas ruins voltam com o aviso", async () => {
     const pedido = { de: "2026-11-01", ate: "2026-11-15", formato: "pdf", casa: CASA };
+    const mandado = "&de=2026-11-01&ate=2026-11-15&formato=pdf";
     funcoes.POST.mockResolvedValue({ data: undefined, response: new Response(null, { status: 204 }) });
-    expect(await redirecionamento(baixar(argumentos("/conta/relatorio/arquivo", pedido)))).toBe(`/conta/relatorio?erro=vazio&casa=${CASA}`);
+    expect(await redirecionamento(baixar(argumentos("/conta/relatorio/arquivo", pedido)))).toBe(`/conta/relatorio?erro=vazio&casa=${CASA}${mandado}`);
     funcoes.POST.mockResolvedValue(recusa(422, "intervalo_maximo_excedido"));
-    expect(await redirecionamento(baixar(argumentos("/conta/relatorio/arquivo", pedido)))).toBe(`/conta/relatorio?erro=intervalo&casa=${CASA}`);
+    expect(await redirecionamento(baixar(argumentos("/conta/relatorio/arquivo", pedido)))).toBe(`/conta/relatorio?erro=intervalo&casa=${CASA}${mandado}`);
     funcoes.POST.mockResolvedValue(recusa(403, "sem_permissao"));
-    expect(await redirecionamento(baixar(argumentos("/conta/relatorio/arquivo", pedido)))).toBe(`/conta/relatorio?erro=sem_permissao&casa=${CASA}`);
+    expect(await redirecionamento(baixar(argumentos("/conta/relatorio/arquivo", pedido)))).toBe(`/conta/relatorio?erro=sem_permissao&casa=${CASA}${mandado}`);
     funcoes.POST.mockResolvedValue(recusa(401));
     expect(await redirecionamento(baixar(argumentos("/conta/relatorio/arquivo", pedido)))).toBe("/entrar");
     funcoes.POST.mockReset();
-    expect(await redirecionamento(baixar(argumentos("/conta/relatorio/arquivo", { ...pedido, de: "" })))).toBe(`/conta/relatorio?erro=datas&casa=${CASA}`);
+    expect(await redirecionamento(baixar(argumentos("/conta/relatorio/arquivo", { ...pedido, de: "" })))).toBe(`/conta/relatorio?erro=datas&casa=${CASA}&ate=2026-11-15&formato=pdf`);
     expect(funcoes.POST).not.toHaveBeenCalled();
   });
 });
