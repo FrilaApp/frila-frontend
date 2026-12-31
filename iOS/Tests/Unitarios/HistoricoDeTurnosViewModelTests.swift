@@ -161,8 +161,9 @@ struct HistoricoDeTurnosViewModelTests {
         defer { try? FileManager.default.removeItem(at: diretorio) }
         let vm = Self.modelo(DubleExportarTurnos(.success(.semTurnos)), agora: try #require(ContratoAPI.instante("2026-11-01T01:30:00Z")), diretorio: diretorio)
 
-        #expect(vm.periodo == nil)
-        #expect(vm.excedeLimite)
+        // Outubro inteiro cabe em 31 dias; pelo relógio em UTC o período seria o de novembro.
+        #expect(vm.periodo == (try PeriodoDeExportacao(de: DataCivil("2026-10-01"), ate: DataCivil("2026-10-31"))))
+        #expect(!vm.excedeLimite)
         vm.escolher(.mesPassado)
         #expect(vm.periodo == (try PeriodoDeExportacao(de: DataCivil("2026-09-01"), ate: DataCivil("2026-09-30"))))
     }
@@ -275,27 +276,38 @@ struct HistoricoDeTurnosViewModelTests {
         #expect(nenhum.maximoDe == agora)
     }
 
-    @Test("0.2.37: datas livres de 30 dias exportam; 31 dias e atalhos de mês com 31 dias não chegam à API")
-    func limiteDeTrintaDias() async throws {
+    @Test("0.2.165: datas livres de 31 dias exportam; 32 dias não chegam à API")
+    func limiteDeTrintaEUmDias() async throws {
         let diretorio = try Self.diretorio()
         defer { try? FileManager.default.removeItem(at: diretorio) }
         let duble = DubleExportarTurnos(.success(.semTurnos))
         let vm = Self.modelo(duble, diretorio: diretorio)
         vm.escolher(.intervalo)
-        vm.escolher(inicio: try #require(ContratoAPI.instante("2026-09-04T15:00:00Z")))
+        vm.escolher(inicio: try #require(ContratoAPI.instante("2026-09-03T15:00:00Z")))
         #expect(vm.periodo != nil)
         await vm.exportar()
         #expect(duble.pedidos.count == 1)
-        vm.escolher(inicio: try #require(ContratoAPI.instante("2026-09-03T15:00:00Z")))
+        vm.escolher(inicio: try #require(ContratoAPI.instante("2026-09-02T15:00:00Z")))
         #expect(vm.excedeLimite)
         #expect(vm.periodo == nil)
         await vm.exportar()
         #expect(duble.pedidos.count == 1)
-        let novembro = Self.modelo(duble, agora: try #require(ContratoAPI.instante("2026-11-03T15:00:00Z")), diretorio: diretorio)
-        novembro.escolher(.mesPassado)
-        #expect(novembro.excedeLimite)
-        await novembro.exportar()
+    }
+
+    @Test("0.2.165: um mês de 31 dias exporta inteiro por \"Este mês\" no último dia e por \"Mês passado\" em janeiro", arguments: [
+        (HistoricoDeTurnosViewModel.Atalho.esteMes, "2026-12-31T15:00:00Z"),
+        (.mesPassado, "2027-01-15T15:00:00Z"),
+    ])
+    func mesDeTrintaEUmDiasExporta(atalho: HistoricoDeTurnosViewModel.Atalho, hoje: String) async throws {
+        let diretorio = try Self.diretorio()
+        defer { try? FileManager.default.removeItem(at: diretorio) }
+        let duble = DubleExportarTurnos(.success(.semTurnos))
+        let vm = Self.modelo(duble, agora: try #require(ContratoAPI.instante(hoje)), diretorio: diretorio)
+        vm.escolher(atalho)
+        #expect(!vm.excedeLimite)
+        await vm.exportar()
         #expect(duble.pedidos.count == 1)
+        #expect(duble.pedidos.first?.periodo == (try PeriodoDeExportacao(de: DataCivil("2026-12-01"), ate: DataCivil("2026-12-31"))))
     }
 
     @Test("422 intervalo_maximo_excedido explica o limite e exige mudar as datas, sem tentar novamente")

@@ -35,8 +35,8 @@ public struct PeriodoDeExportacao: Equatable, Sendable {
         return seguinte.addingTimeInterval(-0.001)
     }
 
-    /// A janela usa instantes, como o servidor: no máximo 30 dias de 24 horas.
-    public var excedeLimite: Bool { fim.timeIntervalSince(inicio) > 30 * 24 * 3600 }
+    /// A janela usa instantes, como o servidor: no máximo 31 dias de 24 horas, para um mês inteiro caber.
+    public var excedeLimite: Bool { fim.timeIntervalSince(inicio) > 31 * 24 * 3600 }
 
     /// Do dia 1 do mês de `hoje` até `hoje`: o mês corrente ainda não terminou.
     public static func esteMes(hoje: DataCivil) -> PeriodoDeExportacao {

@@ -74,7 +74,7 @@ public final class HistoricoDeTurnosViewModel {
         limites.faixaAte
     }
 
-    /// O período que vai para o servidor, ou nil para datas inválidas ou janela acima de 30 dias.
+    /// O período que vai para o servidor, ou nil para datas inválidas ou janela acima de 31 dias.
     /// O botão Exportar fica desabilitado enquanto for nil.
     public var periodo: PeriodoDeExportacao? {
         guard let periodo = periodoEscolhido, !periodo.excedeLimite else { return nil }
