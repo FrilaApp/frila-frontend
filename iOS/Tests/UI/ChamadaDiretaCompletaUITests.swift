@@ -151,6 +151,49 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         let topoDoRodape = (falta.exists ? falta.frame.minY : enviar.frame.minY) - 16
         XCTAssertGreaterThanOrEqual(confirmo.frame.minY, peDoCabecalho(app), "a chave à vista: \(confirmo.frame)")
         XCTAssertLessThanOrEqual(confirmo.frame.maxY, topoDoRodape, "e acima do rodapé: \(confirmo.frame)")
+        let aviso = app.staticTexts["aviso-valor-chamada"]
+        XCTAssertGreaterThanOrEqual(aviso.frame.minY, peDoCabecalho(app) - 1, "o aviso à vista junto: \(aviso.frame)")
+        XCTAssertEqual(confirmo.value as? String, "0")
+    }
+
+    /// Quem rolou adiante e toca no "Ok" volta a ver o aviso, que é a hora de pegar um zero a mais, com a chave abaixo.
+    func testOkDoValorComAvisoDepoisDeRolarMostraOAvisoEAChave() {
+        let app = abrirComValor("2500")
+        let aviso = app.staticTexts["aviso-valor-chamada"]
+        XCTAssertTrue(aviso.waitForExistence(timeout: 5), "acima da faixa a folha avisa")
+        XCTAssertTrue(esperarParar(aviso))
+        for _ in 0..<12 where aviso.frame.maxY > peDoCabecalho(app) {
+            let de = app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: 6, dy: app.keyboards.firstMatch.frame.minY - 80))
+            de.press(forDuration: 0.05, thenDragTo: de.withOffset(CGVector(dx: 0, dy: -120)), withVelocity: .slow,
+                     thenHoldForDuration: 0.3)
+        }
+        XCTAssertLessThanOrEqual(aviso.frame.maxY, peDoCabecalho(app), "a preparação tira o aviso da vista")
+        XCTAssertTrue(fecharTecladoPeloOk(app))
+        let confirmo = app.switches["confirmar-total-chamada"]
+        let enviar = app.buttons["enviar-chamada"]
+        XCTAssertTrue(enviar.waitForExistence(timeout: 5), "o rodapé volta")
+        XCTAssertTrue(esperarParar(aviso))
+        anexar(app, "chamada-ok-com-aviso-depois-de-rolar")
+        let falta = app.staticTexts["chamada-o-que-falta"]
+        let topoDoRodape = (falta.exists ? falta.frame.minY : enviar.frame.minY) - 16
+        XCTAssertGreaterThanOrEqual(aviso.frame.minY, peDoCabecalho(app) - 1, "o aviso à vista: \(aviso.frame)")
+        XCTAssertLessThanOrEqual(confirmo.frame.maxY, topoDoRodape, "e a chave acima do rodapé: \(confirmo.frame)")
+        XCTAssertEqual(confirmo.value as? String, "0")
+    }
+
+    /// Na letra máxima o aviso e o cartão não cabem juntos: o aviso vai ao alto, com o cartão logo abaixo.
+    func testOkDoValorComAvisoEmAX5PoeOAvisoNoAlto() {
+        let app = abrirComValor("30", letra: Self.letraMaxima)
+        let aviso = app.staticTexts["aviso-valor-chamada"]
+        XCTAssertTrue(aviso.waitForExistence(timeout: 5), "abaixo de R$ 50 a folha avisa")
+        XCTAssertTrue(fecharTecladoPeloOk(app))
+        let confirmo = app.switches["confirmar-total-chamada"]
+        XCTAssertTrue(esperarParar(aviso), "a folha assenta")
+        anexar(app, "chamada-ok-com-aviso-em-ax5")
+        XCTAssertGreaterThanOrEqual(aviso.frame.minY, peDoCabecalho(app) - 1, "o aviso à vista: \(aviso.frame)")
+        XCTAssertLessThan(aviso.frame.minY, peDoCabecalho(app) + 40, "no alto: \(aviso.frame)")
+        XCTAssertGreaterThanOrEqual(confirmo.frame.minY, aviso.frame.maxY, "o cartão logo abaixo: \(confirmo.frame)")
         XCTAssertEqual(confirmo.value as? String, "0")
     }
 

@@ -473,7 +473,7 @@ private struct FolhaDeChamadaDaBusca: View {
 
     /// O "Ok" do valor pede a volta ao cartão do "Confirmo" quando o teclado terminar de sair.
     @State private var voltaAoConfirmo = FrilaVoltaAoValor()
-    private static let cartaoDoConfirmo = "cartao-do-confirmo"
+    private static let alvoDaVolta = "aviso-e-cartao-do-confirmo"
 
     /// Digitando o valor, o rodapé sai: numa tela pequena ele cobria a chave do "Confirmo", que é o passo seguinte.
     private var digitandoOValor: Bool { campoEmFoco == .valor && tecladoNaTela }
@@ -490,37 +490,44 @@ private struct FolhaDeChamadaDaBusca: View {
                         if let guardado = rascunho.guardado, let valor = rascunho.valorGuardado {
                             resumoTravado(guardado, valor: valor)
                         } else {
-                            campo(TextosChamadaDireta.valor) {
-                                CampoFrila(verbatim: TextosChamadaDireta.valor, texto: $rascunho.valorTexto, emFoco: campoEmFoco == .valor)
-                                    .focused($campoEmFoco, equals: .valor)
-                                    .keyboardType(.decimalPad)
-                                    .accessibilityIdentifier("busca-valor-total")
-                                    .frilaFormField(id: "busca-valor-total", isFocused: campoEmFoco == .valor) {
-                                        campoEmFoco = nil
+                            // O aviso e o cartão são um alvo só: no "Ok", quem vai à vista é o aviso, com o cartão logo abaixo.
+                            // Os espaços são os de antes: 8 pt do campo ao aviso e 16 pt até o cartão.
+                            VStack(alignment: .leading,
+                                   spacing: rascunho.avisoDoValor == nil ? FrilaEspaco.grupo : FrilaEspaco.item) {
+                                campo(TextosChamadaDireta.valor) {
+                                    CampoFrila(verbatim: TextosChamadaDireta.valor, texto: $rascunho.valorTexto, emFoco: campoEmFoco == .valor)
+                                        .focused($campoEmFoco, equals: .valor)
+                                        .keyboardType(.decimalPad)
+                                        .accessibilityIdentifier("busca-valor-total")
+                                        .frilaFormField(id: "busca-valor-total", isFocused: campoEmFoco == .valor) {
+                                            campoEmFoco = nil
+                                        }
+                                }
+                                VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
+                                    // B-124: só avisa; o envio não depende do aviso.
+                                    if let aviso = rascunho.avisoDoValor {
+                                        Text(verbatim: aviso)
+                                            .font(FrilaTipo.apoio)
+                                            .foregroundStyle(FrilaCor.textoSecundario)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                            .accessibilityIdentifier("aviso-valor-busca")
                                     }
-                                // B-124: só avisa; o envio não depende do aviso.
-                                if let aviso = rascunho.avisoDoValor {
-                                    Text(verbatim: aviso)
-                                        .font(FrilaTipo.apoio)
-                                        .foregroundStyle(FrilaCor.textoSecundario)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                        .accessibilityIdentifier("aviso-valor-busca")
+                                    FrilaGrupoDeLinhas(linhasComIcone: false) {
+                                        Toggle(isOn: $rascunho.totalConfirmado) {
+                                            Text(verbatim: TextosChamadaDireta.total).font(FrilaTipo.corpo)
+                                        }
+                                        .accessibilityIdentifier("busca-confirmo-total")
+                                        .modifier(LinhaDeControleDaCasa())
+                                        .onChange(of: rascunho.totalConfirmado) { _, ligada in
+                                            // Só ao ligar. Quem a desliga sozinho é o valor mudado, no meio da digitação.
+                                            guard ligada else { return }
+                                            campoEmFoco = nil
+                                            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                                        }
+                                    }
                                 }
+                                .id(Self.alvoDaVolta)
                             }
-                            FrilaGrupoDeLinhas(linhasComIcone: false) {
-                                Toggle(isOn: $rascunho.totalConfirmado) {
-                                    Text(verbatim: TextosChamadaDireta.total).font(FrilaTipo.corpo)
-                                }
-                                .accessibilityIdentifier("busca-confirmo-total")
-                                .modifier(LinhaDeControleDaCasa())
-                                .onChange(of: rascunho.totalConfirmado) { _, ligada in
-                                    // Só ao ligar. Quem a desliga sozinho é o valor mudado, no meio da digitação.
-                                    guard ligada else { return }
-                                    campoEmFoco = nil
-                                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                                }
-                            }
-                            .id(Self.cartaoDoConfirmo)
                             FrilaGrupoDeLinhas(linhasComIcone: false) {
                                 LinhaDeDataDaCasa(rotulo: TextosBuscaDeProfissionais.inicio, data: $rascunho.inicio,
                                                   faixa: Date.distantPast...Date.distantFuture)
@@ -601,11 +608,12 @@ private struct FolhaDeChamadaDaBusca: View {
 
     private var escrevendoORecado: Bool { campoEmFoco == .recado }
 
-    /// Com a chave ainda desligada, rola o mínimo até o cartão dela ficar inteiro (já inteiro, nada se mexe). Na letra
-    /// máxima o cartão não cabe: vai o começo dele ao alto, para a frase se ler desde o início.
+    /// Com a chave ainda desligada, rola o mínimo até o cartão dela ficar inteiro (já inteiro, nada se mexe). Com aviso
+    /// de valor o alvo começa nele, e os dois vêm juntos. Na letra de acessibilidade não cabem: o começo do alvo (o aviso,
+    /// se houver) vai ao alto.
     private func mostrarOConfirmo(_ leitor: ScrollViewProxy) {
         guard !rascunho.totalConfirmado else { return }
-        leitor.scrollTo(Self.cartaoDoConfirmo, anchor: tamanhoDoTexto.isAccessibilitySize ? .top : nil)
+        leitor.scrollTo(Self.alvoDaVolta, anchor: tamanhoDoTexto.isAccessibilitySize ? .top : nil)
     }
 
     /// O envio guardado, só para ler: na correção do recado, nada disso muda.

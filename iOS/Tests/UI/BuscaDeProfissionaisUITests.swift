@@ -486,7 +486,60 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         let confirmo = app.switches["busca-confirmo-total"]
         conferirCartaoInteiro(confirmo, em: app)
         salvar(app, "ok-com-aviso")
+        let aviso = app.staticTexts["aviso-valor-busca"]
+        XCTAssertGreaterThanOrEqual(aviso.frame.minY, faixaLivre(em: app).topo - 1, "o aviso à vista junto: \(aviso.frame)")
         XCTAssertEqual(confirmo.value as? String, "0")
+    }
+
+    /// Quem rolou adiante e toca no "Ok" volta a ver o aviso, que é a hora de pegar um zero a mais, com o cartão abaixo.
+    func testOkDoValorComAvisoDepoisDeRolarMostraOAvisoEOCartao() { conferirOkDepoisDeRolar(letra: nil) }
+
+    func testOkDoValorComAvisoDepoisDeRolarEmLetraGrandeMostraOAvisoEOCartao() {
+        conferirOkDepoisDeRolar(letra: "UICTContentSizeCategoryXXXL")
+    }
+
+    private func conferirOkDepoisDeRolar(letra: String?) {
+        let app = abrirAFolhaComValor(letra: letra)
+        app.textFields["busca-valor-total"].typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "2500")
+        let aviso = app.staticTexts["aviso-valor-busca"]
+        XCTAssertTrue(aviso.waitForExistence(timeout: 5), "acima da faixa a folha avisa")
+        rolarAteSairPorCima(aviso, em: app)
+        XCTAssertTrue(fecharTecladoPeloOk(app))
+        let confirmo = app.switches["busca-confirmo-total"]
+        XCTAssertTrue(app.buttons["busca-enviar-chamadas"].waitForExistence(timeout: 5))
+        conferirCartaoInteiro(confirmo, em: app)
+        salvar(app, "ok-com-aviso-depois-de-rolar")
+        XCTAssertGreaterThanOrEqual(aviso.frame.minY, faixaLivre(em: app).topo - 1, "o aviso à vista: \(aviso.frame)")
+        XCTAssertEqual(confirmo.value as? String, "0")
+    }
+
+    /// Na letra máxima o aviso e o cartão não cabem juntos: o aviso vai ao alto, com o cartão logo abaixo.
+    func testOkDoValorComAvisoEmAX5PoeOAvisoNoAlto() {
+        let app = abrirAFolhaComValorEmAX5()
+        app.textFields["busca-valor-total"].typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "30")
+        let aviso = app.staticTexts["aviso-valor-busca"]
+        XCTAssertTrue(aviso.waitForExistence(timeout: 5), "abaixo de R$ 50 a folha avisa")
+        XCTAssertTrue(fecharTecladoPeloOk(app))
+        let confirmo = app.switches["busca-confirmo-total"]
+        XCTAssertTrue(esperarParar(aviso), "a folha assenta")
+        salvar(app, "ok-com-aviso-em-ax5")
+        let topo = faixaLivre(em: app).topo
+        XCTAssertGreaterThanOrEqual(aviso.frame.minY, topo - 1, "o aviso à vista: \(aviso.frame)")
+        XCTAssertLessThan(aviso.frame.minY, topo + 40, "no alto: \(aviso.frame)")
+        XCTAssertGreaterThanOrEqual(confirmo.frame.minY, aviso.frame.maxY, "o cartão logo abaixo: \(confirmo.frame)")
+        XCTAssertEqual(confirmo.value as? String, "0")
+    }
+
+    /// Arrasta pela margem, sem fechar o teclado, até o elemento sair por cima da folha.
+    private func rolarAteSairPorCima(_ elemento: XCUIElement, em app: XCUIApplication, line: UInt = #line) {
+        let topo = faixaLivre(em: app).topo
+        for _ in 0..<12 where elemento.frame.maxY > topo {
+            let de = app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: 6, dy: app.keyboards.firstMatch.frame.minY - 80))
+            de.press(forDuration: 0.05, thenDragTo: de.withOffset(CGVector(dx: 0, dy: -120)), withVelocity: .slow,
+                     thenHoldForDuration: 0.3)
+        }
+        XCTAssertLessThanOrEqual(elemento.frame.maxY, topo, "a preparação tira o aviso da vista", line: line)
     }
 
     /// Na letra máxima o rodapé não é preso e o cartão não cabe: o "Ok" leva o começo dele ao alto, com a chave à vista.

@@ -42,7 +42,7 @@ public struct TelaChamadaDireta: View {
     @State private var tecladoNaTela = false
     /// O "Ok" do valor pede a volta ao cartão do "Confirmo" quando o teclado terminar de sair.
     @State private var voltaAoConfirmo = FrilaVoltaAoValor()
-    private static let cartaoDoConfirmo = "cartao-do-confirmo"
+    private static let alvoDaVolta = "aviso-e-cartao-do-confirmo"
     /// Leva ao Acompanhar chamadas depois do envio (V11); sem ela, o resumo aparece sem o link.
     private let api: (any ApiCliente)?
 
@@ -113,7 +113,7 @@ public struct TelaChamadaDireta: View {
             // Vale também com ela ligada, que desliga na primeira tecla. Na letra de acessibilidade o campo teria de sair.
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
                 guard valorEmEdicao, !tamanhoDoTexto.isAccessibilitySize else { return }
-                rolagem.scrollTo(Self.cartaoDoConfirmo)
+                rolagem.scrollTo(Self.alvoDaVolta)
             }
             .rodapeAncoradoSe(formularioVisivel && !tamanhoDoTexto.isAccessibilitySize, recolhido: digitandoOValor) { rodape }
             // O sistema rola só até a linha de texto e deixa a borda da caixa sob o rodapé. No responsável, de uma linha, a
@@ -146,11 +146,12 @@ public struct TelaChamadaDireta: View {
         .task { await viewModel.carregar() }
     }
 
-    /// Com a chave ainda desligada, rola o mínimo até o cartão dela ficar inteiro (já inteiro, nada se mexe). Na letra
-    /// de acessibilidade, em que o cartão pode passar da tela, o começo dele vai ao alto.
+    /// Com a chave ainda desligada, rola o mínimo até o cartão dela ficar inteiro (já inteiro, nada se mexe). Com aviso
+    /// de valor o alvo começa nele, e os dois vêm juntos. Na letra de acessibilidade não cabem: o começo do alvo (o aviso,
+    /// se houver) vai ao alto.
     private func mostrarOConfirmo(_ rolagem: ScrollViewProxy) {
         guard !viewModel.totalConfirmado else { return }
-        rolagem.scrollTo(Self.cartaoDoConfirmo, anchor: tamanhoDoTexto.isAccessibilitySize ? .top : nil)
+        rolagem.scrollTo(Self.alvoDaVolta, anchor: tamanhoDoTexto.isAccessibilitySize ? .top : nil)
     }
 
     /// O que o toque em "Enviar chamada" faz e o que falta para ele valer ficam logo acima do botão.
@@ -222,57 +223,63 @@ public struct TelaChamadaDireta: View {
                     .accessibilityIdentifier("responsavel-chamada")
                     .frilaAlvoDaUltimaLinha(Campo.responsavel)
             }
-            VStack(alignment: .leading, spacing: FrilaEspaco.item) {
-                rotulo(Text(verbatim: TextosChamadaDireta.valor))
-                HStack(spacing: FrilaEspaco.item) {
-                    Text(verbatim: TextosChamadaDireta.moeda)
-                        .font(FrilaTipo.corpo)
-                        .foregroundStyle(FrilaCor.texto)
-                        .accessibilityHidden(true)
-                    CampoMascara(texto: $viewModel.valorTexto, placeholder: TextosChamadaDireta.valorExemplo,
-                                 rotuloAcessibilidade: TextosChamadaDireta.valor,
-                                 identificadorAcessibilidade: "total-chamada-centavos", teclado: .decimalPad,
-                                 emEdicao: $valorEmEdicao,
-                                 aoConfirmar: { voltaAoConfirmo.confirmouOValor() }) { novo, anterior in
-                        ChamadaDiretaViewModel.valorDigitado(novo, anterior: anterior)
+            // O aviso e o cartão são um alvo só: no "Ok", quem vai à vista é o aviso, com o cartão logo abaixo.
+            // Os espaços são os de antes: 8 pt do campo ao aviso e 16 pt até o cartão.
+            VStack(alignment: .leading, spacing: viewModel.avisoDoValor == nil ? FrilaEspaco.grupo : FrilaEspaco.item) {
+                VStack(alignment: .leading, spacing: FrilaEspaco.item) {
+                    rotulo(Text(verbatim: TextosChamadaDireta.valor))
+                    HStack(spacing: FrilaEspaco.item) {
+                        Text(verbatim: TextosChamadaDireta.moeda)
+                            .font(FrilaTipo.corpo)
+                            .foregroundStyle(FrilaCor.texto)
+                            .accessibilityHidden(true)
+                        CampoMascara(texto: $viewModel.valorTexto, placeholder: TextosChamadaDireta.valorExemplo,
+                                     rotuloAcessibilidade: TextosChamadaDireta.valor,
+                                     identificadorAcessibilidade: "total-chamada-centavos", teclado: .decimalPad,
+                                     emEdicao: $valorEmEdicao,
+                                     aoConfirmar: { voltaAoConfirmo.confirmouOValor() }) { novo, anterior in
+                            ChamadaDiretaViewModel.valorDigitado(novo, anterior: anterior)
+                        }
+                    }
+                    .caixaDoCampoFrila()
+                }
+                VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
+                    // B-124: só avisa; o Enviar não depende do aviso.
+                    if let aviso = viewModel.avisoDoValor {
+                        Text(verbatim: aviso)
+                            .font(FrilaTipo.apoio)
+                            .foregroundStyle(FrilaCor.textoSecundario)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("aviso-valor-chamada")
+                    }
+                    FrilaGrupoDeLinhas(linhasComIcone: false) {
+                        // O interruptor é só o controle (o quadro dele não leva o texto): o `ConferenciaVisualLote1e4UITests` lê a cor do
+                        // trilho dentro do quadro do interruptor, e o texto em tinta ali contava como trilho ligado. O texto fica ao
+                        // lado, com a mesma ação, e o leitor de tela lê o rótulo no próprio interruptor.
+                        HStack(spacing: FrilaEspaco.enorme) {
+                            Text(verbatim: TextosChamadaDireta.total)
+                                .font(FrilaTipo.corpo)
+                                .foregroundStyle(FrilaCor.texto)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                                .onTapGesture { viewModel.totalConfirmado.toggle() }
+                                .accessibilityHidden(true)
+                            Toggle(isOn: $viewModel.totalConfirmado) { Text(verbatim: TextosChamadaDireta.total) }
+                                .labelsHidden()
+                                .accessibilityIdentifier("confirmar-total-chamada")
+                        }
+                        .modifier(LinhaDeControleDaCasa())
+                        .onChange(of: viewModel.totalConfirmado) { _, ligada in
+                            // Só ao ligar. Quem a desliga sozinho é o valor mudado, no meio da digitação.
+                            guard ligada else { return }
+                            campoEmFoco = nil
+                            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                        }
                     }
                 }
-                .caixaDoCampoFrila()
-                // B-124: só avisa; o Enviar não depende do aviso.
-                if let aviso = viewModel.avisoDoValor {
-                    Text(verbatim: aviso)
-                        .font(FrilaTipo.apoio)
-                        .foregroundStyle(FrilaCor.textoSecundario)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("aviso-valor-chamada")
-                }
+                .id(Self.alvoDaVolta)
             }
-            FrilaGrupoDeLinhas(linhasComIcone: false) {
-                // O interruptor é só o controle (o quadro dele não leva o texto): o `ConferenciaVisualLote1e4UITests` lê a cor do
-                // trilho dentro do quadro do interruptor, e o texto em tinta ali contava como trilho ligado. O texto fica ao
-                // lado, com a mesma ação, e o leitor de tela lê o rótulo no próprio interruptor.
-                HStack(spacing: FrilaEspaco.enorme) {
-                    Text(verbatim: TextosChamadaDireta.total)
-                        .font(FrilaTipo.corpo)
-                        .foregroundStyle(FrilaCor.texto)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                        .onTapGesture { viewModel.totalConfirmado.toggle() }
-                        .accessibilityHidden(true)
-                    Toggle(isOn: $viewModel.totalConfirmado) { Text(verbatim: TextosChamadaDireta.total) }
-                        .labelsHidden()
-                        .accessibilityIdentifier("confirmar-total-chamada")
-                }
-                .modifier(LinhaDeControleDaCasa())
-                .onChange(of: viewModel.totalConfirmado) { _, ligada in
-                    // Só ao ligar. Quem a desliga sozinho é o valor mudado, no meio da digitação.
-                    guard ligada else { return }
-                    campoEmFoco = nil
-                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                }
-            }
-            .id(Self.cartaoDoConfirmo)
             FrilaGrupoDeLinhas(verbatim: TextosChamadaDireta.inclusosSecao, linhasComIcone: false) {
                 Toggle(isOn: $viewModel.refeicao) { Text("Inclui refeição", bundle: bundleApresentacao).font(FrilaTipo.corpo) }
                     .modifier(LinhaDeControleDaCasa())
