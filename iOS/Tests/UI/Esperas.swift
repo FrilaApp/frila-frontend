@@ -268,8 +268,9 @@ func margemSeguraDeBaixo() -> CGFloat? {
 }
 
 /// A faixa da tela em que o toque chega ao conteúdo: abaixo da barra de cima e acima do que estiver preso embaixo, a
-/// barra de abas, o rodapé (quando a chamada o informa em `acimaDe`) e a margem segura.
-func faixaLivre(em app: XCUIApplication, acimaDe rodape: XCUIElement? = nil,
+/// barra de abas, o rodapé (quando a chamada o informa em `acimaDe`) e a margem segura. O `respiro` é o quanto o fundo
+/// do rodapé começa acima do elemento informado.
+func faixaLivre(em app: XCUIApplication, acimaDe rodape: XCUIElement? = nil, respiro: CGFloat = 0,
                 file: StaticString = #filePath, line: UInt = #line) -> (topo: CGFloat, base: CGFloat) {
     let janela = app.windows.firstMatch.frame
     let topo = app.navigationBars.allElementsBoundByIndex.map { $0.frame.maxY }.filter { $0 < janela.midY }.max() ?? 60
@@ -279,7 +280,7 @@ func faixaLivre(em app: XCUIApplication, acimaDe rodape: XCUIElement? = nil,
     // Por baixo de uma folha a barra de abas segue na árvore: só conta a que dá para tocar.
     let abas = app.tabBars.firstMatch
     if abas.exists, abas.buttons.firstMatch.isHittable { base = min(base, abas.frame.minY) }
-    if let rodape, rodape.exists { base = min(base, rodape.frame.minY) }
+    if let rodape, rodape.exists { base = min(base, rodape.frame.minY - respiro) }
     return (topo, base)
 }
 
@@ -289,21 +290,32 @@ func meioLivre(_ quadro: CGRect, em faixa: (topo: CGFloat, base: CGFloat)) -> Bo
     quadro.midY >= faixa.topo + 22 && quadro.midY <= faixa.base - 22
 }
 
+/// Com `inteiro`, além do meio, o alvo todo tem de caber na faixa. O que é mais alto que ela (um campo na letra
+/// máxima) segue só a regra do meio.
+func alvoLivre(_ quadro: CGRect, em faixa: (topo: CGFloat, base: CGFloat), inteiro: Bool) -> Bool {
+    guard meioLivre(quadro, em: faixa) else { return false }
+    if !inteiro || quadro.height > faixa.base - faixa.topo { return true }
+    return quadro.minY >= faixa.topo && quadro.maxY <= faixa.base
+}
+
 /// Toca num ponto do elemento que está mesmo à vista, entre a barra de cima e a de baixo (ou o `acimaDe`), rolando
 /// até lá. Com a letra máxima, `isHittable` aceita o que está coberto e o toque no centro cai fora do elemento.
-func tocarNoVisivel(_ elemento: XCUIElement, em app: XCUIApplication, acimaDe rodape: XCUIElement? = nil, dx: CGFloat = 0.5,
+func tocarNoVisivel(_ elemento: XCUIElement, em app: XCUIApplication, acimaDe rodape: XCUIElement? = nil,
+                    respiroDoRodape: CGFloat = 0, inteiro: Bool = false, dx: CGFloat = 0.5,
                     tentativas: Int = 20, file: StaticString = #filePath, line: UInt = #line) {
     let origem = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
     for _ in 0..<tentativas {
-        let faixa = faixaLivre(em: app, acimaDe: rodape, file: file, line: line)
+        let faixa = faixaLivre(em: app, acimaDe: rodape, respiro: respiroDoRodape, file: file, line: line)
         let (topo, base) = faixa
         let quadro = elemento.exists ? elemento.frame : nil
-        if let quadro, meioLivre(quadro, em: faixa) {
+        if let quadro, alvoLivre(quadro, em: faixa, inteiro: inteiro) {
             // A tela pode ainda estar voltando do arrasto, e o toque num elemento em movimento se perde: espera parar e
             // confere de novo o lugar antes do único toque.
             esperarQuadroQuieto(elemento)
             let parado = elemento.frame
-            guard meioLivre(parado, em: faixa) else { continue }
+            // O rodapé ou o teclado podem ter mudado durante a espera: a faixa é medida de novo.
+            let agora = faixaLivre(em: app, acimaDe: rodape, respiro: respiroDoRodape, file: file, line: line)
+            guard alvoLivre(parado, em: agora, inteiro: inteiro) else { continue }
             origem.withOffset(CGVector(dx: parado.minX + parado.width * dx, dy: parado.midY)).tap()
             return
         }

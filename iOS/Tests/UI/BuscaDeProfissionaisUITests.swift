@@ -46,8 +46,8 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         XCTAssertTrue(selecoes.firstMatch.waitForExistence(timeout: 15), "a busca traz profissionais")
         XCTAssertGreaterThanOrEqual(selecoes.count, 2, "a busca traz ao menos duas pessoas para selecionar")
         // Numa tela pequena o segundo cartão fica por baixo do rodapé: rola até cada um antes de tocar.
-        tocarNoVisivel(selecoes.element(boundBy: 0), em: app, acimaDe: rodapeDaLista(app))
-        tocarNoVisivel(selecoes.element(boundBy: 1), em: app, acimaDe: rodapeDaLista(app))
+        tocarNaLista(selecoes.element(boundBy: 0), em: app)
+        tocarNaLista(selecoes.element(boundBy: 1), em: app)
 
         let chamar = app.buttons["chamar-selecionados"]
         XCTAssertTrue(chamar.isEnabled, "com dois selecionados, dá para chamar")
@@ -83,8 +83,8 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         buscar(app)
         let selecoes = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'selecionar-profissional-'"))
         XCTAssertTrue(selecoes.firstMatch.waitForExistence(timeout: 15) || procurar(selecoes.firstMatch, em: app), "a busca traz profissionais")
-        tocarNoVisivel(selecoes.element(boundBy: 0), em: app, acimaDe: rodapeDaLista(app), tentativas: 60)
-        tocarNoVisivel(selecoes.element(boundBy: 1), em: app, acimaDe: rodapeDaLista(app), tentativas: 60)
+        tocarNaLista(selecoes.element(boundBy: 0), em: app, tentativas: 60)
+        tocarNaLista(selecoes.element(boundBy: 1), em: app, tentativas: 60)
         // Em AX5 o botão fica no fim da lista, milhares de pontos abaixo: rola depressa até perto e só então mira.
         let chamar = app.buttons["chamar-selecionados"]
         for _ in 0..<40 where !chamar.isHittable { app.swipeUp(velocity: .fast) }
@@ -105,7 +105,7 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         let recado = app.descendants(matching: .any).matching(identifier: "busca-recado").firstMatch
         XCTAssertTrue(procurar(recado, em: app))
         // O campo "à vista" pode estar por baixo do rodapé, onde o toque enviaria a chamada.
-        tocarNoVisivel(recado, em: app, acimaDe: app.buttons["busca-enviar-chamadas"])
+        tocarNaFolha(recado, em: app)
         recado.typeText("Zap 99999")
         let enviar = app.buttons["busca-enviar-chamadas"]
         XCTAssertTrue(procurar(enviar, em: app))
@@ -169,8 +169,8 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         buscar(app)
         let selecoes = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'selecionar-profissional-'"))
         XCTAssertTrue(selecoes.firstMatch.waitForExistence(timeout: 15) || procurar(selecoes.firstMatch, em: app), "a busca traz profissionais")
-        tocarNoVisivel(selecoes.element(boundBy: 0), em: app, acimaDe: rodapeDaLista(app), tentativas: 60)
-        tocarNoVisivel(selecoes.element(boundBy: 1), em: app, acimaDe: rodapeDaLista(app), tentativas: 60)
+        tocarNaLista(selecoes.element(boundBy: 0), em: app, tentativas: 60)
+        tocarNaLista(selecoes.element(boundBy: 1), em: app, tentativas: 60)
         let chamar = app.buttons["chamar-selecionados"]
         for _ in 0..<40 where !chamar.isHittable { app.swipeUp(velocity: .fast) }
         tocarNoVisivel(chamar, em: app)
@@ -189,7 +189,7 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         let recado = app.descendants(matching: .any).matching(identifier: "busca-recado").firstMatch
         XCTAssertTrue(procurar(recado, em: app))
         // O campo "à vista" pode estar por baixo do rodapé, onde o toque enviaria a chamada.
-        tocarNoVisivel(recado, em: app, acimaDe: app.buttons["busca-enviar-chamadas"])
+        tocarNaFolha(recado, em: app)
         recado.typeText("Zap 99999")
         let enviar = app.buttons["busca-enviar-chamadas"]
         XCTAssertTrue(procurar(enviar, em: app))
@@ -257,7 +257,7 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         buscar(app)
         let pessoa = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'selecionar-profissional-'")).firstMatch
         XCTAssertTrue(pessoa.waitForExistence(timeout: 15) || procurar(pessoa, em: app), "a busca traz profissionais")
-        tocarNoVisivel(pessoa, em: app, acimaDe: rodapeDaLista(app), tentativas: 60)
+        tocarNaLista(pessoa, em: app, tentativas: 60)
         let chamar = app.buttons["chamar-selecionados"]
         for _ in 0..<40 where !chamar.isHittable { app.swipeUp(velocity: .fast) }
         tocarNoVisivel(chamar, em: app)
@@ -286,7 +286,7 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         buscar(app)
         let pessoa = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'selecionar-profissional-'")).firstMatch
         XCTAssertTrue(pessoa.waitForExistence(timeout: 15) || procurar(pessoa, em: app), "a busca traz profissionais")
-        tocarNoVisivel(pessoa, em: app, acimaDe: rodapeDaLista(app), tentativas: 60)
+        tocarNaLista(pessoa, em: app, tentativas: 60)
         let chamar = app.buttons["chamar-selecionados"]
         for _ in 0..<40 where !chamar.isHittable { app.swipeUp(velocity: .fast) }
         tocarNoVisivel(chamar, em: app)
@@ -332,7 +332,7 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         buscar(app)
         let pessoa = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'selecionar-profissional-'")).firstMatch
         XCTAssertTrue(pessoa.waitForExistence(timeout: 15), "a busca traz profissionais")
-        tocarNoVisivel(pessoa, em: app, acimaDe: rodapeDaLista(app))
+        tocarNaLista(pessoa, em: app)
         let chamar = app.buttons["chamar-selecionados"]
         XCTAssertTrue(chamar.isEnabled, "com uma pessoa selecionada, dá para chamar")
 
@@ -346,7 +346,33 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         XCTExpectFailure("o que está coberto tem de ser recusado") {
             tocarNoVisivel(chamar, em: app, acimaDe: rodapeDaLista(app), tentativas: 3)
         }
+        // O centro daria para tocar, mas o último ponto de baixo está sob um rodapé: com o alvo inteiro, é recusado.
+        let rente = 1 - chamar.frame.height
+        let quase = faixaLivre(em: app, acimaDe: chamar, respiro: rente)
+        XCTAssertTrue(meioLivre(chamar.frame, em: quase), "o centro daria para tocar: \(chamar.frame) em \(quase)")
+        XCTAssertFalse(alvoLivre(chamar.frame, em: quase, inteiro: true), "a borda está coberta")
+        XCTExpectFailure("a borda coberta tem de ser recusada") {
+            tocarNoVisivel(chamar, em: app, acimaDe: chamar, respiroDoRodape: rente, inteiro: true, tentativas: 3)
+        }
         XCTAssertFalse(app.textFields["busca-valor-total"].waitForExistence(timeout: 2), "o toque recusado não abre a folha")
+    }
+
+    /// O respiro do rodapé preso: o fundo dele começa isto acima da primeira linha.
+    private static let respiroDoRodape: CGFloat = 16
+
+    /// Toca no alvo da lista só com ele inteiro acima do rodapé preso.
+    private func tocarNaLista(_ alvo: XCUIElement, em app: XCUIApplication, tentativas: Int = 20,
+                              file: StaticString = #filePath, line: UInt = #line) {
+        tocarNoVisivel(alvo, em: app, acimaDe: rodapeDaLista(app), respiroDoRodape: Self.respiroDoRodape, inteiro: true,
+                       tentativas: tentativas, file: file, line: line)
+    }
+
+    /// Toca no campo da folha só com ele inteiro acima do rodapé preso, que começa na frase do que falta ou no botão.
+    private func tocarNaFolha(_ campo: XCUIElement, em app: XCUIApplication,
+                              file: StaticString = #filePath, line: UInt = #line) {
+        let oQueFalta = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Para enviar'")).firstMatch
+        tocarNoVisivel(campo, em: app, acimaDe: oQueFalta.exists ? oQueFalta : app.buttons["busca-enviar-chamadas"],
+                       respiroDoRodape: Self.respiroDoRodape, inteiro: true, file: file, line: line)
     }
 
     /// A contagem, primeira linha do rodapé preso da lista.
@@ -581,16 +607,21 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
             // A pílula "Ok" acima do teclado numérico ocupa 60 pt.
             let teclado = app.keyboards.firstMatch
             if teclado.exists { livre.base = min(livre.base, teclado.frame.minY - 60) }
-            for preso in [oQueFalta, enviar] where preso.exists { livre.base = min(livre.base, preso.frame.minY - 16) }
+            for preso in [oQueFalta, enviar] where preso.exists {
+                livre.base = min(livre.base, preso.frame.minY - Self.respiroDoRodape)
+            }
             return livre
         }
         func inteira(_ livre: (topo: CGFloat, base: CGFloat)) -> Bool {
             chave.frame.minY >= livre.topo && chave.frame.maxY <= livre.base
         }
         for _ in 0..<12 {
-            _ = esperarParar(chave)
+            let parou = esperarParar(chave)
             let livre = faixa()
-            if inteira(livre) { return }
+            if inteira(livre) {
+                XCTAssertTrue(parou, "a chave do Confirmo parou antes de ser medida", file: file, line: line)
+                return
+            }
             // Arraste medido e segurado no fim, pela margem: sem embalo, e sem fechar o teclado.
             let meio = (livre.topo + livre.base) / 2
             let distancia = meio - chave.frame.midY
@@ -599,7 +630,7 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
             de.press(forDuration: 0.05, thenDragTo: de.withOffset(CGVector(dx: 0, dy: passo)), withVelocity: .slow,
                      thenHoldForDuration: 0.3)
         }
-        _ = esperarParar(chave)
+        XCTAssertTrue(esperarParar(chave), "a chave do Confirmo parou antes de ser medida", file: file, line: line)
         let livre = faixa()
         XCTAssertTrue(inteira(livre), "a chave do Confirmo não coube inteira entre o cabeçalho e o rodapé: "
                       + "chave \(chave.frame), faixa livre de \(livre.topo) a \(livre.base)", file: file, line: line)
