@@ -323,6 +323,242 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [chegou], timeout: 6), .completed, "\(mensagem): \(campo.frame)", line: line)
     }
 
+    // MARK: O "Confirmo" acompanha o valor
+
+    /// A confirmação vale para a quantia que estava na tela: trocado o valor, a chave desliga e o envio para.
+    func testMudarOValorDesfazOConfirmoEBloqueiaOEnvio() {
+        let app = abrir(cenario)
+        abrirABusca(app)
+        buscar(app)
+        let pessoa = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'selecionar-profissional-'")).firstMatch
+        XCTAssertTrue(pessoa.waitForExistence(timeout: 15), "a busca traz profissionais")
+        tocarNaLista(pessoa, em: app)
+        app.buttons["chamar-selecionados"].tap()
+
+        let valor = app.textFields["busca-valor-total"]
+        XCTAssertTrue(valor.waitForExistence(timeout: 10), "a folha de chamada abre")
+        valor.tap()
+        valor.typeText("200")
+        let confirmo = app.switches["busca-confirmo-total"]
+        XCTAssertTrue(procurar(confirmo, em: app))
+        ligarConfirmo(confirmo, em: app)
+        XCTAssertTrue(esperarLigada(confirmo), "a chave do total liga")
+        let enviar = app.buttons["busca-enviar-chamadas"]
+        XCTAssertTrue(esperarHabilitado(enviar))
+
+        // De volta ao valor, apaga e escreve 2000. O teclado tem de aguentar até o último número.
+        tocarNoVisivel(valor, em: app, acimaDe: enviar, respiroDoRodape: Self.respiroDoRodape, inteiro: true, dx: 0.9)
+        XCTAssertTrue(esperarFocoDoTeclado(valor, timeout: 5))
+        valor.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "2000")
+        conferirValor(valor, "2000")
+
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "o teclado segue aberto")
+        XCTAssertEqual(confirmo.value as? String, "0", "o valor mudou: confirmar de novo")
+        // A chave desligada aparece ali mesmo, com a pessoa ainda no campo.
+        let chave = confirmo.switches.firstMatch
+        XCTAssertTrue(esperarParar(chave))
+        XCTAssertLessThanOrEqual(chave.frame.maxY, topoDoOk(app), "a chave inteira acima do Ok: \(chave.frame)")
+        fecharTecladoPeloOk(app)
+        XCTAssertTrue(enviar.waitForExistence(timeout: 5), "o botão volta")
+        XCTAssertTrue(esperarHabilitado(enviar, false), "sem a confirmação, o envio não sai")
+    }
+
+    /// O mesmo na letra máxima: o "Ok" e a chave continuam alcançáveis depois de trocar o valor.
+    func testMudarOValorDesfazOConfirmoEmAX5() {
+        let app = abrir(cenario + ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        abrirABusca(app)
+        buscar(app)
+        let pessoa = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'selecionar-profissional-'")).firstMatch
+        XCTAssertTrue(pessoa.waitForExistence(timeout: 15) || procurar(pessoa, em: app), "a busca traz profissionais")
+        tocarNaLista(pessoa, em: app, tentativas: 60)
+        let chamar = app.buttons["chamar-selecionados"]
+        for _ in 0..<40 where !chamar.isHittable { app.swipeUp(velocity: .fast) }
+        tocarNoVisivel(chamar, em: app)
+
+        let valor = app.textFields["busca-valor-total"]
+        XCTAssertTrue(valor.waitForExistence(timeout: 10), "a folha de chamada abre")
+        XCTAssertTrue(procurar(valor, em: app))
+        valor.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(valor, timeout: 5))
+        valor.typeText("200")
+        fecharTecladoPeloOk(app)
+        let confirmo = app.switches["busca-confirmo-total"]
+        XCTAssertTrue(procurar(confirmo, em: app))
+        ligarConfirmo(confirmo, em: app)
+        XCTAssertTrue(esperarLigada(confirmo), "a chave do total liga")
+
+        tocarNoVisivel(valor, em: app, dx: 0.9, tentativas: 40)
+        XCTAssertTrue(esperarFocoDoTeclado(valor, timeout: 5))
+        valor.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "2000")
+        conferirValor(valor, "2000")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "o teclado segue aberto")
+        XCTAssertEqual(confirmo.value as? String, "0", "o valor mudou: confirmar de novo")
+
+        XCTAssertTrue(fecharTecladoPeloOk(app), "o Ok está ao alcance")
+        ligarConfirmo(confirmo, em: app)
+        XCTAssertTrue(esperarLigada(confirmo), "e a chave também")
+    }
+
+    // MARK: Com o valor em foco, o rodapé sai
+
+    /// Abre a folha de chamada com uma pessoa escolhida e digita 200 no valor.
+    private func abrirAFolhaComValor(letra: String? = nil) -> XCUIApplication {
+        let app = abrir(cenario + (letra.map { ["-UIPreferredContentSizeCategoryName", $0] } ?? []))
+        abrirABusca(app)
+        buscar(app)
+        let pessoa = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'selecionar-profissional-'")).firstMatch
+        XCTAssertTrue(pessoa.waitForExistence(timeout: 15), "a busca traz profissionais")
+        tocarNaLista(pessoa, em: app)
+        app.buttons["chamar-selecionados"].tap()
+        let valor = app.textFields["busca-valor-total"]
+        XCTAssertTrue(valor.waitForExistence(timeout: 10), "a folha de chamada abre")
+        valor.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(valor, timeout: 5))
+        valor.typeText("200")
+        return app
+    }
+
+    /// O topo do que o teclado ocupa: a pílula "Ok" do teclado numérico fica 60 pt acima das teclas.
+    private func topoDoOk(_ app: XCUIApplication) -> CGFloat { app.keyboards.firstMatch.frame.minY - 60 }
+
+    /// Leva o campo à vista rolando como a pessoa rola, sem fechar o teclado, e toca nele.
+    private func irDoValorPara(_ campo: XCUIElement, em app: XCUIApplication) {
+        tocarNoVisivel(campo, em: app, acimaDe: app.keyboards.firstMatch, respiroDoRodape: 60, inteiro: true)
+        XCTAssertTrue(esperarFocoDoTeclado(campo, timeout: 5), "o campo recebe o teclado")
+    }
+
+    /// Com o campo em foco, o rodapé voltou: o campo inteiro acima dele, e o botão acima do teclado.
+    private func conferirRodapeDeVolta(_ campo: XCUIElement, em app: XCUIApplication, fundoDoTeclado: CGFloat) {
+        let enviar = app.buttons["busca-enviar-chamadas"]
+        XCTAssertTrue(enviar.waitForExistence(timeout: 5), "o rodapé volta")
+        XCTAssertTrue(esperarParar(enviar))
+        XCTAssertTrue(esperarParar(campo))
+        salvar(app, "do-valor-para-\(campo.identifier)")
+        let oQueFalta = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Para enviar'")).firstMatch
+        let topoDoRodape = (oQueFalta.exists ? oQueFalta.frame.minY : enviar.frame.minY) - Self.respiroDoRodape
+        XCTAssertLessThanOrEqual(enviar.frame.maxY, fundoDoTeclado, "o botão fica acima do teclado: \(enviar.frame)")
+        XCTAssertLessThanOrEqual(campo.frame.maxY, topoDoRodape, "o campo fica inteiro acima do rodapé: \(campo.frame)")
+    }
+
+    func testComOValorEmFocoORodapeSaiEAChaveFicaAVista() {
+        let app = abrirAFolhaComValor()
+        let enviar = app.buttons["busca-enviar-chamadas"]
+        let confirmo = app.switches["busca-confirmo-total"]
+        let chave = confirmo.switches.firstMatch
+        XCTAssertTrue(chave.waitForExistence(timeout: 5))
+        XCTAssertTrue(esperarParar(chave))
+        salvar(app, "valor-em-foco")
+        XCTAssertFalse(enviar.exists, "o rodapé sai enquanto se digita o valor")
+        XCTAssertLessThanOrEqual(chave.frame.maxY, topoDoOk(app), "a chave inteira acima do Ok, sem rolar: \(chave.frame)")
+        XCTAssertEqual(confirmo.value as? String, "0")
+
+        tocarNaChave(confirmo)
+        XCTAssertTrue(esperarLigada(confirmo), "um toque liga")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3), "e fecha o teclado")
+        XCTAssertTrue(enviar.waitForExistence(timeout: 5), "o botão volta")
+        XCTAssertTrue(esperarHabilitado(enviar), "ligado")
+    }
+
+    /// O cartão do "Confirmo" inteiro entre o cabeçalho e o rodapé preso.
+    private func conferirCartaoInteiro(_ confirmo: XCUIElement, em app: XCUIApplication, line: UInt = #line) {
+        XCTAssertTrue(esperarParar(confirmo), "a folha assenta", line: line)
+        var livre = faixaLivre(em: app)
+        let oQueFalta = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Para enviar'")).firstMatch
+        for preso in [oQueFalta, app.buttons["busca-enviar-chamadas"]] where preso.exists {
+            livre.base = min(livre.base, preso.frame.minY - Self.respiroDoRodape)
+        }
+        XCTAssertGreaterThanOrEqual(confirmo.frame.minY, livre.topo, "o cartão começa à vista: \(confirmo.frame)", line: line)
+        XCTAssertLessThanOrEqual(confirmo.frame.maxY, livre.base, "e termina acima do rodapé: \(confirmo.frame)", line: line)
+    }
+
+    /// Com o aviso de valor o cartão desce: o "Ok" o traz inteiro à vista, ainda desligado.
+    func testOkDoValorComAvisoTrazOCartaoDoConfirmo() { conferirOkComAviso(letra: nil) }
+
+    /// Com a letra grande (sem ser de acessibilidade) o rodapé segue preso e o cartão fica mais alto.
+    func testOkDoValorComAvisoEmLetraGrandeTrazOCartaoDoConfirmo() { conferirOkComAviso(letra: "UICTContentSizeCategoryXXXL") }
+
+    private func conferirOkComAviso(letra: String?) {
+        let app = abrirAFolhaComValor(letra: letra)
+        let valor = app.textFields["busca-valor-total"]
+        valor.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "30")
+        XCTAssertTrue(app.staticTexts["aviso-valor-busca"].waitForExistence(timeout: 5), "abaixo de R$ 50 a folha avisa")
+        XCTAssertTrue(fecharTecladoPeloOk(app))
+        let confirmo = app.switches["busca-confirmo-total"]
+        conferirCartaoInteiro(confirmo, em: app)
+        salvar(app, "ok-com-aviso")
+        XCTAssertEqual(confirmo.value as? String, "0")
+    }
+
+    /// Na letra máxima o rodapé não é preso e o cartão não cabe: o "Ok" leva o começo dele ao alto, com a chave à vista.
+    func testOkDoValorEmAX5MostraOComecoDoCartaoEAChave() {
+        let app = abrirAFolhaComValorEmAX5()
+        XCTAssertTrue(fecharTecladoPeloOk(app))
+
+        let confirmo = app.switches["busca-confirmo-total"]
+        XCTAssertTrue(esperarParar(confirmo), "a folha assenta")
+        salvar(app, "ok-em-ax5")
+        let livre = faixaLivre(em: app)
+        XCTAssertGreaterThanOrEqual(confirmo.frame.minY, livre.topo - 1, "o começo do cartão à vista: \(confirmo.frame)")
+        XCTAssertLessThan(confirmo.frame.minY, livre.topo + 40, "no alto: \(confirmo.frame)")
+        let chave = confirmo.switches.firstMatch
+        XCTAssertGreaterThanOrEqual(chave.frame.minY, livre.topo)
+        XCTAssertLessThanOrEqual(chave.frame.maxY, livre.base, "a chave inteira: \(chave.frame)")
+        XCTAssertEqual(confirmo.value as? String, "0")
+    }
+
+    /// Só o "Ok" leva até o cartão: fechar o teclado arrastando deixa a folha onde o dedo a pôs. Na letra máxima, onde a
+    /// folha já está rolada ao digitar (o arraste fecha o teclado e não a própria folha) e um puxão se vê.
+    func testArrastarParaFecharOTecladoNaoPuxaAFolha() {
+        let app = abrirAFolhaComValorEmAX5()
+        let teclado = app.keyboards.firstMatch
+        let origem = app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: 8, dy: teclado.frame.minY - 120))
+        origem.press(forDuration: 0.05, thenDragTo: origem.withOffset(CGVector(dx: 0, dy: 240)), withVelocity: .slow,
+                     thenHoldForDuration: 0.2)
+        XCTAssertTrue(teclado.waitForNonExistence(timeout: 5), "o arraste fecha o teclado")
+        let confirmo = app.switches["busca-confirmo-total"]
+        XCTAssertTrue(app.textFields["busca-valor-total"].exists && confirmo.exists, "a folha segue aberta")
+        XCTAssertTrue(esperarParar(confirmo))
+        salvar(app, "arraste-fecha")
+        XCTAssertGreaterThan(confirmo.frame.minY, faixaLivre(em: app).topo + 100, "o cartão não foi puxado ao alto: \(confirmo.frame)")
+        XCTAssertEqual(confirmo.value as? String, "0")
+    }
+
+    /// A folha de chamada na letra máxima, com 200 digitado e o teclado aberto.
+    private func abrirAFolhaComValorEmAX5() -> XCUIApplication {
+        let app = abrir(cenario + ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        abrirABusca(app)
+        buscar(app)
+        let pessoa = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'selecionar-profissional-'")).firstMatch
+        XCTAssertTrue(pessoa.waitForExistence(timeout: 15) || procurar(pessoa, em: app), "a busca traz profissionais")
+        tocarNaLista(pessoa, em: app, tentativas: 60)
+        let chamar = app.buttons["chamar-selecionados"]
+        for _ in 0..<40 where !chamar.isHittable { app.swipeUp(velocity: .fast) }
+        tocarNoVisivel(chamar, em: app)
+        let valor = app.textFields["busca-valor-total"]
+        XCTAssertTrue(valor.waitForExistence(timeout: 10), "a folha de chamada abre")
+        XCTAssertTrue(procurar(valor, em: app))
+        valor.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(valor, timeout: 5))
+        valor.typeText("200")
+        return app
+    }
+
+    func testDoValorAoResponsavelORodapeVoltaAcimaDoTeclado() {
+        let app = abrirAFolhaComValor()
+        let responsavel = app.textFields["busca-responsavel"]
+        irDoValorPara(responsavel, em: app)
+        // Sem a pílula do "Ok", o teclado começa nas teclas.
+        conferirRodapeDeVolta(responsavel, em: app, fundoDoTeclado: app.keyboards.firstMatch.frame.minY)
+    }
+
+    func testDoValorAoRecadoORodapeVoltaAcimaDoTeclado() {
+        let app = abrirAFolhaComValor()
+        let recado = app.descendants(matching: .any).matching(identifier: "busca-recado").firstMatch
+        irDoValorPara(recado, em: app)
+        conferirRodapeDeVolta(recado, em: app, fundoDoTeclado: topoDoOk(app))
+    }
+
     // MARK: O toque só no que está à vista
 
     /// `tocarNoVisivel` continua recusando o que está cortado pela borda e o que está por baixo do rodapé.

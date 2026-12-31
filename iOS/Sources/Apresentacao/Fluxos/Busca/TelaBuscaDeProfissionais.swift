@@ -469,6 +469,15 @@ private struct FolhaDeChamadaDaBusca: View {
     let aoEscreverORecado: (String) -> Void
     @FocusState private var campoEmFoco: Campo?
     @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
+    /// O teclado de tela está aberto. Com teclado físico só a barra dele aparece, e não conta.
+    @State private var tecladoNaTela = false
+
+    /// O "Ok" do valor pede a volta ao cartão do "Confirmo" quando o teclado terminar de sair.
+    @State private var voltaAoConfirmo = FrilaVoltaAoValor()
+    private static let cartaoDoConfirmo = "cartao-do-confirmo"
+
+    /// Digitando o valor, o rodapé sai: numa tela pequena ele cobria a chave do "Confirmo", que é o passo seguinte.
+    private var digitandoOValor: Bool { campoEmFoco == .valor && tecladoNaTela }
 
     var body: some View {
         NavigationStack {
@@ -505,11 +514,14 @@ private struct FolhaDeChamadaDaBusca: View {
                                 }
                                 .accessibilityIdentifier("busca-confirmo-total")
                                 .modifier(LinhaDeControleDaCasa())
-                                .onChange(of: rascunho.totalConfirmado) { _, _ in
+                                .onChange(of: rascunho.totalConfirmado) { _, ligada in
+                                    // Só ao ligar. Quem a desliga sozinho é o valor mudado, no meio da digitação.
+                                    guard ligada else { return }
                                     campoEmFoco = nil
                                     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                                 }
                             }
+                            .id(Self.cartaoDoConfirmo)
                             FrilaGrupoDeLinhas(linhasComIcone: false) {
                                 LinhaDeDataDaCasa(rotulo: TextosBuscaDeProfissionais.inicio, data: $rascunho.inicio,
                                                   faixa: Date.distantPast...Date.distantFuture)
@@ -558,15 +570,23 @@ private struct FolhaDeChamadaDaBusca: View {
                     .padding(.bottom, FrilaEspaco.grupo)
                     .containerRelativeFrame(.horizontal)
                 }
+                .modifier(FrilaRepeteAVoltaAoAssentar(volta: $voltaAoConfirmo) { mostrarOConfirmo(leitor) })
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+                    if voltaAoConfirmo.tecladoSaiu() { mostrarOConfirmo(leitor) }
+                }
+                .onChange(of: campoEmFoco) { _, campo in
+                    if campo != nil { voltaAoConfirmo.comecouAEditar() }
+                }
                 .onChange(of: rascunho.avisoDoRecado, initial: true) { _, aviso in
                     if aviso != nil { leitor.scrollTo(Campo.recado, anchor: .top) }
                 }
                 // Antes do seguidor da escrita: é por dentro dele que o rodapé avisa quanto subiu.
-                .rodapeAncoradoSe(!tamanhoDoTexto.isAccessibilitySize) { acaoDoEnvio }
+                .rodapeAncoradoSe(!tamanhoDoTexto.isAccessibilitySize, recolhido: digitandoOValor) { acaoDoEnvio }
                 .frilaSegueAEscrita(leitor, escrevendo: escrevendoORecado, texto: rascunho.recado, alvo: AlvoDaEscrita.ultimaLinha)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(FrilaCor.fundo)
+            // Cobre também a área do teclado: sem o rodapé, aparecia o branco da folha atrás do "Ok".
+            .background(FrilaCor.fundo.ignoresSafeArea())
             .navigationTitle(Text(verbatim: TextosBuscaDeProfissionais.folhaTitulo))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -574,12 +594,31 @@ private struct FolhaDeChamadaDaBusca: View {
                     Button { fechar() } label: { Text(verbatim: TextosBuscaDeProfissionais.fechar) }
                 }
             }
-            .frilaBarraOkNoTeclado(quando: campoEmFoco == .valor || escrevendoORecado) { campoEmFoco = nil }
+            .frilaBarraOkNoTeclado(quando: campoEmFoco == .valor || escrevendoORecado) {
+                if campoEmFoco == .valor { voltaAoConfirmo.confirmouOValor() }
+                campoEmFoco = nil
+            }
         }
         .frilaKeyboardDismissScope()
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { aviso in
+            guard let tela = (aviso.object as? UIScreen)?.bounds,
+                  let quadro = aviso.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            // O teclado inteiro passa disto; a barra sozinha, não.
+            tecladoNaTela = tela.maxY - quadro.minY > 150
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            tecladoNaTela = false
+        }
     }
 
     private var escrevendoORecado: Bool { campoEmFoco == .recado }
+
+    /// Com a chave ainda desligada, rola o mínimo até o cartão dela ficar inteiro (já inteiro, nada se mexe). Na letra
+    /// máxima o cartão não cabe: vai o começo dele ao alto, para a frase se ler desde o início.
+    private func mostrarOConfirmo(_ leitor: ScrollViewProxy) {
+        guard !rascunho.totalConfirmado else { return }
+        leitor.scrollTo(Self.cartaoDoConfirmo, anchor: tamanhoDoTexto.isAccessibilitySize ? .top : nil)
+    }
 
     /// O envio guardado, só para ler: na correção do recado, nada disso muda.
     private func resumoTravado(_ guardado: PublicacaoVaga, valor: Dinheiro) -> some View {
