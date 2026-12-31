@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import XCTest
 
 enum Espera {
@@ -258,27 +259,51 @@ func esperarEstabilizacaoDeFrame(_ elemento: XCUIElement, timeout: TimeInterval 
     _ = XCTWaiter.wait(for: [espera], timeout: timeout)
 }
 
+/// A margem segura de baixo deste aparelho, medida numa janela do app que roda os testes (o mesmo aparelho do app
+/// testado): 34 pt onde há indicador de início, 0 onde não há, como no iPhone SE.
+func margemSeguraDeBaixo() -> CGFloat? {
+    MainActor.assumeIsolated {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first?.safeAreaInsets.bottom
+    }
+}
+
+/// A faixa da tela em que o toque chega ao conteúdo: abaixo da barra de cima e acima do que estiver preso embaixo, a
+/// barra de abas, o rodapé (quando a chamada o informa em `acimaDe`) e a margem segura.
+func faixaLivre(em app: XCUIApplication, acimaDe rodape: XCUIElement? = nil,
+                file: StaticString = #filePath, line: UInt = #line) -> (topo: CGFloat, base: CGFloat) {
+    let janela = app.windows.firstMatch.frame
+    let topo = app.navigationBars.allElementsBoundByIndex.map { $0.frame.maxY }.filter { $0 < janela.midY }.max() ?? 60
+    let margem = margemSeguraDeBaixo()
+    XCTAssertNotNil(margem, "não deu para medir a margem segura do aparelho", file: file, line: line)
+    var base = janela.maxY - (margem ?? 34)
+    // Por baixo de uma folha a barra de abas segue na árvore: só conta a que dá para tocar.
+    let abas = app.tabBars.firstMatch
+    if abas.exists, abas.buttons.firstMatch.isHittable { base = min(base, abas.frame.minY) }
+    if let rodape, rodape.exists { base = min(base, rodape.frame.minY) }
+    return (topo, base)
+}
+
+/// O meio do quadro está na faixa, com 22 pt de folga de cada lado (metade do alvo de toque mínimo). O que está cortado
+/// pela borda ou por baixo do rodapé fica de fora.
+func meioLivre(_ quadro: CGRect, em faixa: (topo: CGFloat, base: CGFloat)) -> Bool {
+    quadro.midY >= faixa.topo + 22 && quadro.midY <= faixa.base - 22
+}
+
 /// Toca num ponto do elemento que está mesmo à vista, entre a barra de cima e a de baixo (ou o `acimaDe`), rolando
 /// até lá. Com a letra máxima, `isHittable` aceita o que está coberto e o toque no centro cai fora do elemento.
 func tocarNoVisivel(_ elemento: XCUIElement, em app: XCUIApplication, acimaDe rodape: XCUIElement? = nil, dx: CGFloat = 0.5,
                     tentativas: Int = 20, file: StaticString = #filePath, line: UInt = #line) {
-    let janela = app.windows.firstMatch.frame
     let origem = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
     for _ in 0..<tentativas {
-        let topo = app.navigationBars.allElementsBoundByIndex.map { $0.frame.maxY }.filter { $0 < janela.midY }.max() ?? 60
-        var base = janela.maxY - 34
-        // Por baixo de uma folha a barra de abas segue na árvore: só conta a que dá para tocar.
-        let abas = app.tabBars.firstMatch
-        if abas.exists, abas.buttons.firstMatch.isHittable { base = min(base, abas.frame.minY) }
-        if let rodape, rodape.exists { base = min(base, rodape.frame.minY) }
+        let faixa = faixaLivre(em: app, acimaDe: rodape, file: file, line: line)
+        let (topo, base) = faixa
         let quadro = elemento.exists ? elemento.frame : nil
-        // 22 pt de folga de cada lado: metade do alvo de toque mínimo.
-        if let quadro, quadro.midY >= topo + 22, quadro.midY <= base - 22 {
+        if let quadro, meioLivre(quadro, em: faixa) {
             // A tela pode ainda estar voltando do arrasto, e o toque num elemento em movimento se perde: espera parar e
             // confere de novo o lugar antes do único toque.
             esperarQuadroQuieto(elemento)
             let parado = elemento.frame
-            guard parado.midY >= topo + 22, parado.midY <= base - 22 else { continue }
+            guard meioLivre(parado, em: faixa) else { continue }
             origem.withOffset(CGVector(dx: parado.minX + parado.width * dx, dy: parado.midY)).tap()
             return
         }
