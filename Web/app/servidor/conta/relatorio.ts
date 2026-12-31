@@ -1,5 +1,5 @@
 /**
- * Relatório dos turnos para baixar (3.17, Edge Function `exportar-turnos`): CSV ou PDF de um período de até 30 dias,
+ * Relatório dos turnos para baixar (3.17, Edge Function `exportar-turnos`): CSV ou PDF de um período de até 31 dias,
  * com data, função, horários, valor acordado e a outra parte. Com `estabelecimento_id`, os turnos da casa; sem ele,
  * os do profissional. O arquivo passa direto do servidor ao navegador (sem ficar guardado).
  */
@@ -11,7 +11,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type PedidoDoRelatorio = { de: string; ate: string; formato: Formato; estabelecimento_id?: string };
 
-/** Dias do DF (UTC−3) em instantes: do começo do primeiro ao fim do último. O limite de 30 dias é do servidor. */
+/** Dias do DF (UTC−3) em instantes: do começo do primeiro ao fim do último. O limite de 31 dias é do servidor. */
 export function lerPedido(campos: { de: string; ate: string; formato: string; casa: string }): PedidoDoRelatorio | null {
   if (!DIA.test(campos.de) || !DIA.test(campos.ate)) return null;
   if (campos.formato !== "csv" && campos.formato !== "pdf") return null;

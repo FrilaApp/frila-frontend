@@ -19,6 +19,7 @@ const tc = contratanteBusca.chamada;
 const { contratante } = textos;
 const MARIA = "5d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 const VAGA = "9da6e5a4-0a5d-4b1a-82a4-3c4d5e6f7a8b";
+const JOAO = "6e2d3c4b-5f6a-4b7c-9d8e-1f2a3b4c5d6e";
 const cadastro = {
   id: CASA, nome: "Bar Sintético", tipo: "food_service", endereco: "Rua Sintética, 1", regiao_administrativa: "Plano Piloto",
   ponto: { latitude: -15.7942, longitude: -47.8822 }, papel: "administrador",
@@ -37,6 +38,8 @@ const chamada = ok({ id: "c1", vaga_id: VAGA, profissional_id: MARIA, estabeleci
 const responder = (envio: Record<string, string>) => action(argumentos("/casa/busca", envio));
 const errosDe = (resposta: unknown) => (resposta as { errosDosTermos: Record<string, true> }).errosDosTermos;
 const valorEnviado = () => api.POST.mock.lastCall?.[1].body.valor_centavos as number | undefined;
+
+const outroCartao = { ...cartao, id: JOAO, nome: "João S.", chave: "8c95d4f3-9f4c-4a0f-b1f3-2b3c4d5e6f7a" };
 
 /** A tela como o servidor a devolve depois de recusar a chamada: tudo preenchido e a caixa marcada. */
 async function depoisDaRecusa() {
@@ -98,9 +101,9 @@ async function abrir(actionData: unknown) {
   const preencherSemAvisar = (valor: string) => (campo("valor").value = valor);
   const responderNaTela = (resposta: unknown) => act(async () => chegar(resposta));
   /** O que o "Chamar" do cartão mandaria agora. */
-  const enviar = async () => {
+  const enviar = async (quem = MARIA) => {
     const envio = Object.fromEntries(new FormDoDom(daChamada()) as unknown as Iterable<[string, string]>);
-    return responder({ ...envio, intencao: `chamar:${MARIA}` });
+    return responder({ ...envio, intencao: `chamar:${quem}` });
   };
   return { digitar, enviar, marcar, preencherSemAvisar, responderNaTela, marcada: () => campo("total").checked, texto: () => corpo.textContent };
 }
@@ -201,6 +204,25 @@ describe("chamar da busca: a confirmação vale para o valor que a pessoa viu", 
     await marcar();
     await enviar();
     expect(valorEnviado()).toBe(200_000);
+  });
+
+  it("duas chamadas que dão certo, em cartões diferentes: o segundo preço é confirmado de novo", async () => {
+    const { digitar, marcar, marcada, enviar, responderNaTela, texto } = await abrir({ ...semTermos, cartoes: [cartao, outroCartao] });
+    await digitar("200");
+    await marcar();
+    await responderNaTela(await enviar(MARIA));
+    expect(valorEnviado()).toBe(20_000);
+    expect(texto()).toContain(tc.enviada);
+    await digitar("250");
+    expect(marcada()).toBe(false);
+    const semMarcar = await enviar(JOAO);
+    expect(errosDe(semMarcar)).toEqual({ total: true });
+    expect(api.POST).toHaveBeenCalledTimes(1);
+    await responderNaTela(semMarcar);
+    await marcar();
+    await responderNaTela(await enviar(JOAO));
+    expect(api.POST).toHaveBeenCalledTimes(2);
+    expect(api.POST.mock.lastCall?.[1].body).toMatchObject({ profissional_id: JOAO, valor_centavos: 25_000 });
   });
 
   it("recusado por valor vazio, a caixa que estava marcada na tela desmarca", async () => {
