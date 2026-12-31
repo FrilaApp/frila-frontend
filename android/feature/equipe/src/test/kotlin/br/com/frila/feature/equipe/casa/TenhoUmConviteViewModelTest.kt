@@ -391,12 +391,13 @@ class TenhoUmConviteViewModelTest {
     fun `aplicarLinkRecebido preserva aceite em voo e substitui apos conclusao sem auto aceitar`() = runBlocking {
         val liberacao = kotlinx.coroutines.CompletableDeferred<MembroAdicionadoDto>()
         val tokens = mutableListOf<String>()
-        val vm = viewModel(
-            tokens = tokens,
-            resposta = { t ->
+        val vm = TenhoUmConviteViewModel(
+            aceitar = { t ->
+                tokens += t
                 if (t == token) liberacao.await()
                 else MembroAdicionadoDto(estabelecimentoId = "casa-2", usuarioId = "u1", papel = "operador")
             },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
         )
         val link1 = "https://frilabr.com/app/convite#$token"
         val token2 = "cd".repeat(32)
