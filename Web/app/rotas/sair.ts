@@ -21,24 +21,29 @@ export async function action({ request, context }: Route.ActionArgs) {
   // falha como na falha do Auth (achado A4 do Juiz): não diz que saiu com o aparelho ainda registrado. A exceção é o
   // navegador que já cancelou a assinatura e conferiu: ali nada chega, e a remoção é pedida sem segurar a saída.
   const aparelhos = lerAparelhos(request, sessao?.usuarioId ? await marcaDaConta(sessao.usuarioId) : undefined);
-  let sessaoRevogadaNaRemocao = false;
+  let aparelhosParaApagar = aparelhos;
   if (sessao && aparelhos.length > 0) {
     const semAssinatura = (await request.formData().catch(() => null))?.get(CAMPO_SEM_ASSINATURA) === "sim";
     const removidos = await Promise.all(aparelhos.map(({ token }) => removerAparelho(apiDoUsuario(sessao), token)));
-    sessaoRevogadaNaRemocao = removidos.includes("sem_sessao");
-    if (!sessaoRevogadaNaRemocao && !semAssinatura && removidos.includes(null)) throw voltarAoInicio(request, "sair=falhou");
+    // Achado A4 / P2 #2: qualquer falha transitória (`null`) bloqueia a saída sem assinatura cancelada,
+    // mesmo que outro aparelho no lote tenha recebido 401 (`sem_sessao`).
+    if (!semAssinatura && removidos.includes(null)) throw voltarAoInicio(request, "sair=falhou");
+    // Sem cancelamento da assinatura, só apaga o cookie de aparelhos com remoção ou ausência de vínculo confirmadas.
+    aparelhosParaApagar = semAssinatura
+      ? aparelhos
+      : aparelhos.filter((_, i) => removidos[i] === "removido" || removidos[i] === "sem_vinculo");
   }
-  const encerrada = sessaoRevogadaNaRemocao
-    ? true
-    : sessao
-      ? (await authDesteAmbiente()?.encerrar(sessao.acesso))?.ok === true
-      : respostaDoAuth === "recusou" || respostaDoAuth === "sem_cookie";
+  // P2 #1: 401 em `/rpc/remover_dispositivo` não comprova sessão encerrada no Auth (pode ser token vencido com
+  // sessão ainda ativa). Sempre confirma encerramento no Auth antes de limpar cookies de sessão e sair.
+  const encerrada = sessao
+    ? (await authDesteAmbiente()?.encerrar(sessao.acesso))?.ok === true
+    : respostaDoAuth === "recusou" || respostaDoAuth === "sem_cookie";
   if (!encerrada) {
     throw voltarAoInicio(request, "sair=falhou");
   }
   const cabecalhos = new Headers();
   for (const linha of cookiesDeSaida(ehPedidoSeguro(request))) cabecalhos.append("Set-Cookie", linha);
-  for (const linha of apagarAparelhos(aparelhos, ehPedidoSeguro(request))) cabecalhos.append("Set-Cookie", linha);
+  for (const linha of apagarAparelhos(aparelhosParaApagar, ehPedidoSeguro(request))) cabecalhos.append("Set-Cookie", linha);
   throw redirect("/entrar", { headers: apagarPedidoDaExclusao(request, cabecalhos) });
 }
 
