@@ -21,14 +21,18 @@ export async function action({ request, context }: Route.ActionArgs) {
   // falha como na falha do Auth (achado A4 do Juiz): não diz que saiu com o aparelho ainda registrado. A exceção é o
   // navegador que já cancelou a assinatura e conferiu: ali nada chega, e a remoção é pedida sem segurar a saída.
   const aparelhos = lerAparelhos(request, sessao?.usuarioId ? await marcaDaConta(sessao.usuarioId) : undefined);
+  let sessaoRevogadaNaRemocao = false;
   if (sessao && aparelhos.length > 0) {
     const semAssinatura = (await request.formData().catch(() => null))?.get(CAMPO_SEM_ASSINATURA) === "sim";
     const removidos = await Promise.all(aparelhos.map(({ token }) => removerAparelho(apiDoUsuario(sessao), token)));
-    if (!semAssinatura && removidos.includes(null)) throw voltarAoInicio(request, "sair=falhou");
+    sessaoRevogadaNaRemocao = removidos.includes("sem_sessao");
+    if (!sessaoRevogadaNaRemocao && !semAssinatura && removidos.includes(null)) throw voltarAoInicio(request, "sair=falhou");
   }
-  const encerrada = sessao
-    ? (await authDesteAmbiente()?.encerrar(sessao.acesso))?.ok === true
-    : respostaDoAuth === "recusou" || respostaDoAuth === "sem_cookie";
+  const encerrada = sessaoRevogadaNaRemocao
+    ? true
+    : sessao
+      ? (await authDesteAmbiente()?.encerrar(sessao.acesso))?.ok === true
+      : respostaDoAuth === "recusou" || respostaDoAuth === "sem_cookie";
   if (!encerrada) {
     throw voltarAoInicio(request, "sair=falhou");
   }

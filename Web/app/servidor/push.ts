@@ -101,13 +101,13 @@ export async function registrarAparelho(api: Api | null, token: string): Promise
   }
 }
 
-/** `sem_vinculo`: o token não estava nesta conta (pode estar na que usou este navegador antes). `null`: o servidor não confirmou. */
-export async function removerAparelho(api: Api | null, token: string): Promise<"removido" | "sem_vinculo" | null> {
+/** `sem_vinculo`: o token não estava nesta conta (pode estar na que usou este navegador antes). `sem_sessao`: sessão revogada (HTTP 401). `null`: o servidor não confirmou. */
+export async function removerAparelho(api: Api | null, token: string): Promise<"removido" | "sem_vinculo" | "sem_sessao" | null> {
   if (!api) return null;
   try {
-    const { data } = await api.POST("/rpc/remover_dispositivo", { body: { token_fcm: token }, signal: AbortSignal.timeout(5000) });
-    if (!data) return null;
-    return data.removido === false ? "sem_vinculo" : "removido";
+    const { data, response } = await api.POST("/rpc/remover_dispositivo", { body: { token_fcm: token }, signal: AbortSignal.timeout(5000) });
+    if (data) return data.removido === false ? "sem_vinculo" : "removido";
+    return response.status === 401 ? "sem_sessao" : null;
   } catch {
     return null;
   }
