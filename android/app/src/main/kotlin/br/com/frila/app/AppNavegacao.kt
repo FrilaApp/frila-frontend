@@ -1014,6 +1014,7 @@ fun AppNavegacao(
                     aoConcluir = { perfil ->
                         when (perfil) {
                             PerfilDaConta.PROFISSIONAL -> {
+                                contaContratante = false
                                 // A conta nova ainda não tem perfil: funções, ponto base e horários vêm antes das vagas (#1434).
                                 destinoGuardado?.salvar(DestinoDaConta.FuncoesEHorarios)
                                 navController.navigate(Rotas.CRIAR_PERFIL) {
@@ -1021,6 +1022,7 @@ fun AppNavegacao(
                                 }
                             }
                             PerfilDaConta.CONTRATANTE -> {
+                                contaContratante = true
                                 destinoGuardado?.salvar(DestinoDaConta.Contratante(casa = null))
                                 // Como na abertura de quem ainda não tem casa: o Perfil (Sair, Excluir conta) fica como
                                 // raiz e o cadastro da casa entra por cima; "Voltar" do cadastro leva ao Perfil.
@@ -2108,7 +2110,7 @@ fun AppNavegacao(
                 RotaProtegida(guardaBiometrico) {
                     val viewModel: TenhoUmConviteViewModel = koinViewModel()
                     val estadoConvite by viewModel.estado.collectAsStateWithLifecycle()
-                    LaunchedEffect(conviteRecebidoParaPreencher, estadoConvite.enviando) {
+                    LaunchedEffect(conviteRecebidoParaPreencher, estadoConvite.enviando, estadoConvite.erro) {
                         val link = conviteRecebidoParaPreencher ?: return@LaunchedEffect
                         if (viewModel.aplicarLinkRecebido(link)) {
                             conviteRecebidoParaPreencher = null

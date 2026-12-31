@@ -39,27 +39,38 @@ internal fun extrairLinkDeConviteDoIntent(
 /**
  * Inutiliza o dado de convite no [Intent] após leitura/consumo/descarte para que recriação da
  * `MainActivity` ou troca de conta nunca restaure o token a partir do `Intent` original.
- * Preserva extras não sensíveis (ex.: flags de abertura).
+ * Copia apenas a lista explícita de extras internos necessários (flags de abertura), sem copiar
+ * extras arbitrários do intent externo.
  */
 internal fun inutilizarIntentDeConvite(
     intent: Intent?,
     permitirHostDev: Boolean = BuildConfig.DEBUG,
 ): Intent? {
     if (intent == null || extrairLinkDeConviteDoIntent(intent, permitirHostDev) == null) return null
-    return Intent(intent).apply {
-        action = Intent.ACTION_MAIN
-        data = null
-        clipData = null
-        selector = null
+    return Intent(Intent.ACTION_MAIN).apply {
+        intent.component?.let { component = it }
+        intent.`package`?.let { setPackage(it) }
+        if (intent.hasExtra(PoliticaDaAbertura.EXTRA_PULAR_ABERTURA)) {
+            putExtra(
+                PoliticaDaAbertura.EXTRA_PULAR_ABERTURA,
+                intent.getBooleanExtra(PoliticaDaAbertura.EXTRA_PULAR_ABERTURA, false),
+            )
+        }
+        if (intent.hasExtra(PoliticaDaAbertura.EXTRA_ABERTURA_NO_TEMPO)) {
+            putExtra(
+                PoliticaDaAbertura.EXTRA_ABERTURA_NO_TEMPO,
+                intent.getFloatExtra(PoliticaDaAbertura.EXTRA_ABERTURA_NO_TEMPO, -1f),
+            )
+        }
     }
 }
 
 /**
  * Enquanto a pessoa ainda está entrando no app (cold start deslogado no fluxo de autenticação,
- * etapas autenticadas intermediárias do mesmo login como definir senha ou consentimento,
- * desbloqueio biométrico ou tela de abertura), o convite aguarda em memória para ser retomado
- * logo após sessão e perfil habilitados. Rotas terminais/bloqueadas descartam imediatamente e
- * logout/troca de conta limpa a pendência em `sairPara`.
+ * etapas autenticadas intermediárias do mesmo login como definir senha, consentimento ou cadastro
+ * inicial, desbloqueio biométrico ou tela de abertura), o convite aguarda em memória para ser
+ * retomado logo após sessão e perfil habilitados. Rotas terminais/bloqueadas descartam imediatamente
+ * e logout/troca de conta limpa a pendência em `sairPara`.
  */
 internal fun deveAguardarAutenticacaoParaConvite(padraoAtual: String?, autenticado: Boolean): Boolean =
     padraoAtual == null || padraoAtual in ROTAS_DE_AGUARDO_DO_CONVITE
@@ -73,6 +84,7 @@ private val ROTAS_DE_AGUARDO_DO_CONVITE = setOf(
     Rotas.CODIGO,
     Rotas.DEFINIR_SENHA,
     Rotas.CONSENTIMENTO_FALHAS,
+    Rotas.CADASTRO,
 )
 
 /**

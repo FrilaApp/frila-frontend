@@ -429,4 +429,38 @@ class TenhoUmConviteViewModelTest {
         assertEquals(listOf(token, token2), tokens)
         assertEquals("casa-2", vm.estado.value.aceito?.estabelecimentoId)
     }
+
+    @Test
+    fun `aplicarLinkRecebido preserva erro ou resultado incerto ate acao explicita sem repetir RPC`() = runBlocking {
+        val tokens = mutableListOf<String>()
+        val vm = TenhoUmConviteViewModel(
+            aceitar = { t ->
+                tokens += t
+                throw ErroDaApi(CodigoErroAPI.SEM_REDE, ErroDaApi.CODIGO_TEMPO_ESGOTADO, null, "timeout")
+            },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        val link1 = "https://frilabr.com/app/convite#$token"
+        val token2 = "ef".repeat(32)
+        val link2 = "https://frilabr.com/app/convite#$token2"
+
+        assertTrue(vm.aplicarLinkRecebido(link1))
+        vm.aceitarConvite().join()
+        assertEquals(TextosEquipeDaCasa.CONVITE_INCERTO, vm.estado.value.erro)
+        assertEquals(listOf(token), tokens)
+
+        // Novo link NÃO apaga a mensagem de resultado incerto nem repete RPC automaticamente.
+        assertFalse(vm.aplicarLinkRecebido(link2))
+        assertEquals(TextosEquipeDaCasa.CONVITE_INCERTO, vm.estado.value.erro)
+        assertEquals(link1, vm.estado.value.texto)
+        assertEquals(listOf(token), tokens)
+
+        // Após ação explícita que limpa o erro (ex.: edição), o segundo link pode ser aplicado sem auto-aceitar.
+        vm.editar("")
+        assertNull(vm.estado.value.erro)
+        assertTrue(vm.aplicarLinkRecebido(link2))
+        assertEquals(link2, vm.estado.value.texto)
+        assertNull(vm.estado.value.erro)
+        assertEquals(listOf(token), tokens)
+    }
 }
