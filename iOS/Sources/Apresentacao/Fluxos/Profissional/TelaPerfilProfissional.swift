@@ -16,6 +16,7 @@ public struct TelaPerfilProfissional: View {
     @State private var abrirApresentacao = false
     @FocusState private var focoNoPontoBase: Bool
     @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
+    @Environment(\.monitorDeConexao) private var monitor
     @Environment(PermissaoDePushModelo.self) private var permissaoDePush: PermissaoDePushModelo?
 
     public init(viewModel: PerfilProfissionalViewModel, aoSalvar: @escaping () -> Void = {}) {
@@ -34,7 +35,7 @@ public struct TelaPerfilProfissional: View {
             return estado != "carga-erro"
         }
         #endif
-        return !viewModel.carregando && (viewModel.mensagemDeErro == nil || !viewModel.funcoesDisponiveis.isEmpty)
+        return !viewModel.carregando && viewModel.podeEditar && (viewModel.mensagemDeErro == nil || !viewModel.funcoesDisponiveis.isEmpty)
     }
 
     public var body: some View {
@@ -127,10 +128,10 @@ public struct TelaPerfilProfissional: View {
 
     @ViewBuilder
     private var conteudoProducao: some View {
-        if viewModel.carregando {
+        if viewModel.carregando || (!viewModel.podeEditar && viewModel.mensagemDeErro == nil) {
             EstadoCarregando()
                 .padding(.top, FrilaEspaco.secao)
-        } else if viewModel.mensagemDeErro != nil && viewModel.funcoesDisponiveis.isEmpty {
+        } else if !viewModel.podeEditar || (viewModel.mensagemDeErro != nil && viewModel.funcoesDisponiveis.isEmpty) {
             estadoErroCarga(viewModel.mensagemDeErro ?? "")
         } else {
             formularioViews
@@ -249,6 +250,11 @@ public struct TelaPerfilProfissional: View {
                 },
                 aoEnviar: { Task { await viewModel.buscarEndereco() } }
             )
+            .onAppear { viewModel.monitor = monitor }
+
+            if let aviso = viewModel.avisoDaBusca {
+                RespostaDaBusca(aviso: aviso) { Task { await viewModel.buscarEndereco() } }
+            }
 
             if !viewModel.sugestoes.isEmpty {
                 FrilaGrupoDeLinhas {
@@ -450,9 +456,7 @@ extension View {
                 .padding(.bottom, FrilaEspaco.item)
                 .frame(maxWidth: .infinity)
                 .modifier(RodapeAcimaDoTeclado())
-                // Desce até o pé da tela e até o teclado: sem isto, o conteúdo aparecia abaixo do botão, na faixa do indicador
-                // de início ou atrás do "OK".
-                .background { FrilaCor.fundo.ignoresSafeArea(edges: .bottom) }
+                .background { FundoDoRodape() }
                 .overlay(alignment: .top) {
                     Rectangle()
                         .fill(FrilaCor.divisoria)

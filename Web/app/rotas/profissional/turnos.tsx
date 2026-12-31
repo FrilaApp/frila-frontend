@@ -6,6 +6,7 @@ import { TentarDeNovo } from "../../componentes/tentar-de-novo";
 import { semRepetir } from "../../servidor/sessao";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { confirmadaPelaEquipe } from "../../servidor/presenca-pela-equipe";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { cancelamentoDoTurno, listarMeusTurnos } from "../../servidor/profissional/turnos";
 import { textos } from "../../textos/pt-BR";
@@ -34,6 +35,7 @@ export async function loader({ context }: Route.LoaderArgs) {
       cancelamento: cancelamentoDoTurno(turno),
       aCaminho: turno.a_caminho_em !== null,
       presenca: turno.checkin_em !== null,
+      pelaEquipe: confirmadaPelaEquipe(turno),
     })),
   };
 }
@@ -65,7 +67,7 @@ export default function Turnos({ loaderData }: Route.ComponentProps) {
               <span className="text-tinta-suave">{turno.casa}</span>
               {turno.estado ? <span className="font-semibold">{turno.cancelamento ? t.cancelamento[turno.cancelamento.causa] : t.estado[turno.estado]}</span> : null}
               {turno.cancelamento ? <span>{turno.cancelamento.falta ? t.contouFalta : t.naoContouFalta}</span> : null}
-              {turno.presenca ? <span>{t.presencaRegistrada}</span> : turno.aCaminho ? <span>{t.aCaminhoDesde}</span> : null}
+              {turno.pelaEquipe ? <span>{t.confirmadaPelaEquipe}</span> : turno.presenca ? <span>{t.presencaRegistrada}</span> : turno.aCaminho ? <span>{t.aCaminhoDesde}</span> : null}
             </Link>
           </li>
         ))}

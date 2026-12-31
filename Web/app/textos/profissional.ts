@@ -1,5 +1,6 @@
 import { atalhos } from "./atalhos";
 import { TEXTO_RECUSADO_PUBLICAR } from "./texto-recusado";
+import { PRESENCA_PELA_EQUIPE } from "./presenca-pela-equipe";
 
 /**
  * Textos do lado do profissional (vagas, candidaturas, turnos). Ligados ao catálogo em `textos.profissional`.
@@ -130,6 +131,7 @@ export const profissional = {
     naoContouFalta: "Não contou como falta.",
     aCaminhoDesde: "Você avisou que está a caminho.",
     presencaRegistrada: "Presença registrada.",
+    confirmadaPelaEquipe: `${PRESENCA_PELA_EQUIPE}.`,
   },
   perfil: {
     tituloDaAba: "Meu perfil · Frila",

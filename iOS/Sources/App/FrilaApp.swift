@@ -367,6 +367,7 @@ private struct EntradaDoApp: View {
     var body: some View {
         conteudoComCicloDeVida
             .environment(atualizacao)
+            .environment(\.monitorDeConexao, Self.monitorDasTelas)
             .environment(\.ferramentasDaFoto, Self.ferramentasDaFoto(para: api))
             .environment(\.saidaDaContaExcluida) { conta in await sairDaContaExcluida(conta) }
             .environment(avisoDeContaExcluida)
@@ -385,6 +386,19 @@ private struct EntradaDoApp: View {
                 atualizacao.mudarSessao(ativa: ativa)
             }
     }
+
+    /// Quem diz às telas se o aparelho tem rede, para separar "sem conexão" de "não deu para carregar" e reler na volta.
+    private static let monitorDasTelas: any MonitorDeConexao = {
+        #if DEBUG
+        // Nos testes de tela do cenário sem rede, o aparelho também está sem rede: o Mac não está.
+        let argumentos = ProcessInfo.processInfo.arguments
+        if let indice = argumentos.firstIndex(of: "-FRILA_SCENARIO"), argumentos.indices.contains(indice + 1),
+           argumentos[indice + 1] == "sem-rede" {
+            return AparelhoSemRede()
+        }
+        #endif
+        return MonitorDeConexaoDoSistema()
+    }()
 
     /// As peças do aparelho da foto de perfil (contrato 0.2.54). No esquema Local o dublê libera a
     /// verificação (ou bloqueia, por `-FRILA_FOTO_VERIFICACAO`) e não envia.
@@ -452,6 +466,8 @@ private struct EntradaDoApp: View {
                 NavigationStack { TelaPorQueReceboVagas(api: api) }
             } else if ProcessInfo.processInfo.arguments.contains("-FRILA_ABRIR_PERFIL_PROFISSIONAL") {
                 NavigationStack { TelaPerfilProfissional(api: api, modo: .edicao) }
+            } else if ProcessInfo.processInfo.arguments.contains("-FRILA_ABRIR_APRESENTACAO") {
+                NavigationStack { TelaApresentacaoERegioes(api: api) }
             } else if ProcessInfo.processInfo.arguments.contains("-FRILA_ABRIR_EXCLUSAO_CONTA") {
                 NavigationStack { TelaExclusaoDeConta(viewModel: ExclusaoDeContaViewModel(api: api, aoConcluir: acaoDeSair)) }
             } else if ProcessInfo.processInfo.arguments.contains("-FRILA_ABRIR_EQUIPE_CONFIANCA") {
@@ -1534,6 +1550,12 @@ private struct TelaDetalheLicencaParaTeste: View {
 #endif
 
 #if DEBUG
+private struct AparelhoSemRede: MonitorDeConexao {
+    func estados() -> AsyncStream<Bool> {
+        AsyncStream { continuacao in continuacao.yield(false) }
+    }
+}
+
 private struct ConexaoQueVoltaComOApp: MonitorDeConexao {
     func estados() -> AsyncStream<Bool> {
         AsyncStream { continuacao in

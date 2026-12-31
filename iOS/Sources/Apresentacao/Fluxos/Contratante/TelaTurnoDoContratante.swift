@@ -60,6 +60,12 @@ enum TextosDoAcompanhamento {
     static let seloNaoVerificada = String(localized: "Presença não verificada", bundle: bundleApresentacao)
     static let seloCancelada = String(localized: "Cancelada", bundle: bundleApresentacao)
 
+    /// A confirmação da Equipe Frila nunca é atribuída à casa; as outras dizem só a hora.
+    static func linhaDaConfirmacao(hora: String?, por: QuemConfirmouPresenca?) -> String? {
+        if por == .equipeFrila { return TextosDoProfissional.Presenca.confirmadaPelaEquipe }
+        return hora.map { String(format: checkinConfirmado, $0) }
+    }
+
     static func detalheDoCheckin(em hora: String, tipo: TipoRegistro?) -> String {
         switch tipo {
         case .geolocalizado:
@@ -306,6 +312,11 @@ struct TelaTurnoDoContratante: View {
             if let turno = viewModel.turno(turnoID: turnoID) { await viewModel.aguardarLiberacaoDaAvaliacao(turno) }
         }
         .refreshable { await viewModel.carregar() }
+        .acompanhandoORelogio(id: turnoID) {
+            await viewModel.acompanharORelogio()
+        } reler: {
+            viewModel.conferirORelogio()
+        }
         // O `.task` acima só carrega sem painel: com o painel de Minhas vagas, quem relê ao abrir o
         // turno é a atualização automática, com o intervalo mínimo.
         .atualizacaoAutomatica(.turnoDoContratante, aoAparecer: .sempre) {
@@ -414,7 +425,11 @@ struct TelaTurnoDoContratante: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("chegada-do-turno")
             if viewModel.chegada(turno) == .manualPendente, let codigoDaCasa {
-                CartaoDoCodigoDaCasa(viewModel: codigoDaCasa)
+                CartaoDoCodigoDaCasa(
+                    viewModel: codigoDaCasa, periodo: turno.vaga.periodo,
+                    turnoAberto: { [viewModel, turnoID] in viewModel.turno(turnoID: turnoID).map { $0.posicao.estado == .confirmada } ?? true },
+                    relerPainel: { [viewModel, turnoID] in await viewModel.atualizarEmSilencio(para: turnoID) }
+                )
                     .padding(.top, FrilaEspaco.item)
             }
         }
@@ -470,9 +485,11 @@ struct TelaTurnoDoContratante: View {
                         .accessibilityIdentifier("detalhe-checkin-\(turnoID)")
                 }
             }
-            if let confirmadoEm = turno.posicao.checkinConfirmadoEm {
+            if let linha = TextosDoAcompanhamento.linhaDaConfirmacao(
+                hora: turno.posicao.checkinConfirmadoEm.map(formatador.hora), por: turno.posicao.checkinConfirmadoPor
+            ) {
                 FrilaLinhaDeDado(icone: "checkmark") {
-                    Text(verbatim: String(format: TextosDoAcompanhamento.checkinConfirmado, formatador.hora(confirmadoEm)))
+                    Text(verbatim: linha)
                         .accessibilityIdentifier("detalhe-confirmacao-\(turnoID)")
                 }
             }

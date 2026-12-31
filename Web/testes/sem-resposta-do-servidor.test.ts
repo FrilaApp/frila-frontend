@@ -149,7 +149,7 @@ beforeEach(() => {
   ambiente.semConfiguracao = false;
   api.GET.mockReset();
   api.POST.mockReset();
-  const leituras: Record<string, unknown> = { "/rpc/meu_estabelecimento": ok(cadastro), "/rpc/minhas_midias": ok([{ id: ID, tipo: "foto_perfil", estado: "publicada" }]) };
+  const leituras: Record<string, unknown> = { "/rpc/meu_estabelecimento": ok(cadastro), "/rpc/minhas_midias": ok([{ id: ID, tipo: "foto_perfil", estado: "publicada" }]), "/rpc/meus_turnos": ok([{ id: ID, checkin_em: null, verificacao: "pendente" }]) };
   api.GET.mockImplementation(async (caminho: string) => leituras[caminho] ?? recusa(500));
 });
 afterEach(() => {

@@ -134,8 +134,11 @@ struct PreferenciasBuscaTests {
         await vm.salvar()
         #expect(api.ultimaAlteracao?.removerPausa == true)
 
+        // Sem mexer em mais nada, não há o que gravar: nenhum pedido novo, e a tela confirma.
+        api.esquecerUltimaAlteracao()
         await vm.salvar()
-        #expect(api.ultimaAlteracao?.removerPausa == false)
+        #expect(api.ultimaAlteracao == nil)
+        #expect(vm.sucesso)
 
         let outraData = pausa.addingTimeInterval(86_400)
         vm.pausarChamadas = true
@@ -157,10 +160,8 @@ struct PreferenciasBuscaTests {
         vm.aceitaChamadas = false
         await vm.salvar()
 
-        #expect(api.ultimaAlteracao?.removerPausa == false)
-        #expect(api.ultimaAlteracao?.pausadoAte == nil)
-        #expect(api.ultimaAlteracao?.aceitaChamadas == nil)
-        #expect(api.ultimaAlteracao?.versaoTextoBusca == nil)
+        #expect(api.ultimaAlteracao == nil)
+        #expect(vm.sucesso)
     }
 
     @Test("Mudar só a data manda a pausa; voltar ao mesmo dia, não")
@@ -173,7 +174,7 @@ struct PreferenciasBuscaTests {
         vm.pausadoAte = pausa.addingTimeInterval(86_400)
         vm.pausadoAte = pausa.addingTimeInterval(60)
         await vm.salvar()
-        #expect(api.ultimaAlteracao?.pausadoAte == nil)
+        #expect(api.ultimaAlteracao == nil)
 
         let outroDia = pausa.addingTimeInterval(86_400)
         vm.pausadoAte = outroDia
@@ -290,9 +291,11 @@ struct PreferenciasBuscaTests {
         #expect(vm.pausarChamadas)
         #expect(vm.antecedenciaMinimaH == 24)
         #expect(vm.aceitaDe == .soCnpj)
+        vm.aceitaDe = .todos
         await vm.salvar()
-        #expect(api.ultimaAlteracao?.antecedenciaMinimaH == 24)
-        // Pausa não mexida não vai: o servidor mantém a que tem.
+        #expect(api.ultimaAlteracao?.aceitaDe == .todos)
+        // O que não foi mexido não vai: o servidor mantém o que tem.
+        #expect(api.ultimaAlteracao?.antecedenciaMinimaH == nil)
         #expect(api.ultimaAlteracao?.pausadoAte == nil)
         #expect(api.ultimaAlteracao?.removerPausa == false)
     }
@@ -323,6 +326,7 @@ private final class ApiComPreferenciasSalvas: ApiClienteEncaminhador, @unchecked
 
     var ultimaAlteracao: AlteracaoPreferenciaChamadas? { trava.withLock { _ultimaAlteracao } }
     func falharProximaGravacao() { trava.withLock { falhar = true } }
+    func esquecerUltimaAlteracao() { trava.withLock { _ultimaAlteracao = nil } }
 
     override func meuPerfilDetalhado() async throws -> PerfilProfissionalDetalhado {
         // O perfil profissional vem de um dublê de profissional; o cenário da busca é de contratante.

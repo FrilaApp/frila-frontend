@@ -99,6 +99,9 @@ public struct SecaoDePresenca: View {
                 if let linha = situacaoDoCheckin {
                     linhaDeDado(linha).accessibilityIdentifier("checkin-situacao")
                 }
+                if let linha = situacaoDeQuemConfirmou {
+                    linhaDeDado(linha).accessibilityIdentifier("checkin-quem-confirmou")
+                }
                 if let linha = situacaoDoCheckout {
                     linhaDeDado(linha).accessibilityIdentifier("checkout-situacao")
                 }
@@ -318,6 +321,11 @@ public struct SecaoDePresenca: View {
         }
     }
 
+    private var situacaoDeQuemConfirmou: LinhaDeSituacao? {
+        guard let texto = RegrasDeTelaDaPresenca.quemConfirmou(turno?.turno.checkin) else { return nil }
+        return LinhaDeSituacao(texto: texto, icone: "checkmark")
+    }
+
     private var situacaoDoCheckout: LinhaDeSituacao? {
         switch viewModel.checkout {
         case .naoFeito:
@@ -378,27 +386,13 @@ private struct BotaoDePresenca: View {
     }
 }
 
-/// O relógio da presença, relido enquanto a tela do turno está aberta. Fica na tela, fora da seção: a seção some quando
-/// não tem o que mostrar, e o que está nela para junto.
-struct RelogioDaPresenca: ViewModifier {
-    let presenca: PresencaDoTurnoViewModel?
-    @Environment(\.scenePhase) private var fase
-
-    func body(content: Content) -> some View {
-        content
-            .task(id: presenca != nil) { await presenca?.acompanharORelogio() }
-            // Relógio acertado ou volta do segundo plano: relê na hora.
-            .onReceive(NotificationCenter.default.publisher(for: .NSSystemClockDidChange).receive(on: RunLoop.main)) { _ in
-                presenca?.conferirPrazos()
-            }
-            .onChange(of: fase) { _, nova in
-                if nova == .active { presenca?.conferirPrazos() }
-            }
-    }
-}
-
 /// Condições de tela da presença que valem testar sem desenhar a view.
 enum RegrasDeTelaDaPresenca {
+    /// Só a confirmação da Equipe Frila ganha linha própria: a tela nunca a atribui à casa.
+    static func quemConfirmou(_ checkin: Presenca?) -> String? {
+        checkin?.confirmadaPor == .equipeFrila ? TextosDoProfissional.Presenca.confirmadaPelaEquipe : nil
+    }
+
     /// Há o que mostrar na seção: um registro, um aviso, uma mensagem ou um botão.
     @MainActor
     static func temOQueMostrar(_ presenca: PresencaDoTurnoViewModel, turno: MeuTurnoViewModel?) -> Bool {

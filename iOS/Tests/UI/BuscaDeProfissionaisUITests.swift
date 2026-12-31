@@ -299,12 +299,15 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         // Seis linhas na letra máxima passam de 300 pt; escondido pelo teclado, sobra uma linha ou duas.
         esperarAltura(recado, minima: 300, "enquanto o campo cresce, a linha do cursor fica à vista")
         salvar(app, "recado-cresceu-ax5")
-        let margem = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 6, dy: 240))
+        // O arraste para antes da barra do "Ok" (até uns 92 pt acima do teclado): o dedo que chega nela fecha o teclado, e
+        // em tela baixa o ponto fixo chegava.
+        let fimDoArraste = min(400, teclado.frame.minY - 100)
+        let margem = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 6, dy: fimDoArraste - 160))
         margem.press(forDuration: 0.05, thenDragTo: margem.withOffset(CGVector(dx: 0, dy: 160)), withVelocity: .slow,
                      thenHoldForDuration: 0.3)
         RunLoop.current.run(until: Date().addingTimeInterval(1.5))
-        XCTAssertLessThan(recado.frame.height, 300, "a folha fica onde a pessoa a deixou, sem voltar sozinha")
         XCTAssertTrue(teclado.exists, "o teclado segue aberto")
+        XCTAssertLessThan(recado.frame.height, 300, "a folha fica onde a pessoa a deixou, sem voltar sozinha")
 
         recado.typeText(" Fim.")
 
@@ -360,11 +363,22 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
             // Reserva 60 pt para a barra/pílula "OK" acima do teclado numérico, evitando sobreposição na auditoria de contraste.
             return teclado.exists ? teclado.frame.minY - 60 : app.windows.firstMatch.frame.maxY
         }
-        for _ in 0..<10 where !(aviso.frame.minY > 140 && aviso.frame.maxY < limite() - 8) {
-            let de = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.45))
-            de.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.30)))
+        var aVista: Bool { aviso.frame.minY > 140 && aviso.frame.maxY < limite() - 8 }
+        // Arraste medido, para o lado que falta e segurado no fim: com embalo, em tela baixa ele passava do aviso e nunca
+        // voltava. Pela margem esquerda: na direita o dedo agarra o indicador de rolagem.
+        for _ in 0..<12 where !aVista {
+            let falta = (140 + limite() - 8 - aviso.frame.height) / 2 - aviso.frame.minY
+            let passo = (falta < 0 ? -1 : 1) * min(80, max(40, abs(falta)))
+            let meio = (140 + limite()) / 2
+            let de = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 6, dy: meio - passo / 2))
+            de.press(forDuration: 0.05, thenDragTo: de.withOffset(CGVector(dx: 0, dy: passo)), withVelocity: .slow,
+                     thenHoldForDuration: 0.3)
         }
-        XCTAssertTrue(aviso.frame.minY > 140 && aviso.frame.maxY < limite() - 8, "o aviso fica inteiro à vista: \(aviso.frame)")
+        // Parado um instante, o aviso continua ali e o teclado continua aberto: sem isso o "à vista" valeria de passagem,
+        // ou só porque o teclado fechou.
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "o teclado segue aberto")
+        XCTAssertTrue(aVista, "o aviso fica inteiro à vista: \(aviso.frame)")
         if auditar {
             salvar(app, "busca-aviso-valor-alto-\(ax5 ? "ax5" : "padrao")")
             // As auditorias de Dynamic Type e de texto cortado mexem na folha, que volta a rolar até o campo em foco: juntas,
@@ -382,12 +396,19 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         // Em AX5 a linha é mais alta que o espaço entre o cabeçalho e o teclado, e o `procurar` a aceita com o meio atrás
         // do cabeçalho, onde o toque não chega. Arrasta a folha até o meio dela, que é onde se toca, ficar à vista.
         func meioAVista() -> Bool { confirmo.frame.midY > 160 && confirmo.frame.midY < limite() - 8 }
+        // Arraste medido e segurado no fim, como o do aviso: solto, o embalo passava da faixa nos dois sentidos e a folha
+        // ficava indo e voltando.
         for _ in 0..<10 where !meioAVista() {
-            let descer = confirmo.frame.midY <= 160
-            let de = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: descer ? 0.30 : 0.45))
-            de.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: descer ? 0.45 : 0.30)))
+            let meio = (160 + limite() - 8) / 2
+            let falta = meio - confirmo.frame.midY
+            let passo = (falta < 0 ? -1 : 1) * min(80, max(40, abs(falta)))
+            let de = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 6, dy: meio - passo / 2))
+            de.press(forDuration: 0.05, thenDragTo: de.withOffset(CGVector(dx: 0, dy: passo)), withVelocity: .slow,
+                     thenHoldForDuration: 0.3)
             _ = esperarParar(confirmo)
         }
+        // O meio só vale medido com a folha parada: se a última espera esgotar, a falha é esta, e não a do toque.
+        XCTAssertTrue(esperarParar(confirmo), "a folha assenta antes de medir o meio de Confirmo")
         XCTAssertTrue(meioAVista(), "o meio da linha Confirmo fica à vista: \(confirmo.frame)")
         XCTAssertTrue(app.keyboards.firstMatch.exists, "o teclado segue aberto para o 1º toque")
         ligarConfirmo(confirmo)

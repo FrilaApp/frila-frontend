@@ -416,25 +416,34 @@ public struct PerfilProfissional: Codable, Hashable, Identifiable, Sendable {
 }
 
 
+/// Um campo de `ApresentacaoDoProfissional`.
+public enum CampoDaApresentacaoDoProfissional: String, Codable, CaseIterable, Sendable {
+    case apresentacao, ondeTrabalhei, experienciaFaixa, cursos, idiomas
+}
+
 public struct ApresentacaoDoProfissional: Codable, Hashable, Sendable {
     public var apresentacao: String?
     public var ondeTrabalhei: String?
     public var experienciaFaixa: ExperienciaFaixa?
     public var cursos: [String]?
     public var idiomas: [Idioma]?
+    /// Campos que ficam como estão no servidor: não vão no corpo. Os demais vão, e nulo limpa o campo.
+    public var manter: Set<CampoDaApresentacaoDoProfissional> = []
 
     public init(
         apresentacao: String? = nil,
         ondeTrabalhei: String? = nil,
         experienciaFaixa: ExperienciaFaixa? = nil,
         cursos: [String]? = nil,
-        idiomas: [Idioma]? = nil
+        idiomas: [Idioma]? = nil,
+        manter: Set<CampoDaApresentacaoDoProfissional> = []
     ) {
         self.apresentacao = apresentacao
         self.ondeTrabalhei = ondeTrabalhei
         self.experienciaFaixa = experienciaFaixa
         self.cursos = cursos
         self.idiomas = idiomas
+        self.manter = manter
     }
 }
 
@@ -937,18 +946,28 @@ public struct Candidato: Codable, Hashable, Identifiable, Sendable {
     public var id: UUID { candidaturaID }
 }
 
+/// Quem confirmou a presença (contrato 0.2.163): a casa, à mão ou pelo código, ou uma pessoa da Equipe Frila. Valor que o
+/// app não conhece fica sem valor, e a tela usa a frase neutra.
+public enum QuemConfirmouPresenca: String, Codable, Sendable {
+    case estabelecimento
+    case equipeFrila = "equipe_frila"
+}
+
 /// Check-in ou check-out de um turno. A coordenada nunca sai do aparelho, só a distância (RN22).
 public struct Presenca: Codable, Hashable, Sendable {
     public let instante: Date
     public let tipo: TipoRegistro?
     public let distanciaMetros: Int?
     public let confirmadaEm: Date?
+    public let confirmadaPor: QuemConfirmouPresenca?
 
-    public init(instante: Date, tipo: TipoRegistro? = nil, distanciaMetros: Int?, confirmadaEm: Date? = nil) {
+    public init(instante: Date, tipo: TipoRegistro? = nil, distanciaMetros: Int?, confirmadaEm: Date? = nil,
+                confirmadaPor: QuemConfirmouPresenca? = nil) {
         self.instante = instante
         self.tipo = tipo
         self.distanciaMetros = distanciaMetros
         self.confirmadaEm = confirmadaEm
+        self.confirmadaPor = confirmadaPor
     }
 }
 
@@ -1297,13 +1316,16 @@ public struct PosicaoNoPainel: Codable, Hashable, Identifiable, Sendable {
     public let checkinTipo: TipoRegistro?
     /// Quando o contratante confirmou o check-in manual (contrato 0.2.31). Opcional.
     public let checkinConfirmadoEm: Date?
+    /// Quem confirmou a presença (contrato 0.2.163). Opcional.
+    public let checkinConfirmadoPor: QuemConfirmouPresenca?
     /// Por que a posição foi cancelada (contrato 0.2.31, RN12). Opcional.
     public let cancelamento: CancelamentoDaPosicao?
 
     public init(
         id: UUID, estado: EstadoPosicao, profissional: PerfilPublico?, turnoID: UUID?, verificacao: Verificacao?,
         emAtraso: Bool, aCaminhoEm: Date? = nil, checkinEm: Date? = nil, checkinTipo: TipoRegistro? = nil,
-        checkinConfirmadoEm: Date? = nil, cancelamento: CancelamentoDaPosicao? = nil
+        checkinConfirmadoEm: Date? = nil, checkinConfirmadoPor: QuemConfirmouPresenca? = nil,
+        cancelamento: CancelamentoDaPosicao? = nil
     ) {
         self.id = id
         self.estado = estado
@@ -1315,6 +1337,7 @@ public struct PosicaoNoPainel: Codable, Hashable, Identifiable, Sendable {
         self.checkinEm = checkinEm
         self.checkinTipo = checkinTipo
         self.checkinConfirmadoEm = checkinConfirmadoEm
+        self.checkinConfirmadoPor = checkinConfirmadoPor
         self.cancelamento = cancelamento
     }
 }

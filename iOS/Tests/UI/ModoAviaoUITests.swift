@@ -100,4 +100,17 @@ final class ModoAviaoUITests: XCTestCase {
         XCTAssertTrue(checkin.waitForExistence(timeout: 10))
         XCTAssertTrue(checkin.label.contains("precisa chegar ao Frila até as "), checkin.label)
     }
+
+    /// Sem rede e sem cópia, o app não sabe se há turno: diz isso, e não "Nenhum turno confirmado".
+    func testSemRedeESemCopiaMeusTurnosNaoAfirmaQueNaoHaTurno() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FRILA_SCENARIO", "sem-rede", "-FRILA_CACHE_VAZIO_UI_TEST"]
+        app.launch()
+        let aba = app.tabBars.buttons["Meus turnos"]
+        XCTAssertTrue(aba.waitForExistence(timeout: 10))
+        aba.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["meus-turnos-erro"].waitForExistence(timeout: Espera.aparecer))
+        XCTAssertFalse(app.descendants(matching: .any)["meus-turnos-vazio"].exists)
+        XCTAssertTrue(app.staticTexts["Sem conexão. Tente novamente quando a internet voltar."].exists)
+    }
 }

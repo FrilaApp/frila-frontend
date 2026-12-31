@@ -287,16 +287,10 @@ public final class PresencaDoTurnoViewModel {
     /// limites guardados são o fim e o fim + 60 min), ou volta, com o relógio acertado. Quem chama cancela ao sair da tela,
     /// e a espera cancelada não mexe em nada.
     func acompanharORelogio(dormir: @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }) async {
-        while !Task.isCancelled {
-            let periodo = turno.vaga.periodo
-            let marcos = [RegraDePresenca.aberturaDoCheckin(inicioPrevisto: periodo.inicio), periodo.inicio, periodo.fim,
-                          RegraDePresenca.limiteDoCheckout(fimPrevisto: periodo.fim)]
-            let agora = relogio.agora
-            let falta = marcos.map { $0.timeIntervalSince(agora) }.filter { $0 >= 0 }.min()
-            await dormir(falta.map { min(max($0, 1), 30) } ?? 30)
-            guard !Task.isCancelled else { return }
-            conferirPrazos()
-        }
+        let periodo = turno.vaga.periodo
+        let marcos = [RegraDePresenca.aberturaDoCheckin(inicioPrevisto: periodo.inicio), periodo.inicio, periodo.fim,
+                      RegraDePresenca.limiteDoCheckout(fimPrevisto: periodo.fim)]
+        await ReleituraDoRelogio.acompanhar(marcos: { marcos }, agora: { relogio.agora }, dormir: dormir, reler: conferirPrazos)
     }
 
     /// A tela diz à presença se a conta é a de demonstração (o app só sabe pelo e-mail da conta).

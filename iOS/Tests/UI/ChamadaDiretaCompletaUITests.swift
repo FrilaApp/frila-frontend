@@ -366,10 +366,16 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         passarParaOResponsavelEmAX5(de: "total-chamada-centavos")
     }
 
+    /// Numa máquina lenta a rolagem da troca de foco corre antes de o teclado de texto terminar de subir. O app atrasa a
+    /// troca de campo (só em Debug), e o campo tem de ficar acima do teclado do mesmo jeito.
+    func testEmAX5SairDoValorComATrocaAtrasadaDeixaOResponsavelInteiro() {
+        passarParaOResponsavelEmAX5(de: "total-chamada-centavos", extras: ["-FRILA_ATRASA_A_TROCA_DE_CAMPO"])
+    }
+
     /// Com a letra no máximo o rodapé vai para o fim do formulário: quem pode cobrir o campo é o teclado.
-    private func passarParaOResponsavelEmAX5(de origem: String) {
+    private func passarParaOResponsavelEmAX5(de origem: String, extras: [String] = []) {
         let app = abrir(["-FRILA_ABRIR_EQUIPE_CONFIANCA", "-FRILA_SCENARIO", "chamada-direta",
-                         "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+                         "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] + extras)
         let chamar = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'chamar-de-novo-'")).firstMatch
         XCTAssertTrue(chamar.waitForExistence(timeout: 15))
         rolarAte(chamar, em: app)
