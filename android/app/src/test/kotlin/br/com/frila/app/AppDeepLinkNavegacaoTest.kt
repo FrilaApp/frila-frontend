@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import androidx.navigation.NavDestination
 import androidx.navigation.navDeepLink
 import org.junit.Assert.assertEquals
@@ -14,6 +15,7 @@ import br.com.frila.core.notificacoes.EntradaDoAvisoActivity
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -167,10 +169,73 @@ class AppDeepLinkNavegacaoTest {
         assertTrue(deveAguardarAutenticacaoParaConvite(Rotas.ABERTURA, autenticado = true))
         assertTrue(deveAguardarAutenticacaoParaConvite(Rotas.ENTRADA, autenticado = false))
         assertTrue(deveAguardarAutenticacaoParaConvite(Rotas.CODIGO, autenticado = false))
+        assertTrue(deveAguardarAutenticacaoParaConvite(Rotas.CODIGO, autenticado = true))
+        assertTrue(deveAguardarAutenticacaoParaConvite(Rotas.DEFINIR_SENHA, autenticado = true))
+        assertTrue(deveAguardarAutenticacaoParaConvite(Rotas.CONSENTIMENTO_FALHAS, autenticado = true))
         assertTrue(deveAguardarAutenticacaoParaConvite(Rotas.DESBLOQUEIO, autenticado = true))
         assertFalse(deveAguardarAutenticacaoParaConvite(Rotas.MINHAS_VAGAS, autenticado = true))
         assertFalse(deveAguardarAutenticacaoParaConvite(Rotas.FEED, autenticado = true))
         assertFalse(deveAguardarAutenticacaoParaConvite(Rotas.CONTA_SUSPENSA, autenticado = true))
+        assertFalse(deveAguardarAutenticacaoParaConvite(Rotas.CONTA_EXCLUIDA, autenticado = true))
+        assertFalse(deveAguardarAutenticacaoParaConvite(Rotas.CRIAR_PERFIL, autenticado = true))
+        assertFalse(deveAguardarAutenticacaoParaConvite(Rotas.EXCLUSAO_DE_CONTA, autenticado = true))
+    }
+
+    @Test
+    fun `MainActivity inutiliza Intent de convite em onCreate e onNewIntent e recriacao nao restaura token`() {
+        val token1 = "12".repeat(32)
+        val token2 = "34".repeat(32)
+        val intentInicial = Intent(Intent.ACTION_VIEW, Uri.parse("https://frilabr.com/app/convite#$token1"))
+            .setClass(contexto, MainActivity::class.java)
+            .putExtra(PoliticaDaAbertura.EXTRA_PULAR_ABERTURA, true)
+
+        val controller1 = Robolectric.buildActivity(MainActivity::class.java, intentInicial).create()
+        val activity1 = controller1.get()
+        try {
+            assertEquals("https://frilabr.com/app/convite#$token1", activity1.linkDeConvitePendenteParaTeste())
+            // O Intent da Activity foi inutilizado imediatamente (preservando extras não sensíveis).
+            assertNull(activity1.intent.data)
+            assertEquals(Intent.ACTION_MAIN, activity1.intent.action)
+            assertNull(extrairLinkDeConviteDoIntent(activity1.intent, permitirHostDev = true))
+            assertTrue(activity1.intent.getBooleanExtra(PoliticaDaAbertura.EXTRA_PULAR_ABERTURA, false))
+
+            // onNewIntent também extrai e inutiliza o Intent sem reter o token no Intent.
+            val novoIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://frilabr.com/app/convite#$token2"))
+            controller1.newIntent(novoIntent)
+            assertEquals("https://frilabr.com/app/convite#$token2", activity1.linkDeConvitePendenteParaTeste())
+            assertNull(activity1.intent.data)
+            assertEquals(Intent.ACTION_MAIN, activity1.intent.action)
+            assertNull(extrairLinkDeConviteDoIntent(activity1.intent, permitirHostDev = true))
+
+            // Simula recriação da Activity (salva instância e recria com o Intent atual da Activity).
+            val estadoSalvo = Bundle()
+            controller1.saveInstanceState(estadoSalvo)
+            val intentAposConsumo = activity1.intent
+            controller1.destroy()
+
+            val controller2 = Robolectric.buildActivity(MainActivity::class.java, intentAposConsumo).create(estadoSalvo)
+            try {
+                assertNull(controller2.get().linkDeConvitePendenteParaTeste())
+                assertNull(controller2.get().intent.data)
+            } finally {
+                controller2.destroy()
+            }
+
+            // Mesmo se o sistema reentregasse o Intent original numa recriação com savedInstanceState != null,
+            // onCreate não restaura token e inutiliza o Intent.
+            val intentOriginalReentregue = Intent(Intent.ACTION_VIEW, Uri.parse("https://frilabr.com/app/convite#$token1"))
+                .setClass(contexto, MainActivity::class.java)
+                .putExtra(PoliticaDaAbertura.EXTRA_PULAR_ABERTURA, true)
+            val controller3 = Robolectric.buildActivity(MainActivity::class.java, intentOriginalReentregue).create(Bundle())
+            try {
+                assertNull(controller3.get().linkDeConvitePendenteParaTeste())
+                assertNull(controller3.get().intent.data)
+            } finally {
+                controller3.destroy()
+            }
+        } finally {
+            runCatching { controller1.destroy() }
+        }
     }
 
     private fun intentPara(uri: String): Intent =

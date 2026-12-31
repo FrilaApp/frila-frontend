@@ -27,11 +27,14 @@ import br.com.frila.core.rede.MembroRemovidoDto
 import br.com.frila.core.rede.MonitorDeConectividadeFalso
 import br.com.frila.core.rede.PainelDto
 import br.com.frila.core.rede.ServicoMembros
+import br.com.frila.app.falhas.GerenciadorConsentimentoCrashlytics
 import br.com.frila.core.seguranca.ArmazenamentoDeSessao
 import br.com.frila.feature.conta.ContaSuspensaViewModel
 import br.com.frila.feature.conta.EstadoContaSuspensa
 import br.com.frila.feature.entrada.entrada.EntradaViewModel
 import br.com.frila.feature.entrada.entrada.EstadoEntrada
+import br.com.frila.feature.entrada.senha.DefinirSenhaViewModel
+import br.com.frila.feature.entrada.senha.EstadoDefinirSenha
 import br.com.frila.feature.equipe.casa.EquipeDaCasaViewModel
 import br.com.frila.feature.equipe.casa.TenhoUmConviteViewModel
 import br.com.frila.feature.equipe.casa.TextosEquipeDaCasa
@@ -99,16 +102,24 @@ class AppNavegacaoEquipeDaCasaTest {
         inicio: String,
         linkDeConvite: MutableStateFlow<String?>? = null,
         avaliadorDeDestino: AvaliadorDeDestino? = null,
+        definirSenhaEstado: MutableStateFlow<EstadoDefinirSenha>? = null,
+        gerenciadorConsentimento: GerenciadorConsentimentoCrashlytics? = null,
+        aceitarConviteCustom: (suspend (String) -> MembroAdicionadoDto)? = null,
     ) {
         val entrada = mockk<EntradaViewModel>(relaxed = true) { every { estado } returns MutableStateFlow(EstadoEntrada()) }
         val perfil = mockk<PerfilViewModel>(relaxed = true) { every { estado } returns MutableStateFlow(EstadoPerfil(status = StatusPerfil.SUCESSO)) }
+        val definirSenha = mockk<DefinirSenhaViewModel>(relaxed = true) {
+            every { estado } returns (definirSenhaEstado ?: MutableStateFlow(EstadoDefinirSenha()))
+        }
         rule.setContent {
             KoinApplication(application = {
                 modules(
                     module {
                         single<ArmazenamentoDeSessao> { sessao }
+                        gerenciadorConsentimento?.let { single<GerenciadorConsentimentoCrashlytics> { it } }
                         viewModel { entrada }
                         viewModel { perfil }
+                        viewModel { definirSenha }
                         viewModel { mockk<ContaSuspensaViewModel>(relaxed = true) { every { estado } returns MutableStateFlow(EstadoContaSuspensa()) } }
                         viewModel { (estabelecimentoId: String, papel: PapelMembro?) ->
                             EquipeDaCasaViewModel(
@@ -129,7 +140,11 @@ class AppNavegacaoEquipeDaCasaTest {
                         }
                         viewModel {
                             TenhoUmConviteViewModel(
-                                aceitar = { aceitos += it; MembroAdicionadoDto("membro_adicionado", "m1", "casa-nova", "u1", papelAoAceitar) },
+                                aceitar = {
+                                    aceitos += it
+                                    aceitarConviteCustom?.invoke(it)
+                                        ?: MembroAdicionadoDto("membro_adicionado", "m1", "casa-nova", "u1", papelAoAceitar)
+                                },
                                 escopo = CoroutineScope(Dispatchers.Unconfined),
                             )
                         }
@@ -475,6 +490,169 @@ class AppNavegacaoEquipeDaCasaTest {
             assertEquals(Rotas.CONTA_SUSPENSA, nav.currentDestination?.route)
             assertEquals(emptyList<String>(), aceitos)
         }
+    }
+
+    @Test
+    fun linkDeConviteSobreviveDefinirSenhaEConsentimentoAutenticadosAntesDeAbertura() {
+        var autenticado = false
+        every { sessao.estaAutenticado() } answers { autenticado }
+        val link = "https://frilabr.com/app/convite#$token"
+        val fluxoConvite = MutableStateFlow<String?>(link)
+        val definirSenhaEstado = MutableStateFlow(EstadoDefinirSenha())
+        val consentimento = object : GerenciadorConsentimentoCrashlytics {
+            var precisa = true
+            override val recursoHabilitado: Boolean = true
+            override fun coletaAtiva(): Boolean = false
+            override fun precisaPerguntar(): Boolean = precisa
+            override fun definirConsentimento(concedido: Boolean) {
+                precisa = false
+            }
+        }
+        val avaliador = mockk<AvaliadorDeDestino>()
+        coEvery { avaliador.avaliar() } returns ResultadoDaAbertura.Destino(
+            DestinoDaConta.Contratante(casa = CasaDoContratante("casa-1", "Casa casa-1")),
+            doServidor = true,
+        )
+
+        montar(
+            servicoMembros = membrosDe(casa("casa-1")),
+            inicio = Rotas.ENTRADA,
+            linkDeConvite = fluxoConvite,
+            avaliadorDeDestino = avaliador,
+            definirSenhaEstado = definirSenhaEstado,
+            gerenciadorConsentimento = consentimento,
+        )
+
+        rule.waitForIdle()
+        assertEquals(link, fluxoConvite.value)
+
+        // Sessão já autenticada entrando em DEFINIR_SENHA: convite pendente sobrevive.
+        autenticado = true
+        rule.runOnIdle {
+            nav.navigate(Rotas.definirSenha(origem = "pendente", manterDispositivoAtual = true)) {
+                popUpTo(Rotas.ENTRADA) { inclusive = true }
+            }
+        }
+        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.DEFINIR_SENHA }
+        assertEquals(link, fluxoConvite.value)
+
+        // Conclusão real de DefinirSenha navega para CONSENTIMENTO_FALHAS (autenticado): convite sobrevive.
+        definirSenhaEstado.value = EstadoDefinirSenha(concluido = true)
+        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.CONSENTIMENTO_FALHAS }
+        assertEquals(link, fluxoConvite.value)
+
+        // Consentimento real navega para ABERTURA -> MINHAS_VAGAS -> retoma TENHO_UM_CONVITE sem auto-aceitar.
+        rule.onNodeWithTag("botao-permitir-envio").assertIsDisplayed().performClick()
+        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.TENHO_UM_CONVITE }
+        esperarTexto(TextosEquipeDaCasa.CONVITE_EXPLICACAO)
+        rule.onNodeWithText(link).assertIsDisplayed()
+        assertEquals(null, fluxoConvite.value)
+        assertEquals(emptyList<String>(), aceitos)
+    }
+
+    @Test
+    fun linkDeConviteDescartadoEmRotaTerminalContaExcluida() {
+        every { sessao.estaAutenticado() } returns false
+        val link = "https://frilabr.com/app/convite#$token"
+        val fluxoConvite = MutableStateFlow<String?>(link)
+
+        montar(
+            servicoMembros = membrosDe(),
+            inicio = Rotas.contaExcluida(0),
+            linkDeConvite = fluxoConvite,
+        )
+
+        rule.waitUntil(5_000) { fluxoConvite.value == null }
+        rule.runOnIdle {
+            assertEquals(Rotas.CONTA_EXCLUIDA, nav.currentDestination?.route)
+            assertEquals(emptyList<String>(), aceitos)
+        }
+    }
+
+    @Test
+    fun segundoLinkNaTelaAbertaPreservaAceiteEmVooEPreencheNovoConviteAposConclusao() {
+        every { sessao.estaAutenticado() } returns true
+        val token2 = "ab".repeat(32)
+        val link1 = "https://frilabr.com/app/convite#$token"
+        val link2 = "https://frilabr.com/app/convite#$token2"
+        val fluxoConvite = MutableStateFlow<String?>(link1)
+        val liberacaoPrimeiro = kotlinx.coroutines.CompletableDeferred<MembroAdicionadoDto>()
+        val avaliador = mockk<AvaliadorDeDestino>()
+        coEvery { avaliador.avaliar() } returns ResultadoDaAbertura.Destino(
+            DestinoDaConta.Contratante(casa = CasaDoContratante("casa-1", "Casa casa-1")),
+            doServidor = true,
+        )
+
+        montar(
+            servicoMembros = membrosDe(casa("casa-1")),
+            inicio = Rotas.ABERTURA,
+            linkDeConvite = fluxoConvite,
+            avaliadorDeDestino = avaliador,
+            aceitarConviteCustom = { t ->
+                if (t == token) liberacaoPrimeiro.await()
+                else MembroAdicionadoDto("membro_adicionado", "m2", "casa-2", "u1", papelAoAceitar)
+            },
+        )
+
+        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.TENHO_UM_CONVITE }
+        esperarTexto(TextosEquipeDaCasa.CONVITE_ACEITAR)
+        rule.onNodeWithText(TextosEquipeDaCasa.CONVITE_ACEITAR).performClick()
+        esperarTexto(TextosEquipeDaCasa.CONVITE_ACEITANDO)
+
+        // Segundo link chega durante aceite em voo: preserva o primeiro aceite em andamento.
+        fluxoConvite.value = link2
+        rule.waitUntil(5_000) { fluxoConvite.value == null }
+        rule.onNodeWithText(TextosEquipeDaCasa.CONVITE_ACEITANDO).assertIsDisplayed()
+        assertEquals(listOf(token), aceitos)
+
+        // Quando o primeiro aceite conclui, o segundo link aparece explicitamente preenchido sem auto-aceitar.
+        liberacaoPrimeiro.complete(MembroAdicionadoDto("membro_adicionado", "m1", "casa-1", "u1", papelAoAceitar))
+        esperarTexto(TextosEquipeDaCasa.CONVITE_ACEITAR)
+        rule.onNodeWithText(link2).assertIsDisplayed()
+        assertEquals(listOf(token), aceitos)
+
+        // Aceite explícito do segundo convite na mesma tela funciona.
+        rule.onNodeWithText(TextosEquipeDaCasa.CONVITE_ACEITAR).performClick()
+        esperarTexto(TextosEquipeDaCasa.CONVITE_ABRIR_CASA)
+        assertEquals(listOf(token, token2), aceitos)
+    }
+
+    @Test
+    fun segundoLinkAposSucessoNaMesmaTelaAbreNovoFormularioSemAutoAceitar() {
+        every { sessao.estaAutenticado() } returns true
+        val token2 = "cd".repeat(32)
+        val link1 = "https://frilabr.com/app/convite#$token"
+        val link2 = "https://frilabr.com/app/convite#$token2"
+        val fluxoConvite = MutableStateFlow<String?>(link1)
+        val avaliador = mockk<AvaliadorDeDestino>()
+        coEvery { avaliador.avaliar() } returns ResultadoDaAbertura.Destino(
+            DestinoDaConta.Contratante(casa = CasaDoContratante("casa-1", "Casa casa-1")),
+            doServidor = true,
+        )
+
+        montar(
+            servicoMembros = membrosDe(casa("casa-1")),
+            inicio = Rotas.ABERTURA,
+            linkDeConvite = fluxoConvite,
+            avaliadorDeDestino = avaliador,
+        )
+
+        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.TENHO_UM_CONVITE }
+        esperarTexto(TextosEquipeDaCasa.CONVITE_ACEITAR)
+        rule.onNodeWithText(TextosEquipeDaCasa.CONVITE_ACEITAR).performClick()
+        esperarTexto(TextosEquipeDaCasa.CONVITE_ABRIR_CASA)
+        assertEquals(listOf(token), aceitos)
+
+        // Novo link chega com a tela mostrando sucesso do primeiro: preenche novo convite sem auto-aceitar.
+        fluxoConvite.value = link2
+        rule.waitUntil(5_000) { fluxoConvite.value == null }
+        esperarTexto(TextosEquipeDaCasa.CONVITE_ACEITAR)
+        rule.onNodeWithText(link2).assertIsDisplayed()
+        assertEquals(listOf(token), aceitos)
+
+        rule.onNodeWithText(TextosEquipeDaCasa.CONVITE_ACEITAR).performClick()
+        esperarTexto(TextosEquipeDaCasa.CONVITE_ABRIR_CASA)
+        assertEquals(listOf(token, token2), aceitos)
     }
 
     // ---- Trocar de casa ----

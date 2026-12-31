@@ -58,11 +58,13 @@ class MainActivity : FragmentActivity() {
     private val linkComAppAberto = MutableStateFlow<Uri?>(null)
     private val linkDeConvite = MutableStateFlow<String?>(null)
 
+    internal fun linkDeConvitePendenteParaTeste(): String? = linkDeConvite.value
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        setIntent(intent)
         val callback = extrairCallbackOAuthSocialDoIntent(intent)
         val convite = if (callback == null) extrairLinkDeConviteDoIntent(intent) else null
+        setIntent(inutilizarIntentDeConvite(intent) ?: intent)
         if (callback != null) {
             callbackOAuthSocial.value = callback
         } else if (convite != null) {
@@ -77,8 +79,13 @@ class MainActivity : FragmentActivity() {
         val callbackInicial = extrairCallbackOAuthSocialDoIntent(intent)
         if (callbackInicial != null) {
             callbackOAuthSocial.value = callbackInicial
+        } else if (savedInstanceState == null) {
+            extrairLinkDeConviteDoIntent(intent)?.let {
+                linkDeConvite.value = it
+                inutilizarIntentDeConvite(intent)?.let(::setIntent)
+            }
         } else {
-            extrairLinkDeConviteDoIntent(intent)?.let { linkDeConvite.value = it }
+            inutilizarIntentDeConvite(intent)?.let(::setIntent)
         }
         // O app desenha de borda a borda em todas as versões (no Android 15+ já é obrigatório): as telas recuam para as
         // barras do sistema e o rodapé ancorado sobe com o teclado. Sem isto, no Android 14 ou menos o teclado cobria o botão.
@@ -167,7 +174,10 @@ class MainActivity : FragmentActivity() {
                             linkComAppAberto = linkComAppAberto,
                             aoConsumirLinkComAppAberto = { linkComAppAberto.value = null },
                             linkDeConvite = linkDeConvite,
-                            aoConsumirLinkDeConvite = { linkDeConvite.value = null },
+                            aoConsumirLinkDeConvite = {
+                                linkDeConvite.value = null
+                                inutilizarIntentDeConvite(intent)?.let(::setIntent)
+                            },
                             aoPronto = {
                                 MedidorDeColdStart.marcarInterfacePronta(this@MainActivity)
                                 registrarAbertura("interface do app pronta", inicioDaActivity, aberturaCobrindo.get())

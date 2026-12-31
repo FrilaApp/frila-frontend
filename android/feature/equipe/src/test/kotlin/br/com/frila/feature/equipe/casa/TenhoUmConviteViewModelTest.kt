@@ -386,4 +386,46 @@ class TenhoUmConviteViewModelTest {
         assertNull(vm.estado.value.erro)
         assertEquals("casa-1", vm.estado.value.aceito?.estabelecimentoId)
     }
+
+    @Test
+    fun `aplicarLinkRecebido preserva aceite em voo e substitui apos conclusao sem auto aceitar`() = runBlocking {
+        val liberacao = kotlinx.coroutines.CompletableDeferred<MembroAdicionadoDto>()
+        val tokens = mutableListOf<String>()
+        val vm = viewModel(
+            tokens = tokens,
+            resposta = { t ->
+                if (t == token) liberacao.await()
+                else MembroAdicionadoDto(estabelecimentoId = "casa-2", usuarioId = "u1", papel = "operador")
+            },
+        )
+        val link1 = "https://frilabr.com/app/convite#$token"
+        val token2 = "cd".repeat(32)
+        val link2 = "https://frilabr.com/app/convite#$token2"
+
+        assertTrue(vm.aplicarLinkRecebido(link1))
+        assertEquals(link1, vm.estado.value.texto)
+
+        val job1 = vm.aceitarConvite()
+        assertTrue(vm.estado.value.enviando)
+        // Enquanto o primeiro aceite está em voo, o novo link não interrompe nem sobrescreve.
+        assertFalse(vm.aplicarLinkRecebido(link2))
+        assertTrue(vm.estado.value.enviando)
+        assertEquals(link1, vm.estado.value.texto)
+
+        liberacao.complete(MembroAdicionadoDto(estabelecimentoId = "casa-1", usuarioId = "u1", papel = "operador"))
+        job1.join()
+        assertEquals("casa-1", vm.estado.value.aceito?.estabelecimentoId)
+        assertFalse(vm.estado.value.enviando)
+
+        // Após conclusão com sucesso, aplicar o segundo link reseta explicitamente para novo aceite manual.
+        assertTrue(vm.aplicarLinkRecebido(link2))
+        assertEquals(link2, vm.estado.value.texto)
+        assertNull(vm.estado.value.aceito)
+        assertNull(vm.estado.value.erro)
+        assertEquals(listOf(token), tokens)
+
+        vm.aceitarConvite().join()
+        assertEquals(listOf(token, token2), tokens)
+        assertEquals("casa-2", vm.estado.value.aceito?.estabelecimentoId)
+    }
 }

@@ -37,15 +37,43 @@ internal fun extrairLinkDeConviteDoIntent(
 }
 
 /**
+ * Inutiliza o dado de convite no [Intent] após leitura/consumo/descarte para que recriação da
+ * `MainActivity` ou troca de conta nunca restaure o token a partir do `Intent` original.
+ * Preserva extras não sensíveis (ex.: flags de abertura).
+ */
+internal fun inutilizarIntentDeConvite(
+    intent: Intent?,
+    permitirHostDev: Boolean = BuildConfig.DEBUG,
+): Intent? {
+    if (intent == null || extrairLinkDeConviteDoIntent(intent, permitirHostDev) == null) return null
+    return Intent(intent).apply {
+        action = Intent.ACTION_MAIN
+        data = null
+        clipData = null
+        selector = null
+    }
+}
+
+/**
  * Enquanto a pessoa ainda está entrando no app (cold start deslogado no fluxo de autenticação,
+ * etapas autenticadas intermediárias do mesmo login como definir senha ou consentimento,
  * desbloqueio biométrico ou tela de abertura), o convite aguarda em memória para ser retomado
- * logo após sessão e perfil habilitados. Logout/troca de conta limpa a pendência em `sairPara`.
+ * logo após sessão e perfil habilitados. Rotas terminais/bloqueadas descartam imediatamente e
+ * logout/troca de conta limpa a pendência em `sairPara`.
  */
 internal fun deveAguardarAutenticacaoParaConvite(padraoAtual: String?, autenticado: Boolean): Boolean =
-    padraoAtual == null ||
-        padraoAtual == Rotas.ABERTURA ||
-        padraoAtual == Rotas.DESBLOQUEIO ||
-        (!autenticado && padraoAtual in GuardaBiometrico.ROTAS_SEM_GATE)
+    padraoAtual == null || padraoAtual in ROTAS_DE_AGUARDO_DO_CONVITE
+
+private val ROTAS_DE_AGUARDO_DO_CONVITE = setOf(
+    Rotas.ABERTURA,
+    Rotas.DESBLOQUEIO,
+    Rotas.ENTRADA,
+    Rotas.CRIAR_CONTA,
+    Rotas.RECUPERAR_SENHA,
+    Rotas.CODIGO,
+    Rotas.DEFINIR_SENHA,
+    Rotas.CONSENTIMENTO_FALHAS,
+)
 
 /**
  * Decide se um link HTTPS de convite pode abrir a tela "Tenho um convite": exige sessão autenticada,

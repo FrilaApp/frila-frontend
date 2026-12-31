@@ -90,6 +90,25 @@ class TenhoUmConviteViewModel(
         _estado.update { if (it.enviando || it.aceito != null) it else it.copy(texto = texto, erro = null) }
     }
 
+    /**
+     * Aplica um link de convite vindo de intent externo.
+     * Enquanto um aceite está em voo (`enviando == true`), preserva o estado em voo e devolve `false`
+     * para o chamador aguardar a conclusão. Fora de envio (inclusive após um convite anterior já aceito),
+     * substitui o formulário pelo novo link sem auto-aceitar e devolve `true`.
+     */
+    fun aplicarLinkRecebido(link: String): Boolean {
+        var aplicado = false
+        _estado.update { atual ->
+            if (atual.enviando) {
+                atual
+            } else {
+                aplicado = true
+                EstadoTenhoUmConvite(texto = link)
+            }
+        }
+        return aplicado
+    }
+
     fun aceitarConvite(): Job {
         val atual = _estado.value
         if (atual.enviando || atual.aceito != null) return escopoDeTrabalho.launch { }

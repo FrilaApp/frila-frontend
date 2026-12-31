@@ -2107,10 +2107,15 @@ fun AppNavegacao(
             composable(Rotas.TENHO_UM_CONVITE) {
                 RotaProtegida(guardaBiometrico) {
                     val viewModel: TenhoUmConviteViewModel = koinViewModel()
-                    LaunchedEffect(conviteRecebidoParaPreencher) {
+                    val estadoConvite by viewModel.estado.collectAsStateWithLifecycle()
+                    LaunchedEffect(conviteRecebidoParaPreencher, estadoConvite.enviando) {
                         val link = conviteRecebidoParaPreencher ?: return@LaunchedEffect
-                        viewModel.editar(link)
-                        conviteRecebidoParaPreencher = null
+                        if (viewModel.aplicarLinkRecebido(link)) {
+                            conviteRecebidoParaPreencher = null
+                        }
+                    }
+                    DisposableEffect(Unit) {
+                        onDispose { conviteRecebidoParaPreencher = null }
                     }
                     TelaTenhoUmConvite(
                         viewModel = viewModel,
