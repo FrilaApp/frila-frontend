@@ -84,6 +84,41 @@ struct BuscaDeProfissionaisTelasTests {
         #expect(rascunho.avisoDoValor == nil)
     }
 
+    @Test("Mudar o valor desfaz a confirmação do total; o mesmo valor escrito de outro jeito, não", arguments: [
+        ("2000", false), ("18", false), ("180,50", false), ("", false), ("abc", false), ("0", false),
+        ("180", true), ("180,", true), ("180,0", true), ("180,00", true),
+    ])
+    func mudarOValorDesfazAConfirmacao(novo: String, continua: Bool) {
+        let fixo = agora
+        let rascunho = RascunhoDaChamadaDaBusca(horario: nil, responsavel: "Bistrô", agora: { fixo })
+        rascunho.valorTexto = "180"
+        rascunho.totalConfirmado = true
+
+        rascunho.valorTexto = novo
+
+        #expect(rascunho.totalConfirmado == continua)
+        #expect(rascunho.podeEnviar == continua)
+    }
+
+    @Test("A confirmação desfeita não volta com o valor, e vale também para o envio seguinte na mesma folha")
+    func confirmacaoDesfeitaNaoVoltaSozinha() throws {
+        let fixo = agora
+        let rascunho = RascunhoDaChamadaDaBusca(horario: nil, responsavel: "Bistrô", agora: { fixo })
+        rascunho.valorTexto = "200"
+        rascunho.totalConfirmado = true
+        #expect(try rascunho.trabalho(casa: casa(), funcaoID: funcaoA.id) != nil, "o 1º envio sai")
+
+        // A folha volta com o mesmo rascunho quando o recado é recusado.
+        rascunho.valorTexto = ""
+        rascunho.valorTexto = "200"
+
+        #expect(!rascunho.totalConfirmado)
+        #expect(rascunho.oQueFalta == TextosChamadaDireta.faltaConfirmarTotal)
+        #expect(try rascunho.trabalho(casa: casa(), funcaoID: funcaoA.id) == nil)
+        rascunho.totalConfirmado = true
+        #expect(try rascunho.trabalho(casa: casa(), funcaoID: funcaoA.id)?.valor.centavos == 20_000)
+    }
+
     @Test("A folha só deixa enviar com valor, confirmação do total, responsável, 2 h de antecedência e turno de 2 a 16 h")
     func regrasDaFolha() throws {
         let fixo = agora

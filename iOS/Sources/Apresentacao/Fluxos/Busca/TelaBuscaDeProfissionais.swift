@@ -505,7 +505,9 @@ private struct FolhaDeChamadaDaBusca: View {
                                 }
                                 .accessibilityIdentifier("busca-confirmo-total")
                                 .modifier(LinhaDeControleDaCasa())
-                                .onChange(of: rascunho.totalConfirmado) { _, _ in
+                                .onChange(of: rascunho.totalConfirmado) { _, ligada in
+                                    // Só ao ligar. Quem a desliga sozinho é o valor mudado, no meio da digitação.
+                                    guard ligada else { return }
                                     campoEmFoco = nil
                                     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                                 }

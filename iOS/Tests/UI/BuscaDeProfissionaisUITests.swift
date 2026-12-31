@@ -323,6 +323,40 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [chegou], timeout: 6), .completed, "\(mensagem): \(campo.frame)", line: line)
     }
 
+    // MARK: O "Confirmo" acompanha o valor
+
+    /// A confirmação vale para a quantia que estava na tela: trocado o valor, a chave desliga e o envio para.
+    func testMudarOValorDesfazOConfirmoEBloqueiaOEnvio() {
+        let app = abrir(cenario)
+        abrirABusca(app)
+        buscar(app)
+        let pessoa = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'selecionar-profissional-'")).firstMatch
+        XCTAssertTrue(pessoa.waitForExistence(timeout: 15), "a busca traz profissionais")
+        tocarNaLista(pessoa, em: app)
+        app.buttons["chamar-selecionados"].tap()
+
+        let valor = app.textFields["busca-valor-total"]
+        XCTAssertTrue(valor.waitForExistence(timeout: 10), "a folha de chamada abre")
+        valor.tap()
+        valor.typeText("200")
+        let confirmo = app.switches["busca-confirmo-total"]
+        XCTAssertTrue(procurar(confirmo, em: app))
+        ligarConfirmo(confirmo, em: app)
+        XCTAssertTrue(esperarLigada(confirmo), "a chave do total liga")
+        let enviar = app.buttons["busca-enviar-chamadas"]
+        XCTAssertTrue(esperarHabilitado(enviar))
+
+        // De volta ao valor, apaga e escreve 2000. O teclado tem de aguentar até o último número.
+        tocarNoVisivel(valor, em: app, acimaDe: enviar, respiroDoRodape: Self.respiroDoRodape, inteiro: true, dx: 0.9)
+        XCTAssertTrue(esperarFocoDoTeclado(valor, timeout: 5))
+        valor.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "2000")
+        conferirValor(valor, "2000")
+
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "o teclado segue aberto")
+        XCTAssertEqual(confirmo.value as? String, "0", "o valor mudou: confirmar de novo")
+        XCTAssertTrue(esperarHabilitado(enviar, false), "sem a confirmação, o envio não sai")
+    }
+
     // MARK: O toque só no que está à vista
 
     /// `tocarNoVisivel` continua recusando o que está cortado pela borda e o que está por baixo do rodapé.

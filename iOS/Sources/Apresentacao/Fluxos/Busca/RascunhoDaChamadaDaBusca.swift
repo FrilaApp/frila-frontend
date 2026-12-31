@@ -11,7 +11,11 @@ public final class RascunhoDaChamadaDaBusca: Identifiable {
     public var fim: Date
     /// A frase de recusa, quando a folha volta porque o servidor não aceitou o recado.
     public var avisoDoRecado: String?
-    public var valorTexto = ""
+    /// O "Confirmo" vale para a quantia que estava na tela: mudou o número, ou o texto deixou de ser um valor, a chave
+    /// desliga, e só a pessoa a liga de novo. A mesma regra da chamada direta.
+    public var valorTexto = "" {
+        didSet { if Self.centavos(valorTexto) != Self.centavos(oldValue) { totalConfirmado = false } }
+    }
     public var totalConfirmado = false
     public var responsavel: String
     public var recado = ""
@@ -44,8 +48,12 @@ public final class RascunhoDaChamadaDaBusca: Identifiable {
     }
 
     /// Valor em centavos, ou `nil` se o texto não é um valor em reais ("180" ou "180,50").
-    public var valorCentavos: Int? {
-        guard let centavos = (try? ServicoEmEdicao.centavos(valorTexto)) ?? nil, centavos > 0 else { return nil }
+    public var valorCentavos: Int? { Self.centavos(valorTexto) }
+
+    private static func centavos(_ texto: String) -> Int? {
+        // "180," ainda está sendo digitado: vale 180.
+        let completo = texto.hasSuffix(",") ? String(texto.dropLast()) : texto
+        guard let centavos = (try? ServicoEmEdicao.centavos(completo)) ?? nil, centavos > 0 else { return nil }
         return centavos
     }
 
