@@ -52,11 +52,16 @@ export async function loader({ context, request }: Route.LoaderArgs) {
     return diaDeCalendario(pedido) ? pedido : diaDoDf(padrao);
   };
   const formato = busca.get("formato") ?? "";
+  // A primeira casa só vale quando o endereço não traz casa. Se traz uma que não está na lista lida agora, a pessoa
+  // escolhe: trocar em silêncio baixaria o relatório de outra casa. Sem a lista, não há o que afirmar.
+  const casaPedida = busca.get("casa");
+  const casaFora = leitura.estado === "ok" && casaPedida !== null && !casas.some((casa) => casa.id === casaPedida);
   return {
     casas,
     deQuem: await deQuemE(api, leitura),
     semRepetir: semRepetir(sessao).semRepetir,
-    casaEscolhida: busca.get("casa") ?? casas[0]?.id ?? "",
+    casaEscolhida: casaFora ? "" : (casaPedida ?? casas[0]?.id ?? ""),
+    casaFora,
     de: dia("de", new Date(hoje.getTime() - 14 * 24 * 60 * 60 * 1000)),
     ate: dia("ate", hoje),
     formato: ehFormato(formato) ? formato : "pdf",
@@ -83,11 +88,19 @@ export default function RelatorioDosTurnos({ loaderData }: Route.ComponentProps)
         <p role="status">{loaderData.deQuem === "sem_casa" ? t.semCasa : t.casaSuspensa}</p>
       ) : (
         /* Recarrega a página de propósito: o navegador baixa o arquivo que a resposta traz. */
-        <Form method="post" action="/conta/relatorio/arquivo" reloadDocument className="flex flex-col gap-4">
+        <Form
+          // Os campos não são controlados: outro pedido no endereço refaz o formulário, e a edição de quem está nele não.
+          key={[loaderData.casaEscolhida, loaderData.de, loaderData.ate, loaderData.formato].join()}
+          method="post"
+          action="/conta/relatorio/arquivo"
+          reloadDocument
+          className="flex flex-col gap-4"
+        >
           {casas.length > 0 ? (
             <label className={classeDoRotulo}>
               {t.deQuem}
-              <select key={loaderData.casaEscolhida} name="casa" defaultValue={loaderData.casaEscolhida} className={classeDoCampo}>
+              <select name="casa" required={loaderData.casaFora} defaultValue={loaderData.casaEscolhida} className={classeDoCampo}>
+                {loaderData.casaFora ? <option value="">{t.escolhaACasa}</option> : null}
                 {casas.map((casa) => (
                   <option key={casa.id} value={casa.id}>
                     {casa.nome}
@@ -108,14 +121,14 @@ export default function RelatorioDosTurnos({ loaderData }: Route.ComponentProps)
           <div className="grid grid-cols-2 gap-3">
             <label className={classeDoRotulo}>
               {t.de}
-              <input key={loaderData.de} name="de" type="date" required defaultValue={loaderData.de} aria-describedby="ajuda-periodo" className={classeDoCampo} />
+              <input name="de" type="date" required defaultValue={loaderData.de} aria-describedby="ajuda-periodo" className={classeDoCampo} />
             </label>
             <label className={classeDoRotulo}>
               {t.ate}
-              <input key={loaderData.ate} name="ate" type="date" required defaultValue={loaderData.ate} aria-describedby="ajuda-periodo" className={classeDoCampo} />
+              <input name="ate" type="date" required defaultValue={loaderData.ate} aria-describedby="ajuda-periodo" className={classeDoCampo} />
             </label>
           </div>
-          <fieldset key={loaderData.formato} className="flex flex-col gap-2">
+          <fieldset className="flex flex-col gap-2">
             <legend className="font-semibold">{t.formato}</legend>
             {(["pdf", "csv"] as const).map((formato) => (
               <label key={formato} className="flex min-h-12 items-center gap-3 rounded-controle border border-borda bg-superficie px-4">

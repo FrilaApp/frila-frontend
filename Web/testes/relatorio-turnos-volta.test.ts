@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Relatorio, { loader } from "../app/rotas/conta/relatorio";
 import { action as baixar } from "../app/rotas/conta/relatorio-arquivo";
+import { lerPedido } from "../app/servidor/conta/relatorio";
+import { falhaAoLer } from "../app/textos/falha-ao-ler";
 import { relatorioTurnos } from "../app/textos/relatorio-turnos";
 import { argumentos, CASA, ok, recusa, redirecionamento } from "./contratante-apoio";
 import { criarJanela, No } from "./dom-minimo";
@@ -29,7 +31,7 @@ const volta = (pedido: Record<string, string>) => redirecionamento(baixar(argume
 async function pagina(endereco: string) {
   const loaderData = await loader(argumentos(endereco));
   const Stub = createRoutesStub([{ path: "*", Component: () => createElement(Relatorio as ComponentType<Record<string, unknown>>, { loaderData }) }]);
-  return renderToStaticMarkup(createElement(Stub, { initialEntries: ["/conta/relatorio"] }));
+  return renderToStaticMarkup(createElement(Stub, { initialEntries: [endereco] }));
 }
 
 /** O que o formulário mostra num HTML pronto, que é o que vale sem JavaScript. */
@@ -68,7 +70,7 @@ describe("relatório dos turnos: depois de um aviso, volta o que a pessoa mandou
 
   it("para o endereço só vão dia que existe no calendário e formato conhecido", async () => {
     expect(await volta({ de: "texto que a pessoa mandou", ate: "2026-11-09", formato: "xls", casa: OUTRA })).toBe(`/conta/relatorio?erro=datas&casa=${OUTRA}&ate=2026-11-09`);
-    expect(await volta({ de: "2026-02-31", ate: "2026-13-01", formato: "csv&erro=vazio", casa: "outra coisa" })).toBe("/conta/relatorio?erro=datas");
+    expect(await volta({ de: "2026-02-31", ate: "2026-13-01", formato: "csv&erro=vazio", casa: "outra coisa" })).toBe("/conta/relatorio?erro=casa&casa=");
     expect(funcoes.POST).not.toHaveBeenCalled();
   });
 
@@ -77,6 +79,7 @@ describe("relatório dos turnos: depois de um aviso, volta o que a pessoa mandou
     "de=%3Cscript%3E&ate=02%2F11%2F2026&formato=PDF",
     "de=&ate=2026-11-09T10:00&formato=",
     "de=2026-04-31&ate=+2026-11-09&formato=constructor",
+    "de=0000-01-01&ate=0000-12-31",
   ])("valor estranho no endereço é ignorado: %s", async (busca) => {
     const { de, ate } = await PADRAO();
     const html = await pagina(`/conta/relatorio?${busca}`);
@@ -113,7 +116,82 @@ describe("relatório dos turnos: depois de um aviso, volta o que a pessoa mandou
     expect([campos("de")[0]?.value, campos("ate")[0]?.value]).toEqual(["2026-11-02", "2026-11-09"]);
     expect(marcado()).toEqual(["csv"]);
     expect(escolhida()).toEqual([OUTRA]);
+    for (const campo of campos("formato")) campo.checked = campo.value === "pdf";
+    await act(async () => router.navigate(`/conta/relatorio?erro=vazio&casa=${OUTRA}&de=2026-11-03&ate=2026-11-09&formato=csv`));
+    expect(marcado()).toEqual(["csv"]);
     await act(async () => raiz.unmount());
     router.dispose();
+  });
+});
+
+const ESCOLHA = '<option value="" selected="">Escolha a casa</option>';
+const seletor = (html: string) => html.match(/<select[^>]*name="casa"[^>]*>.*?<\/select>/)?.[0] ?? "";
+const obrigatorio = (html: string) => /^<select[^>]* required=""/.test(seletor(html));
+/** A pessoa deixou de fazer parte da segunda casa: a lista volta só com a primeira. */
+const soAPrimeira = () => api.GET.mockResolvedValue(ok([{ id: CASA, nome: "Bar Sintético", papel: "operador" }]));
+const RESTO = `de=${MANDADO.de}&ate=${MANDADO.ate}&formato=${MANDADO.formato}`;
+
+describe("relatório dos turnos: a casa do endereço que não está mais na lista", () => {
+  it("depois do 403, nada fica escolhido e a escolha é obrigatória; o resto do pedido continua", async () => {
+    funcoes.POST.mockResolvedValue(recusa(403, "sem_permissao"));
+    const endereco = await volta(MANDADO);
+    soAPrimeira();
+    const html = await pagina(endereco);
+    expect(html).toContain(relatorioTurnos.erros.sem_permissao);
+    expect(obrigatorio(html)).toBe(true);
+    expect(seletor(html)).toContain(ESCOLHA);
+    expect(mostrado(html)).toEqual({ de: MANDADO.de, ate: MANDADO.ate, formato: "csv", casa: "" });
+  });
+
+  it.each([OUTRA, "", "qualquer-coisa", CASA.toUpperCase()])("endereço antigo ou estranho (casa=%s): a pessoa escolhe", async (casa) => {
+    soAPrimeira();
+    const html = await pagina(`/conta/relatorio?casa=${casa}`);
+    expect(obrigatorio(html)).toBe(true);
+    expect(seletor(html)).toContain(ESCOLHA);
+  });
+
+  it("sem casa no endereço vale a primeira, e com uma da lista vale ela: sem opção vazia", async () => {
+    for (const [endereco, casa] of [["/conta/relatorio", CASA], [`/conta/relatorio?casa=${OUTRA}`, OUTRA]] as const) {
+      const html = await pagina(endereco);
+      expect(obrigatorio(html)).toBe(false);
+      expect(html).not.toContain("Escolha a casa");
+      expect(mostrado(html).casa).toBe(casa);
+    }
+  });
+
+  it.each(["", "-".repeat(36), "outra coisa"])("envio com o campo da casa sem uma casa (%s) é recusado, sem pedir arquivo", async (casa) => {
+    const endereco = await volta({ ...MANDADO, casa });
+    expect(endereco).toBe(`/conta/relatorio?erro=casa&casa=&${RESTO}`);
+    expect(funcoes.POST).not.toHaveBeenCalled();
+    const html = await pagina(endereco);
+    expect(html).toMatch(/role="alert".*?Escolha a casa/);
+    expect(seletor(html)).toContain(ESCOLHA);
+  });
+
+  it("o profissional, cujo formulário não tem o campo da casa, pede como antes", async () => {
+    funcoes.POST.mockResolvedValue({ data: new Response("data;funcao\n").body, response: new Response(null, { status: 200 }) });
+    const { de, ate, formato } = MANDADO;
+    const resposta = (await baixar(argumentos("/conta/relatorio/arquivo", { de, ate, formato }))) as Response;
+    expect(resposta.status).toBe(200);
+    expect(funcoes.POST.mock.lastCall?.[1].body).not.toHaveProperty("estabelecimento_id");
+  });
+
+  it("lista de casas que não foi lida: diz que não conferiu, sem tratar a casa como de outra pessoa", async () => {
+    api.GET.mockResolvedValue(recusa(500));
+    expect(await loader(argumentos(`/conta/relatorio?casa=${OUTRA}`))).toMatchObject({ deQuem: "nao_conferido", casaFora: false, casaEscolhida: OUTRA });
+    const html = await pagina(`/conta/relatorio?casa=${OUTRA}&${RESTO}`);
+    expect(html).toContain(falhaAoLer.casasDoRelatorio);
+    expect(html).not.toContain("Escolha a casa");
+    expect(html).not.toContain("<form");
+    // Ler de novo leva o mesmo endereço, e a conferência da casa vale na leitura seguinte.
+    expect(html).toContain(`href="/conta/relatorio?casa=${OUTRA}&amp;de=${MANDADO.de}`);
+  });
+});
+
+describe("relatório dos turnos: dia que não existe não vira outro dia", () => {
+  it.each(["2026-02-31", "2026-04-31", "0000-01-01"])("%s: aviso de datas, sem pedir arquivo", async (de) => {
+    expect(lerPedido({ de, ate: "2026-11-09", formato: "csv", casa: CASA })).toBeNull();
+    expect(await volta({ ...MANDADO, de })).toBe(`/conta/relatorio?erro=datas&casa=${OUTRA}&ate=${MANDADO.ate}&formato=csv`);
+    expect(funcoes.POST).not.toHaveBeenCalled();
   });
 });

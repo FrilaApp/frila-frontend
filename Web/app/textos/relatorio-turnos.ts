@@ -11,6 +11,7 @@ export const relatorioTurnos = {
   formatos: { csv: "Planilha (CSV)", pdf: "PDF" },
   deQuem: "Turnos de",
   meusTurnos: "Meus turnos como profissional",
+  escolhaACasa: "Escolha a casa",
   semCasa: "A sua conta não tem nenhuma casa, por isso não há relatório de casa para baixar.",
   casaSuspensa: "A sua conta está suspensa, e o relatório da casa não pode ser baixado por aqui.",
   // Sem saber o perfil: não se afirma de quem são os turnos.
@@ -18,6 +19,7 @@ export const relatorioTurnos = {
   baixar: "Baixar relatório",
   voltar: "Voltar",
   erros: {
+    casa: "Escolha a casa",
     vazio: "Nenhum turno nesse período. Escolha outras datas.",
     intervalo: "O período passou de 31 dias. Escolha um intervalo menor.",
     datas: "Confira as datas: o início vem antes do fim.",
