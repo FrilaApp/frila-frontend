@@ -1,5 +1,5 @@
 import Foundation
-import FrilaApresentacao
+@testable import FrilaApresentacao
 @testable import FrilaDados
 import FrilaDominio
 import Testing
@@ -21,6 +21,8 @@ final class Roteiro: @unchecked Sendable {
     private var _otp: Resposta = .http(200, "{}")
     private var _tabela: Resposta = .http(200, "[]")
     private var _logouts = 0
+    private var _renovacoes = 0
+    private var _funcoes: [String] = []
     private var _autorizacoesDasRPCs: [String] = []
     private var _segurarRPC = false
     private var retidas: [URLProtocol] = []
@@ -65,6 +67,11 @@ final class Roteiro: @unchecked Sendable {
     var logouts: Int { trava.withLock { _logouts } }
     func contarLogout() { trava.withLock { _logouts += 1 } }
 
+    var renovacoes: Int { trava.withLock { _renovacoes } }
+    func contarRenovacao() { trava.withLock { _renovacoes += 1 } }
+    var funcoes: [String] { trava.withLock { _funcoes } }
+    func registrarFuncao(_ caminho: String) { trava.withLock { _funcoes.append(caminho) } }
+
     /// O cabeçalho `Authorization` de cada RPC que chegou ao stub, na ordem (vazio se não havia).
     var autorizacoesDasRPCs: [String] { trava.withLock { _autorizacoesDasRPCs } }
     func registrarAutorizacaoDaRPC(_ valor: String?) { trava.withLock { _autorizacoesDasRPCs.append(valor ?? "") } }
@@ -102,8 +109,8 @@ final class Roteiro: @unchecked Sendable {
         for protocolo in protocolos { StubDeAuth.responder(protocolo, com: resposta) }
     }
 
-    static func sessao(_ token: String) -> String {
-        let expiraEm = Int(Date().timeIntervalSince1970) + 3600
+    static func sessao(_ token: String, vencida: Bool = false) -> String {
+        let expiraEm = vencida ? 1 : Int(Date().timeIntervalSince1970) + 3600
         return #"{"access_token":"\#(token)","token_type":"bearer","expires_in":3600,"expires_at":\#(expiraEm),"refresh_token":"r-\#(token)","user":{"id":"8f1d6c2e-0000-4000-8000-000000000001","aud":"authenticated","app_metadata":{},"user_metadata":{},"created_at":"2026-09-27T00:00:00Z","updated_at":"2026-09-27T00:00:00Z"}}"#
     }
 }
@@ -130,6 +137,9 @@ private final class StubDeAuth: URLProtocol {
             Self.responder(self, com: roteiro.consumirFalhaDoVerify() ?? .http(200, Roteiro.sessao(roteiro.tokenDoVerify)))
         case "/auth/v1/otp":
             Self.responder(self, com: roteiro.otp)
+        case "/auth/v1/token" where url.query == "grant_type=refresh_token":
+            roteiro.contarRenovacao()
+            Self.responder(self, com: .http(400, #"{"code":400,"error_code":"refresh_token_not_found","msg":"Refresh Token Not Found"}"#))
         case "/auth/v1/logout":
             roteiro.contarLogout()
             Self.responder(self, com: roteiro.logout)
@@ -137,6 +147,7 @@ private final class StubDeAuth: URLProtocol {
             roteiro.registrarAutorizacaoDaRPC(request.value(forHTTPHeaderField: "Authorization"))
             if !roteiro.reter(self) { Self.responder(self, com: roteiro.rpc) }
         case let caminho where caminho.hasPrefix("/functions/v1/"):
+            roteiro.registrarFuncao(caminho)
             Self.responder(self, com: roteiro.funcao)
         case let caminho where caminho.hasPrefix("/rest/v1/"):
             Self.responder(self, com: roteiro.tabela)
@@ -181,6 +192,176 @@ private func clienteDeTeste(
         sessaoHTTP: URLSession(configuration: configuracao),
         armazenamentoDaSessao: armazenamento
     )
+}
+
+private struct ObservadorSincronizado: ObservadorDeSessao {
+    let base: SupabaseApiCliente
+    let aoFicarPronto: @Sendable () -> Void
+
+    func encerramentos() -> AsyncStream<Void> {
+        base.encerramentos(aoFicarPronto: aoFicarPronto)
+    }
+}
+
+@MainActor
+@Suite("Saída e troca de senha com sessão revogada", .timeLimit(.minutes(1)))
+struct SaidaComSessaoRevogadaTests {
+    enum Acao: CaseIterable, Sendable {
+        case sair, sairDeTodos, trocarSenha
+    }
+
+    private static let mensagemNeutraSessaoExpirada = String(
+        localized: "Sua sessão expirou. Entre novamente para continuar.",
+        bundle: bundleApresentacao
+    )
+
+    @Test("401 durante a ação", arguments: Acao.allCases)
+    func sessaoRevogada(acao: Acao) async throws {
+        try await verificar(acao, renovar: false)
+    }
+
+    @Test("Refresh recusado durante a ação", arguments: Acao.allCases)
+    func refreshRecusado(acao: Acao) async throws {
+        try await verificar(acao, renovar: true)
+    }
+
+    private func popularDadosLocais(
+        no local: ArmazenamentoSwiftData,
+        instante: Date,
+        defaults: UserDefaults
+    ) async throws {
+        let inicio = instante.addingTimeInterval(3_600)
+        let fim = inicio.addingTimeInterval(3_600)
+        let resumo = VagaResumo(
+            id: UUID(),
+            funcao: "Garçom",
+            local: "Asa Sul",
+            regiaoAdministrativa: "Plano Piloto",
+            periodo: try Periodo(inicio: inicio, fim: fim),
+            valor: Dinheiro(centavos: 12_000)
+        )
+        let visivelAte = fim.addingTimeInterval(7 * 24 * 3_600)
+        let turno = Turno(
+            id: UUID(),
+            posicaoID: UUID(),
+            vaga: resumo,
+            contraparte: PerfilPublico(
+                id: UUID(),
+                tipo: .estabelecimento,
+                nome: "Bistrô Sintético",
+                reputacao: Reputacao(positivas: 1, total: 1, taxaComparecimento: 1, turnosConsiderados: 1, turnosRealizados: 1)
+            ),
+            contatoVisivelAte: visivelAte,
+            verificacao: .pendente,
+            valorAcordado: resumo.valor,
+            podeAvaliar: false,
+            contato: nil
+        )
+        try await local.salvar(sessao: SessaoUsuario(usuarioID: UUID(), perfil: .profissional))
+        try await local.salvar(turnos: [turno], em: instante)
+        try await local.salvar(funcoes: [Funcao(id: UUID(), nome: "Garçom", categoria: "Restaurante")])
+        try await local.enfileirar(AcaoPendente(
+            tipo: .checkin,
+            turnoID: turno.id,
+            instanteDoToque: instante,
+            chave: UUID(),
+            distanciaMetros: 20
+        ))
+        DestinoGuardado.salvar(.profissional, em: defaults)
+    }
+
+    private func verificar(_ acao: Acao, renovar: Bool) async throws {
+        let roteiro = Roteiro()
+        let cliente = try clienteDeTeste(roteiro)
+        let recusa = Roteiro.Resposta.http(401, envelope("nao_autenticado"))
+        roteiro.funcao = recusa
+        roteiro.rpc = recusa
+        roteiro.logout = recusa
+        if renovar {
+            roteiro.falharNoProximoVerify(com: .http(200, Roteiro.sessao("token-a", vencida: true)))
+        }
+        try await cliente.verificarCodigo(email: "teste@example.com", codigo: "123456")
+        try #require(cliente.haSessaoGuardada)
+
+        let suiteName = "SaidaComSessaoRevogadaTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let container = try PersistenciaFrila.criarContainer(emMemoria: true)
+        let local = ArmazenamentoSwiftData(modelContainer: container)
+        let instante = Date(timeIntervalSince1970: 1_800_000_000)
+        try await popularDadosLocais(no: local, instante: instante, defaults: defaults)
+        try #require(try await local.sessao() != nil)
+        try #require(try await !local.turnosValidos(em: instante).isEmpty)
+        try #require(try await !local.funcoes().isEmpty)
+        try #require(try await !local.pendentes().isEmpty)
+        try #require(DestinoGuardado.obter(de: defaults) == .profissional)
+
+        let (limpezaConcluida, avisarLimpezaConcluida) = AsyncStream<Void>.makeStream()
+        let saida = SaidaDaConta(
+            api: cliente,
+            armazenamento: local,
+            limparDestino: {
+                if let defs = UserDefaults(suiteName: suiteName) {
+                    DestinoGuardado.limpar(em: defs)
+                }
+                avisarLimpezaConcluida.yield()
+            }
+        )
+
+        let (pronto, avisarPronto) = AsyncStream<Void>.makeStream()
+        let avisos = cliente.encerramentos(aoFicarPronto: { avisarPronto.yield() })
+        for await _ in pronto { break }
+
+        let observacaoDeLimpeza: Task<Void, Never>?
+        if acao == .sair {
+            observacaoDeLimpeza = nil
+        } else {
+            let (limpezaPronta, avisarLimpezaPronta) = AsyncStream<Void>.makeStream()
+            let observador = ObservadorSincronizado(base: cliente, aoFicarPronto: { avisarLimpezaPronta.yield() })
+            observacaoDeLimpeza = Task {
+                await saida.acompanharEncerramentos(de: observador)
+            }
+            for await _ in limpezaPronta { break }
+        }
+        defer { observacaoDeLimpeza?.cancel() }
+
+        switch acao {
+        case .sair:
+            await saida.sair(tokenFCM: "push-sintetico")
+            #expect(roteiro.autorizacoesDasRPCs.count == 1)
+        case .sairDeTodos:
+            let erro = try #require(
+                await #expect(throws: ErroDaApi.self) { _ = try await cliente.revogarDispositivos() }
+            )
+            #expect(erro.codigo == .naoAutenticado)
+            #expect(MensagemDoErroAPI.texto(erro) == Self.mensagemNeutraSessaoExpirada)
+            #expect(roteiro.funcoes == ["/functions/v1/revogar-dispositivos"])
+        case .trocarSenha:
+            let modelo = DefinirSenhaViewModel(api: cliente)
+            modelo.senha = "SenhaSintetica1"
+            modelo.confirmacao = modelo.senha
+            #expect(await modelo.salvar() == false)
+            #expect(!modelo.concluido)
+            #expect(!modelo.carregando)
+            #expect(modelo.erro == Self.mensagemNeutraSessaoExpirada)
+            #expect(roteiro.funcoes == ["/functions/v1/definir-senha"])
+        }
+
+        #expect(roteiro.renovacoes == (renovar ? 1 : 0))
+        #expect(!cliente.haSessaoGuardada)
+        var eventos = avisos.makeAsyncIterator()
+        try #require(await eventos.next() != nil)
+        #expect(await cliente.possuiSessao() == false)
+
+        var limpezas = limpezaConcluida.makeAsyncIterator()
+        try #require(await limpezas.next() != nil)
+        #expect(DestinoGuardado.obter(de: defaults) == nil)
+        #expect(try await local.sessao() == nil)
+        #expect(try await local.turnosValidos(em: instante).isEmpty)
+        #expect(try await local.funcoes().isEmpty)
+        #expect(try await local.pendentes().isEmpty)
+    }
 }
 
 // O limite faz uma regressão de autoespera na fila falhar, em vez de travar a CI.
