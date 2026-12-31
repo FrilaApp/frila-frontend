@@ -15,6 +15,8 @@ public struct CampoMascara: UIViewRepresentable {
     /// Reflete se o campo está em edição, para o chamador registrá-lo no escopo de teclado
     /// (`.frilaFormField(id:isFocused:)`). Opcional: sem ele o campo se comporta como antes.
     private let emEdicao: Binding<Bool>?
+    /// Só o toque no "OK" do teclado sem Return: fechar arrastando não passa por aqui.
+    private let aoConfirmar: (@MainActor () -> Void)?
     @Environment(\.isEnabled) private var habilitado
 
     public init(
@@ -25,10 +27,12 @@ public struct CampoMascara: UIViewRepresentable {
         teclado: UIKeyboardType = .numberPad,
         tipoConteudo: UITextContentType? = nil,
         emEdicao: Binding<Bool>? = nil,
+        aoConfirmar: (@MainActor () -> Void)? = nil,
         formatar: @escaping (String, String) -> String
     ) {
         _texto = texto
         self.emEdicao = emEdicao
+        self.aoConfirmar = aoConfirmar
         self.placeholder = placeholder
         self.rotuloAcessibilidade = rotuloAcessibilidade
         self.identificadorAcessibilidade = identificadorAcessibilidade
@@ -62,7 +66,9 @@ public struct CampoMascara: UIViewRepresentable {
         campo.delegate = context.coordinator
         campo.text = texto
         if Self.tecladoSemReturn(teclado) {
-            campo.inputAccessoryView = Self.barraOk(para: campo)
+            campo.inputAccessoryView = Self.barraOk(para: campo) { [weak coordenador = context.coordinator] in
+                coordenador?.aoConfirmar?()
+            }
         }
         return campo
     }
@@ -71,6 +77,7 @@ public struct CampoMascara: UIViewRepresentable {
         context.coordinator.texto = $texto
         context.coordinator.formatar = formatar
         context.coordinator.emEdicao = emEdicao
+        context.coordinator.aoConfirmar = aoConfirmar
         campo.isEnabled = habilitado
         // Sincroniza o foco programático (toque na caixa) e o fechamento (toque fora).
         if let emEdicao {
@@ -118,6 +125,7 @@ public struct CampoMascara: UIViewRepresentable {
         var texto: Binding<String>
         var formatar: (String, String) -> String
         var emEdicao: Binding<Bool>?
+        var aoConfirmar: (@MainActor () -> Void)?
         var ultimoTextoAplicado: String
         var ultimoEmEdicao: Bool
 

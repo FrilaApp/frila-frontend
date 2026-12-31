@@ -616,11 +616,6 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' de 3 selecionados'")).firstMatch
     }
 
-    private func esperarLigada(_ chave: XCUIElement) -> Bool {
-        let ligada = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: chave)
-        return XCTWaiter.wait(for: [ligada], timeout: 5) == .completed
-    }
-
     // MARK: B-124
 
     /// Na folha de chamada da busca o valor fora da faixa de referência avisa e não trava o envio.
@@ -822,13 +817,6 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         tocarNaChave(confirmo)
     }
 
-    /// Toca no meio do interruptor (o centro da linha não o aciona) com duração de dedo. Um toque de 0 ms não é
-    /// reconhecido pelo `UISwitch` e a chave não muda (reproduzido, medido pelo `touch.timestamp`); a hipótese é que na CI
-    /// o `tap()` por coordenada às vezes chega assim (#1439).
-    private func tocarNaChave(_ confirmo: XCUIElement) {
-        confirmo.switches.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1)
-    }
-
     /// Rola a folha até o interruptor do Confirmo ficar inteiro entre o cabeçalho e o que está preso embaixo (rodapé,
     /// teclado, margem segura). Numa tela pequena a linha existe e responde a `isHittable` por baixo do rodapé.
     private func deixarChaveAVista(_ confirmo: XCUIElement, em app: XCUIApplication,
@@ -873,18 +861,6 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
     }
 
     /// Em AX5 os filtros ocupam a tela e a lista fica abaixo: rola até o elemento aparecer.
-    private func esperarParar(_ elemento: XCUIElement, timeout: TimeInterval = 8) -> Bool {
-        let limite = Date().addingTimeInterval(timeout)
-        var anterior = elemento.frame
-        while Date() < limite {
-            Thread.sleep(forTimeInterval: 0.5)
-            let atual = elemento.frame
-            if atual == anterior { return true }
-            anterior = atual
-        }
-        return false
-    }
-
     private func procurar(_ elemento: XCUIElement, em app: XCUIApplication, paraBaixo: Bool = true) -> Bool {
         for _ in 0..<12 {
             let teclado = app.keyboards.firstMatch

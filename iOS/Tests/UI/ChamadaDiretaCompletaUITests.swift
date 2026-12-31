@@ -26,6 +26,164 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         return app
     }
 
+    // MARK: Com o valor em foco, o rodapé sai
+
+    /// Abre a chamada direta pela equipe de confiança e digita o valor.
+    private func abrirComValor(_ digitado: String = "180", letra: String? = nil) -> XCUIApplication {
+        let app = abrir(["-FRILA_ABRIR_EQUIPE_CONFIANCA", "-FRILA_SCENARIO", "chamada-direta"]
+                        + (letra.map { ["-UIPreferredContentSizeCategoryName", $0] } ?? []))
+        let chamar = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'chamar-de-novo-'")).firstMatch
+        XCTAssertTrue(chamar.waitForExistence(timeout: 15))
+        rolarAte(chamar, em: app)
+        chamar.tap()
+        let valor = app.textFields["total-chamada-centavos"]
+        XCTAssertTrue(valor.waitForExistence(timeout: 10), "a folha da chamada abre")
+        rolarAte(valor, em: app)
+        valor.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(valor, timeout: 5))
+        valor.typeText(digitado)
+        return app
+    }
+
+    private static let letraMaxima = "UICTContentSizeCategoryAccessibilityXXXL"
+
+    /// O pé do cabeçalho da folha, onde começa o que se vê.
+    private func peDoCabecalho(_ app: XCUIApplication) -> CGFloat {
+        app.navigationBars["Chamar profissional"].frame.maxY
+    }
+
+    func testComOValorEmFocoORodapeSaiEAChaveFicaAVista() {
+        let app = abrirComValor()
+        let enviar = app.buttons["enviar-chamada"]
+        let confirmo = app.switches["confirmar-total-chamada"]
+        XCTAssertTrue(confirmo.waitForExistence(timeout: 5))
+        XCTAssertTrue(esperarParar(confirmo))
+        anexar(app, "chamada-valor-em-foco")
+        XCTAssertFalse(enviar.exists, "o rodapé sai enquanto se digita o valor")
+        conferirChaveAcimaDoOk(app)
+        XCTAssertTrue(app.textFields["total-chamada-centavos"].frame.minY >= peDoCabecalho(app), "e o valor segue à vista")
+        XCTAssertEqual(confirmo.value as? String, "0")
+
+        tocarNaChave(confirmo)
+        XCTAssertTrue(esperarLigada(confirmo), "um toque liga")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3), "e fecha o teclado")
+        XCTAssertTrue(enviar.waitForExistence(timeout: 5), "o botão volta")
+        XCTAssertTrue(esperarHabilitado(enviar), "ligado")
+    }
+
+    /// Com o teclado já aberto por outro campo, a chave também vem à vista.
+    func testDoResponsavelAoValorAChaveFicaAVista() {
+        let app = abrirComValor()
+        let responsavel = app.textFields["responsavel-chamada"]
+        XCTAssertTrue(esperarParar(responsavel))
+        responsavel.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(responsavel, timeout: 5))
+        // O rodapé cobre o valor: rola como a pessoa rola, sem fechar o teclado, até o campo ficar inteiro acima dele.
+        let valor = app.textFields["total-chamada-centavos"]
+        let falta = app.staticTexts["chamada-o-que-falta"]
+        XCTAssertTrue(falta.waitForExistence(timeout: 5))
+        XCTAssertTrue(esperarParar(falta))
+        for _ in 0..<8 where valor.frame.maxY > falta.frame.minY - 16 {
+            let de = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 6, dy: falta.frame.minY - 24))
+            de.press(forDuration: 0.05, thenDragTo: de.withOffset(CGVector(dx: 0, dy: -60)), withVelocity: .slow,
+                     thenHoldForDuration: 0.3)
+        }
+        XCTAssertTrue(esperarParar(valor))
+        XCTAssertLessThanOrEqual(valor.frame.maxY, falta.frame.minY - 16, "o valor inteiro acima do rodapé: \(valor.frame)")
+        valor.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(valor, timeout: 5))
+        conferirChaveAcimaDoOk(app)
+    }
+
+    /// Quem volta ao valor com a chave ligada a vê desligar.
+    func testMudarOValorComAChaveLigadaMostraAChaveDesligada() {
+        let app = abrirComValor()
+        let confirmo = app.switches["confirmar-total-chamada"]
+        XCTAssertTrue(esperarParar(confirmo))
+        tocarNaChave(confirmo)
+        XCTAssertTrue(esperarLigada(confirmo))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3))
+        let valor = app.textFields["total-chamada-centavos"]
+        XCTAssertTrue(esperarParar(valor))
+        valor.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(valor, timeout: 5))
+        valor.typeText("0")
+        XCTAssertEqual(confirmo.value as? String, "0", "outro valor desliga a chave")
+        conferirChaveAcimaDoOk(app)
+    }
+
+    /// A chave inteira acima da pílula "Ok", que fica 60 pt acima das teclas do teclado numérico.
+    private func conferirChaveAcimaDoOk(_ app: XCUIApplication, line: UInt = #line) {
+        let confirmo = app.switches["confirmar-total-chamada"]
+        XCTAssertTrue(confirmo.waitForExistence(timeout: 5), line: line)
+        XCTAssertTrue(esperarParar(confirmo), line: line)
+        anexar(app, "chamada-chave-acima-do-ok")
+        XCTAssertGreaterThanOrEqual(confirmo.frame.minY, peDoCabecalho(app), "a chave à vista: \(confirmo.frame)", line: line)
+        XCTAssertLessThanOrEqual(confirmo.frame.maxY, app.keyboards.firstMatch.frame.minY - 60,
+                                 "a chave inteira acima do Ok, sem rolar: \(confirmo.frame)", line: line)
+    }
+
+    func testDoValorAoResponsavelORodapeVoltaAcimaDoTeclado() {
+        let app = abrirComValor()
+        let responsavel = app.textFields["responsavel-chamada"]
+        XCTAssertTrue(esperarParar(responsavel))
+        responsavel.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(responsavel, timeout: 5))
+        let enviar = app.buttons["enviar-chamada"]
+        XCTAssertTrue(enviar.waitForExistence(timeout: 5), "o rodapé volta")
+        XCTAssertTrue(esperarParar(enviar))
+        anexar(app, "chamada-do-valor-ao-responsavel")
+        XCTAssertLessThanOrEqual(enviar.frame.maxY, app.keyboards.firstMatch.frame.minY, "o botão acima do teclado")
+    }
+
+    /// Com o aviso de valor o cartão desce: o "Ok" o traz inteiro à vista, ainda desligado.
+    func testOkDoValorComAvisoTrazAChaveAVista() {
+        let app = abrirComValor("30")
+        XCTAssertTrue(app.staticTexts["aviso-valor-chamada"].waitForExistence(timeout: 5), "abaixo de R$ 50 a folha avisa")
+        XCTAssertTrue(fecharTecladoPeloOk(app))
+        let confirmo = app.switches["confirmar-total-chamada"]
+        let enviar = app.buttons["enviar-chamada"]
+        XCTAssertTrue(enviar.waitForExistence(timeout: 5), "o rodapé volta")
+        XCTAssertTrue(esperarParar(confirmo))
+        anexar(app, "chamada-ok-com-aviso")
+        let falta = app.staticTexts["chamada-o-que-falta"]
+        // O rodapé começa 16 pt acima da primeira linha dele.
+        let topoDoRodape = (falta.exists ? falta.frame.minY : enviar.frame.minY) - 16
+        XCTAssertGreaterThanOrEqual(confirmo.frame.minY, peDoCabecalho(app), "a chave à vista: \(confirmo.frame)")
+        XCTAssertLessThanOrEqual(confirmo.frame.maxY, topoDoRodape, "e acima do rodapé: \(confirmo.frame)")
+        XCTAssertEqual(confirmo.value as? String, "0")
+    }
+
+    /// Na letra máxima o rodapé não é preso: o "Ok" leva o começo do cartão ao alto.
+    func testOkDoValorEmAX5TrazAChaveAVista() {
+        let app = abrirComValor(letra: Self.letraMaxima)
+        XCTAssertTrue(fecharTecladoPeloOk(app))
+        let confirmo = app.switches["confirmar-total-chamada"]
+        XCTAssertTrue(esperarParar(confirmo), "a folha assenta")
+        anexar(app, "chamada-ok-em-ax5")
+        let valor = app.textFields["total-chamada-centavos"]
+        XCTAssertLessThanOrEqual(valor.frame.maxY, peDoCabecalho(app), "o começo do cartão no alto, com o valor já acima: \(valor.frame)")
+        XCTAssertGreaterThanOrEqual(confirmo.frame.minY, peDoCabecalho(app), "a chave à vista: \(confirmo.frame)")
+        XCTAssertLessThanOrEqual(confirmo.frame.maxY, app.windows.firstMatch.frame.maxY, "inteira na tela: \(confirmo.frame)")
+        XCTAssertEqual(confirmo.value as? String, "0")
+    }
+
+    /// Só o "Ok" leva até o cartão: fechar o teclado arrastando deixa a folha onde o dedo a pôs.
+    func testArrastarParaFecharOTecladoNaoPuxaAFolha() {
+        let app = abrirComValor(letra: Self.letraMaxima)
+        let teclado = app.keyboards.firstMatch
+        let origem = app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: 8, dy: teclado.frame.minY - 120))
+        origem.press(forDuration: 0.05, thenDragTo: origem.withOffset(CGVector(dx: 0, dy: 240)), withVelocity: .slow,
+                     thenHoldForDuration: 0.2)
+        XCTAssertTrue(teclado.waitForNonExistence(timeout: 5), "o arraste fecha o teclado")
+        let valor = app.textFields["total-chamada-centavos"]
+        XCTAssertTrue(valor.exists, "a folha segue aberta")
+        XCTAssertTrue(esperarParar(valor))
+        anexar(app, "chamada-arraste-fecha")
+        XCTAssertGreaterThan(valor.frame.minY, peDoCabecalho(app), "o valor continua à vista, sem puxão ao cartão: \(valor.frame)")
+    }
+
     private func rolarAte(_ elemento: XCUIElement, em app: XCUIApplication) {
         for _ in 0..<10 {
             // O rodapé fixo da chamada recebida (Aceitar e Recusar) cobre o pé da rolagem e o XCUITest ainda vê o elemento
@@ -328,25 +486,53 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         // O rodapé começa 16 pt acima do primeiro texto dele.
         var topoDoRodape: CGFloat { primeiroDoRodape.frame.minY - 16 }
 
+        // Digitando o valor o rodapé está recolhido: não há borda coberta a preparar. Mede-se antes onde ele fica com o
+        // teclado de texto, e é ali que o campo tem de estar na hora do toque.
+        let recolheORodape = origem == "total-chamada-centavos"
+        var ondeORodapeVolta: CGFloat = 0
+        if recolheORodape {
+            tocarNoVisivel(campo, em: app, acimaDe: primeiroDoRodape, respiroDoRodape: 16, inteiro: true)
+            XCTAssertTrue(esperarFocoDoTeclado(campo, timeout: 5))
+            RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+            ondeORodapeVolta = topoDoRodape
+            fecharTeclado(app)
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3))
+        }
+
         let outro = app.descendants(matching: .any)[origem]
         for _ in 0..<8 where !(outro.isHittable && outro.frame.maxY < topoDoRodape) { app.swipeUp(velocity: .slow) }
         outro.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         RunLoop.current.run(until: Date().addingTimeInterval(1.5))
 
-        // Arrasta até a faixa, sem embalo e sem chegar ao teclado, que fecharia junto. A rolagem come uns 10 pt de cada arrasto.
-        var comPeSobORodape: Bool { campo.frame.minY > topoDoRodape - 44 && campo.frame.minY < topoDoRodape - 16 }
-        for _ in 0..<24 where !comPeSobORodape {
-            let falta = (topoDoRodape - 30) - campo.frame.minY
-            let passo = max(-90, min(90, falta + (falta < 0 ? -10 : 10)))
-            let inicio = app.coordinate(withNormalizedOffset: .zero)
-                .withOffset(CGVector(dx: app.windows.firstMatch.frame.midX, dy: topoDoRodape - (passo > 0 ? 110 : 20)))
-            inicio.press(forDuration: 0.05, thenDragTo: inicio.withOffset(CGVector(dx: 0, dy: passo)),
-                         withVelocity: .slow, thenHoldForDuration: 0.3)
+        if recolheORodape {
+            XCTAssertTrue(primeiroDoRodape.waitForNonExistence(timeout: 3), "o valor está em foco, com o rodapé recolhido")
+            // Desce a folha, se preciso, até o campo ficar onde o rodapé vai voltar, sem chegar ao teclado.
+            let pilulaDoOk = app.keyboards.firstMatch.frame.minY - 60
+            for _ in 0..<12 where campo.frame.maxY <= ondeORodapeVolta {
+                let inicio = app.coordinate(withNormalizedOffset: .zero)
+                    .withOffset(CGVector(dx: app.windows.firstMatch.frame.midX, dy: pilulaDoOk - 110))
+                inicio.press(forDuration: 0.05, thenDragTo: inicio.withOffset(CGVector(dx: 0, dy: 60)),
+                             withVelocity: .slow, thenHoldForDuration: 0.3)
+            }
+            XCTAssertTrue(app.keyboards.firstMatch.exists, "o teclado continua aberto")
+            XCTAssertGreaterThan(campo.frame.maxY, ondeORodapeVolta, "o campo está onde o rodapé volta (\(campo.frame))")
+            XCTAssertLessThan(campo.frame.minY + 10, pilulaDoOk, "e há o que tocar (\(campo.frame))")
+        } else {
+            // Arrasta até a faixa, sem embalo e sem chegar ao teclado, que fecharia junto. A rolagem come uns 10 pt de cada arrasto.
+            var comPeSobORodape: Bool { campo.frame.minY > topoDoRodape - 44 && campo.frame.minY < topoDoRodape - 16 }
+            for _ in 0..<24 where !comPeSobORodape {
+                let falta = (topoDoRodape - 30) - campo.frame.minY
+                let passo = max(-90, min(90, falta + (falta < 0 ? -10 : 10)))
+                let inicio = app.coordinate(withNormalizedOffset: .zero)
+                    .withOffset(CGVector(dx: app.windows.firstMatch.frame.midX, dy: topoDoRodape - (passo > 0 ? 110 : 20)))
+                inicio.press(forDuration: 0.05, thenDragTo: inicio.withOffset(CGVector(dx: 0, dy: passo)),
+                             withVelocity: .slow, thenHoldForDuration: 0.3)
+            }
+            XCTAssertTrue(app.keyboards.firstMatch.exists, "o teclado continua aberto")
+            XCTAssertTrue(comPeSobORodape, "a preparação deixa a borda sob o rodapé (\(campo.frame), rodapé \(topoDoRodape))")
+            XCTAssertGreaterThan(campo.frame.maxY, topoDoRodape, "a borda está mesmo coberta (\(campo.frame))")
         }
-        XCTAssertTrue(app.keyboards.firstMatch.exists, "o teclado continua aberto")
-        XCTAssertTrue(comPeSobORodape, "a preparação deixa a borda sob o rodapé (\(campo.frame), rodapé \(topoDoRodape))")
-        XCTAssertGreaterThan(campo.frame.maxY, topoDoRodape, "a borda está mesmo coberta (\(campo.frame))")
         anexar(app, "responsavel-antes-da-passagem-de-\(origem)")
 
         app.coordinate(withNormalizedOffset: .zero)
@@ -453,7 +639,8 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         wait(for: [expectation(for: alto, evaluatedWith: aviso)], timeout: 5)
         let ok = app.buttons.matching(NSPredicate(format: "label ==[c] 'ok'")).firstMatch
         if ok.exists { ok.tap() }
-        rolarAte(aviso, em: app)
+        // Depois do "Ok" o aviso pode estar acima da tela: arrasto curto, que a rolagem rápida passa dele na letra máxima.
+        tocarNoVisivel(aviso, em: app, inteiro: true)
         anexar(app, "chamada-aviso-valor-alto-\(ax5 ? "ax5" : "padrao")")
         try auditarSo("aviso-valor-chamada", em: app)
 

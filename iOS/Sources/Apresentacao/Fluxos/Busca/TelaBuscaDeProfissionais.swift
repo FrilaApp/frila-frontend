@@ -469,7 +469,6 @@ private struct FolhaDeChamadaDaBusca: View {
     let aoEscreverORecado: (String) -> Void
     @FocusState private var campoEmFoco: Campo?
     @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
-    /// O teclado de tela está aberto. Com teclado físico só a barra dele aparece, e não conta.
     @State private var tecladoNaTela = false
 
     /// O "Ok" do valor pede a volta ao cartão do "Confirmo" quando o teclado terminar de sair.
@@ -570,10 +569,7 @@ private struct FolhaDeChamadaDaBusca: View {
                     .padding(.bottom, FrilaEspaco.grupo)
                     .containerRelativeFrame(.horizontal)
                 }
-                .modifier(FrilaRepeteAVoltaAoAssentar(volta: $voltaAoConfirmo) { mostrarOConfirmo(leitor) })
-                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
-                    if voltaAoConfirmo.tecladoSaiu() { mostrarOConfirmo(leitor) }
-                }
+                .modifier(FrilaVoltaAoSairDoTeclado(volta: $voltaAoConfirmo) { mostrarOConfirmo(leitor) })
                 .onChange(of: campoEmFoco) { _, campo in
                     if campo != nil { voltaAoConfirmo.comecouAEditar() }
                 }
@@ -600,15 +596,7 @@ private struct FolhaDeChamadaDaBusca: View {
             }
         }
         .frilaKeyboardDismissScope()
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { aviso in
-            guard let tela = (aviso.object as? UIScreen)?.bounds,
-                  let quadro = aviso.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-            // O teclado inteiro passa disto; a barra sozinha, não.
-            tecladoNaTela = tela.maxY - quadro.minY > 150
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            tecladoNaTela = false
-        }
+        .frilaTecladoNaTela($tecladoNaTela)
     }
 
     private var escrevendoORecado: Bool { campoEmFoco == .recado }

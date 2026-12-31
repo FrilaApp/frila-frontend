@@ -55,3 +55,21 @@ struct FrilaRepeteAVoltaAoAssentar: ViewModifier {
         }
     }
 }
+
+/// A volta pedida pelo "OK": dada quando o teclado termina de sair e repetida quando a rolagem assenta.
+struct FrilaVoltaAoSairDoTeclado: ViewModifier {
+    @Binding var volta: FrilaVoltaAoValor
+    let voltar: () -> Void
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content
+            .modifier(FrilaRepeteAVoltaAoAssentar(volta: $volta, voltar: voltar))
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+                if volta.tecladoSaiu() { voltar() }
+            }
+        #else
+        content
+        #endif
+    }
+}
