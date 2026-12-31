@@ -7,7 +7,9 @@ const MARCA_DA_MODERACAO = "[removido pela moderação]";
 /** Fim do prazo de guarda: vai no endereço e em quem recebe; traje e observações saem. */
 const MARCA_DO_PRAZO = "Expurgado (LGPD)";
 
-const MARCAS_DE_TEXTO = new Set([MARCA, MARCA_DA_MODERACAO, MARCA_DO_PRAZO]);
+export const ENDERECO_QUE_NAO_APARECE = MARCA;
+
+export const MARCAS_DE_TEXTO: ReadonlySet<string> = new Set([MARCA, MARCA_DA_MODERACAO, MARCA_DO_PRAZO]);
 
 /** Tira a marca: `null` quando o dado foi removido ou não veio. */
 export const semMarca = (texto: string | null | undefined): string | null => (texto?.trim() === MARCA ? null : (texto ?? null));
@@ -17,6 +19,9 @@ export const semMarcaDeTexto = (texto: string | null | undefined): string | null
   const limpo = texto?.trim();
   return !limpo || MARCAS_DE_TEXTO.has(limpo) ? null : (texto ?? null);
 };
+
+/** Só essa marca é o endereço que não aparece; endereço vazio ou outro texto seguem como qualquer endereço. */
+export const enderecoNaoAparece = (local: string | null | undefined) => local === ENDERECO_QUE_NAO_APARECE;
 
 /** O endereço, ou a frase de que ele foi removido. Ausente continua ausente: antes do aceite, ele ainda não veio. */
 export const enderecoNaTela = (local: string) =>
