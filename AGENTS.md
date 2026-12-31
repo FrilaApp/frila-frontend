@@ -41,6 +41,12 @@ Também existem `conferir-movimento.sh`, `conferir-datas-fixas.sh`, `conferir-re
 - Um escritor por vez em `Localizable.xcstrings`, `ApiClienteEmMemoria.swift`, `MinhasVagas.swift`, `DesignTokens.swift`, `Componentes.swift` e `FrilaUITests.swift`.
 - Design e telas: `iOS/Docs/DesignSystem.md`, `iOS/Docs/GuiaDoFabricio.md` e `iOS/Docs/HiFi/`. Quem pegou o cartão da tela decide o desenho; ninguém é dono de uma área.
 
+## Pedido, agentes e instruções
+- **Pedido e decisão:** consulta e simulação não alteram arquivos. Num pedido de execução, faça, teste e documente dentro do escopo; se uma dúvida afetar o produto ou o escopo, pergunte. Separe hipótese de decisão, e não transforme um experimento em regra geral.
+- **Agentes:** dois agentes nunca editam a mesma cópia ao mesmo tempo. Preserve o trabalho em curso, inclusive o que está sem commit.
+- **Instruções:** ficam no `AGENTS.md`. O `CLAUDE.md` da raiz só importa o `AGENTS.md` (`@AGENTS.md`), sem regra própria. Preferência pessoal, caminho de máquina e ferramenta de uma pessoa só não entram.
+- **Termo:** escreva sempre "edge case" ou "edge cases", inclusive em telas, nomes de arquivo, código e commits; não use "casos de borda" nem "edgecases". "Borda" continua valendo no sentido visual, como a de um cartão. Vale para texto novo: documento e código antigos não precisam ser reescritos por isso.
+
 ## Segredos e nada destrutivo
 - Nunca commitar, imprimir ou colar segredo, chave ou dado pessoal real (`.p8`, `iOS/Configurations/Secrets.xcconfig`, `iOS/Secrets/`, `iOS/Resources/Firebase/`, `GoogleService-Info.plist`, `service_role`, tokens). Teste e fixture usam dado sintético.
 - Nunca push direto na `main`; nunca `push --force`, `reset --hard` ou `clean` em trabalho que não é seu; nunca `--no-verify`.
