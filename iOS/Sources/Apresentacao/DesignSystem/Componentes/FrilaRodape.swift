@@ -28,6 +28,34 @@ public extension View {
     }
 }
 
+extension View {
+    /// `naTela` fica verdadeiro com o teclado de tela aberto. Com teclado físico só a barra dele aparece, e não conta.
+    func frilaTecladoNaTela(_ naTela: Binding<Bool>) -> some View {
+        modifier(TecladoNaTela(naTela: naTela))
+    }
+}
+
+private struct TecladoNaTela: ViewModifier {
+    @Binding var naTela: Bool
+
+    func body(content: Content) -> some View {
+        #if canImport(UIKit) && os(iOS)
+        content
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { aviso in
+                guard let tela = (aviso.object as? UIScreen)?.bounds,
+                      let quadro = aviso.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+                // O teclado inteiro passa disto; a barra sozinha, não.
+                naTela = tela.maxY - quadro.minY > 150
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                naTela = false
+            }
+        #else
+        content
+        #endif
+    }
+}
+
 /// O fundo dos rodapés presos. Desce até o pé da tela e até o teclado: sem isto, o conteúdo aparecia abaixo do botão,
 /// na faixa do indicador de início ou atrás do "OK".
 struct FundoDoRodape: View {

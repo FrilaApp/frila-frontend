@@ -207,7 +207,7 @@ O contrato da API (`openapi.yaml`) define que o campo `message` é texto técnic
 | 409 | `contestacao_ja_aberta` | Contestação em andamento | Já existe uma contestação registrada para este caso. A resposta será enviada por e-mail pela Equipe Frila. | Aguarde a análise da Equipe Frila por e-mail antes de enviar novos pedidos. |
 | 422 | `campo_obrigatorio` | Preencha os campos obrigatórios | Um ou mais campos obrigatórios não foram informados. | Preencha os campos destacados para continuar. |
 | 422 | `campo_invalido` | Informação inválida | Uma das informações preenchidas não foi aceita pela regra do sistema. | Corrija o campo destacado conforme as orientações da tela. |
-| 422 | `intervalo_maximo_excedido` | Período muito longo | O intervalo de datas selecionado ultrapassa o limite máximo permitido de 30 dias para exportação. | Selecione um período de até 30 dias e tente novamente. |
+| 422 | `intervalo_maximo_excedido` | Período muito longo | O intervalo de datas selecionado ultrapassa o limite máximo permitido de 31 dias para exportação. | Selecione um período de até 31 dias e tente novamente. |
 | 422 | `menor_de_idade` | Cadastro não permitido | O Frila é exclusivo para pessoas com 18 anos ou mais. | O cadastro não pode ser concluído para menores de 18 anos. |
 | 422 | `perfil_incompativel` | Perfil incompatível | Esta ação não pode ser realizada com o perfil atual da sua conta. | Acesse a funcionalidade correspondente ao perfil da sua conta (profissional ou contratante). |
 | 422 | `selecao_sem_antecedencia` | Antecedência insuficiente para seleção | O modo seleção só pode ser utilizado em vagas que começam com mais de 24 horas de antecedência. | Publique a vaga no modo urgência ou ajuste o horário de início do turno. |

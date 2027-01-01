@@ -26,7 +26,9 @@ final class HistoricoDeTurnosUITests: XCTestCase {
         // O formato é um grupo (`historico-formato`) de duas linhas com visto, no lugar do controle segmentado.
         XCTAssertTrue(app.descendants(matching: .any)["historico-formato"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["historico-formato-csv"].isSelected, "CSV é o formato inicial")
-        tocar(app.buttons["historico-formato-pdf"])
+        // Em tela pequena a linha do PDF nasce sob o "Exportar".
+        tocarNoVisivel(app.buttons["historico-formato-pdf"], em: app, acimaDe: app.buttons["historico-exportar"],
+                       respiroDoRodape: 16, inteiro: true)
         esperarSelecionado(app.buttons["historico-formato-pdf"], true)
         XCTAssertFalse(app.buttons["historico-formato-csv"].isSelected, "a escolha é única")
         esperarSelecionado(mesPassado, true)
@@ -118,7 +120,8 @@ final class HistoricoDeTurnosUITests: XCTestCase {
         XCTAssertTrue(csv.isSelected, "CSV é o formato inicial")
         for _ in 0..<6 where !pdf.isHittable { app.swipeUp() }
 
-        tocar(pdf)
+        tocarNoVisivel(pdf, em: app, acimaDe: app.buttons["historico-exportar"],
+                       respiroDoRodape: 16, inteiro: true)
 
         esperarSelecionado(pdf, true)
         esperarSelecionado(csv, false)

@@ -486,7 +486,60 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         let confirmo = app.switches["busca-confirmo-total"]
         conferirCartaoInteiro(confirmo, em: app)
         salvar(app, "ok-com-aviso")
+        let aviso = app.staticTexts["aviso-valor-busca"]
+        XCTAssertGreaterThanOrEqual(aviso.frame.minY, faixaLivre(em: app).topo - 1, "o aviso à vista junto: \(aviso.frame)")
         XCTAssertEqual(confirmo.value as? String, "0")
+    }
+
+    /// Quem rolou adiante e toca no "Ok" volta a ver o aviso, que é a hora de pegar um zero a mais, com o cartão abaixo.
+    func testOkDoValorComAvisoDepoisDeRolarMostraOAvisoEOCartao() { conferirOkDepoisDeRolar(letra: nil) }
+
+    func testOkDoValorComAvisoDepoisDeRolarEmLetraGrandeMostraOAvisoEOCartao() {
+        conferirOkDepoisDeRolar(letra: "UICTContentSizeCategoryXXXL")
+    }
+
+    private func conferirOkDepoisDeRolar(letra: String?) {
+        let app = abrirAFolhaComValor(letra: letra)
+        app.textFields["busca-valor-total"].typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "2500")
+        let aviso = app.staticTexts["aviso-valor-busca"]
+        XCTAssertTrue(aviso.waitForExistence(timeout: 5), "acima da faixa a folha avisa")
+        rolarAteSairPorCima(aviso, em: app)
+        XCTAssertTrue(fecharTecladoPeloOk(app))
+        let confirmo = app.switches["busca-confirmo-total"]
+        XCTAssertTrue(app.buttons["busca-enviar-chamadas"].waitForExistence(timeout: 5))
+        conferirCartaoInteiro(confirmo, em: app)
+        salvar(app, "ok-com-aviso-depois-de-rolar")
+        XCTAssertGreaterThanOrEqual(aviso.frame.minY, faixaLivre(em: app).topo - 1, "o aviso à vista: \(aviso.frame)")
+        XCTAssertEqual(confirmo.value as? String, "0")
+    }
+
+    /// Na letra máxima o aviso e o cartão não cabem juntos: o aviso vai ao alto, com o cartão logo abaixo.
+    func testOkDoValorComAvisoEmAX5PoeOAvisoNoAlto() {
+        let app = abrirAFolhaComValorEmAX5()
+        app.textFields["busca-valor-total"].typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "30")
+        let aviso = app.staticTexts["aviso-valor-busca"]
+        XCTAssertTrue(aviso.waitForExistence(timeout: 5), "abaixo de R$ 50 a folha avisa")
+        XCTAssertTrue(fecharTecladoPeloOk(app))
+        let confirmo = app.switches["busca-confirmo-total"]
+        XCTAssertTrue(esperarParar(aviso), "a folha assenta")
+        salvar(app, "ok-com-aviso-em-ax5")
+        let topo = faixaLivre(em: app).topo
+        XCTAssertGreaterThanOrEqual(aviso.frame.minY, topo - 1, "o aviso à vista: \(aviso.frame)")
+        XCTAssertLessThan(aviso.frame.minY, topo + 40, "no alto: \(aviso.frame)")
+        XCTAssertGreaterThanOrEqual(confirmo.frame.minY, aviso.frame.maxY, "o cartão logo abaixo: \(confirmo.frame)")
+        XCTAssertEqual(confirmo.value as? String, "0")
+    }
+
+    /// Arrasta pela margem, sem fechar o teclado, até o elemento sair por cima da folha.
+    private func rolarAteSairPorCima(_ elemento: XCUIElement, em app: XCUIApplication, line: UInt = #line) {
+        let topo = faixaLivre(em: app).topo
+        for _ in 0..<12 where elemento.frame.maxY > topo {
+            let de = app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: 6, dy: app.keyboards.firstMatch.frame.minY - 80))
+            de.press(forDuration: 0.05, thenDragTo: de.withOffset(CGVector(dx: 0, dy: -120)), withVelocity: .slow,
+                     thenHoldForDuration: 0.3)
+        }
+        XCTAssertLessThanOrEqual(elemento.frame.maxY, topo, "a preparação tira o aviso da vista", line: line)
     }
 
     /// Na letra máxima o rodapé não é preso e o cartão não cabe: o "Ok" leva o começo dele ao alto, com a chave à vista.
@@ -616,11 +669,6 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' de 3 selecionados'")).firstMatch
     }
 
-    private func esperarLigada(_ chave: XCUIElement) -> Bool {
-        let ligada = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: chave)
-        return XCTWaiter.wait(for: [ligada], timeout: 5) == .completed
-    }
-
     // MARK: B-124
 
     /// Na folha de chamada da busca o valor fora da faixa de referência avisa e não trava o envio.
@@ -631,7 +679,7 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         let pessoa = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'selecionar-profissional-'")).firstMatch
         XCTAssertTrue(pessoa.waitForExistence(timeout: 15) || procurar(pessoa, em: app), "a busca traz profissionais")
         XCTAssertTrue(procurar(pessoa, em: app))
-        pessoa.tap()
+        tocarNaLista(pessoa, em: app, tentativas: 60)
         let chamar = app.buttons["chamar-selecionados"]
         // Em AX5 o botão fica no fim da lista, milhares de pontos abaixo: o `procurar` desiste antes e se contenta com o
         // elemento existir, e o toque cairia fora da tela. Rola até ele ficar tocável.
@@ -822,13 +870,6 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         tocarNaChave(confirmo)
     }
 
-    /// Toca no meio do interruptor (o centro da linha não o aciona) com duração de dedo. Um toque de 0 ms não é
-    /// reconhecido pelo `UISwitch` e a chave não muda (reproduzido, medido pelo `touch.timestamp`); a hipótese é que na CI
-    /// o `tap()` por coordenada às vezes chega assim (#1439).
-    private func tocarNaChave(_ confirmo: XCUIElement) {
-        confirmo.switches.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1)
-    }
-
     /// Rola a folha até o interruptor do Confirmo ficar inteiro entre o cabeçalho e o que está preso embaixo (rodapé,
     /// teclado, margem segura). Numa tela pequena a linha existe e responde a `isHittable` por baixo do rodapé.
     private func deixarChaveAVista(_ confirmo: XCUIElement, em app: XCUIApplication,
@@ -873,18 +914,6 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
     }
 
     /// Em AX5 os filtros ocupam a tela e a lista fica abaixo: rola até o elemento aparecer.
-    private func esperarParar(_ elemento: XCUIElement, timeout: TimeInterval = 8) -> Bool {
-        let limite = Date().addingTimeInterval(timeout)
-        var anterior = elemento.frame
-        while Date() < limite {
-            Thread.sleep(forTimeInterval: 0.5)
-            let atual = elemento.frame
-            if atual == anterior { return true }
-            anterior = atual
-        }
-        return false
-    }
-
     private func procurar(_ elemento: XCUIElement, em app: XCUIApplication, paraBaixo: Bool = true) -> Bool {
         for _ in 0..<12 {
             let teclado = app.keyboards.firstMatch

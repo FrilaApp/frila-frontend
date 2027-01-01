@@ -252,6 +252,34 @@ func esperarSelecionado(_ elemento: XCUIElement, _ selecionado: Bool = true, tim
     return XCTWaiter.wait(for: [espera], timeout: timeout) == .completed
 }
 
+/// Aguarda o interruptor ficar ligado.
+func esperarLigada(_ chave: XCUIElement) -> Bool {
+    let ligada = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: chave)
+    return XCTWaiter.wait(for: [ligada], timeout: 5) == .completed
+}
+
+/// Toca no meio do interruptor (o centro da linha não o aciona) com duração de dedo. Um toque de 0 ms não é
+/// reconhecido pelo `UISwitch` e a chave não muda (reproduzido, medido pelo `touch.timestamp`); a hipótese é que na CI
+/// o `tap()` por coordenada às vezes chega assim (#1439).
+func tocarNaChave(_ confirmo: XCUIElement) {
+    // Com o rótulo escondido, o próprio elemento é o interruptor.
+    let interna = confirmo.switches.firstMatch
+    (interna.exists ? interna : confirmo).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1)
+}
+
+/// Aguarda o quadro do elemento parar de mudar.
+func esperarParar(_ elemento: XCUIElement, timeout: TimeInterval = 8) -> Bool {
+    let limite = Date().addingTimeInterval(timeout)
+    var anterior = elemento.frame
+    while Date() < limite {
+        Thread.sleep(forTimeInterval: 0.5)
+        let atual = elemento.frame
+        if atual == anterior { return true }
+        anterior = atual
+    }
+    return false
+}
+
 /// Aguarda a estabilização do frame do elemento (cessar momentum de rolagem).
 func esperarEstabilizacaoDeFrame(_ elemento: XCUIElement, timeout: TimeInterval = 2.0) {
     let predicado = NSPredicate(format: "isHittable == true")
