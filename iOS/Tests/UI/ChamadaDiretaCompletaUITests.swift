@@ -538,8 +538,11 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
             XCTAssertTrue(esperarFocoDoTeclado(campo, timeout: 5))
             RunLoop.current.run(until: Date().addingTimeInterval(1.5))
             ondeORodapeVolta = topoDoRodape
-            fecharTeclado(app)
-            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3))
+            // Só o Return, com 7 s para o teclado sair. O `fecharTeclado` arrasta para baixo quando o teclado demora, e com a
+            // folha no topo o arrasto a fecha.
+            app.typeText("\n")
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 7))
+            XCTAssertTrue(campo.exists, "a folha continua aberta")
         }
 
         let outro = app.descendants(matching: .any)[origem]
