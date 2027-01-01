@@ -723,7 +723,7 @@ public protocol ApiCliente: TurnoRepositorio, Sendable {
     /// Relatório dos turnos do período em CSV ou PDF (cartão #23, US20, RF22, RN17), no corpo da
     /// resposta. `.semTurnos` é o 204: o período não tem turnos e não há arquivo (UC13, 1a). O
     /// estabelecimento que não é de quem chama é `semPermissao` (403). Datas omitidas cobrem os
-    /// últimos 15 dias; intervalo acima de 30 dias é `intervaloMaximoExcedido` (422).
+    /// últimos 15 dias; intervalo acima de 31 dias é `intervaloMaximoExcedido` (422).
     func exportarTurnos(_ pedido: PedidoExportacaoTurnos) async throws -> ResultadoExportacaoTurnos
 
     // Aplicativo e dispositivo

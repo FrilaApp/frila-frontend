@@ -187,19 +187,19 @@ struct ExportacaoDeTurnosTests {
         let soAte = PedidoExportacaoTurnos(ate: ate, formato: .pdf)
         #expect(soAte.instantes(agora: agora).de == ate.addingTimeInterval(-15 * 24 * 3600))
         _ = try await api.exportarTurnos(soAte)
-        _ = try await api.exportarTurnos(PedidoExportacaoTurnos(de: agora.addingTimeInterval(-30 * 24 * 3600), formato: .csv))
+        _ = try await api.exportarTurnos(PedidoExportacaoTurnos(de: agora.addingTimeInterval(-31 * 24 * 3600), formato: .csv))
         await #expect(throws: ErroDaApi(codigo: .intervaloMaximoExcedido)) {
-            try await api.exportarTurnos(PedidoExportacaoTurnos(de: agora.addingTimeInterval(-30 * 24 * 3600 - 0.001), formato: .csv))
+            try await api.exportarTurnos(PedidoExportacaoTurnos(de: agora.addingTimeInterval(-31 * 24 * 3600 - 0.001), formato: .csv))
         }
     }
 
-    @Test("Dublê: até 30 dias exatos passa; um milissegundo acima é intervalo_maximo_excedido e ordem inversa é campo_invalido/de")
+    @Test("Dublê: até 31 dias exatos passa; um milissegundo acima é intervalo_maximo_excedido e ordem inversa é campo_invalido/de")
     func limiteDoDuble() async throws {
         let agora = Date(timeIntervalSince1970: 1_800_000_000)
         let api = ApiClienteEmMemoria(relogio: RelogioFixo(agora: agora))
-        _ = try await api.exportarTurnos(PedidoExportacaoTurnos(de: agora, ate: agora.addingTimeInterval(30 * 24 * 3600), formato: .csv))
+        _ = try await api.exportarTurnos(PedidoExportacaoTurnos(de: agora, ate: agora.addingTimeInterval(31 * 24 * 3600), formato: .csv))
         await #expect(throws: ErroDaApi(codigo: .intervaloMaximoExcedido)) {
-            try await api.exportarTurnos(PedidoExportacaoTurnos(de: agora, ate: agora.addingTimeInterval(30 * 24 * 3600 + 0.001), formato: .pdf))
+            try await api.exportarTurnos(PedidoExportacaoTurnos(de: agora, ate: agora.addingTimeInterval(31 * 24 * 3600 + 0.001), formato: .pdf))
         }
         await #expect(throws: ErroDaApi(codigo: .campoInvalido, detalhes: "de")) {
             try await api.exportarTurnos(PedidoExportacaoTurnos(de: agora.addingTimeInterval(1), ate: agora, formato: .csv))

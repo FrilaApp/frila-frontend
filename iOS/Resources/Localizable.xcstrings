@@ -6884,6 +6884,16 @@
         }
       }
     },
+    "Escolha um período de até 31 dias para exportar os turnos.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escolha um período de até 31 dias para exportar os turnos."
+          }
+        }
+      }
+    },
     "Escolha uma foto com seu rosto de frente, nítido e com boa luz. Apenas você deve aparecer, sem óculos escuros nem boné.": {
       "localizations": {
         "pt-BR": {

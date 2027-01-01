@@ -74,7 +74,7 @@ final class HistoricoDeTurnosUITests: XCTestCase {
         app.buttons["historico-exportar"].tap()
         let erro = app.descendants(matching: .any)["historico-erro"]
         XCTAssertTrue(erro.waitForExistence(timeout: 10))
-        XCTAssertTrue(erro.label.contains("até 30 dias"))
+        XCTAssertTrue(erro.label.contains("até 31 dias"))
         XCTAssertFalse(app.buttons["historico-tentar-novamente"].exists)
         XCTAssertFalse(app.otherElements["ActivityListView"].exists)
         app.buttons["historico-intervalo"].tap()

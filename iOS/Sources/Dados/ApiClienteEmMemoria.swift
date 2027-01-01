@@ -3502,7 +3502,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         if cenario == .exportarErroServidor { throw ErroDaApi(codigo: .desconhecido) }
         let intervalo = pedido.instantes(agora: relogio.agora)
         guard intervalo.de <= intervalo.ate else { throw erro("campo_invalido", detalhes: "de") }
-        guard intervalo.ate.timeIntervalSince(intervalo.de) <= 30 * 24 * 3600 else {
+        guard intervalo.ate.timeIntervalSince(intervalo.de) <= 31 * 24 * 3600 else {
             throw erro("intervalo_maximo_excedido")
         }
         if let estabelecimentoID = pedido.estabelecimentoID, !estabelecimentos.contains(where: { $0.id == estabelecimentoID }) {
