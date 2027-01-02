@@ -3,6 +3,7 @@ package br.com.frila.feature.chamadas.profissional
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
+import br.com.frila.core.dominio.regra.naReleitura
 import br.com.frila.core.rede.DefinirPreferenciaChamadasDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.PerfilProfissionalDetalhadoDto
@@ -69,14 +70,27 @@ class PreferenciasChamadaViewModel(
     private var base: PreferenciaChamadasDto? = null
     private var carregandoAgora = false
 
+    /** Os campos como vieram na última leitura ou no último salvamento. */
+    private var lido: EstadoPreferenciasChamada? = null
+
+    /** Conta os envios: uma leitura que cruzou com um deles pode ser de antes dele, e não mexe nos campos. */
+    private var envios = 0
+
     /** Também serve de "tentar novamente". Duas cargas ao mesmo tempo viram uma. */
     fun carregar(): Job {
         if (carregandoAgora) return escopoDeTrabalho.launch { }
         carregandoAgora = true
         _estado.update { it.copy(carregando = true, erro = null, sucesso = false) }
+        val salvandoAoPedir = _estado.value.salvando
+        val enviosAoPedir = envios
         return escopoDeTrabalho.launch {
             try {
-                aplicar(carregarPerfil().preferenciaChamadas ?: PADRAO_DO_CONTRATO, sucesso = false)
+                val servidor = carregarPerfil().preferenciaChamadas ?: PADRAO_DO_CONTRATO
+                if (salvandoAoPedir || envios != enviosAoPedir) {
+                    _estado.update { it.copy(carregando = false) }
+                } else {
+                    aplicar(servidor, sucesso = false, manterMudancas = true)
+                }
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: ErroDaApi) {
@@ -117,10 +131,11 @@ class PreferenciasChamadaViewModel(
             return escopoDeTrabalho.launch { }
         }
         _estado.update { it.copy(salvando = true, erro = null, sucesso = false) }
+        envios++
         return escopoDeTrabalho.launch {
             try {
                 val resposta = definirPreferencias(pedido)
-                aplicar(resposta, sucesso = true)
+                aplicar(resposta, sucesso = true, manterMudancas = false)
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: ErroDaApi) {
@@ -152,20 +167,36 @@ class PreferenciasChamadaViewModel(
         )
     }
 
-    private fun aplicar(servidor: PreferenciaChamadasDto, sucesso: Boolean) {
+    /** [manterMudancas]: na releitura, o que a pessoa mudou e ainda não salvou fica na tela. A resposta do salvar vale inteira. */
+    private fun aplicar(servidor: PreferenciaChamadasDto, sucesso: Boolean, manterMudancas: Boolean) {
         base = servidor
+        val antes = lido
+        val pausa = pausaVigente(servidor)
+        val agora = EstadoPreferenciasChamada(
+            aceitaChamadas = servidor.aceitaChamadas == true,
+            aceitaDeQuemJaTrabalhou = servidor.aceitaDeQuemJaTrabalhou,
+            pausar = pausa != null,
+            // Sem pausa no servidor, a data sugerida continua a mesma.
+            pausadoAte = pausa ?: antes?.pausadoAte ?: _estado.value.pausadoAte,
+            antecedenciaMinimaH = servidor.antecedenciaMinimaH,
+            aceitaDe = servidor.aceitaDe,
+        )
+        lido = agora
         _estado.update { tela ->
-            val pausa = pausaVigente(servidor)
+            // Sem leitura anterior (ou com a resposta do salvar), nada na tela conta como mudança da pessoa.
+            val de = antes?.takeIf { manterMudancas } ?: tela
+            // A pausa e a data dela são uma escolha só.
+            val (pausar, ate) = naReleitura(tela.pausar to tela.pausadoAte, de.pausar to de.pausadoAte, agora.pausar to agora.pausadoAte)
             tela.copy(
                 carregando = false,
                 carregou = true,
                 salvando = false,
-                aceitaChamadas = servidor.aceitaChamadas == true,
-                aceitaDeQuemJaTrabalhou = servidor.aceitaDeQuemJaTrabalhou,
-                pausar = pausa != null,
-                pausadoAte = pausa ?: tela.pausadoAte,
-                antecedenciaMinimaH = servidor.antecedenciaMinimaH,
-                aceitaDe = servidor.aceitaDe,
+                aceitaChamadas = naReleitura(tela.aceitaChamadas, de.aceitaChamadas, agora.aceitaChamadas),
+                aceitaDeQuemJaTrabalhou = naReleitura(tela.aceitaDeQuemJaTrabalhou, de.aceitaDeQuemJaTrabalhou, agora.aceitaDeQuemJaTrabalhou),
+                pausar = pausar,
+                pausadoAte = ate,
+                antecedenciaMinimaH = naReleitura(tela.antecedenciaMinimaH, de.antecedenciaMinimaH, agora.antecedenciaMinimaH),
+                aceitaDe = naReleitura(tela.aceitaDe, de.aceitaDe, agora.aceitaDe),
                 pendencias = servidor.pendenciasParaBusca,
                 erro = null,
                 sucesso = sucesso,
