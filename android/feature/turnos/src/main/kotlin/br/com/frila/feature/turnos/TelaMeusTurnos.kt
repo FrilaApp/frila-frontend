@@ -816,7 +816,9 @@ private fun SecaoDeCheckin(
 
     LaunchedEffect(estado.comprovante) {
         // Pendente não abre sozinho: a presença ainda não vale, e o diálogo cobriria o que falta fazer (o código, a nova chegada).
-        estado.comprovante?.takeIf { it.tipoVerificacao != TipoVerificacaoCheckin.MANUAL_PENDENTE }?.let { aoExibirComprovante(it) }
+        // O que veio de outro cartão também não: quem registrou já viu o comprovante lá.
+        estado.comprovante?.takeIf { it.tipoVerificacao != TipoVerificacaoCheckin.MANUAL_PENDENTE && !estado.comprovanteDeOutroCartao }
+            ?.let { aoExibirComprovante(it) }
     }
 
     val comprovanteAtivo = estado.comprovante ?: turno.comprovante

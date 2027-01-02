@@ -3,6 +3,8 @@ package br.com.frila.feature.turnos
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
+import br.com.frila.core.dominio.modelo.GeradorComprovanteCheckin
+import br.com.frila.core.dominio.regra.instanteDoServidor
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ResultadoRegistroDto
 import kotlinx.coroutines.CancellationException
@@ -82,13 +84,34 @@ class ValidacaoDoCodigoViewModel(
     private val _estado = MutableStateFlow<ResultadoDaValidacao>(ResultadoDaValidacao.Aguardando)
     val estado: StateFlow<ResultadoDaValidacao> = _estado.asStateFlow()
 
+    private val dono = Any()
+    private val _emOutroCartao = MutableStateFlow(outroEstaConferindo())
     /** Outro cartão do mesmo turno está conferindo o código. */
-    val emOutroCartao: StateFlow<Boolean> = MutableStateFlow(false)
+    val emOutroCartao: StateFlow<Boolean> = _emOutroCartao.asStateFlow()
+
+    init {
+        if (registros != null) {
+            escopoDeTrabalho.launch { registros.turnos.collect { _emOutroCartao.value = outroEstaConferindo() } }
+        }
+    }
+
+    private fun outroEstaConferindo(): Boolean {
+        val quem = registros?.doTurno(turnoId)?.emAndamento?.get(AcaoDePresenca.CODIGO)
+        return quem != null && quem !== dono
+    }
 
     fun validar(codigo: String): Job {
         if (_estado.value == ResultadoDaValidacao.Enviando) return escopoDeTrabalho.launch { }
         if (!RegraDePresenca.formatoDoCodigoValido(codigo)) {
             _estado.value = ResultadoDaValidacao.FormatoInvalido
+            return escopoDeTrabalho.launch { }
+        }
+        if (registros != null && !registros.pegar(turnoId, AcaoDePresenca.CODIGO, dono)) {
+            // Confirmada noutro cartão: nada a enviar, e a tela relê o turno.
+            if (registros.doTurno(turnoId).chegada?.etapa == Etapa.CONFIRMADA) {
+                _estado.value = ResultadoDaValidacao.JaVerificado
+                aoPresencaVerificada?.invoke()
+            }
             return escopoDeTrabalho.launch { }
         }
         var iniciou = false
@@ -111,7 +134,17 @@ class ValidacaoDoCodigoViewModel(
                     _estado.value = ResultadoDaValidacao.ChegueMaisPerto(decisao.distanciaMetros)
                 RegraDePresenca.DecisaoDoEnvioDoCodigo.Liberado -> enviar(codigo, distancia)
             }
-        }
+        }.also { trabalho -> trabalho.invokeOnCompletion { registros?.soltar(turnoId, AcaoDePresenca.CODIGO, dono) } }
+    }
+
+    /** A presença que o código confirmou, para o cartão de presença dos outros cartões do turno. */
+    private fun contarAosOutrosCartoes(registro: ResultadoRegistroDto) {
+        if (registros == null || registro.verificacao != "verificado") return
+        val hora = runCatching { instanteDoServidor(registro.registradoEm) }.getOrNull() ?: return
+        // Como a lista do servidor diz de um turno confirmado pelo código.
+        val tipo = mapearTipoVerificacaoCheckin(registro.verificacao, registro.tipo, checkinConfirmadoEm = registro.registradoEm)
+        val comprovante = GeradorComprovanteCheckin.gerar(turnoId, hora, tipo)
+        registros.chegou(turnoId, AcaoDePresenca.CODIGO, dono, ChegadaDoTurno.Registrada(comprovante, codigoLiberadoEm = null, pedidoEm = hora))
     }
 
     private suspend fun enviar(codigo: String, distanciaMetros: Int?) {
@@ -125,13 +158,17 @@ class ValidacaoDoCodigoViewModel(
         }
         resultado
             .onSuccess { registro ->
+                contarAosOutrosCartoes(registro)
                 _estado.value = ResultadoDaValidacao.Verificado(registro)
                 aoPresencaVerificada?.invoke()
             }
             .onFailure { erro ->
                 val novo = resultadoPara(erro)
                 _estado.value = novo
-                if (novo == ResultadoDaValidacao.JaVerificado) aoPresencaVerificada?.invoke()
+                if (novo == ResultadoDaValidacao.JaVerificado) {
+                    registros?.jaConfirmada(turnoId, dono)
+                    aoPresencaVerificada?.invoke()
+                }
             }
     }
 

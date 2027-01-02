@@ -1,5 +1,6 @@
 package br.com.frila.feature.turnos
 
+import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.modelo.ComprovanteCheckin
 import br.com.frila.core.dominio.modelo.Coordenada
 import br.com.frila.core.dominio.modelo.GeradorComprovanteCheckin
@@ -7,6 +8,7 @@ import br.com.frila.core.dominio.modelo.TipoVerificacaoCheckin
 import br.com.frila.core.localizacao.LeituraDeLocalizacao
 import br.com.frila.core.localizacao.ProvedorDeLocalizacao
 import br.com.frila.core.rede.ClienteSupabase
+import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.EventoDeTelemetria
 import br.com.frila.core.rede.FilaDeAcoes
 import br.com.frila.core.rede.MarcasDaConta
@@ -57,6 +59,7 @@ class UmRegistroPorTurnoTest {
     private val envios = CopyOnWriteArrayList<String>()
     /** A hora do toque que foi no corpo de cada registro enviado. */
     private val horasEnviadas = CopyOnWriteArrayList<String>()
+    private val eventos = CopyOnWriteArrayList<EventoDeTelemetria>()
 
     @Volatile private var tipo = "geolocalizado"
     @Volatile private var verificacao = "verificado"
@@ -136,7 +139,10 @@ class UmRegistroPorTurnoTest {
         turnoId = "t1", coordenadaDaVaga = casa, servicoTurnos = servico, provedorDeLocalizacao = gps,
         instanteAtual = { agora.get() }, escopo = escopo, registros = registros,
         filaDeAcoes = fila, contaAtual = { "conta-a" }, marcas = marcas,
-        registrarEvento = { evento, _, _ -> if (evento == EventoDeTelemetria.ACAO_ENFILEIRADA_OFFLINE) aoEnfileirar() },
+        registrarEvento = { evento, _, _ ->
+            eventos += evento
+            if (evento == EventoDeTelemetria.ACAO_ENFILEIRADA_OFFLINE) aoEnfileirar()
+        },
     )
 
     @TempDir lateinit var diretorio: File
@@ -629,5 +635,107 @@ class UmRegistroPorTurnoTest {
         terminar(cartao(Gps(perto, preso = false)).fazerCheckin())
 
         assertEquals(listOf("fazer_checkin"), envios.toList())
+    }
+
+    // ---- O cartão que esperava a fila e a confirmação que veio de fora ----
+
+    private suspend fun CheckinViewModel.esperarAReleitura() {
+        esperarQue("o cartão mostrar a chegada confirmada, como dele") {
+            it.status == StatusCheckin.VERIFICADO && it.comprovante != null && !it.comprovanteDeOutroCartao
+        }
+        assertEquals(1, eventos.count { it == EventoDeTelemetria.CHECKIN_CONCLUIDO })
+    }
+
+    private suspend fun cartaoComAChegadaNaFila(): CheckinViewModel {
+        semRede = true
+        val cartao = cartao(Gps(perto, preso = false), fila = fila)
+        terminar(cartao.fazerCheckin())
+        semRede = false
+        return cartao
+    }
+
+    @Test
+    fun `chegada verificada pela fila conta um registro e o comprovante e do cartao que esperava`() = runBlocking<Unit> {
+        val cartao = cartaoComAChegadaNaFila()
+        chegadaNoServidor = true
+        verificacaoNoServidor = "verificado"
+
+        reenviar()
+
+        cartao.esperarAReleitura()
+    }
+
+    @Test
+    fun `fora da janela ja verificada conta um registro e o comprovante e do cartao que esperava`() = runBlocking<Unit> {
+        val cartao = cartaoComAChegadaNaFila()
+        recusa = "fora_da_janela"
+        chegadaNoServidor = true
+        verificacaoNoServidor = "verificado"
+
+        reenviar()
+
+        cartao.esperarAReleitura()
+    }
+
+    @Test
+    fun `codigo aceito noutro cartao com a chegada na fila, o reenvio termina confirmado`() = runBlocking<Unit> {
+        val cartao = cartaoComAChegadaNaFila()
+        terminar(campoDoCodigo {}.validar("049215"))
+        tipo = "manual"
+        chegadaNoServidor = true
+        verificacaoNoServidor = "verificado"
+
+        reenviar()
+
+        cartao.esperarAReleitura()
+    }
+
+    @Test
+    fun `recusa do reenvio nao desfaz a confirmacao que o servidor ja deu`() = runBlocking<Unit> {
+        val cartao = cartaoComAChegadaNaFila()
+        terminar(campoDoCodigo {}.validar("049215"))
+        recusa = "vaga_encerrada"
+        chegadaNoServidor = true
+        verificacaoNoServidor = "verificado"
+
+        reenviar()
+
+        cartao.esperarAReleitura()
+        assertNull(cartao.estado.value.avisoCheckin)
+    }
+
+    private fun campoComAPresencaJaConfirmada() = ValidacaoDoCodigoViewModel(
+        turnoId = "t1",
+        validar = { _, _, _ ->
+            envios += "validar_codigo_checkin"
+            Result.failure(ErroDaApi(CodigoErroAPI.CHECKIN_JA_CONFIRMADO, "checkin_ja_confirmado", null, "sintético"))
+        },
+        medirDistancia = { 20 },
+        escopo = CoroutineScope(Dispatchers.Default),
+        registros = registros,
+    )
+
+    @Test
+    fun `codigo ja confirmado no servidor, os outros cartoes mostram e o codigo nao sai de novo`() = runBlocking<Unit> {
+        tipo = "manual"
+        verificacao = "pendente"
+        val cartao = cartao(Gps(perto, preso = false))
+        terminar(cartao.fazerCheckin())
+
+        terminar(campoComAPresencaJaConfirmada().validar("049215"))
+
+        cartao.esperarQue("o cartão mostrar a confirmação") { it.status == StatusCheckin.VERIFICADO }
+        assertEquals(primeiroToque, cartao.estado.value.comprovante?.registradoEm)
+        terminar(campoDoCodigo {}.validar("049215"))
+        assertEquals(listOf("fazer_checkin", "validar_codigo_checkin"), envios.toList())
+    }
+
+    @Test
+    fun `codigo ja confirmado sem chegada conhecida na sessao, o cartao novo mostra a confirmacao`() = runBlocking<Unit> {
+        terminar(campoComAPresencaJaConfirmada().validar("049215"))
+
+        cartao(Gps(perto, preso = false)).esperarQue("o cartão novo mostrar a confirmação") { it.status == StatusCheckin.VERIFICADO }
+        terminar(campoDoCodigo {}.validar("049215"))
+        assertEquals(listOf("validar_codigo_checkin"), envios.toList())
     }
 }

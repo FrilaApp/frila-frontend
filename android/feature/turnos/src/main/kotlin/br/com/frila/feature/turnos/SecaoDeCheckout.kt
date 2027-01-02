@@ -57,7 +57,8 @@ internal fun SecaoDeCheckout(
     esperar: suspend (milissegundos: Long) -> Unit,
     destaque: Boolean = true,
 ) {
-    val estado by viewModel.estado.collectAsStateWithLifecycle()
+    val estadoDoAparelho by viewModel.estado.collectAsStateWithLifecycle()
+    val estado = estadoDoAparelho.comOServidor(turno)
     val feito = turno.checkoutEm != null || estado.checkout == StatusCheckout.FEITO
     val checkinFeito = checkinFeitoOuNaFila(turno, estado)
     var comecou by remember(turno.inicio) { mutableStateOf(!relogio().isBefore(turno.inicio)) }
@@ -193,7 +194,10 @@ private fun DialogoDefensivoCheckout(
 internal fun CampoDoCodigo(turno: ItemTurno) {
     val criar = LocalCriarValidacaoDoCodigo.current ?: return
     val viewModel = criar(turno)
-    val resultado by viewModel.estado.collectAsStateWithLifecycle()
+    val resultadoDaqui by viewModel.estado.collectAsStateWithLifecycle()
+    val emOutroCartao by viewModel.emOutroCartao.collectAsStateWithLifecycle()
+    // Com o código em conferência noutro cartão do turno, este espera: cada envio conta uma tentativa.
+    val resultado = if (emOutroCartao) ResultadoDaValidacao.Enviando else resultadoDaqui
     var texto by rememberSaveable(turno.turnoId) { mutableStateOf("") }
     val enviando = resultado == ResultadoDaValidacao.Enviando
     val comErro = resultado == ResultadoDaValidacao.Invalido || resultado == ResultadoDaValidacao.FormatoInvalido
