@@ -3,6 +3,7 @@ package br.com.frila.feature.perfil
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
+import br.com.frila.core.dominio.regra.naReleitura
 import br.com.frila.core.rede.AlteracaoDoPerfilProfissionalDto
 import br.com.frila.core.rede.CoordenadaDto
 import br.com.frila.core.rede.DadosDoPerfilProfissionalDto
@@ -74,6 +75,9 @@ class FuncoesEHorariosViewModel(
     private val _estado = MutableStateFlow(EstadoFuncoesEHorarios(opcoesDePontoBase = opcoesDePontoBase))
     val estado: StateFlow<EstadoFuncoesEHorarios> = _estado.asStateFlow()
 
+    /** As funções e os horários como vieram na última leitura. */
+    private var lido = EstadoFuncoesEHorarios()
+
     fun carregar(): Job {
         _estado.update { it.copy(carregando = true, erro = null) }
         return escopoDeTrabalho.launch {
@@ -85,13 +89,19 @@ class FuncoesEHorariosViewModel(
                     if (erro.codigo != CodigoErroAPI.NAO_ENCONTRADO) throw erro
                     null
                 }
+                val antes = lido
+                val agora = EstadoFuncoesEHorarios(
+                    funcoesSelecionadas = perfil?.funcoes.orEmpty().map { f -> f.id }.toSet(),
+                    disponibilidades = perfil?.disponibilidades.orEmpty(),
+                )
+                lido = agora
                 if (perfil == null) {
                     _estado.update {
                         it.copy(
                             carregando = false,
                             funcoesDisponiveis = funcoes,
-                            funcoesSelecionadas = emptySet(),
-                            disponibilidades = emptyList(),
+                            funcoesSelecionadas = naReleitura(it.funcoesSelecionadas, antes.funcoesSelecionadas, agora.funcoesSelecionadas),
+                            disponibilidades = naReleitura(it.disponibilidades, antes.disponibilidades, agora.disponibilidades),
                             semPerfil = true,
                             pontoBaseExistente = null,
                             erro = if (opcoesDePontoBase.isEmpty()) TextosFuncoesEHorarios.ERRO_SEM_PONTO_BASE else null,
@@ -102,8 +112,8 @@ class FuncoesEHorariosViewModel(
                         it.copy(
                             carregando = false,
                             funcoesDisponiveis = funcoes,
-                            funcoesSelecionadas = perfil.funcoes.map { f -> f.id }.toSet(),
-                            disponibilidades = perfil.disponibilidades,
+                            funcoesSelecionadas = naReleitura(it.funcoesSelecionadas, antes.funcoesSelecionadas, agora.funcoesSelecionadas),
+                            disponibilidades = naReleitura(it.disponibilidades, antes.disponibilidades, agora.disponibilidades),
                             pontoBaseExistente = perfil.pontoBase,
                             semPerfil = false,
                             erro = if (perfil.pontoBase == null) TextosFuncoesEHorarios.ERRO_SEM_PONTO_BASE else null,

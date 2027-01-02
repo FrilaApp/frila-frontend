@@ -695,4 +695,33 @@ class FuncoesEHorariosViewModelTest {
         assertEquals(listOf(janela2), servidor.atualizacoes.single().disponibilidades)
         assertTrue(vm.estado.value.salvo)
     }
+
+    @Test
+    fun `releitura mantem a funcao que a pessoa marcou e atualiza os horarios que ela nao tocou`() = runBlocking {
+        val servidor = ServidorFalso()
+        val vm = servidor.viewModel()
+        vm.carregar().join()
+        vm.alternarFuncao("f-cozinheiro")
+
+        val janelaSabado = JanelaDeDisponibilidadeDto(diaSemana = 6, inicio = "10:00", fim = "14:00")
+        servidor.perfilSalvo = perfilExemplo(janelas = listOf(janelaSabado))
+        vm.carregar().join()
+
+        assertEquals(setOf("f-garcom", "f-cozinheiro"), vm.estado.value.funcoesSelecionadas)
+        assertEquals(listOf(janelaSabado), vm.estado.value.disponibilidades)
+    }
+
+    @Test
+    fun `releitura mantem o horario que a pessoa acrescentou e atualiza as funcoes que ela nao tocou`() = runBlocking {
+        val servidor = ServidorFalso()
+        val vm = servidor.viewModel()
+        vm.carregar().join()
+        assertTrue(vm.adicionarJanela(diaSemana = 2, inicio = "18:00", fim = "22:00"))
+
+        servidor.perfilSalvo = perfilExemplo(funcoes = listOf(bartender))
+        vm.carregar().join()
+
+        assertEquals(setOf("f-bartender"), vm.estado.value.funcoesSelecionadas)
+        assertEquals(listOf(1, 2), vm.estado.value.disponibilidades.map { it.diaSemana })
+    }
 }

@@ -3,6 +3,7 @@ package br.com.frila.feature.perfil
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
+import br.com.frila.core.dominio.regra.naReleitura
 import br.com.frila.core.rede.ApresentacaoDoProfissionalDto
 import br.com.frila.core.rede.DefinirRegioesAtendidasDto
 import br.com.frila.core.rede.ErroDaApi
@@ -77,10 +78,18 @@ class ApresentacaoERegioesViewModel(
     private val _estado = MutableStateFlow(EstadoApresentacaoERegioes())
     val estado: StateFlow<EstadoApresentacaoERegioes> = _estado.asStateFlow()
 
+    /** Os campos como o servidor os tem: vazios antes da primeira leitura, depois o que foi lido ou salvo por último. */
+    private var lido = EstadoApresentacaoERegioes()
+
+    /** Conta os envios: uma leitura que cruzou com um deles pode ser de antes dele, e não mexe nos campos. */
+    private var envios = 0
+
     /** Também é o "Tentar de novo". Com uma leitura em curso, não começa outra. */
     fun carregar(): Job {
         if (_estado.value.carregando) return escopoDeTrabalho.launch { }
         _estado.update { it.copy(carregando = true, erroGeral = null) }
+        val salvandoAoPedir = _estado.value.salvando
+        val enviosAoPedir = envios
         return escopoDeTrabalho.launch {
             val (perfil, catalogo) = try {
                 coroutineScope {
@@ -101,6 +110,8 @@ class ApresentacaoERegioesViewModel(
                 (erroDoPerfil as? ErroDaApi)?.codigo == CodigoErroAPI.NAO_ENCONTRADO ->
                     _estado.update { it.copy(carregando = false, leituraFeita = true, regioesDisponiveis = catalogo.getOrThrow()) }
                 erroDoPerfil != null -> falharAoCarregar(erroDoPerfil)
+                salvandoAoPedir || envios != enviosAoPedir ->
+                    _estado.update { it.copy(carregando = false, leituraFeita = true, regioesDisponiveis = catalogo.getOrThrow()) }
                 else -> aplicarPerfil(perfil.getOrThrow(), catalogo.getOrThrow())
             }
         }
@@ -120,18 +131,35 @@ class ApresentacaoERegioesViewModel(
     }
 
     private fun aplicarPerfil(perfil: PerfilProfissionalDetalhadoDto, catalogo: List<RegiaoAdministrativaDto>) {
+        val antes = lido
+        val agora = EstadoApresentacaoERegioes(
+            sobreMim = perfil.apresentacao.orEmpty(),
+            ondeTrabalhei = perfil.ondeTrabalhei.orEmpty(),
+            experienciaFaixa = perfil.experienciaFaixa,
+            cursos = perfil.cursos,
+            idiomas = perfil.idiomas.toSet(),
+            atendeTodoDf = perfil.atendeTodoDf,
+            regioesSelecionadas = perfil.regioes.map { r -> r.id }.toSet(),
+        )
+        lido = agora
         _estado.update {
+            // "Todo o DF" e as regiões marcadas são uma escolha só.
+            val (todoDf, regioes) = naReleitura(
+                it.atendeTodoDf to it.regioesSelecionadas,
+                antes.atendeTodoDf to antes.regioesSelecionadas,
+                agora.atendeTodoDf to agora.regioesSelecionadas,
+            )
             it.copy(
                 carregando = false,
                 leituraFeita = true,
                 regioesDisponiveis = catalogo,
-                sobreMim = perfil.apresentacao.orEmpty(),
-                ondeTrabalhei = perfil.ondeTrabalhei.orEmpty(),
-                experienciaFaixa = perfil.experienciaFaixa,
-                cursos = perfil.cursos,
-                idiomas = perfil.idiomas.toSet(),
-                atendeTodoDf = perfil.atendeTodoDf,
-                regioesSelecionadas = perfil.regioes.map { r -> r.id }.toSet(),
+                sobreMim = naReleitura(it.sobreMim, antes.sobreMim, agora.sobreMim),
+                ondeTrabalhei = naReleitura(it.ondeTrabalhei, antes.ondeTrabalhei, agora.ondeTrabalhei),
+                experienciaFaixa = naReleitura(it.experienciaFaixa, antes.experienciaFaixa, agora.experienciaFaixa),
+                cursos = naReleitura(it.cursos, antes.cursos, agora.cursos),
+                idiomas = naReleitura(it.idiomas, antes.idiomas, agora.idiomas),
+                atendeTodoDf = todoDf,
+                regioesSelecionadas = regioes,
             )
         }
     }
@@ -214,6 +242,7 @@ class ApresentacaoERegioesViewModel(
             }
         }
         if (!iniciou) return escopoDeTrabalho.launch { }
+        envios++
         val apresentacao = ApresentacaoDoProfissionalDto(
             apresentacao = textoOuNulo(atual.sobreMim),
             ondeTrabalhei = textoOuNulo(atual.ondeTrabalhei),
@@ -228,7 +257,13 @@ class ApresentacaoERegioesViewModel(
         return escopoDeTrabalho.launch {
             try {
                 salvarApresentacao(apresentacao)
+                // O que foi aceito passa a ser o do servidor: a releitura seguinte pode trazer o que mudou depois.
+                lido = lido.copy(
+                    sobreMim = atual.sobreMim, ondeTrabalhei = atual.ondeTrabalhei, experienciaFaixa = atual.experienciaFaixa,
+                    cursos = cursos, idiomas = atual.idiomas,
+                )
                 salvarRegioes(regioes)
+                lido = lido.copy(atendeTodoDf = atual.atendeTodoDf, regioesSelecionadas = atual.regioesSelecionadas)
                 _estado.update { it.copy(sucesso = true) }
             } catch (erro: CancellationException) {
                 throw erro
