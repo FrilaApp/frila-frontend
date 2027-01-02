@@ -85,11 +85,24 @@ class ChamadaRecebidaViewModel(
     private var falhaAoVoltar = registro.de(chave)?.takeIf { it.situacao == Envio.Situacao.FALHOU }?.dado as? EstadoChamadaRecebida
 
     init {
+        if (registro.de(chave) != null) acompanharPedido()
+    }
+
+    /**
+     * O pedido de resposta desta chamada, enquanto está no ar, saia de que tela sair; acabado, a tela não olha mais. Do pedido de outra
+     * tela chegam o andamento, a mensagem e o aceite, e o fim dele relê o servidor.
+     */
+    private fun acompanharPedido() {
+        val deOutraNoAr = registro.de(chave)?.let { it.dono !== this && it.situacao == Envio.Situacao.EM_ANDAMENTO } == true
         escopoDeTrabalho.launch {
-            registro.acompanhar(chave).collect {
-                if (it.dono !== this@ChamadaRecebidaViewModel) mostrar(it)
+            registro.acompanhar(chave).collect { envio ->
+                if (envio != null && envio.dono !== this@ChamadaRecebidaViewModel) mostrar(envio)
+                if (deOutraNoAr && (envio == null || envio.situacao == Envio.Situacao.FALHOU)) {
+                    _estado.update { it.copy(respondendo = false) }
+                    carregar()
+                }
                 // Mostrado o aceite, ele sai do registro: daí em diante vale o que for lido.
-                if (it.situacao == Envio.Situacao.ACEITO) registro.esquecer(chave)
+                if (envio?.situacao == Envio.Situacao.ACEITO) registro.esquecer(chave)
             }
         }
     }
@@ -99,12 +112,15 @@ class ChamadaRecebidaViewModel(
         if (fim == null) {
             tela.copy(respondendo = envio.situacao == Envio.Situacao.EM_ANDAMENTO, erro = null)
         } else {
+            if (envio.situacao == Envio.Situacao.FALHOU) falhaAoVoltar = fim
+            // O que o servidor já disse a esta tela, e que não é mais "aberta", vence o que o envio guardou.
+            val jaRespondida = tela.detalhe?.takeIf { it.estado != "aberta" }
             tela.copy(
                 respondendo = false,
-                mostrarRecusa = fim.mostrarRecusa,
+                mostrarRecusa = tela.mostrarRecusa && fim.mostrarRecusa,
                 resultado = fim.resultado ?: tela.resultado,
-                detalhe = fim.detalhe ?: tela.detalhe,
-                erro = fim.erro,
+                detalhe = jaRespondida ?: fim.detalhe ?: tela.detalhe,
+                erro = fim.erro.takeIf { jaRespondida == null },
                 mensagemDeConcorrencia = fim.mensagemDeConcorrencia ?: tela.mensagemDeConcorrencia,
             )
         }
@@ -174,7 +190,7 @@ class ChamadaRecebidaViewModel(
         }
         falhaAoVoltar = null
         _estado.update { it.copy(respondendo = true, erro = null) }
-        return registro.enviar(chave, this) {
+        val mandado = registro.enviar(chave, this) {
             try {
                 val resultado = pedido.enviar { responder(chamadaId, resposta, motivo) }
                 _estado.update { tela ->
@@ -195,7 +211,9 @@ class ChamadaRecebidaViewModel(
             }
             val fim = _estado.value
             Envio(if (fim.chamadaAceita || fim.resultado != null) Envio.Situacao.ACEITO else Envio.Situacao.FALHOU, fim)
-        } ?: escopoDeTrabalho.launch { }
+        }
+        acompanharPedido()
+        return mandado ?: escopoDeTrabalho.launch { }
     }
 
     /**

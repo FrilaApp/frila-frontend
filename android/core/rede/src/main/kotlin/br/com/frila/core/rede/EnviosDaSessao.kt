@@ -6,8 +6,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 
 /**
@@ -30,8 +30,19 @@ class EnviosDaSessao(private val escopo: CoroutineScope) {
 
     fun de(chave: String): Envio? = _envios.value[chave]
 
-    /** Cada novidade do item, uma vez. */
-    fun acompanhar(chave: String): Flow<Envio> = envios.mapNotNull { it[chave] }.distinctUntilChanged()
+    /**
+     * O item como está e cada novidade dele, com `null` quando ele sai sem nada a guardar. Termina quando não há mais pedido no ar:
+     * quem acompanha não fica preso.
+     */
+    fun acompanhar(chave: String): Flow<Envio?> = flow {
+        var visto = de(chave)
+        emit(visto)
+        while (visto?.situacao == Envio.Situacao.EM_ANDAMENTO) {
+            val anterior = visto
+            visto = envios.first { it[chave] !== anterior }[chave]
+            emit(visto)
+        }
+    }
 
     /**
      * Manda o pedido de [chave]; com um no ar, não manda outro e devolve `null`. O [pedido] trata as próprias falhas e devolve o que

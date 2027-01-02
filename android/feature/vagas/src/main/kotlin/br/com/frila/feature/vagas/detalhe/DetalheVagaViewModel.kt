@@ -83,34 +83,60 @@ class DetalheVagaViewModel(
     private val registro = envios ?: EnviosDaSessao(escopoDeTrabalho)
     private val chaveDaCandidatura = "candidatar:${vaga.id}"
 
-    /** O andamento, a falha ou o aceite de uma candidatura desta vaga, saia de que tela sair. Não navega sozinha. */
+    /**
+     * O pedido de candidatura desta vaga, enquanto está no ar, saia de que tela sair; acabado, a tela não olha mais. Do pedido de outra
+     * tela chegam o andamento, a mensagem e o aceite, nunca a navegação, e o fim dele relê o servidor.
+     */
+    private fun acompanharPedido() {
+        val deOutraNoAr = registro.de(chaveDaCandidatura)
+            ?.let { it.dono !== this && it.situacao == Envio.Situacao.EM_ANDAMENTO } == true
+        escopoDeTrabalho.launch {
+            registro.acompanhar(chaveDaCandidatura).collect { envio ->
+                if (envio != null && envio.dono !== this@DetalheVagaViewModel) mostrar(envio)
+                if (deOutraNoAr && (envio == null || envio.situacao == Envio.Situacao.FALHOU)) {
+                    _estado.update {
+                        if (it.statusCandidatura == StatusCandidatura.ENVIANDO) it.copy(statusCandidatura = StatusCandidatura.NENHUMA) else it
+                    }
+                    relerDoServidor()
+                }
+                // Mostrado o aceite, ele sai do registro: daí em diante vale o que for lido.
+                if (envio?.situacao == Envio.Situacao.ACEITO) registro.esquecer(chaveDaCandidatura)
+            }
+        }
+    }
+
     private fun mostrar(envio: Envio) = _estado.update { tela ->
         val fim = envio.dado as? EstadoDetalheVaga
-        if (fim == null) {
-            tela.copy(statusCandidatura = StatusCandidatura.ENVIANDO, mensagem = null)
-        } else {
-            tela.copy(
+        when {
+            fim == null -> tela.copy(statusCandidatura = StatusCandidatura.ENVIANDO, mensagem = null)
+            // O servidor já disse que há turno ou candidatura: a falha guardada não passa por cima.
+            envio.situacao == Envio.Situacao.FALHOU && (tela.situacaoTurno == SituacaoTurnoDaVaga.SIM || tela.temCandidatura()) -> tela
+            else -> tela.copy(
                 statusCandidatura = fim.statusCandidatura,
                 mensagem = fim.mensagem,
                 candidaturaPendenteId = fim.candidaturaPendenteId,
                 turnoDoAceiteId = fim.turnoDoAceiteId,
-                ehConflitoHorario = fim.ehConflitoHorario,
-                ehVagaPreenchida = fim.ehVagaPreenchida,
-                ehVagaEncerrada = fim.ehVagaEncerrada,
-                ehContaSuspensa = fim.ehContaSuspensa,
-                ehFuncaoIncompativel = fim.ehFuncaoIncompativel,
             )
         }
     }
 
-    init {
-        escopoDeTrabalho.launch {
-            registro.acompanhar(chaveDaCandidatura).collect {
-                if (it.dono !== this@DetalheVagaViewModel) mostrar(it)
-                // Mostrado o aceite, ele sai do registro: daí em diante vale o que for lido.
-                if (it.situacao == Envio.Situacao.ACEITO) registro.esquecer(chaveDaCandidatura)
-            }
+    private fun relerDoServidor() {
+        val vaga = _estado.value.vaga
+        leitura?.cancel()
+        leitura = completarComODetalhe(vaga.id, relendo = true)
+        if (buscarTurnoConfirmado != null) {
+            leituraTurno?.cancel()
+            leituraTurno = conferirTurno(vaga.id)
         }
+        if (buscarCandidaturaPendente != null && vaga.modo == MODO_SELECAO) {
+            leituraCandidaturaPendente?.cancel()
+            leituraCandidaturaPendente = conferirCandidaturaPendente(vaga.id)
+        }
+    }
+
+    init {
+        // Antes das leituras: o que o servidor responder entra por cima do que o registro guardava.
+        if (registro.de(chaveDaCandidatura) != null) acompanharPedido()
         registrarEvento(EventoDeTelemetria.VAGA_DETALHE_ABERTO, vaga.id, null)
         if (detalhe == null) leitura = completarComODetalhe(vaga.id)
         if (buscarTurnoConfirmado != null) leituraTurno = conferirTurno(vaga.id)
@@ -174,14 +200,18 @@ class DetalheVagaViewModel(
                 candidaturaPendenteFalhou = true
                 null
             } ?: return@launch
+            // O servidor tem a candidatura: uma falha guardada do envio ficou para trás.
+            registro.esquecer(chaveDaCandidatura)
             _estado.update { atual ->
-                if (retirouNestaTela || atual.situacaoTurno == SituacaoTurnoDaVaga.SIM || atual.statusCandidatura != StatusCandidatura.NENHUMA) {
+                val semResposta = atual.statusCandidatura == StatusCandidatura.NENHUMA || atual.statusCandidatura == StatusCandidatura.ERRO
+                if (retirouNestaTela || atual.situacaoTurno == SituacaoTurnoDaVaga.SIM || !semResposta) {
                     atual
                 } else {
                     atual.copy(
                         statusCandidatura = StatusCandidatura.PENDENTE,
                         candidaturaPendenteId = candidaturaId,
                         indisponivel = false,
+                        mensagem = null,
                     )
                 }
             }
@@ -215,6 +245,8 @@ class DetalheVagaViewModel(
                     situacaoTurno = SituacaoTurnoDaVaga.SIM,
                     turnoConfirmadoId = turnoId,
                     indisponivel = false,
+                    statusCandidatura = atual.statusCandidatura.takeUnless { it == StatusCandidatura.ERRO } ?: StatusCandidatura.NENHUMA,
+                    mensagem = atual.mensagem.takeUnless { atual.statusCandidatura == StatusCandidatura.ERRO },
                 )
                 SituacaoTurnoDaVaga.NAO -> atual.copy(
                     situacaoTurno = SituacaoTurnoDaVaga.NAO,
@@ -232,14 +264,14 @@ class DetalheVagaViewModel(
     }
 
     /** Uma leitura, ao abrir pelo feed. Falhar (rede, 404, conta suspensa...) não é erro da tela: ela segue com o que a lista trouxe. */
-    private fun completarComODetalhe(vagaId: String): Job =
+    private fun completarComODetalhe(vagaId: String, relendo: Boolean = false): Job =
         escopoDeTrabalho.launch {
             try {
                 val lido = servicoVagas.detalheVaga(vagaId)
                 val aberta = lido.estado == AberturaDeVagaViewModel.ESTADO_PUBLICADA && lido.posicoesAbertas > 0
                 // Só deixa de marcar como indisponível quem já tem candidatura confirmada/pendente ou turno confirmado/em dúvida.
                 _estado.update {
-                    if (it.detalhe == null) {
+                    if (it.detalhe == null || relendo) {
                         val detalheIndisp = !aberta
                         val marcarIndisp = detalheIndisp && !it.temCandidatura() && it.situacaoTurno == SituacaoTurnoDaVaga.NAO
                         it.copy(detalhe = lido, detalheIndisponivel = detalheIndisp, indisponivel = marcarIndisp)
@@ -305,7 +337,7 @@ class DetalheVagaViewModel(
                 else -> null
             }
         }
-        return registro.enviar(chaveDaCandidatura, this) {
+        val mandado = registro.enviar(chaveDaCandidatura, this) {
             val turnoEmVoo = leituraTurno
             if (_estado.value.situacaoTurno == SituacaoTurnoDaVaga.CONFERINDO && turnoEmVoo != null) {
                 val terminouNoPrazo = withTimeoutOrNull(prazoEsperaTurnoMs) { turnoEmVoo.join() } != null
@@ -419,7 +451,10 @@ class DetalheVagaViewModel(
             // A sessão mudou: o pedido não valeu, e a tela diz isso.
             if (!pedido.aindaVale()) _estado.update { it.copy(statusCandidatura = StatusCandidatura.ERRO, mensagem = PedidoDaSessao.SEM_SESSAO) }
             fim()
-        } ?: escopoDeTrabalho.launch { }
+        }
+        // Com um pedido de outra tela no ar, esta espera o fim dele; com o seu, só consome o aceite.
+        acompanharPedido()
+        return mandado ?: escopoDeTrabalho.launch { }
     }
 
     /**

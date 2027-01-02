@@ -100,9 +100,15 @@ class MeusTurnosViewModel(
             _estado.update { EstadoMeusTurnos() }
         }
         val vistos = mutableSetOf<Envio>()
+        var anteriores = emptyMap<String, Envio>()
         escopoDeTrabalho.launch {
             registro.envios.collect { todos ->
-                todos.forEach { (chave, envio) -> if (chave.startsWith(CANCELAR) && vistos.add(envio)) mostrar(chave, envio) }
+                val antes = anteriores
+                anteriores = todos
+                (antes - todos.keys).forEach { (chave, envio) -> if (chave.startsWith(CANCELAR)) saiu(chave, envio) }
+                todos.forEach { (chave, envio) ->
+                    if (chave.startsWith(CANCELAR) && vistos.add(envio)) mostrar(chave, envio, antes[chave])
+                }
             }
         }
         filaDeAcoes?.let { fila ->
@@ -186,10 +192,26 @@ class MeusTurnosViewModel(
         .associate { it.turno.turnoId to RecusaDeCancelarTurno(it.mensagemErro.orEmpty(), it.semVolta) }
 
     /** O que o registro diz de um cancelamento: a folha aberta dele o mostra; fechada, a falha vai ao cartão. */
-    private fun mostrar(chave: String, envio: Envio) {
-        if (envio.dono !== this) aplicar(envio)
+    private fun mostrar(chave: String, envio: Envio, antes: Envio?) {
+        if (envio.dono !== this) {
+            aplicar(envio)
+            // O pedido de outra tela falhou com esta olhando: o que o servidor tem agora vale mais que a falha.
+            if (antes?.situacao == Envio.Situacao.EM_ANDAMENTO && envio.situacao == Envio.Situacao.FALHOU) atualizarSemPiscar()
+        }
         // Mostrado o aceite, ele sai do registro: daí em diante vale o que for lido.
         if (envio.situacao == Envio.Situacao.ACEITO) registro.esquecer(chave)
+    }
+
+    /** O pedido de outra tela acabou sem nada a guardar (foi para a fila, ou o turno lido já mudou): a folha sai do "Enviando" e relê. */
+    private fun saiu(chave: String, envio: Envio) {
+        if (envio.dono === this || envio.situacao != Envio.Situacao.EM_ANDAMENTO) return
+        val turnoId = chave.removePrefix(CANCELAR)
+        _estado.update { e ->
+            val folha = e.cancelamento?.takeIf { it.turno.turnoId == turnoId && it.enviando } ?: return@update e
+            e.copy(cancelamento = folha.copy(enviando = false))
+        }
+        reconciliarComAFila()
+        atualizarSemPiscar()
     }
 
     private fun aplicar(envio: Envio) = _estado.update { e ->
@@ -250,8 +272,19 @@ class MeusTurnosViewModel(
 
     private suspend fun lerTurnos(): ResultadoTurnos =
         (repositorioTurnos?.listar() ?: ResultadoTurnos(servicoTurnos.listarMeusTurnos(), emCache = false)).also { lido ->
-            // O turno lido já diz cancelado: o que o registro guardava dele saiu de cena.
-            lido.turnos.filter { it.estado == "cancelada" }.forEach { registro.esquecer(CANCELAR + it.id) }
+            // O turno lido já diz cancelado: o que o registro guardava dele, e o aviso de falha na tela, saíram de cena.
+            lido.turnos.filter { it.estado == "cancelada" }.forEach { turno ->
+                val falhou = registro.de(CANCELAR + turno.id)?.situacao == Envio.Situacao.FALHOU
+                registro.esquecer(CANCELAR + turno.id)
+                if (falhou) {
+                    _estado.update {
+                        it.copy(
+                            recusasDeCancelar = it.recusasDeCancelar - turno.id,
+                            cancelamento = it.cancelamento?.takeUnless { folha -> folha.turno.turnoId == turno.id },
+                        )
+                    }
+                }
+            }
         }
 
     fun carregar(): Job {
