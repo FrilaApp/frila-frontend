@@ -336,7 +336,7 @@ public final class MeuTurnoViewModel {
         return novo
     }
 
-    private func aplicar(_ desfecho: DesfechoDoCancelamento) {
+    func aplicar(_ desfecho: DesfechoDoCancelamento) {
         switch desfecho {
         case let .posicao(resultado):
             desfechoDoCancelamento = resultado

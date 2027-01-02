@@ -34,15 +34,19 @@ final class EnviosDosTurnos {
         tela.envios = self
     }
 
-    /// A tela está à vista: pega o cancelamento que veio de outra.
+    /// A tela está à vista: pega o cancelamento que veio de outra, com o aceite, se já houver.
     func apareceu(_ tela: MeuTurnoViewModel) {
-        telas[tela.turno.id] = TelaDoTurno(tela: tela)
-        tela.envioDeCancelamento = cancelamento(turnoID: tela.turno.id)
+        let turnoID = tela.turno.id
+        telas[turnoID] = TelaDoTurno(tela: tela)
+        // O turno lido já diz cancelado: a leitura alcançou o aceite, e o que ficou aqui sai.
+        if tela.turno.cancelado { cancelamentos[turnoID] = nil }
+        tela.envioDeCancelamento = cancelamento(turnoID: turnoID)
+        if case let .concluido(desfecho)? = tela.envioDeCancelamento?.estado { tela.aplicar(desfecho) }
     }
 
-    /// Só o pedido em andamento ou com falha: do que acabou quem sabe é o servidor e a fila.
+    /// O pedido em andamento, com falha ou aceito pelo servidor. "Na fila" nunca: quem sabe é a fila.
     func cancelamento(turnoID: UUID) -> CancelamentoViewModel? {
-        if case .concluido? = cancelamentos[turnoID]?.estado { return nil }
+        if case .concluido(.naFila)? = cancelamentos[turnoID]?.estado { return nil }
         return cancelamentos[turnoID]
     }
 

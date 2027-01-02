@@ -143,6 +143,7 @@ struct CancelamentoEntreTelasTests {
         await confirmar(folha).value
         #expect(folha.estado == .concluido(.naFila))
         #expect(primeira?.cancelamentoNaFila == true)
+        #expect(envios.cancelamento(turnoID: turno.id) == nil)
         primeira = nil
         api.aRedeVolta()
         await SincronizadorAcoes(fila: fila, api: api).sincronizar()
@@ -195,17 +196,27 @@ struct CancelamentoEntreTelasTests {
         #expect(envios.cancelamento(turnoID: outroTurno) === nova)
     }
 
-    @Test("Do pedido que acabou, o registro não guarda cópia")
-    func registroSemOQueAcabou() async throws {
+    @Test("Aceito o cancelamento e sem a lista relida, o turno reaberto aparece cancelado")
+    func aceiteSemReleitura() async throws {
         let api = ApiQueSeguraOCancelamento()
         await api.portao.abrir()
-        let turno = try await turnoDe(api)
-        let tela = abrirTela(turno, api)
-        let folha = try #require(tela.criarCancelamentoViewModel())
-        await confirmar(folha).value
+        // Lido antes do aceite: sem rede para reler, é ele que volta a abrir a tela.
+        let antes = try await turnoDe(api)
+        var primeira: MeuTurnoViewModel? = abrirTela(antes, api)
+        await confirmar(try #require(primeira?.criarCancelamentoViewModel())).value
+        primeira = nil
 
-        #expect(tela.cancelado)
-        #expect(envios.cancelamento(turnoID: turno.id) == nil)
+        let volta = abrirTela(antes, api)
+        #expect(volta.cancelado)
+        #expect(!volta.podeCancelar)
+        #expect(volta.desfechoDoCancelamento != nil)
+
+        // A leitura pedida depois do aceite chega: o registro sai, e quem diz é o servidor.
+        let depois = try #require(try await api.meusTurnos().first { $0.id == antes.id })
+        let relida = abrirTela(depois, api)
+        #expect(relida.cancelado)
+        #expect(relida.desfechoDoCancelamento == nil)
+        #expect(envios.cancelamento(turnoID: antes.id) == nil)
     }
 
     @Test("A lista é relida quando o cancelamento dá certo, mesmo sem nenhuma tela do turno")
