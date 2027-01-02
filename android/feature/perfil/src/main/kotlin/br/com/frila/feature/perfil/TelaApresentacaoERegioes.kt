@@ -53,6 +53,7 @@ data class AcoesApresentacaoERegioes(
     val aoAlternarTodoDf: (Boolean) -> Unit = {},
     val aoAlternarRegiao: (Int) -> Unit = {},
     val aoSalvar: () -> Unit = {},
+    val aoTentarDeNovo: () -> Unit = {},
     val aoVoltar: () -> Unit = {},
 )
 
@@ -78,6 +79,7 @@ fun TelaApresentacaoERegioes(
             aoAlternarTodoDf = viewModel::alternarTodoDf,
             aoAlternarRegiao = viewModel::alternarRegiao,
             aoSalvar = { viewModel.salvar() },
+            aoTentarDeNovo = { viewModel.carregar() },
             aoVoltar = aoVoltar,
         ),
         modifier = modifier,
@@ -102,15 +104,17 @@ fun ConteudoApresentacaoERegioes(
         containerColor = cores.fundo,
         topBar = { BarraDeTopoDoPerfil(aoVoltar = acoes.aoVoltar) },
         bottomBar = {
-            RodapeAncorado {
-                estado.erroGeral?.let { MensagemJuntoAoBotao(it) }
-                if (estado.sucesso) MensagemJuntoAoBotao(TextosApresentacaoERegioes.SUCESSO)
-                BotaoPrimario(
-                    texto = if (estado.salvando) TextosApresentacaoERegioes.SALVANDO else TextosApresentacaoERegioes.SALVAR,
-                    aoClicar = acoes.aoSalvar,
-                    habilitado = !estado.salvando && !estado.carregando,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            if (estado.leituraFeita) {
+                RodapeAncorado {
+                    estado.erroGeral?.let { MensagemJuntoAoBotao(it) }
+                    if (estado.sucesso) MensagemJuntoAoBotao(TextosApresentacaoERegioes.SUCESSO)
+                    BotaoPrimario(
+                        texto = if (estado.salvando) TextosApresentacaoERegioes.SALVANDO else TextosApresentacaoERegioes.SALVAR,
+                        aoClicar = acoes.aoSalvar,
+                        habilitado = !estado.salvando && !estado.carregando,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         },
     ) { preenchimento ->
@@ -124,7 +128,19 @@ fun ConteudoApresentacaoERegioes(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
                 TituloDaTela(TextosApresentacaoERegioes.TITULO)
-                if (estado.carregando) Text(TextosApresentacaoERegioes.CARREGANDO, style = FrilaTipo.apoio, color = cores.tintaSuave)
+                if (estado.carregando || (!estado.leituraFeita && estado.erroGeral == null)) {
+                    Text(TextosApresentacaoERegioes.CARREGANDO, style = FrilaTipo.apoio, color = cores.tintaSuave)
+                }
+            }
+
+            // Sem a leitura não há formulário: ele apareceria vazio, e salvar apagaria o que está guardado.
+            if (!estado.leituraFeita) {
+                val erro = estado.erroGeral
+                if (!estado.carregando && erro != null) {
+                    AvisoFrila(tom = TomAviso.ERRO, mensagem = erro)
+                    BotaoSecundario(texto = TextosApresentacaoERegioes.TENTAR_DE_NOVO, aoClicar = acoes.aoTentarDeNovo)
+                }
+                return@Column
             }
 
             CampoDeTextoLongo(

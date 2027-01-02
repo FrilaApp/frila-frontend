@@ -371,6 +371,7 @@ class CapturasR4aTest {
     // ---- Apresentação e regiões ----
 
     private val estadoApresentacao = EstadoApresentacaoERegioes(
+        leituraFeita = true,
         sobreMim = "Garçom há 8 anos, com experiência em buffet e eventos.",
         ondeTrabalhei = "Buffet de casamento, bar no Sudoeste",
         experienciaFaixa = "de_5_a_10_anos",
