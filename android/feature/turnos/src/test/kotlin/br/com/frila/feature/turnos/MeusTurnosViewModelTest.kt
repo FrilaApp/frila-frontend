@@ -1,8 +1,12 @@
 package br.com.frila.feature.turnos
 
 import br.com.frila.core.dominio.modelo.MotivoCancelamento
+import br.com.frila.core.rede.AcaoPendente
 import br.com.frila.core.rede.ClienteSupabase
+import br.com.frila.core.rede.FilaDeAcoes
+import br.com.frila.core.rede.RepositorioTurnos
 import br.com.frila.core.rede.ServicoTurnos
+import br.com.frila.core.rede.TipoAcaoPendente
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
@@ -11,8 +15,10 @@ import io.ktor.http.headersOf
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.runBlocking
@@ -607,7 +613,11 @@ class MeusTurnosViewModelTest {
     private fun turnoComInicioIlegivel(id: String, estado: String) =
         turnoJson(id, estado).replace("\"inicio_em\": \"2026-11-01T21:00:00Z\"", "\"inicio_em\": \"ontem\"")
 
-    private fun viewModelComUmaLinhaRuim(descartadas: MutableList<String>): MeusTurnosViewModel {
+    private fun viewModelComUmaLinhaRuim(
+        descartadas: MutableList<String>,
+        fila: FilaDeAcoes? = null,
+        repositorio: ((ServicoTurnos) -> RepositorioTurnos)? = null,
+    ): MeusTurnosViewModel {
         val cliente = ClienteSupabase(
             baseUrl = "https://frila.supabase.co",
             apiKey = "chave-teste",
@@ -620,10 +630,13 @@ class MeusTurnosViewModelTest {
                 )
             },
         )
+        val servico = ServicoTurnos(cliente)
         return MeusTurnosViewModel(
-            ServicoTurnos(cliente),
+            servico,
             escopo = CoroutineScope(Dispatchers.Default),
+            filaDeAcoes = fila,
             registrarLinhaDescartada = { descartadas += it },
+            repositorioTurnos = repositorio?.invoke(servico),
         )
     }
 
@@ -665,6 +678,24 @@ class MeusTurnosViewModelTest {
         assertEquals(StatusMeusTurnos.SUCESSO, viewModel.estado.value.status)
         assertEquals(listOf("bom"), viewModel.estado.value.agendados.map { it.turnoId })
         assertEquals(listOf("ruim", "antigo-ruim"), descartadas.toList(), "a releitura também descarta as linhas ruins")
+    }
+
+    @Test
+    fun `mudanca na fila remonta a lista sem registrar de novo a linha ruim`() = runBlocking {
+        val descartadas = CopyOnWriteArrayList<String>()
+        val fila = FilaDeAcoes(null)
+        lateinit var copia: RepositorioTurnos
+        val viewModel = viewModelComUmaLinhaRuim(descartadas, fila) { servico ->
+            RepositorioTurnos(null) { servico.listarMeusTurnos() }.also { copia = it }
+        }
+        viewModel.carregar().join()
+        descartadas.clear()
+
+        copia.aceitar(copia.geracaoDaSessao(), "bom") { it.copy(estado = "cancelada") }
+        fila.enfileirar(AcaoPendente(TipoAcaoPendente.CHECKIN, "conta-1", "2027-01-02T10:00:00Z", turnoId = "bom"))
+
+        withTimeout(5_000) { viewModel.estado.first { it.agendados.isEmpty() } }
+        assertEquals(emptyList<String>(), descartadas.toList())
     }
 
     @Test
