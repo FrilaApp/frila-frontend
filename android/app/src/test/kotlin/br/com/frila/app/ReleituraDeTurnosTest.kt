@@ -28,6 +28,7 @@ import br.com.frila.core.rede.FilaDeAcoes
 import br.com.frila.core.rede.MonitorDeConectividadeFalso
 import br.com.frila.core.rede.RepositorioTurnos
 import br.com.frila.core.rede.ServicoTurnos
+import br.com.frila.core.rede.SincronizadorDeAcoes
 import br.com.frila.core.rede.StatusConectividade
 import br.com.frila.core.rede.TipoAcaoPendente
 import br.com.frila.core.seguranca.ArmazenamentoDeSessao
@@ -734,6 +735,43 @@ class ReleituraDeTurnosTest {
 
         puxar()
         assertEquals(0, contar(TextosACaminho.BOTAO))
+    }
+
+    @Test
+    fun `cancelamento guardado e aceito no reenvio sai dos agendados na tela a vista, sem nova leitura`() {
+        servidorResponde(*doisAgendadosEUmAntigo)
+        abrirMeusTurnos()
+        esperar("Bar do Zé")
+        semRede()
+        rule.onNode(hasText("Cancelar turno") and hasAnyAncestor(hasTestTag("cartao-turno-t1"))).performScrollTo().performClick()
+        esperar("Confirmar cancelamento")
+        rule.onNodeWithText("Imprevisto pessoal").performScrollTo().performClick()
+        rule.onNodeWithText("Confirmar cancelamento").performClick()
+        rule.waitUntil(5_000) { rule.runOnIdle { }; fila.pendentes().size == 1 }
+        val lidas = leituras.get()
+
+        redeDeVolta()
+        reenviarCancelamentos()
+
+        rule.waitUntil(5_000) { rule.runOnIdle { }; contar("Bar do Zé") == 0 }
+        conferirCanceladoNasDuasAbas()
+        assertEquals(lidas, leituras.get())
+    }
+
+    /** O reenvio como o app o liga: o aceite entra na lista da sessão antes de a ação sair da fila. */
+    private fun reenviarCancelamentos() {
+        val copia = repositorio()
+        val sincronizador = SincronizadorDeAcoes(
+            fila, { "conta-1" },
+            mapOf(
+                TipoAcaoPendente.CANCELAMENTO_POSICAO to { acao ->
+                    val daGeracao = copia.geracaoDaSessao()
+                    servico.cancelarPosicao(checkNotNull(acao.alvoId), checkNotNull(acao.motivo))
+                    copia.aceitar(daGeracao, checkNotNull(acao.turnoId)) { it.copy(estado = "cancelada") }
+                },
+            ),
+        )
+        runBlocking { sincronizador.sincronizar() }
     }
 
     // ---- A linha que não deu para ler ----
