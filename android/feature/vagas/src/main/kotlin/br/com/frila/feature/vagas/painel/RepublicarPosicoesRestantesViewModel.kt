@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.rede.ErroDaApi
+import br.com.frila.core.rede.PedidoDaSessao
+import br.com.frila.core.rede.SessaoDaAcao
 import br.com.frila.core.rede.VagaPublicadaDto
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -40,6 +42,8 @@ class RepublicarPosicoesRestantesViewModel(
     private val aoMudarOPainel: () -> Unit = {},
     private val novaChave: () -> String = { UUID.randomUUID().toString() },
     escopo: CoroutineScope? = null,
+    /** Cada ação usa a sessão de quem a pediu. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -53,11 +57,15 @@ class RepublicarPosicoesRestantesViewModel(
     fun executar(): Job? {
         val atual = _estado.value
         if (atual.carregando || atual.vagaPublicadaId != null) return null
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(erro = PedidoDaSessao.SEM_SESSAO) }
+            return escopoDeTrabalho.launch { }
+        }
         val chaveDoEnvio = chave ?: novaChave().also { chave = it }
         _estado.update { it.copy(carregando = true, erro = null) }
         return escopoDeTrabalho.launch {
             try {
-                val publicada = republicar(vagaId, chaveDoEnvio)
+                val publicada = pedido.enviar { republicar(vagaId, chaveDoEnvio) }
                 chave = null
                 _estado.update { it.copy(carregando = false, vagaPublicadaId = publicada.vagaId) }
                 aoMudarOPainel()
@@ -65,7 +73,7 @@ class RepublicarPosicoesRestantesViewModel(
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: Exception) {
-                _estado.update { it.copy(carregando = false, erro = mensagemDaFalha(erro)) }
+                _estado.update { it.copy(carregando = false, erro = pedido.avisoDeSessao(erro) ?: mensagemDaFalha(erro)) }
                 if ((erro as? ErroDaApi)?.codigo == CodigoErroAPI.REPUBLICACAO_INDISPONIVEL) aoMudarOPainel()
             }
         }

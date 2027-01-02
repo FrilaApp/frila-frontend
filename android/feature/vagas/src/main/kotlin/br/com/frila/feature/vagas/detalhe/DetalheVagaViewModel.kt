@@ -473,9 +473,13 @@ class DetalheVagaViewModel(
             }
         }
         val id = candidaturaId ?: return escopoDeTrabalho.launch { }
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(retirandoCandidatura = false, mensagem = PedidoDaSessao.SEM_SESSAO) }
+            return escopoDeTrabalho.launch { }
+        }
         return escopoDeTrabalho.launch {
             try {
-                servicoVagas.retirarCandidatura(id)
+                pedido.enviar { servicoVagas.retirarCandidatura(id) }
                 retirouNestaTela = true
                 _estado.update {
                     it.copy(
@@ -494,9 +498,9 @@ class DetalheVagaViewModel(
                     CodigoErroAPI.CANDIDATURA_INDISPONIVEL -> TextosCandidaturas.JA_RESPONDIDA
                     else -> TextosCandidaturas.RETIRADA_FALHA
                 }
-                _estado.update { it.copy(retirandoCandidatura = false, mensagem = mensagem) }
-            } catch (_: Exception) {
-                _estado.update { it.copy(retirandoCandidatura = false, mensagem = TextosCandidaturas.RETIRADA_FALHA) }
+                _estado.update { it.copy(retirandoCandidatura = false, mensagem = pedido.avisoDeSessao(erro) ?: mensagem) }
+            } catch (erro: Exception) {
+                _estado.update { it.copy(retirandoCandidatura = false, mensagem = pedido.avisoDeSessao(erro) ?: TextosCandidaturas.RETIRADA_FALHA) }
             }
         }
     }

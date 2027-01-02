@@ -587,12 +587,16 @@ class MeusTurnosViewModel(
     fun avisarACaminho(turno: ItemTurno): Job? {
         val atual = _estado.value
         if (atual.avisandoACaminho != null || !podeAvisarACaminho(turno, relogio.instant())) return null
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(erroACaminho = ErroDoACaminho(turno.turnoId, PedidoDaSessao.SEM_SESSAO)) }
+            return escopoDeTrabalho.launch { }
+        }
         _estado.update { it.copy(avisandoACaminho = turno.turnoId, erroACaminho = null) }
 
         val sessaoDoPedido = repositorioTurnos?.geracaoDaSessao()
         return escopoDeTrabalho.launch {
             try {
-                val resultado = servicoTurnos.avisarACaminho(turno.turnoId)
+                val resultado = pedido.enviar { servicoTurnos.avisarACaminho(turno.turnoId) }
                 aceitarNaSessao(sessaoDoPedido, turno.turnoId) { it.copy(aCaminhoEm = resultado.aCaminhoEm) }
                 val quando = instanteDoServidor(resultado.aCaminhoEm)
                 _estado.update { tela ->
@@ -602,12 +606,14 @@ class MeusTurnosViewModel(
                     )
                 }
             } catch (erro: ErroDaApi) {
-                _estado.update { it.copy(avisandoACaminho = null, erroACaminho = ErroDoACaminho(turno.turnoId, mensagemDeErroACaminho(erro))) }
+                val mensagem = pedido.avisoDeSessao(erro) ?: mensagemDeErroACaminho(erro)
+                _estado.update { it.copy(avisandoACaminho = null, erroACaminho = ErroDoACaminho(turno.turnoId, mensagem)) }
             } catch (erro: CancellationException) {
                 throw erro
-            } catch (_: Exception) {
+            } catch (erro: Exception) {
                 // Resposta que não decodifica (HTML de portal, campo omitido) não é ErroDaApi: nunca o corpo cru (RN15).
-                _estado.update { it.copy(avisandoACaminho = null, erroACaminho = ErroDoACaminho(turno.turnoId, TextosACaminho.ERRO_GENERICO)) }
+                val mensagem = pedido.avisoDeSessao(erro) ?: TextosACaminho.ERRO_GENERICO
+                _estado.update { it.copy(avisandoACaminho = null, erroACaminho = ErroDoACaminho(turno.turnoId, mensagem)) }
             }
         }
     }
