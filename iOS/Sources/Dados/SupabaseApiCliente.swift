@@ -1328,9 +1328,11 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
 
     // As leituras que o contrato descreve em GET vão por POST: o PostgREST aceita os dois para
     // qualquer função, e o POST não esbarra na transação somente-leitura do GET.
-    /// Os registros que só saem com a sessão esperada anotada (`SessaoDaAcao.esperada`).
+    /// Os pedidos que só saem com a sessão esperada anotada (`SessaoDaAcao.esperada`).
     static let rpcsDaSessaoEsperada: Set<String> = [
         "fazer_checkin", "fazer_checkout", "avaliar", "publicar_vaga", "republicar_vaga", "cancelar_posicao", "cancelar_vaga",
+        "candidatar", "bloquear", "desbloquear", "criar_perfil_profissional", "atualizar_perfil_profissional",
+        "atualizar_apresentacao_profissional", "definir_regioes_atendidas", "definir_servicos",
     ]
 
     private func rpc<Resposta: Decodable>(_ nome: String, params: some Encodable = SemParametros()) async throws -> Resposta {

@@ -319,6 +319,7 @@ public final class PerfilProfissionalViewModel {
         defer { salvando = false }
         mensagemDeErro = nil
         let enviado = Enviado(funcoes: funcoesSelecionadas, ponto: self.pontoBase, grade: disponibilidades, endereco: enderecoTexto)
+        let sessao = api.sessaoDaAcao().sessao
 
         do {
             switch modo {
@@ -330,11 +331,11 @@ public final class PerfilProfissionalViewModel {
                 )
                 let perfil: PerfilProfissional
                 do {
-                    perfil = try await api.criarPerfilProfissional(dados)
+                    perfil = try await SessaoDaAcao.$esperada.withValue(sessao) { try await api.criarPerfilProfissional(dados) }
                 } catch let erro as ErroDaApi where erro.codigo == .perfilJaExiste {
                     // O envio anterior gravou e só a resposta se perdeu. O contrato responde 409 em
                     // vez de sobrescrever, e o perfil que vale é o gravado.
-                    perfil = try await api.meuPerfilProfissional()
+                    perfil = try await SessaoDaAcao.$esperada.withValue(sessao) { try await api.meuPerfilProfissional() }
                 }
                 self.perfilSalvo = perfil
                 adotar(perfil, depoisDe: enviado)
@@ -351,7 +352,9 @@ public final class PerfilProfissionalViewModel {
                     disponibilidades: Set(lido.disponibilidades) == Set(disponibilidades) ? nil : disponibilidades
                 )
                 let mudou = alteracao != AlteracaoPerfilProfissional()
-                let perfil = mudou ? try await api.atualizarPerfilProfissional(alteracao) : lido
+                let perfil = mudou
+                    ? try await SessaoDaAcao.$esperada.withValue(sessao) { try await api.atualizarPerfilProfissional(alteracao) }
+                    : lido
                 self.perfilSalvo = perfil
                 adotar(perfil, depoisDe: enviado)
                 self.sucesso = true

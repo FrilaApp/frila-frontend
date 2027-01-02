@@ -137,7 +137,9 @@ public final class ApresentacaoERegioesViewModel {
 
     /// Sem uma recusa que explique, o envio pode ter valido.
     private static func respostaPerdida(_ erro: any Error) -> Bool {
-        switch (erro as? ErroDaApi)?.codigo {
+        // O que não chegou a sair não deixa dúvida.
+        if erro is SessaoDaAcaoRecusada || (erro as? ErroDaApi)?.nadaFoiEnviado == true { return false }
+        return switch (erro as? ErroDaApi)?.codigo {
         case .campoInvalido?, .campoObrigatorio?, .semPermissao?, .perfilIncompativel?, .contaSuspensa?, .naoEncontrado?,
              .naoAutenticado?:
             false
@@ -380,15 +382,21 @@ public final class ApresentacaoERegioesViewModel {
         payloadRegioes.versaoVista = versaoDasRegioes
         var apresentacaoEnviada = false
 
+        // Os dois pedidos saem na sessão de quem tocou em salvar.
+        let sessao = api.sessaoDaAcao().sessao
+
         do {
             // Só vai o que mudou desde a leitura: o resto pode ter sido escrito em outro aparelho.
-            var apresentacaoQueVai = payloadApresentacao
-            apresentacaoQueVai.manter = (apresentacaoNoServidor.map { camposSemMudanca(em: payloadApresentacao, desde: $0) } ?? [])
+            var campos = payloadApresentacao
+            campos.manter = (apresentacaoNoServidor.map { camposSemMudanca(em: payloadApresentacao, desde: $0) } ?? [])
                 .subtracting(camposIncertos)
+            let apresentacaoQueVai = campos
             let mandaRegioes = regioesNoServidor.map { !regioesSemMudanca(em: payloadRegioes, desde: $0) } ?? true
             if apresentacaoQueVai.manter.count < CampoDaApresentacaoDoProfissional.allCases.count {
                 do {
-                    let perfil = try await api.atualizarApresentacaoProfissional(apresentacaoQueVai)
+                    let perfil = try await SessaoDaAcao.$esperada.withValue(sessao) {
+                        try await api.atualizarApresentacaoProfissional(apresentacaoQueVai)
+                    }
                     // As regiões desta resposta não entram: viriam sem a versão do que a pessoa viu.
                     adotarApresentacao(perfil, depoisDe: enviado)
                 } catch {
@@ -401,7 +409,9 @@ public final class ApresentacaoERegioesViewModel {
                 apresentacaoEnviada = true
             }
             if mandaRegioes {
-                let perfil = try await api.definirRegioesAtendidas(payloadRegioes)
+                let perfil = try await SessaoDaAcao.$esperada.withValue(sessao) {
+                    try await api.definirRegioesAtendidas(payloadRegioes)
+                }
                 adotarRegioes(perfil, depoisDe: enviado)
                 (regioesVistas, versaoDasRegioes) = (Self.regioes(de: perfil), perfil.versaoDasRegioes)
                 adotarApresentacao(perfil, depoisDe: enviado)

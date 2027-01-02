@@ -192,6 +192,7 @@ public final class ServicosDoProfissionalViewModel {
         guard carregou, !salvando, conflito == nil else { return }
         salvando = true; sucesso = false; erro = nil; funcaoComErro = nil; rascunhosRecusados = []
         defer { salvando = false }
+        let sessao = api.sessaoDaAcao().sessao
         do {
             var ofertas: [ServicoOferecido] = []
             for rascunho in rascunhos where rascunho.habilitado {
@@ -200,7 +201,10 @@ public final class ServicosDoProfissionalViewModel {
             }
             funcaoComErro = nil
             let enviados = rascunhos
-            let gravado = try await api.definirServicos(ofertas, versaoVista: versaoVista)
+            let (servicos, versao) = (ofertas, versaoVista)
+            let gravado = try await SessaoDaAcao.$esperada.withValue(sessao) {
+                try await api.definirServicos(servicos, versaoVista: versao)
+            }
             (lido, versaoVista) = (enviados, gravado.versao)
             sucesso = true
         } catch {
