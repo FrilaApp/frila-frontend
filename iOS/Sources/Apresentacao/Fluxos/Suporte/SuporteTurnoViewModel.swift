@@ -127,6 +127,8 @@ public final class SuporteTurnoViewModel: Identifiable {
     /// Chave de idempotência (SU-RN02, F1). Permanece a mesma em tentativas do mesmo chamado.
     public private(set) var chaveIdempotente: UUID
     @ObservationIgnored private var motivoRegistrado: MotivoSuporteTurno?
+    /// A chave de cada motivo já enviado.
+    @ObservationIgnored private var chaves: [MotivoSuporteTurno: UUID] = [:]
     @ObservationIgnored private var folhaFechada = false
     /// Protocolo devolvido pela RPC abrir_suporte (contrato 0.2.40).
     public private(set) var protocolo: Protocolo?
@@ -276,12 +278,16 @@ public final class SuporteTurnoViewModel: Identifiable {
         guard !enviando else { return }
         mensagemDeErro = nil
         falhaAoAbrirEmail = false
-        // Outro motivo depois de aceito é outro chamado. Sem resposta, a chave fica, e o servidor não abre um segundo.
-        if protocolo != nil, motivo != motivoRegistrado { (protocolo, chaveIdempotente) = (nil, UUID()) }
+        // Outro motivo depois de aceito é outro chamado.
+        if protocolo != nil, motivo != motivoRegistrado { protocolo = nil }
 
         if let api, protocolo == nil {
             enviando = true
             defer { enviando = false }
+            // Cada motivo tem a sua chave. Sem resposta, o mesmo motivo repete a dele, e o servidor não abre um segundo
+            // chamado; outro motivo não pode cair no registro do anterior.
+            chaveIdempotente = chaves[motivo] ?? (chaves.isEmpty ? chaveIdempotente : UUID())
+            chaves[motivo] = chaveIdempotente
             let (turnoID, enviado, chave) = (dados.turnoID, motivo, chaveIdempotente)
             do {
                 // O pedido é da sessão de quem tocou.

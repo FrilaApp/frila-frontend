@@ -127,6 +127,41 @@ struct EnvioQueFalhaForaDaTelaTests {
         #expect(volta.criarAjuda() !== ajuda)
     }
 
+    @Test("Pega: sem resposta, trocar o motivo seguir com a chave do anterior e ficar registrado com o motivo antigo")
+    func outroMotivoSemResposta() async throws {
+        await api.portao.abrir()
+        let turno = try turnoConcluido()
+        let conta = try await contaDaSessao()
+        let ajuda = abrirTela(turno, conta: conta).criarAjuda()
+        ajuda.relato = "Relato sintético"
+        await ajuda.registrarEEnviar(abridorURL: { _ in })
+
+        ajuda.motivo = .riscoSeguranca
+        await ajuda.registrarEEnviar(abridorURL: { _ in })
+
+        #expect(api.chaves.count == 2)
+        #expect(Set(api.chaves).count == 2)
+    }
+
+    @Test("Guarda: sem resposta, o mesmo motivo repete a chave, mesmo depois de passar por outro")
+    func mesmoMotivoSemResposta() async throws {
+        await api.portao.abrir()
+        let turno = try turnoConcluido()
+        let conta = try await contaDaSessao()
+        let ajuda = abrirTela(turno, conta: conta).criarAjuda()
+        ajuda.relato = "Relato sintético"
+        for motivo in [MotivoSuporteTurno.atrasoOuImprevisto, .riscoSeguranca, .atrasoOuImprevisto, .atrasoOuImprevisto] {
+            ajuda.motivo = motivo
+            await ajuda.registrarEEnviar(abridorURL: { _ in })
+        }
+
+        let chaves = api.chaves
+        #expect(chaves.count == 4)
+        #expect(chaves.first == chaves.last)
+        #expect(chaves[2] == chaves[3])
+        #expect(chaves[0] == chaves[2])
+    }
+
     @Test("Pega: a ajuda aceita com a folha fechada abrir o e-mail sozinha, ou o protocolo sumir ao reabrir")
     func ajudaAceitaComAFolhaFechada() async throws {
         api.falha = nil
