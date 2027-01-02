@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.modelo.Coordenada
 import br.com.frila.core.dominio.regra.CoberturaDoDF
+import br.com.frila.core.rede.SessaoDaAcao
 import br.com.frila.core.rede.AlteracaoDoPerfilProfissionalDto
 import br.com.frila.core.rede.CoordenadaDto
 import br.com.frila.core.rede.DadosDoPerfilProfissionalDto
@@ -74,6 +75,8 @@ class PontoBaseViewModel(
     private val atualizarPerfil: suspend (AlteracaoDoPerfilProfissionalDto) -> PerfilProfissionalDto,
     escopo: CoroutineScope? = null,
     private val buscarEnderecos: (suspend (String) -> List<OpcaoDePontoBase>)? = null,
+    /** Cada ação usa a sessão de quem a pediu. */
+    sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope

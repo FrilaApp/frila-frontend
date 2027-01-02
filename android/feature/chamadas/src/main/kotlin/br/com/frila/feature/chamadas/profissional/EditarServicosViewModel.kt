@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.regra.naReleitura
+import br.com.frila.core.rede.SessaoDaAcao
 import br.com.frila.core.rede.EspecialidadeDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.FuncaoDto
@@ -185,6 +186,8 @@ class EditarServicosViewModel(
     private val listarEspecialidades: suspend (funcaoId: String) -> List<EspecialidadeDto>,
     private val definir: suspend (List<ServicoOferecidoDto>, versaoVista: String?) -> PerfilProfissionalDetalhadoDto,
     escopo: CoroutineScope? = null,
+    /** Cada ação usa a sessão de quem a pediu. */
+    sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope

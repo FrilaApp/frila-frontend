@@ -3,6 +3,7 @@ package br.com.frila.feature.chamadas.casa
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
+import br.com.frila.core.rede.SessaoDaAcao
 import br.com.frila.core.rede.AceiteDeTermosDto
 import br.com.frila.core.rede.BuscarProfissionaisDto
 import br.com.frila.core.rede.CartaoProfissionalDto
@@ -205,6 +206,8 @@ class BuscaDeProfissionaisViewModel(
     escopo: CoroutineScope? = null,
     /** O envio pendente de cada casa, acima da tela: ver [GuardaDaBusca]. Sem ela, a pendência some com o view model. */
     private val guarda: GuardaDaBusca? = null,
+    /** Cada ação usa a sessão de quem a pediu. */
+    sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.regra.naReleitura
+import br.com.frila.core.rede.SessaoDaAcao
 import br.com.frila.core.rede.ApresentacaoDoProfissionalDto
 import br.com.frila.core.rede.DefinirRegioesAtendidasDto
 import br.com.frila.core.rede.ErroDaApi
@@ -82,6 +83,8 @@ class ApresentacaoERegioesViewModel(
     private val salvarApresentacao: suspend (ApresentacaoDoProfissionalDto) -> PerfilProfissionalDetalhadoDto,
     private val salvarRegioes: suspend (DefinirRegioesAtendidasDto) -> PerfilProfissionalDetalhadoDto,
     escopo: CoroutineScope? = null,
+    /** Cada ação usa a sessão de quem a pediu. */
+    sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope

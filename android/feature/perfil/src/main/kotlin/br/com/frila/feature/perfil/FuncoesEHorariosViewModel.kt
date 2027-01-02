@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.regra.naReleitura
+import br.com.frila.core.rede.SessaoDaAcao
 import br.com.frila.core.rede.AlteracaoDoPerfilProfissionalDto
 import br.com.frila.core.rede.CoordenadaDto
 import br.com.frila.core.rede.DadosDoPerfilProfissionalDto
@@ -66,6 +67,8 @@ class FuncoesEHorariosViewModel(
     private val opcoesDePontoBase: List<OpcaoDePontoBase> = emptyList(),
     escopo: CoroutineScope? = null,
     private val resolverFuncoes: (suspend (String) -> List<FuncaoDto>)? = null,
+    /** Cada ação usa a sessão de quem a pediu. */
+    sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope

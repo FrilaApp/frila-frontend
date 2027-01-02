@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.regra.naReleitura
+import br.com.frila.core.rede.SessaoDaAcao
 import br.com.frila.core.rede.DefinirPreferenciaChamadasDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.PerfilProfissionalDetalhadoDto
@@ -59,6 +60,8 @@ class PreferenciasChamadaViewModel(
     private val definirPreferencias: suspend (DefinirPreferenciaChamadasDto) -> PreferenciaChamadasDto,
     private val hoje: () -> LocalDate = { LocalDate.now(FormatoChamada.fuso) },
     escopo: CoroutineScope? = null,
+    /** Cada ação usa a sessão de quem a pediu. */
+    sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope

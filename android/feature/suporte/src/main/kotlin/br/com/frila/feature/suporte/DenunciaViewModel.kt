@@ -11,6 +11,7 @@ import br.com.frila.core.dominio.modelo.PapelDeQuemAvisa
 import br.com.frila.core.dominio.modelo.PareceMenor
 import br.com.frila.core.dominio.modelo.RepresentacaoDeQuemAvisa
 import br.com.frila.core.dominio.modelo.TipoDeAlvo
+import br.com.frila.core.rede.SessaoDaAcao
 import br.com.frila.core.rede.BloqueioDto
 import br.com.frila.core.rede.DenunciarDto
 import br.com.frila.core.rede.ErroDaApi
@@ -110,6 +111,8 @@ class DenunciaViewModel(
     /** Só com `recursos.aceite_do_bloqueio`: a confirmação mostra a frase da regra, e o bloqueio leva a versão dela. */
     private val bloquearComRegra: (suspend (alvoTipo: String, alvoId: String) -> BloqueioDto)? = null,
     private val chavesIncertas: ChavesIncertas = ChavesIncertas.Nenhuma,
+    /** Cada ação usa a sessão de quem a pediu. */
+    sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
