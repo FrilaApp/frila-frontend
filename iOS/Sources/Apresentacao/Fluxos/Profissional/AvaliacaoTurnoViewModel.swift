@@ -163,6 +163,9 @@ public final class AvaliacaoTurnoViewModel {
     public private(set) var recusaDaFila: AcaoRecusada?
     private var recusaExibidaID: UUID?
     private var jaEmitiuAvaliacao = false
+    /// Avisa o registro do turno de que este modelo está enviando (`EnviosDosTurnos`).
+    @ObservationIgnored var aoComecarOEnvio: (() -> Void)?
+    var guardaEnvio: Bool { salvando || falhaDoEnvio != nil }
 
     public init(
         turnoID: UUID,
@@ -221,6 +224,8 @@ public final class AvaliacaoTurnoViewModel {
             jaAvaliado = true
             enfileiradoOffline = false
             mensagemDeSucesso = nil
+            // O que o servidor diz vence a falha guardada.
+            if falhaDoEnvio != nil { dispensarFalha() }
             return
         }
         // A consulta ocorre também com resposta local: pendente não é confirmação do servidor.
@@ -289,12 +294,19 @@ public final class AvaliacaoTurnoViewModel {
         } catch { /* Mantém o aviso se o reconhecimento não foi gravado. */ }
     }
 
-    func dispensarFalha() {}
+    func dispensarFalha() { (falhaDoEnvio, mensagemDeErro) = (nil, nil) }
+
+    private func falhar(_ texto: String) -> Bool {
+        (falhaDoEnvio, mensagemDeErro) = (texto, texto)
+        return false
+    }
 
     public func salvar() async -> Bool {
         guard !salvando else { return false }
         salvando = true
         defer { salvando = false }
+        falhaDoEnvio = nil
+        aoComecarOEnvio?()
         // A sessão do toque: a resposta pertence a ela.
         let leitura = api.sessaoDaAcao()
         await carregar()
@@ -317,8 +329,7 @@ public final class AvaliacaoTurnoViewModel {
 
         // A tela é de uma conta: sem uma sessão dela, a resposta não é mandada nem guardada.
         guard case let .aberta(sessao) = leitura, sessao.contaID == contaID else {
-            mensagemDeErro = TextosDoProfissional.Avaliacao.erroGenerico
-            return false
+            return falhar(TextosDoProfissional.Avaliacao.erroGenerico)
         }
 
         do {
@@ -358,21 +369,17 @@ public final class AvaliacaoTurnoViewModel {
             mensagemDeErro = nil
             return false
         } catch let erro as ErroDaApi where erro.codigo == .avaliacaoIndisponivel {
-            mensagemDeErro = TextosDoProfissional.Avaliacao.erroIndisponivel
-            return false
+            return falhar(TextosDoProfissional.Avaliacao.erroIndisponivel)
         } catch let erro as ErroDaApi {
-            mensagemDeErro = MensagemDoErroAPI.texto(erro)
-            return false
+            return falhar(MensagemDoErroAPI.texto(erro))
         } catch {
-            mensagemDeErro = TextosDoProfissional.Avaliacao.erroGenerico
-            return false
+            return falhar(TextosDoProfissional.Avaliacao.erroGenerico)
         }
     }
 
     private func enfileirarOfflineSePossivel(resposta: Bool, erroOriginal: ErroDaApi, sessao: SessaoDaAcao) async -> Bool {
         guard let fila else {
-            mensagemDeErro = MensagemDoErroAPI.texto(erroOriginal)
-            return false
+            return falhar(MensagemDoErroAPI.texto(erroOriginal))
         }
         do {
             let acao = AcaoPendente(
@@ -384,8 +391,7 @@ public final class AvaliacaoTurnoViewModel {
                 resposta: resposta
             )
             guard try await fila.aplicar(.guardar(acao), da: sessao, lendo: api) else {
-                mensagemDeErro = MensagemDoErroAPI.texto(erroOriginal)
-                return false
+                return falhar(MensagemDoErroAPI.texto(erroOriginal))
             }
             // Se outro modelo enfileirou antes, prevalece a primeira resposta da fila.
             let primeiraAcao = try await fila.pendentes().first(where: {
@@ -402,8 +408,7 @@ public final class AvaliacaoTurnoViewModel {
             mensagemDeSucesso = TextosDoProfissional.Avaliacao.avaliadoOffline
             return true
         } catch {
-            mensagemDeErro = MensagemDoErroAPI.texto(erroOriginal)
-            return false
+            return falhar(MensagemDoErroAPI.texto(erroOriginal))
         }
     }
 }

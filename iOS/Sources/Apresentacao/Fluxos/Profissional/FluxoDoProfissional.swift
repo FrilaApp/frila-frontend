@@ -234,8 +234,8 @@ public struct FluxoDoProfissional<Barra: View>: View {
                             ))
                         case let .avaliacao(turnoID):
                             if let contaID {
-                                DestinoDaAvaliacaoDoAviso(turnoID: turnoID, contaID: contaID, api: api,
-                                                          fila: fila, relogio: relogio, repositorio: repositorioTurnos) {
+                                DestinoDaAvaliacaoDoAviso(turnoID: turnoID, contaID: contaID, api: api, fila: fila,
+                                                          relogio: relogio, repositorio: repositorioTurnos, envios: envios) {
                                     Task { await turnosViewModel.atualizar() }
                                 }
                                 .id(turnoID)
@@ -482,11 +482,19 @@ private struct DestinoDaAvaliacaoDoAviso: View {
     @State private var viewModel: AvaliacaoTurnoViewModel
 
     init(turnoID: UUID, contaID: UUID, api: any ApiCliente, fila: (any FilaDeAcoes)?,
-         relogio: any Relogio, repositorio: any TurnoRepositorio, aoAvaliar: @escaping () -> Void) {
-        _viewModel = State(initialValue: AvaliacaoTurnoViewModel(
+         relogio: any Relogio, repositorio: any TurnoRepositorio, envios: EnviosDosTurnos,
+         aoAvaliar: @escaping () -> Void) {
+        // Com um envio em curso ou com falha neste turno, é o mesmo modelo.
+        if let guardada = envios.avaliacao(turnoID: turnoID) {
+            _viewModel = State(initialValue: guardada)
+            return
+        }
+        let novo = AvaliacaoTurnoViewModel(
             turnoID: turnoID, contaID: contaID, api: api, fila: fila, relogio: relogio,
             aoAvaliar: { _ in aoAvaliar() }, repositorioTurnos: repositorio
-        ))
+        )
+        novo.aoComecarOEnvio = { [weak envios, weak novo] in if let novo { envios?.guardar(novo) } }
+        _viewModel = State(initialValue: novo)
     }
 
     var body: some View { TelaAvaliacao(viewModel: viewModel) }

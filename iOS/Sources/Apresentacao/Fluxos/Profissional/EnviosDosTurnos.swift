@@ -9,6 +9,8 @@ final class EnviosDosTurnos {
     private var presencas: [UUID: PresencaDoTurnoViewModel] = [:]
     private var avisosACaminho: [UUID: EnvioDeACaminho] = [:]
     private var cancelamentos: [UUID: CancelamentoViewModel] = [:]
+    private var ajudas: [UUID: SuporteTurnoViewModel] = [:]
+    private var avaliacoes: [UUID: AvaliacaoTurnoViewModel] = [:]
     /// A tela de cada turno que apareceu por último, para a resposta pintar quem está à vista. A releitura da lista não
     /// depende dela.
     private var telas: [UUID: TelaDoTurno] = [:]
@@ -42,7 +44,17 @@ final class EnviosDosTurnos {
         if tela.turno.cancelado { cancelamentos[turnoID] = nil }
         tela.envioDeCancelamento = cancelamento(turnoID: turnoID)
         if case let .concluido(desfecho)? = tela.envioDeCancelamento?.estado { tela.aplicar(desfecho) }
+        // A avaliação que o turno lido já traz vence o que ficou aqui.
+        if tela.turno.avaliacao != nil { avaliacoes[turnoID] = nil }
+        if let ajuda = ajuda(turnoID: turnoID) { tela.envioDeAjuda = ajuda }
+        if let avaliacao = avaliacao(turnoID: turnoID) { tela.avaliacaoViewModel = avaliacao }
     }
+
+    func ajuda(turnoID: UUID) -> SuporteTurnoViewModel? { ajudas[turnoID].flatMap { $0.guardaEnvio ? $0 : nil } }
+    func guardar(_ ajuda: SuporteTurnoViewModel) { ajudas[ajuda.dados.turnoID] = ajuda }
+
+    func avaliacao(turnoID: UUID) -> AvaliacaoTurnoViewModel? { avaliacoes[turnoID].flatMap { $0.guardaEnvio ? $0 : nil } }
+    func guardar(_ avaliacao: AvaliacaoTurnoViewModel) { avaliacoes[avaliacao.turnoID] = avaliacao }
 
     /// O pedido em andamento, com falha ou aceito pelo servidor. "Na fila" nunca: quem sabe é a fila.
     func cancelamento(turnoID: UUID) -> CancelamentoViewModel? {
