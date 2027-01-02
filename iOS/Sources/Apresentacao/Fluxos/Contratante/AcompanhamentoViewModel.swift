@@ -631,7 +631,7 @@ public final class AcompanhamentoViewModel {
 
     func falhaDaAjuda(_ turno: TurnoAcompanhado) -> String? { ajudas[turno.id]?.falhaDoEnvio }
     func dispensarFalhaDaAjuda(_ turno: TurnoAcompanhado) { ajudas[turno.id]?.dispensarFalha() }
-    func faltaOEmailDaAjuda(_ turno: TurnoAcompanhado) -> Bool { false }
+    func faltaOEmailDaAjuda(_ turno: TurnoAcompanhado) -> Bool { ajudas[turno.id]?.faltaEnviarOEmail == true }
 
     private func avaliacaoEmCurso(_ turno: TurnoAcompanhado) -> AvaliacaoTurnoViewModel? {
         turno.posicao.turnoID.flatMap { avaliacoesViewModels[$0] }

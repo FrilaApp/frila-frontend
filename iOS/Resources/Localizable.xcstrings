@@ -1,6 +1,28 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Pedido registrado. Falta enviar o e-mail com o relato." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pedido registrado. Falta enviar o e-mail com o relato."
+          }
+        }
+      }
+    },
+    "Enviar o e-mail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar o e-mail"
+          }
+        }
+      }
+    },
     "até %@ do centro da região" : {
       "extractionState" : "manual",
       "localizations" : {

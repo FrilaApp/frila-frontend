@@ -99,7 +99,7 @@ public final class MeuTurnoViewModel {
     }
 
     var falhaDaAjuda: String? { envioDeAjuda?.falhaDoEnvio }
-    var faltaOEmailDaAjuda: Bool { false }
+    var faltaOEmailDaAjuda: Bool { envioDeAjuda?.faltaEnviarOEmail == true }
     var falhaDaAvaliacao: String? { jaAvaliado ? nil : avaliacaoViewModel?.falhaDoEnvio }
 
     /// O cancelamento deste turno, o mesmo em qualquer tela dele (`EnviosDosTurnos`).

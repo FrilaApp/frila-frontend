@@ -284,6 +284,12 @@ public struct TelaMeuTurno: View {
 
     @ViewBuilder
     private var avisosDosEnvios: some View {
+        if viewModel.faltaOEmailDaAjuda {
+            AvisoDeEnvioQueFalhou(titulo: TextosDoSuporte.titulo, falha: TextosDoSuporte.faltaEnviarOEmail,
+                                  identificador: "email-da-ajuda", botao: "Enviar o e-mail") {
+                suporteModel = viewModel.criarAjuda()
+            }
+        }
         if let falha = viewModel.falhaDaAjuda {
             AvisoDeEnvioQueFalhou(titulo: TextosDoSuporte.titulo, falha: falha, identificador: "ajuda") {
                 viewModel.envioDeAjuda?.dispensarFalha()

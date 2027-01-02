@@ -637,6 +637,12 @@ struct TelaTurnoDoContratante: View {
 
     @ViewBuilder
     private func avisosDosEnvios(_ turno: TurnoAcompanhado) -> some View {
+        if viewModel.faltaOEmailDaAjuda(turno) {
+            AvisoDeEnvioQueFalhou(titulo: TextosDoSuporte.titulo, falha: TextosDoSuporte.faltaEnviarOEmail,
+                                  identificador: "email-da-ajuda", botao: "Enviar o e-mail") {
+                suporteModel = viewModel.criarAjuda(de: turno, api: api)
+            }
+        }
         if let falha = viewModel.falhaDaAjuda(turno) {
             AvisoDeEnvioQueFalhou(titulo: TextosDoSuporte.titulo, falha: falha, identificador: "ajuda") {
                 viewModel.dispensarFalhaDaAjuda(turno)
