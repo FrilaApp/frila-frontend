@@ -1093,6 +1093,7 @@ fun AppNavegacao(
             ) { entrada ->
                 RotaProtegida(guardaBiometrico) {
                     val vagaId = entrada.arguments?.getString("vagaId").orEmpty()
+                    if (voltouSemIdentificador(vagaId, navController)) return@RotaProtegida
                     // Só o feed conhece a lista de vagas; de qualquer outro lugar (candidaturas, link, aviso) a vaga é lida do servidor.
                     val feedAnterior = navController.previousBackStackEntry?.takeIf { it.destination.route == Rotas.FEED }?.let {
                         koinViewModel<FeedVagasViewModel>(viewModelStoreOwner = it)
@@ -1377,6 +1378,7 @@ fun AppNavegacao(
             ) { entrada ->
                 RotaProtegida(guardaBiometrico) {
                     val turnoId = entrada.arguments?.getString("turnoId").orEmpty()
+                    if (voltouSemIdentificador(turnoId, navController)) return@RotaProtegida
                     val viewModel: MeusTurnosViewModel = koinViewModel()
                     ComATelaAVista(viewModel)
                     val estado by viewModel.estado.collectAsStateWithLifecycle()
@@ -1566,11 +1568,7 @@ fun AppNavegacao(
             ) { entrada ->
                 RotaProtegida(guardaBiometrico) {
                     val turnoId = entrada.arguments?.getString("turnoId").orEmpty()
-                    // Com a chave e sem valor também não há turno.
-                    if (turnoId.isBlank()) {
-                        LaunchedEffect(Unit) { navController.popBackStack() }
-                        return@RotaProtegida
-                    }
+                    if (voltouSemIdentificador(turnoId, navController)) return@RotaProtegida
                     val viewModel: OcorrenciaTurnoViewModel = koinViewModel(parameters = { parametersOf(turnoId) })
                     val contexto = LocalContext.current
                     TelaOcorrencia(
