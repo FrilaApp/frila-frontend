@@ -617,6 +617,15 @@ public final class AcompanhamentoViewModel {
         return novo
     }
 
+    // MARK: Ajuda e avaliação
+
+    func criarAjuda(de turno: TurnoAcompanhado, api: (any ApiCliente)?) -> SuporteTurnoViewModel {
+        SuporteTurnoViewModel(dados: ContextoSuporteTurno(turnoAcompanhado: turno), api: api)
+    }
+
+    func falhaDaAjuda(_ turno: TurnoAcompanhado) -> String? { nil }
+    func falhaDaAvaliacao(_ turno: TurnoAcompanhado) -> String? { nil }
+
     // MARK: Estado local
 
     /// Sobe a cada resposta do servidor a uma ação, aceita ou recusada: as leituras que saíram antes

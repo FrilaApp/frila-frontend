@@ -87,6 +87,18 @@ public final class MeuTurnoViewModel {
     }
     public var podeTentarAvisarDeNovo: Bool { podeAvisarACaminho && envioDeACaminho.podeTentarDeNovo }
 
+    /// A ajuda pedida neste turno.
+    var envioDeAjuda: SuporteTurnoViewModel?
+
+    func criarAjuda() -> SuporteTurnoViewModel {
+        let nova = SuporteTurnoViewModel(dados: ContextoSuporteTurno(turno: turno), api: api)
+        envioDeAjuda = nova
+        return nova
+    }
+
+    var falhaDaAjuda: String? { nil }
+    var falhaDaAvaliacao: String? { nil }
+
     /// O cancelamento deste turno, o mesmo em qualquer tela dele (`EnviosDosTurnos`).
     var envioDeCancelamento: CancelamentoViewModel?
     @ObservationIgnored weak var envios: EnviosDosTurnos?

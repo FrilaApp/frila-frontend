@@ -159,6 +159,11 @@ public final class SuporteTurnoViewModel: Identifiable {
         self.copiador = copiador
     }
 
+    var falhaDoEnvio: String? { nil }
+    func dispensarFalha() {}
+    func folhaApareceu() {}
+    func folhaSumiu() {}
+
     public var ehRiscoSeguranca: Bool {
         motivo.ehRiscoSeguranca
     }

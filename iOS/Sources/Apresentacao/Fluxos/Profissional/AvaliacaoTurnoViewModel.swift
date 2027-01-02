@@ -148,6 +148,8 @@ public final class AvaliacaoTurnoViewModel {
     public private(set) var enfileiradoOffline: Bool = false
     public private(set) var mensagemDeErro: String?
     public private(set) var mensagemDeSucesso: String?
+    /// O envio que falhou, para a tela do turno; o aviso de recusa da fila é outro (`recusaDaFila`).
+    public private(set) var falhaDoEnvio: String?
 
     private let api: any ApiCliente
     private let fila: (any FilaDeAcoes)?
@@ -286,6 +288,8 @@ public final class AvaliacaoTurnoViewModel {
             mensagemDeErro = nil
         } catch { /* Mantém o aviso se o reconhecimento não foi gravado. */ }
     }
+
+    func dispensarFalha() {}
 
     public func salvar() async -> Bool {
         guard !salvando else { return false }
