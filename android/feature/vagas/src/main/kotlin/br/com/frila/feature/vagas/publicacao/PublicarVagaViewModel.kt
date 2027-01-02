@@ -178,6 +178,8 @@ class PublicarVagaViewModel(
     private val registrarEvento: (EventoDeTelemetria, String?, String?) -> Unit = { _, _, _ -> },
     /** `ServicoVagas.valoresParaComparar`, já sabendo se o recurso `valor_sugerido` está ligado; sem ele não há tabela. */
     lerValoresParaComparar: suspend () -> List<ValorParaCompararDto> = { emptyList() },
+    /** O que sobrevive à saída da tela enquanto o resultado é incerto. */
+    guarda: GuardaDaPublicacao? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope

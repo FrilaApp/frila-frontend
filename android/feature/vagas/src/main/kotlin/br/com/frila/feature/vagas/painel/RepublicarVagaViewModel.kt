@@ -14,6 +14,7 @@ import br.com.frila.core.rede.FilaDeAcoes
 import br.com.frila.core.rede.RepublicarVagaDto
 import br.com.frila.core.rede.TipoAcaoPendente
 import br.com.frila.core.rede.VagaPublicadaDto
+import br.com.frila.feature.vagas.publicacao.GuardaDaRepublicacao
 import br.com.frila.feature.vagas.publicacao.TextosPublicarVaga
 import br.com.frila.feature.vagas.publicacao.inicioDentroDoLimiteDeDias
 import java.io.IOException
@@ -71,6 +72,8 @@ class RepublicarVagaViewModel(
     /** A sessão de quem toca, lida da credencial; o app sempre a informa. Nula, a tela não exige sessão. */
     private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
     private val registrarEvento: (EventoDeTelemetria, String?, String?) -> Unit = { _, _, _ -> },
+    /** O que sobrevive à saída da tela enquanto o resultado é incerto. */
+    guarda: GuardaDaRepublicacao? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
