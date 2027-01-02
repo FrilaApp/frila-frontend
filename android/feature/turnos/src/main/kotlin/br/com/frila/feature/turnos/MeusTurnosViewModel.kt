@@ -94,7 +94,31 @@ class MeusTurnosViewModel(
             // Carregando, e não vazio: a tela que ainda estiver aberta não anuncia que não há turno.
             _estado.update { EstadoMeusTurnos() }
         }
-        filaDeAcoes?.let { fila -> escopoDeTrabalho.launch { fila.versao.collect { reconciliarComAFila() } } }
+        filaDeAcoes?.let { fila ->
+            escopoDeTrabalho.launch {
+                fila.versao.collect {
+                    reconciliarComAFila()
+                    mostrarOQueASessaoSabe()
+                }
+            }
+        }
+    }
+
+    /** Um envio guardado que o servidor aceitou muda a lista da sessão sem leitura nenhuma: a tela à vista mostra o que ela sabe. */
+    private suspend fun mostrarOQueASessaoSabe() {
+        if (!comListaNaTela()) return
+        val turnos = repositorioTurnos?.jaSabidos() ?: return
+        val agendados = agendadosDe(turnos)
+        val historicoCompleto = itensDe(turnos, ESTADOS_HISTORICO)
+        _estado.update {
+            if (!it.comListaNaTela()) return@update it
+            it.copy(
+                status = if (turnos.isEmpty()) StatusMeusTurnos.VAZIO else StatusMeusTurnos.SUCESSO,
+                naoLidos = naoLidos(turnos, agendados + historicoCompleto),
+                agendados = agendados,
+                historicoCompleto = historicoCompleto,
+            )
+        }
     }
 
     private fun reconciliarComAFila() {
