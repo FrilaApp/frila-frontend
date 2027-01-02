@@ -9,7 +9,7 @@ enum Espera {
 
 /// Toca em um elemento de UI garantindo que ele exista e esteja interagível antes do toque.
 func tocar(_ elemento: XCUIElement, timeout: TimeInterval = Espera.aparecer, file: StaticString = #filePath, line: UInt = #line) {
-    XCTAssertTrue(elemento.waitForExistence(timeout: timeout), file: file, line: line)
+    XCTAssertTrue(elemento.waitForExistence(timeout: timeout), "o que ia ser tocado não apareceu: \(elemento)", file: file, line: line)
     if !elemento.isHittable || !elemento.isEnabled {
         let pronto = NSPredicate(format: "hittable == true AND enabled == true")
         let espera = XCTNSPredicateExpectation(predicate: pronto, object: elemento)
