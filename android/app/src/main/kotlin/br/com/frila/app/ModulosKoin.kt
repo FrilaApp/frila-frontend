@@ -161,7 +161,6 @@ import java.time.Instant
 import org.koin.androidx.viewmodel.dsl.viewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.plus
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.koin.core.qualifier.named
@@ -213,7 +212,7 @@ val moduloSeguranca = module {
     single { BloqueiosDaSessao() }
     single { br.com.frila.feature.turnos.RegistrosEmAndamento() }
     // Na thread principal, como o escopo das telas; o logout cancela os filhos do escopo da sessão.
-    single { EnviosDaSessao(get<CoroutineScope>(named(ESCOPO_DA_SESSAO)) + Dispatchers.Main.immediate) }
+    single { EnviosDaSessao(get<CoroutineScope>(named(ESCOPO_DA_SESSAO))) { Dispatchers.Main.immediate } }
     single<ArmazenamentoDeSessao> {
         val origem = getOrNull<Context>()?.let(::ArmazenamentoDeSessaoKeystore)
             ?: ArmazenamentoDeSessaoEmMemoria()
