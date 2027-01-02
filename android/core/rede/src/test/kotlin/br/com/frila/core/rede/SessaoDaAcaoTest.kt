@@ -21,10 +21,13 @@ class SessaoDaAcaoTest {
 
     /** [versao] distingue a credencial renovada da anterior, na mesma sessão. */
     private fun token(conta: String, sessao: String?, versao: Int = 1): String {
-        val campo = if (sessao == null) "" else ""","session_id":"$sessao\""""
+        val campo = if (sessao == null) "" else ",\"session_id\":\"$sessao\""
         val corpo = Base64.getUrlEncoder().withoutPadding()
             .encodeToString("""{"sub":"$conta"$campo,"versao":$versao}""".toByteArray())
-        return "cabecalho.$corpo.assinatura-sintetica"
+        val token = "cabecalho.$corpo.assinatura-sintetica"
+        // Um JSON torto passaria por token ilegível, e os testes provariam outra coisa.
+        assertEquals(conta to sessao, contaDoToken(token) to textoDoToken(token, "session_id"), "o token sintético tem de ser legível")
+        return token
     }
 
     private fun credencial(conta: String, sessao: String?, versao: Int = 1) =
