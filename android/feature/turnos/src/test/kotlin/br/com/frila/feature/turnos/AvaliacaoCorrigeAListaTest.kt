@@ -2,14 +2,15 @@ package br.com.frila.feature.turnos
 
 import br.com.frila.core.rede.ClienteSupabase
 import br.com.frila.core.rede.ListaDeTurnosDaSessao
+import br.com.frila.core.rede.MonitorDeConectividadeFalso
 import br.com.frila.core.rede.RepositorioTurnos
 import br.com.frila.core.rede.ServicoTurnos
+import br.com.frila.core.rede.StatusConectividade
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
-import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +29,7 @@ class AvaliacaoCorrigeAListaTest {
     private var conflito = false
     private var semLeitura = false
     private var liberar: CompletableDeferred<Unit>? = null
+    private val conexao = MonitorDeConectividadeFalso()
 
     private fun turno(avaliacao: String?) = """
         {"id": "t1", "posicao_id": "p1",
@@ -42,13 +44,14 @@ class AvaliacaoCorrigeAListaTest {
     private fun avaliacaoJson(resposta: String) = """{"turno_id": "t1", "resposta": $resposta, "criada_em": "2031-11-03T00:00:00Z"}"""
 
     private val servico = ServicoTurnos(
-        ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine { pedido ->
+        ClienteSupabase("https://frila.supabase.co", "chave-teste", monitorDeConectividade = conexao, engine = MockEngine { pedido ->
             val json = headersOf(HttpHeaders.ContentType, "application/json")
             if (pedido.url.encodedPath.endsWith("meus_turnos")) {
-                if (semLeitura) throw IOException("sem rede")
                 return@MockEngine respond("[${turno(gravada)}]", HttpStatusCode.OK, json)
             }
             liberar?.await()
+            // A conexão cai depois de o pedido sair: a releitura falha na hora, sem repetição.
+            if (semLeitura) conexao.definirStatus(StatusConectividade.SEM_CONEXAO)
             if (!conflito) return@MockEngine respond(avaliacaoJson("true"), HttpStatusCode.OK, json)
             // Outro membro votou antes, com outra resposta.
             gravada = "false"

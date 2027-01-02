@@ -131,16 +131,17 @@ class AppNavegacaoMeusTurnosDepoisDeAvaliarTest {
 
     @Test
     fun `avaliada e sem conseguir reler ao voltar, o botao Avaliar turno nao fica`() {
-        val semRede = AtomicBoolean(false)
+        // O monitor do cliente, e não o da navegação: sem conexão, a releitura falha na hora, sem repetição.
+        val conexao = MonitorDeConectividadeFalso(StatusConectividade.CONECTADO)
         val leituras = AtomicInteger(0)
         val servicoTurnos = ServicoTurnos(
             ClienteSupabase(
                 baseUrl = "https://frila.supabase.co",
                 apiKey = "chave-teste",
+                monitorDeConectividade = conexao,
                 engine = MockEngine { request ->
                     if (request.url.encodedPath.endsWith("meus_turnos")) {
                         leituras.incrementAndGet()
-                        if (semRede.get()) throw java.io.IOException("sem rede")
                         respond(turnoJson(podeAvaliar = true, funcao = "Garçom"), headers = headersOf(HttpHeaders.ContentType, "application/json"))
                     } else {
                         respond("""{"turno_id":"t1","resposta":true,"criada_em":"2026-11-03T00:00:00Z"}""",
@@ -157,7 +158,7 @@ class AppNavegacaoMeusTurnosDepoisDeAvaliarTest {
         aguardar { leituras.get() == 2 }
         rule.onNodeWithText("Sim, trabalharia").performClick()
         aguardar { rule.onAllNodesWithText("Avaliação registrada").fetchSemanticsNodes().isNotEmpty() }
-        semRede.set(true)
+        conexao.definirStatus(StatusConectividade.SEM_CONEXAO)
 
         rule.onNodeWithContentDescription("Voltar").performClick()
 
