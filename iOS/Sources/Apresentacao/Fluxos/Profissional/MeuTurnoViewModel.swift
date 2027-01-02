@@ -61,6 +61,9 @@ public final class MeuTurnoViewModel {
         return turno.vaga.periodo.fim > relogio.agora
     }
 
+    /// A tela do turno apareceu.
+    func retomarEnvios() {}
+
     // MARK: - Estou a caminho (US14)
 
     public private(set) var avisoACaminhoLocal: Date?

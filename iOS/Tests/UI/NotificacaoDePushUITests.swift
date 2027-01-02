@@ -18,11 +18,13 @@ final class NotificacaoDePushUITests: XCTestCase {
     private let vagaB = "b0000000-0000-0000-0000-0000000000b1"
     private let turnoB = "b0000000-0000-0000-0000-0000000000b2"
     private let turnoDaCasaA = "82000000-0000-0000-0000-000000000001"
+    private let turnoEncerradoA = "22000000-0000-0000-0000-000000000001"
     private let funcaoDaVagaB = "Copeiro da outra vaga"
     /// Um por instância, e o XCTest cria uma por teste: é onde o app e o teste deixam recado um para o outro.
     private let prefixo = NSTemporaryDirectory() + "prova-\(UUID().uuidString)-"
     private var registro: String { prefixo + "pedidos.txt" }
     private var liberacao: String { prefixo + "liberar" }
+    private var outroAparelho: String { prefixo + "outro-aparelho" }
     private let sistema = XCUIApplication(bundleIdentifier: "com.apple.springboard")
 
     override func setUp() {
@@ -59,9 +61,9 @@ final class NotificacaoDePushUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Vagas no DF"].waitForExistence(timeout: 10), "a barra de navegação deve reaparecer após a permissão")
     }
 
-    private func tocarNaNotificacao(tipo: String = "vaga") {
+    private func tocarNaNotificacao(tipo: String = "vaga", espera: TimeInterval = 15) {
         let notificacao = sistema.staticTexts["Aviso simulado: \(tipo)"].firstMatch
-        if !notificacao.waitForExistence(timeout: 15) {
+        if !notificacao.waitForExistence(timeout: espera) {
             // Se o banner expirou para a central de notificações, arrasta da borda superior para baixo
             abrirCentralDeNotificacoes()
         }
@@ -248,21 +250,247 @@ final class NotificacaoDePushUITests: XCTestCase {
         XCTAssertTrue(primeiroBotao(app, "cancelar-vaga-").isHittable, "a tela continua rolada onde estava")
     }
 
-    // MARK: - Na tela da casa
+    // MARK: - Com a tela de outra vaga aberta: quem trabalha
+
+    func testDetalheDaVagaDoAvisoRecebeACandidatura() {
+        let app = abrirVindoDeUmAviso("success", tipo: "vaga", de: vagaID, para: vagaB)
+        XCTAssertTrue(app.buttons["candidatar"].waitForExistence(timeout: 10))
+
+        tocarNaNotificacao(espera: 30)
+        esperar(aFuncaoDaVagaDoAviso(app))
+
+        let leituras = pedidos("detalheDaVaga")
+        tocarNoVisivel(app.buttons["candidatar"], em: app)
+        XCTAssertEqual(esperarPedidoNovo("candidatar", depoisDe: 0), vagaB, "a candidatura tem de ser na vaga do aviso")
+        XCTAssertEqual(leituras.filter { $0 == vagaB }.count, 1, "o detalhe da vaga do aviso é lido uma vez")
+    }
+
+    func testFolhaDeCancelarDoProfissionalNaoAtravessaParaOTurnoDoAviso() {
+        let app = abrirVindoDeUmAviso("turno-confirmado-longe", tipo: "lembrete_3h", de: turnoID, para: turnoB)
+        XCTAssertTrue(app.descendants(matching: .any)["tela-meu-turno"].waitForExistence(timeout: 10))
+        abrirFolha(app, botao: "cancelar-turno", folha: "folha-de-cancelamento")
+
+        tocarNaNotificacao(tipo: "lembrete_3h", espera: 30)
+        esperarSair(app.descendants(matching: .any)["folha-de-cancelamento"])
+        esperar(aFuncaoDaVagaDoAviso(app))
+
+        cancelar(app, botao: "cancelar-turno", motivo: "imprevistoPessoal")
+        XCTAssertEqual(esperarPedidoNovo("cancelarPosicao", depoisDe: 0), turnoB, "o cancelamento tem de ser do turno do aviso")
+        XCTAssertTrue(aFuncaoDaVagaDoAviso(app).exists, "a tela é a do turno do aviso")
+    }
+
+    func testFolhaDeAjudaDoProfissionalNaoAtravessaParaOTurnoDoAviso() {
+        let app = abrirVindoDeUmAviso("turno-confirmado-longe", tipo: "lembrete_3h", de: turnoID, para: turnoB)
+        XCTAssertTrue(app.descendants(matching: .any)["tela-meu-turno"].waitForExistence(timeout: 10))
+        abrirFolha(app, botao: "botao-ajuda-turno", folha: "folha-suporte-turno")
+
+        tocarNaNotificacao(tipo: "lembrete_3h", espera: 30)
+        esperarSair(app.descendants(matching: .any)["folha-suporte-turno"])
+        esperar(aFuncaoDaVagaDoAviso(app))
+
+        pedirAjuda(app)
+        XCTAssertEqual(esperarPedidoNovo("abrirSuporte", depoisDe: 0), turnoB, "a ajuda tem de ser do turno do aviso")
+    }
+
+    func testRespostaAtrasadaDoTurnoAnteriorNaoEscreveNoTurnoDoAviso() {
+        let app = abrirVindoDeUmAviso("turno-confirmado-longe", tipo: "lembrete_3h", de: turnoID, para: turnoB,
+                                      outros: ["-FRILA_PEDIDO_RETIDO", "cancelarPosicao"])
+        XCTAssertTrue(app.descendants(matching: .any)["tela-meu-turno"].waitForExistence(timeout: 10))
+        abrirFolha(app, botao: "cancelar-turno", folha: "folha-de-cancelamento")
+        cancelar(app, botao: "cancelar-turno", motivo: "imprevistoPessoal")
+        XCTAssertEqual(esperarPedidoNovo("cancelarPosicao", depoisDe: 0), turnoID, "o pedido do turno anterior saiu")
+
+        tocarNaNotificacao(tipo: "lembrete_3h", espera: 30)
+        conferirATelaDaOutraVaga(app)
+        soltar("cancelarPosicao")
+        idaEVoltaPelaAjuda(app)
+
+        XCTAssertFalse(app.descendants(matching: .any)["desfecho-do-cancelamento"].exists, "o desfecho é do turno anterior")
+        XCTAssertFalse(app.descendants(matching: .any)["desfecho-do-cancelamento-no-turno"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["folha-de-cancelamento"].exists)
+        XCTAssertTrue(primeiroBotao(app, "cancelar-turno").exists, "o turno do aviso segue podendo ser cancelado")
+    }
+
+    // MARK: - Com a tela de outra vaga aberta: a chegada em curso
+
+    /// O turno de exemplo começando em 30 minutos, com o check-in aberto e a leitura do GPS esperando o teste soltar.
+    private func argumentosDaChegada(_ localizacao: String) -> [String] {
+        ["-FRILA_VAGA_COMECA_EM", "1800", "-FRILA_LOCALIZACAO", localizacao, "-FRILA_LOCALIZACAO_RETIDA",
+         "-FRILA_OUTRO_APARELHO", outroAparelho]
+    }
+
+    private func abrirComAChegadaEmCurso() -> XCUIApplication {
+        let app = abrirVindoDeUmAviso("turno-confirmado-longe", tipo: "lembrete_3h", de: turnoID, para: turnoB,
+                                      outros: argumentosDaChegada("sem-sinal"))
+        pedirChegada(app)
+        XCTAssertNotNil(esperarPedidoNovo("lerLocalizacao", depoisDe: 0), "a leitura começou")
+        return app
+    }
+
+    func testFalhaDaChegadaApareceAoVoltarAoTurnoDepoisDoAvisoDeOutro() {
+        let app = abrirComAChegadaEmCurso()
+
+        tocarNaNotificacao(tipo: "lembrete_3h", espera: 30)
+        conferirATelaDaOutraVaga(app)
+        soltar("lerLocalizacao")
+        idaEVoltaPelaAjuda(app)
+        XCTAssertFalse(app.descendants(matching: .any)["sem-gps"].exists, "a falha é do turno anterior")
+
+        abrirPorMeusTurnos(app, turnoID)
+        XCTAssertTrue(app.descendants(matching: .any)["sem-gps"].waitForExistence(timeout: 10),
+                      "a falha da chegada aparece ao voltar ao turno")
+        tocarNoVisivel(app.buttons["registro-manual"], em: app)
+
+        XCTAssertTrue(app.descendants(matching: .any)["checkin-situacao"].waitForExistence(timeout: 10))
+        XCTAssertEqual(pedidos("fazerCheckin"), [turnoID], "um registro no turno anterior e nenhum no do aviso")
+    }
+
+    func testChegadaFeitaEmOutroAparelhoTiraAFalhaGuardada() {
+        let app = abrirComAChegadaEmCurso()
+        XCTAssertTrue(FileManager.default.createFile(atPath: outroAparelho, contents: nil))
+
+        tocarNaNotificacao(tipo: "lembrete_3h", espera: 30)
+        conferirATelaDaOutraVaga(app)
+        soltar("lerLocalizacao")
+        idaEVoltaPelaAjuda(app)
+
+        abrirPorMeusTurnos(app, turnoID)
+        XCTAssertTrue(app.descendants(matching: .any)["checkin-situacao"].waitForExistence(timeout: 10),
+                      "a chegada feita no outro aparelho aparece")
+        XCTAssertFalse(app.descendants(matching: .any)["sem-gps"].exists, "a falha ficou para trás")
+        XCTAssertFalse(app.buttons["fazer-checkin"].exists, "não há outro registro a oferecer")
+        XCTAssertTrue(pedidos("fazerCheckin").isEmpty)
+    }
+
+    func testDuasTelasDoMesmoTurnoMandamUmRegistroSo() {
+        let app = abrirComAvisoAgendado("turno-confirmado-longe", tipo: "lembrete_3h", id: turnoID, em: 30,
+                                        outros: argumentosDaChegada("perto"))
+        abrirPorMeusTurnos(app, turnoID)
+        pedirChegada(app)
+        XCTAssertNotNil(esperarPedidoNovo("lerLocalizacao", depoisDe: 0), "a leitura começou")
+
+        // O aviso do mesmo turno abre outra tela dele, na aba de vagas, com a primeira ainda viva em Meus turnos.
+        tocarNaNotificacao(tipo: "lembrete_3h", espera: 30)
+        let abaDoAviso = app.tabBars.buttons["Vagas no DF"]
+        esperarAte(abaDoAviso, "isSelected == true")
+        XCTAssertTrue(abaDoAviso.isSelected, "a tela do aviso é a da aba de vagas")
+        XCTAssertTrue(app.descendants(matching: .any)["presenca-em-andamento"].waitForExistence(timeout: 10),
+                      "a outra tela do turno mostra o registro em andamento")
+        XCTAssertFalse(app.buttons["fazer-checkin"].exists)
+        soltar("lerLocalizacao")
+
+        XCTAssertTrue(app.descendants(matching: .any)["checkin-situacao"].waitForExistence(timeout: 10))
+        XCTAssertEqual(pedidos("fazerCheckin"), [turnoID], "um pedido só")
+    }
+
+    // MARK: - Com a tela de outra vaga aberta: a avaliação
+
+    func testAvaliacaoDoAvisoRecebeOVoto() {
+        let app = abrirVindoDeUmAviso("turno-encerrado-verificado", tipo: "avaliacao_disponivel", de: turnoEncerradoA, para: turnoB)
+        XCTAssertTrue(app.descendants(matching: .any)["tela-avaliacao"].waitForExistence(timeout: 10))
+        tocarNoVisivel(app.buttons["Sim"], em: app)
+        let enviar = app.buttons["botao-enviar-avaliacao"]
+        XCTAssertTrue(enviar.isEnabled)
+
+        tocarNaNotificacao(tipo: "avaliacao_disponivel", espera: 30)
+        esperarAte(enviar, "isEnabled == false")
+
+        XCTAssertFalse(enviar.isEnabled, "a escolha da avaliação anterior não vale nesta")
+        tocarNoVisivel(app.buttons["Sim"], em: app)
+        tocar(enviar)
+        XCTAssertEqual(esperarPedidoNovo("avaliar", depoisDe: 0), turnoB, "o voto tem de ser do turno do aviso")
+    }
+
+    func testAvaliacaoAbertaPorDentroDoTurnoNaoFicaSobreOTurnoDoAviso() {
+        let app = abrirVindoDeUmAviso("turno-encerrado-verificado", tipo: "lembrete_3h", de: turnoEncerradoA, para: turnoB)
+        XCTAssertTrue(app.descendants(matching: .any)["tela-meu-turno"].waitForExistence(timeout: 10))
+        tocarNoVisivel(app.buttons["botao-abrir-avaliacao"], em: app)
+        XCTAssertTrue(app.descendants(matching: .any)["tela-avaliacao"].waitForExistence(timeout: 10))
+
+        tocarNaNotificacao(tipo: "lembrete_3h", espera: 30)
+        esperarSair(app.descendants(matching: .any)["tela-avaliacao"])
+
+        XCTAssertFalse(app.descendants(matching: .any)["tela-avaliacao"].exists, "a avaliação era do turno anterior")
+        conferirATelaDaOutraVaga(app)
+    }
+
+    func testAvisoDaMesmaAvaliacaoMantemAEscolha() {
+        let app = abrirVindoDeUmAviso("turno-encerrado-verificado", tipo: "avaliacao_disponivel", de: turnoEncerradoA,
+                                      para: turnoEncerradoA)
+        XCTAssertTrue(app.descendants(matching: .any)["tela-avaliacao"].waitForExistence(timeout: 10))
+        tocarNoVisivel(app.buttons["Sim"], em: app)
+        let enviar = app.buttons["botao-enviar-avaliacao"]
+
+        tocarNaNotificacao(tipo: "avaliacao_disponivel", espera: 30)
+        XCTAssertTrue(sistema.staticTexts["Aviso simulado: avaliacao_disponivel"].waitForNonExistence(timeout: 10))
+
+        XCTAssertFalse(enviar.waitForNonExistence(timeout: 3), "o aviso da mesma avaliação mantém a tela")
+        XCTAssertTrue(enviar.isEnabled, "e a escolha")
+    }
+
+    // MARK: - Abrir o app
+
+    private func argumentos(_ cenario: String, _ outros: [String]) -> [String] {
+        ["-FRILA_SCENARIO", cenario, "-FRILA_OUTRA_VAGA", "-FRILA_PERMISSAO_PUSH", "sistema",
+         "-FRILA_REGISTRO_DE_PEDIDOS", registro, "-FRILA_LIBERAR_COM", liberacao] + outros
+    }
 
     /// Abre o app com a notificação do aviso agendada; o app fica aberto até ela ser tocada.
-    private func abrirComAvisoAgendado(_ cenario: String, tipo: String, id: String, outros: [String] = []) -> XCUIApplication {
+    private func abrirComAvisoAgendado(_ cenario: String, tipo: String, id: String, em segundos: Int = 20,
+                                       outros: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = [
-            "-FRILA_SCENARIO", cenario, "-FRILA_OUTRA_VAGA", "-FRILA_PERMISSAO_PUSH", "sistema",
-            "-FRILA_PUSH", tipo, "-FRILA_PUSH_ID", id, "-FRILA_PUSH_NOTIFICACAO_EM", "20",
-            "-FRILA_REGISTRO_DE_PEDIDOS", registro, "-FRILA_LIBERAR_COM", liberacao,
-        ] + outros
+        app.launchArguments = argumentos(cenario, ["-FRILA_PUSH", tipo, "-FRILA_PUSH_ID", id,
+                                                   "-FRILA_PUSH_NOTIFICACAO_EM", "\(segundos)"] + outros)
         app.launch()
         permitirNotificacoes(app, esperaDoAviso: 3, naListaDeVagas: false)
         XCTAssertTrue(app.descendants(matching: .any)["push-simulado-agendado"].waitForExistence(timeout: 15),
                       "a notificação deve ser agendada no sistema")
         return app
+    }
+
+    /// A tela de `de` também vem de um aviso: agenda a notificação de `para`, fecha o app e o reabre como quem tocou no
+    /// aviso de `de`. A notificação agendada chega depois, com o app aberto.
+    private func abrirVindoDeUmAviso(_ cenario: String, tipo: String, de: String, para: String,
+                                     outros: [String] = []) -> XCUIApplication {
+        let agendando = abrirComAvisoAgendado(cenario, tipo: tipo, id: para, em: 25)
+        agendando.terminate()
+        let app = XCUIApplication()
+        app.launchArguments = argumentos(cenario, ["-FRILA_PUSH", tipo, "-FRILA_PUSH_ID", de] + outros)
+        app.launch()
+        return app
+    }
+
+    // MARK: - Na tela
+
+    private func conferirATelaDaOutraVaga(_ app: XCUIApplication) {
+        XCTAssertTrue(aFuncaoDaVagaDoAviso(app).waitForExistence(timeout: 10), "a tela é a do turno do aviso")
+    }
+
+    private func abrirPorMeusTurnos(_ app: XCUIApplication, _ id: String) {
+        tocar(app.tabBars.buttons["Meus turnos"])
+        tocar(app.buttons["meu-turno-\(id.uppercased())"])
+        XCTAssertTrue(app.descendants(matching: .any)["tela-meu-turno"].waitForExistence(timeout: 10))
+    }
+
+    /// Toca em "Fazer check-in" e passa pela explicação que antecede o pedido de permissão.
+    private func pedirChegada(_ app: XCUIApplication) {
+        XCTAssertTrue(app.descendants(matching: .any)["tela-meu-turno"].waitForExistence(timeout: 10))
+        tocarNoVisivel(app.buttons["fazer-checkin"], em: app)
+        XCTAssertTrue(app.descendants(matching: .any)["explicacao-localizacao"].waitForExistence(timeout: 5))
+        tocarNoVisivel(app.buttons["permitir-localizacao"], em: app)
+    }
+
+    /// Uma ida e volta pela tela aberta: quando a folha fecha, o app já tratou a resposta solta antes.
+    private func idaEVoltaPelaAjuda(_ app: XCUIApplication) {
+        abrirFolha(app, botao: "botao-ajuda-turno", folha: "folha-suporte-turno")
+        tocar(app.buttons["botao-fechar-suporte"])
+        XCTAssertTrue(app.descendants(matching: .any)["folha-suporte-turno"].waitForNonExistence(timeout: 10))
+    }
+
+    private func esperarAte(_ elemento: XCUIElement, _ condicao: String) {
+        let expectativa = XCTNSPredicateExpectation(predicate: NSPredicate(format: condicao), object: elemento)
+        // Espera sem reprovar: quem reprova é a conferência que vem depois.
+        _ = XCTWaiter.wait(for: [expectativa], timeout: 10)
     }
 
     /// Só a tela da outra vaga tem este identificador.
@@ -331,6 +559,12 @@ final class NotificacaoDePushUITests: XCTestCase {
     }
 
     // MARK: - O que o dublê recebeu
+
+    /// Solta a resposta segurada e espera o dublê devolvê-la.
+    private func soltar(_ pedido: String) {
+        XCTAssertTrue(FileManager.default.createFile(atPath: liberacao, contents: nil))
+        XCTAssertNotNil(esperarPedidoNovo("\(pedido)-respondido", depoisDe: 0))
+    }
 
     private func pedidos(_ nome: String) -> [String] {
         let texto = (try? String(contentsOfFile: registro, encoding: .utf8)) ?? ""

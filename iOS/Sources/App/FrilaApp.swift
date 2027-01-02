@@ -916,11 +916,15 @@ private struct EntradaDoApp: View {
             conteudo.title = "Frila"
             conteudo.body = "Aviso simulado: \(argumentos[tipo + 1])"
             conteudo.userInfo = payload
-            UNUserNotificationCenter.current().add(UNNotificationRequest(
+            let pedido = UNNotificationRequest(
                 identifier: UUID().uuidString, content: conteudo,
                 trigger: UNTimeIntervalNotificationTrigger(timeInterval: segundos, repeats: false)
-            ))
-            pushSimuladoAgendado = true
+            )
+            // O sinal do teste só sai com o agendamento confirmado: quem o vê encerra o app.
+            UNUserNotificationCenter.current().add(pedido) { @Sendable erro in
+                guard erro == nil else { return }
+                Task { @MainActor in pushSimuladoAgendado = true }
+            }
             return
         }
         rotaInicialAplicada = true
