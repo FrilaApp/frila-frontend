@@ -167,21 +167,35 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
     /// Muda a cada `limpar()`. Fica só na memória: uma resposta em voo não atravessa o fim do processo.
     private var epocaAtual: UInt64 = 0
     #if DEBUG
-    /// Só para teste: a gravação da fila falha, como o banco falharia.
-    private var falhaAoGravarAFila: (any Error)?
-    func falharAoGravarAFila(_ erro: (any Error)?) { falhaAoGravarAFila = erro }
+    /// Só para teste: a gravação falha, como o banco falharia.
+    private var falhaAoGravar: (any Error)?
+    func falharAoGravar(_ erro: (any Error)?) { falhaAoGravar = erro }
     #endif
+
+    /// O caminho das gravações: muda e grava.
+    private func gravando(_ mudanca: () throws -> Void) throws {
+        try mudanca()
+        #if DEBUG
+        if let falhaAoGravar { throw falhaAoGravar }
+        #endif
+        try modelContext.save()
+    }
+
+    private func apagar<Modelo: PersistentModel>(_ descritor: FetchDescriptor<Modelo>) throws {
+        try modelContext.fetch(descritor).forEach(modelContext.delete)
+    }
 
     public func salvar(sessao: SessaoUsuario) throws {
         let dados = try JSONEncoder().encode(sessao)
         let chave = "sessao-atual"
         let descritor = FetchDescriptor<SessaoPersistida>(predicate: #Predicate { $0.chave == chave })
-        if let existente = try modelContext.fetch(descritor).first {
-            existente.conteudo = dados
-        } else {
-            modelContext.insert(SessaoPersistida(conteudo: dados))
+        try gravando {
+            if let existente = try modelContext.fetch(descritor).first {
+                existente.conteudo = dados
+            } else {
+                modelContext.insert(SessaoPersistida(conteudo: dados))
+            }
         }
-        try modelContext.save()
     }
 
     public func sessao() throws -> SessaoUsuario? {
@@ -193,27 +207,28 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
     public func salvar(turnos: [Turno], em instante: Date) throws {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
-        for lido in turnos {
-            // O contato não é guardado no aparelho (contato fora do app): o turno entra sem ele.
-            let turno = lido.com(contato: nil)
-            let id = turno.id
-            let descritor = FetchDescriptor<TurnoPersistido>(predicate: #Predicate { $0.id == id })
-            if let existente = try modelContext.fetch(descritor).first {
-                existente.conteudo = try encoder.encode(turno)
-                existente.fim = turno.vaga.periodo.fim
-                existente.contatoVisivelAte = turno.contatoVisivelAte
-                existente.salvoEm = instante
-            } else {
-                modelContext.insert(TurnoPersistido(
-                    id: turno.id,
-                    conteudo: try encoder.encode(turno),
-                    fim: turno.vaga.periodo.fim,
-                    contatoVisivelAte: turno.contatoVisivelAte,
-                    salvoEm: instante
-                ))
+        try gravando {
+            for lido in turnos {
+                // O contato não é guardado no aparelho (contato fora do app): o turno entra sem ele.
+                let turno = lido.com(contato: nil)
+                let id = turno.id
+                let descritor = FetchDescriptor<TurnoPersistido>(predicate: #Predicate { $0.id == id })
+                if let existente = try modelContext.fetch(descritor).first {
+                    existente.conteudo = try encoder.encode(turno)
+                    existente.fim = turno.vaga.periodo.fim
+                    existente.contatoVisivelAte = turno.contatoVisivelAte
+                    existente.salvoEm = instante
+                } else {
+                    modelContext.insert(TurnoPersistido(
+                        id: turno.id,
+                        conteudo: try encoder.encode(turno),
+                        fim: turno.vaga.periodo.fim,
+                        contatoVisivelAte: turno.contatoVisivelAte,
+                        salvoEm: instante
+                    ))
+                }
             }
         }
-        try modelContext.save()
     }
 
     public func epoca() -> UInt64 {
@@ -235,14 +250,14 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
         let limite = instante.addingTimeInterval(-24 * 60 * 60)
         let todos = try modelContext.fetch(FetchDescriptor<TurnoPersistido>())
         let vencidos = todos.filter { $0.fim <= limite }
-        vencidos.forEach(modelContext.delete)
-
         // Contatos guardados por versões anteriores saem do aparelho na primeira leitura: o app não os lê mais.
         let contatosGuardados = try modelContext.fetch(FetchDescriptor<ContatoDoTurnoPersistido>())
-        contatosGuardados.forEach(modelContext.delete)
 
         if !vencidos.isEmpty || !contatosGuardados.isEmpty {
-            try modelContext.save()
+            try gravando {
+                vencidos.forEach(modelContext.delete)
+                contatosGuardados.forEach(modelContext.delete)
+            }
         }
 
         let decoder = JSONDecoder()
@@ -255,12 +270,13 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
         // Conserva também as frações de segundo do prazo recebido do servidor.
         let dados = try JSONEncoder().encode(contato)
         let descritor = FetchDescriptor<ContatoDoTurnoPersistido>(predicate: #Predicate { $0.turnoID == turnoID })
-        if let existente = try modelContext.fetch(descritor).first {
-            existente.conteudo = dados
-        } else {
-            modelContext.insert(ContatoDoTurnoPersistido(turnoID: turnoID, conteudo: dados))
+        try gravando {
+            if let existente = try modelContext.fetch(descritor).first {
+                existente.conteudo = dados
+            } else {
+                modelContext.insert(ContatoDoTurnoPersistido(turnoID: turnoID, conteudo: dados))
+            }
         }
-        try modelContext.save()
     }
 
     public func contato(doTurno turnoID: UUID, em instante: Date) throws -> Contato? {
@@ -269,30 +285,29 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
         let contatos: [Contato] = try legiveis([registro], JSONDecoder(), origem: "contato")
         guard let contato = contatos.first else { return nil }
         guard contato.estaVisivel(em: instante) else {
-            modelContext.delete(registro)
-            try modelContext.save()
+            try gravando { modelContext.delete(registro) }
             return nil
         }
         return contato
     }
 
     public func removerContato(doTurno turnoID: UUID) throws {
-        try modelContext.delete(model: ContatoDoTurnoPersistido.self, where: #Predicate { $0.turnoID == turnoID })
-        try modelContext.save()
+        try gravando { try apagar(FetchDescriptor<ContatoDoTurnoPersistido>(predicate: #Predicate { $0.turnoID == turnoID })) }
     }
 
     public func salvar(funcoes: [Funcao]) throws {
         let encoder = JSONEncoder()
-        for funcao in funcoes {
-            let id = funcao.id
-            let descritor = FetchDescriptor<FuncaoPersistida>(predicate: #Predicate { $0.id == id })
-            if let existente = try modelContext.fetch(descritor).first {
-                existente.conteudo = try encoder.encode(funcao)
-            } else {
-                modelContext.insert(FuncaoPersistida(id: id, conteudo: try encoder.encode(funcao)))
+        try gravando {
+            for funcao in funcoes {
+                let id = funcao.id
+                let descritor = FetchDescriptor<FuncaoPersistida>(predicate: #Predicate { $0.id == id })
+                if let existente = try modelContext.fetch(descritor).first {
+                    existente.conteudo = try encoder.encode(funcao)
+                } else {
+                    modelContext.insert(FuncaoPersistida(id: id, conteudo: try encoder.encode(funcao)))
+                }
             }
         }
-        try modelContext.save()
     }
 
     public func funcoes() throws -> [Funcao] {
@@ -356,7 +371,7 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
         // Sem desfazer, o que não foi gravado segue no contexto: a leitura da fila o devolve e a próxima gravação o leva.
         do {
             #if DEBUG
-            if let falhaAoGravarAFila { throw falhaAoGravarAFila }
+            if let falhaAoGravar { throw falhaAoGravar }
             #endif
             try modelContext.save()
         } catch {
@@ -440,21 +455,20 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
     }
 
     public func remover(id: UUID) throws {
-        try modelContext.delete(model: AcaoPendentePersistida.self, where: #Predicate { $0.id == id })
-        try modelContext.save()
+        try gravando { try apagar(FetchDescriptor<AcaoPendentePersistida>(predicate: #Predicate { $0.id == id })) }
     }
 
     public func guardar(_ registro: RegistroDeEvento, em instante: Date, limite: Int) throws {
         // O dono é a conta da sessão local; sem ela o evento não é guardado (não há a quem atribuir).
         guard let contaID = try sessao()?.usuarioID else { return }
         let pendente = EventoDeTelemetriaPendente(contaID: contaID, registro: registro, guardadoEm: instante)
-        modelContext.insert(EventoDeTelemetriaPersistido(
-            id: pendente.id, conteudo: try JSONEncoder().encode(pendente), guardadoEm: instante
-        ))
-        let todos = try modelContext.fetch(FetchDescriptor<EventoDeTelemetriaPersistido>(sortBy: [SortDescriptor(\.guardadoEm)]))
-        // Acima do limite sai o mais antigo: o dado recente vale mais que o de dias atrás.
-        todos.prefix(max(todos.count - max(limite, 0), 0)).forEach(modelContext.delete)
-        try modelContext.save()
+        let conteudo = try JSONEncoder().encode(pendente)
+        try gravando {
+            modelContext.insert(EventoDeTelemetriaPersistido(id: pendente.id, conteudo: conteudo, guardadoEm: instante))
+            let todos = try modelContext.fetch(FetchDescriptor<EventoDeTelemetriaPersistido>(sortBy: [SortDescriptor(\.guardadoEm)]))
+            // Acima do limite sai o mais antigo: o dado recente vale mais que o de dias atrás.
+            todos.prefix(max(todos.count - max(limite, 0), 0)).forEach(modelContext.delete)
+        }
     }
 
     public func eventosPendentes() throws -> [EventoDeTelemetriaPendente] {
@@ -463,8 +477,7 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
     }
 
     public func remover(ids: [UUID]) throws {
-        try modelContext.delete(model: EventoDeTelemetriaPersistido.self, where: #Predicate { ids.contains($0.id) })
-        try modelContext.save()
+        try gravando { try apagar(FetchDescriptor<EventoDeTelemetriaPersistido>(predicate: #Predicate { ids.contains($0.id) })) }
     }
 
     public func reservarReenvio() -> Bool {
@@ -481,18 +494,17 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
     private func legiveis<Registro: RegistroComConteudo, Valor: Decodable>(
         _ registros: [Registro], _ decoder: JSONDecoder, origem: String
     ) throws -> [Valor] {
-        var ilegiveis = 0
+        var ilegiveis: [Registro] = []
         let valores = registros.compactMap { registro -> Valor? in
             guard let valor = try? decoder.decode(Valor.self, from: registro.conteudo) else {
-                modelContext.delete(registro)
-                ilegiveis += 1
+                ilegiveis.append(registro)
                 return nil
             }
             return valor
         }
-        if ilegiveis > 0 {
-            try modelContext.save()
-            Self.log.warning("registros_ilegiveis origem=\(origem, privacy: .public) apagados=\(ilegiveis, privacy: .public)")
+        if !ilegiveis.isEmpty {
+            try gravando { ilegiveis.forEach(modelContext.delete) }
+            Self.log.warning("registros_ilegiveis origem=\(origem, privacy: .public) apagados=\(ilegiveis.count, privacy: .public)")
         }
         return valores
     }
