@@ -433,6 +433,11 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
            try pendentes().contains(where: { $0.tipo == .avaliacao && $0.contaID == contaID && $0.turnoID == acao.turnoID }) {
             return
         }
+        // Um cancelamento do mesmo alvo e autor já esperando basta: vale o primeiro, como no servidor.
+        if acao.tipo == .cancelamentoPosicao || acao.tipo == .cancelamentoVaga, let contaID = acao.contaID, let alvoID = acao.alvoID,
+           try pendentes().contains(where: { $0.id != acao.id && $0.tipo == acao.tipo && $0.contaID == contaID && $0.alvoID == alvoID }) {
+            return
+        }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         let id = acao.id
