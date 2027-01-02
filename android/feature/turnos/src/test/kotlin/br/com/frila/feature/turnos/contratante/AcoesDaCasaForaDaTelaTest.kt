@@ -50,8 +50,9 @@ class AcoesDaCasaForaDaTelaTest {
     private fun tela(
         escopo: CoroutineScope = CoroutineScope(Dispatchers.Unconfined),
         sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
+        doPainel: ContextoDoTurnoContratante = contexto,
     ) = AcompanhamentoContratanteViewModel(
-        contexto = contexto,
+        contexto = doPainel,
         confirmar = { Result.failure(IllegalStateException("não usado")) },
         escopo = escopo,
         reabrir = { servidor() },
@@ -171,5 +172,27 @@ class AcoesDaCasaForaDaTelaTest {
 
         assertEquals(0, pedidos.get())
         assertEquals(AvisoDaReabertura.SESSAO_EXPIRADA, tela.estado.value.avisoDaReabertura)
+    }
+
+    private suspend fun falharComOTurnoJaCancelado(mandar: AcompanhamentoContratanteViewModel.() -> Job?) {
+        semRede = true
+        mandarESair(mandar)
+        val volta = tela(doPainel = contexto.copy(estadoDaPosicao = "cancelada", emAtraso = false))
+
+        liberar.complete(Unit)
+
+        withTimeout(5_000) { volta.estado.first { !it.cancelando && !it.reabrindo } }
+        assertNull(volta.estado.value.avisoDoCancelamento)
+        assertNull(volta.estado.value.avisoDaReabertura)
+    }
+
+    @Test
+    fun `turno ja cancelado no painel, a falha da reabertura nao deixa Reabrindo`() = runBlocking<Unit> {
+        falharComOTurnoJaCancelado { reabrirPosicao() }
+    }
+
+    @Test
+    fun `turno ja cancelado no painel, a falha do cancelamento nao deixa Cancelando`() = runBlocking<Unit> {
+        falharComOTurnoJaCancelado { cancelarPosicao() }
     }
 }

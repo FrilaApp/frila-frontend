@@ -107,4 +107,26 @@ class PublicacaoForaDaTelaTest {
         assertEquals(republicadas[0], republicadas[1])
         assertFalse(republicacao().estado.value.camposBloqueados, "republicada, a vaga sai da guarda")
     }
+
+    @Test
+    fun `outra tela de publicar sem pedido nao apaga a chave guardada`() = runBlocking<Unit> {
+        val outra = publicacao()
+        publicarESair()
+
+        outra.editarValor("150")
+
+        assertEquals("chave-1", publicacao().estado.value.pendente?.chave)
+    }
+
+    @Test
+    fun `outra tela de republicar sem pedido nao apaga a chave guardada`() = runBlocking<Unit> {
+        val outra = republicacao()
+        val escopoDaTela = CoroutineScope(Job() + Dispatchers.Unconfined)
+        republicacao(escopoDaTela).republicar()
+        escopoDaTela.cancel()
+
+        outra.mudarInicio(agora.plus(Duration.ofHours(30)))
+
+        assertTrue(republicacao().estado.value.camposBloqueados)
+    }
 }
