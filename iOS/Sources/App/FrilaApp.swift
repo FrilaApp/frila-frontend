@@ -704,6 +704,7 @@ private struct EntradaDoApp: View {
                 FluxoDeEntrada(api: api, verificadorDeIdade: verificadorDeIdade, rotaInicial: .cadastro(email: email ?? "")) { destino in
                     aplicarDestinoManual(destino)
                 }
+                .id(geracaoDaEntrada)
             case let .contaSuspensa(situacao):
                 TelaContaSuspensa(
                     viewModel: ContaSuspensaViewModel(
@@ -1028,7 +1029,10 @@ private struct EntradaDoApp: View {
         carregandoDestino = true
         destinoAtual = nil
         let saiu = await saidaDaConta.sair(contaExcluida: conta, porta: porta)
-        if let atual = await porta.contaDaSessao(), atual != conta { return true }
+        if let atual = await porta.contaDaSessao(), atual != conta {
+            await avaliarSessao()
+            return true
+        }
         roteador.reiniciarParaOutraConta()
         roteadorDoContratante.voltarParaAsVagas()
         destinoAtual = nil
