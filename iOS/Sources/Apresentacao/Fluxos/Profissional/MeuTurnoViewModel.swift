@@ -2,6 +2,16 @@ import Foundation
 import FrilaDominio
 import Observation
 
+/// O andamento e o resultado do "a caminho" de um turno. Fica fora do modelo da tela para duas telas do mesmo turno
+/// mostrarem o mesmo envio e não mandarem outro.
+@MainActor @Observable
+final class EnvioDeACaminho {
+    var avisoLocal: Date?
+    var enviando = false
+    var mensagemDeErro: String?
+    var podeTentarDeNovo = false
+}
+
 @MainActor @Observable
 public final class MeuTurnoViewModel {
     /// A leitura de `meus_turnos` de quando a tela abriu; relida quando o fim previsto passa com a
@@ -61,15 +71,26 @@ public final class MeuTurnoViewModel {
         return turno.vaga.periodo.fim > relogio.agora
     }
 
-    /// A tela do turno apareceu.
-    func retomarEnvios() {}
-
     // MARK: - Estou a caminho (US14)
 
-    public private(set) var avisoACaminhoLocal: Date?
-    public private(set) var avisandoACaminho: Bool = false
-    public private(set) var mensagemErroACaminho: String?
-    public private(set) var podeTentarAvisarDeNovo: Bool = false
+    /// O envio do aviso deste turno, o mesmo em qualquer tela dele (`EnviosDosTurnos.adotar`).
+    var envioDeACaminho = EnvioDeACaminho()
+
+    public var avisoACaminhoLocal: Date? { envioDeACaminho.avisoLocal }
+    public var avisandoACaminho: Bool { envioDeACaminho.enviando }
+    /// A falha sai quando o aviso deixa de fazer sentido (já avisado, com a chegada ou cancelado). A janela passar não a
+    /// apaga: sem nova tentativa, ela diz por que o aviso não foi.
+    public var mensagemErroACaminho: String? {
+        guard permiteAcoesDoTurno, turno.estado == nil || turno.estado == .confirmada, aCaminhoEm == nil, !temCheckin,
+              let erro = envioDeACaminho.mensagemDeErro else { return nil }
+        return podeAvisarACaminho ? erro : TextosDoProfissional.Turnos.erroACaminhoForaDaJanela
+    }
+    public var podeTentarAvisarDeNovo: Bool { podeAvisarACaminho && envioDeACaminho.podeTentarDeNovo }
+
+    /// A tela do turno apareceu, e o envio pode vir de outra tela dele: o turno desta manda sobre o que ficou.
+    func retomarEnvios() {
+        presenca?.retomar(turnoLido: turno)
+    }
 
     public var aCaminhoEm: Date? {
         turno.aCaminhoEm ?? avisoACaminhoLocal
@@ -94,24 +115,25 @@ public final class MeuTurnoViewModel {
     }
 
     public func avisarACaminho() async {
-        guard !avisandoACaminho, podeAvisarACaminho || podeTentarAvisarDeNovo else { return }
-        avisandoACaminho = true
-        mensagemErroACaminho = nil
-        podeTentarAvisarDeNovo = false
-        defer { avisandoACaminho = false }
+        let envio = envioDeACaminho
+        guard !envio.enviando, podeAvisarACaminho || podeTentarAvisarDeNovo else { return }
+        envio.enviando = true
+        envio.mensagemDeErro = nil
+        envio.podeTentarDeNovo = false
+        defer { envio.enviando = false }
 
         do {
             let resultado = try await api.avisarACaminho(turnoID: turno.id)
-            avisoACaminhoLocal = resultado.aCaminhoEm
+            envio.avisoLocal = resultado.aCaminhoEm
         } catch let erro as ErroDaApi where erro.codigo == .aCaminhoForaDaJanela {
-            mensagemErroACaminho = TextosDoProfissional.Turnos.erroACaminhoForaDaJanela
-            podeTentarAvisarDeNovo = false
+            envio.mensagemDeErro = TextosDoProfissional.Turnos.erroACaminhoForaDaJanela
+            envio.podeTentarDeNovo = false
         } catch let erro as ErroDaApi where erro.codigo == .semRede {
-            mensagemErroACaminho = TextosDoProfissional.Turnos.erroACaminhoSemRede
-            podeTentarAvisarDeNovo = true
+            envio.mensagemDeErro = TextosDoProfissional.Turnos.erroACaminhoSemRede
+            envio.podeTentarDeNovo = true
         } catch {
-            mensagemErroACaminho = TextosDoProfissional.Turnos.erroACaminhoGenerico
-            podeTentarAvisarDeNovo = true
+            envio.mensagemDeErro = TextosDoProfissional.Turnos.erroACaminhoGenerico
+            envio.podeTentarDeNovo = true
         }
     }
     public var causaDoCancelamento: String? {
