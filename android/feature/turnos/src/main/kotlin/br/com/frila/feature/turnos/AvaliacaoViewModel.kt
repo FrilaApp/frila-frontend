@@ -12,6 +12,7 @@ import br.com.frila.core.rede.TipoAcaoPendente
 import java.io.IOException
 import java.time.Instant
 import br.com.frila.core.rede.ErroDaApi
+import br.com.frila.core.rede.RepositorioTurnos
 import br.com.frila.core.rede.ServicoTurnos
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -40,6 +41,8 @@ class AvaliacaoViewModel(
     /** A sessão de quem toca, lida da credencial; o app sempre a informa. Nula, a tela não exige sessão. */
     private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
     private val instanteAtual: () -> Instant = Instant::now,
+    /** A lista de turnos do aparelho, que recebe a avaliação aceita. Sem ele, ela só muda na próxima leitura. */
+    repositorioTurnos: RepositorioTurnos? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
