@@ -1,4 +1,5 @@
 import FrilaDominio
+import Observation
 import SwiftUI
 
 public enum RotaEntrada: Hashable, Sendable {
@@ -12,21 +13,110 @@ public enum RotaEntrada: Hashable, Sendable {
     case cadastro(email: String)
 }
 
+@MainActor @Observable
+public final class EstadoDoFluxoDeEntrada {
+    private let api: any ApiCliente
+    private let relogio: any Relogio
+    private let verificadorDeIdade: any VerificadorDeIdade
+
+    public var rotaAtual: RotaEntrada
+    public var entradaVM: EntradaViewModel
+    public var codigoVM: CodigoViewModel?
+    public var entradaComSenhaVM: EntradaComSenhaViewModel?
+    public var recuperacaoVM: RecuperacaoSenhaViewModel?
+    public var destinoAposDefinirSenha: DestinoCodigo?
+    public var cadastroVM: CadastroViewModel?
+    public var esperaPadraoOTPSegundos: Int = ConfiguracaoApp.cooldownPadraoOTPSegundos
+    public var documentoProfissionalObrigatorio = false
+
+    public init(
+        api: any ApiCliente,
+        relogio: any Relogio = RelogioDoSistema(),
+        verificadorDeIdade: any VerificadorDeIdade = VerificadorDeIdadeIndisponivel(),
+        rotaInicial: RotaEntrada = .senha(email: "")
+    ) {
+        self.api = api
+        self.relogio = relogio
+        self.verificadorDeIdade = verificadorDeIdade
+        self.rotaAtual = rotaInicial
+        self.entradaVM = EntradaViewModel(api: api)
+    }
+
+    /// Limpa qualquer passo transitório (código, desafio de dispositivo, recuperação ou cadastro)
+    /// ao concluir a entrada, garantindo que uma saída ou revogação posterior nunca reabra a tela
+    /// de código já consumido.
+    public func reiniciarParaEntrada() {
+        rotaAtual = .senha(email: "")
+        codigoVM = nil
+        entradaComSenhaVM = nil
+        recuperacaoVM = nil
+        destinoAposDefinirSenha = nil
+        cadastroVM = nil
+        entradaVM = EntradaViewModel(api: api)
+    }
+
+    public func voltarParaSenha(email: String) {
+        codigoVM = nil
+        recuperacaoVM = nil
+        destinoAposDefinirSenha = nil
+        entradaComSenhaVM = EntradaComSenhaViewModel(
+            api: api,
+            emailInicial: email,
+            documentoAtivo: documentoProfissionalObrigatorio
+        )
+        rotaAtual = .senha(email: email)
+    }
+
+    public func encaminharDestino(
+        _ destino: DestinoCodigo,
+        aoConcluir: (DestinoAposEntrada) -> Void
+    ) {
+        switch destino {
+        case let .cadastro(email):
+            codigoVM = nil
+            cadastroVM = CadastroViewModel(
+                api: api,
+                email: email,
+                relogio: relogio,
+                verificadorDeIdade: verificadorDeIdade,
+                documentoProfissionalObrigatorio: documentoProfissionalObrigatorio,
+                nomeSugerido: entradaComSenhaVM?.nomeSugerido(para: email)
+            )
+            rotaAtual = .cadastro(email: email)
+        case let .destino(destinoFinal):
+            reiniciarParaEntrada()
+            aoConcluir(destinoFinal)
+        case let .desafioOTP(email, desafioID, reenviarEmSegundos):
+            codigoVM = CodigoViewModel(
+                api: api,
+                email: email,
+                modo: .loginDispositivo(desafioID: desafioID),
+                esperaInicialSegundos: reenviarEmSegundos
+            )
+            rotaAtual = .desafioDispositivo(email: email, desafioID: desafioID)
+        case let .definirSenha(proximo):
+            codigoVM = nil
+            destinoAposDefinirSenha = proximo
+            rotaAtual = .definirSenhaAposRecuperacao(manterDispositivoAtual: true)
+        }
+    }
+
+    public func concluirCadastro(
+        _ destino: DestinoAposEntrada,
+        aoConcluir: (DestinoAposEntrada) -> Void
+    ) {
+        reiniciarParaEntrada()
+        aoConcluir(destino)
+    }
+}
+
 public struct FluxoDeEntrada: View {
     private let api: any ApiCliente
     private let relogio: any Relogio
     private let verificadorDeIdade: any VerificadorDeIdade
     private let aoConcluir: (DestinoAposEntrada) -> Void
 
-    @State private var rotaAtual: RotaEntrada = .senha(email: "")
-    @State private var entradaVM: EntradaViewModel
-    @State private var codigoVM: CodigoViewModel?
-    @State private var entradaComSenhaVM: EntradaComSenhaViewModel?
-    @State private var recuperacaoVM: RecuperacaoSenhaViewModel?
-    @State private var destinoAposDefinirSenha: DestinoCodigo?
-    @State private var cadastroVM: CadastroViewModel?
-    @State private var esperaPadraoOTPSegundos: Int = ConfiguracaoApp.cooldownPadraoOTPSegundos
-    @State private var documentoProfissionalObrigatorio = false
+    @State private var estado: EstadoDoFluxoDeEntrada
 
     public init(
         api: any ApiCliente,
@@ -39,50 +129,67 @@ public struct FluxoDeEntrada: View {
         self.relogio = relogio
         self.verificadorDeIdade = verificadorDeIdade
         self.aoConcluir = aoConcluir
+        let estadoInicial: EstadoDoFluxoDeEntrada
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-FRILA_ABRIR_CODIGO") {
             let emailTeste = "teste@frila.app"
-            _rotaAtual = State(initialValue: .codigo(email: emailTeste))
-            _codigoVM = State(initialValue: CodigoViewModel(api: api, email: emailTeste))
+            estadoInicial = EstadoDoFluxoDeEntrada(
+                api: api, relogio: relogio, verificadorDeIdade: verificadorDeIdade,
+                rotaInicial: .codigo(email: emailTeste)
+            )
+            estadoInicial.codigoVM = CodigoViewModel(api: api, email: emailTeste)
         } else if ProcessInfo.processInfo.arguments.contains("-FRILA_ABRIR_CADASTRO") {
             let emailTeste = "novo@frila.app"
-            _rotaAtual = State(initialValue: .cadastro(email: emailTeste))
-            _cadastroVM = State(initialValue: CadastroViewModel(api: api, email: emailTeste, relogio: relogio, verificadorDeIdade: verificadorDeIdade))
+            estadoInicial = EstadoDoFluxoDeEntrada(
+                api: api, relogio: relogio, verificadorDeIdade: verificadorDeIdade,
+                rotaInicial: .cadastro(email: emailTeste)
+            )
+            estadoInicial.cadastroVM = CadastroViewModel(
+                api: api, email: emailTeste, relogio: relogio, verificadorDeIdade: verificadorDeIdade
+            )
         } else {
-            _rotaAtual = State(initialValue: rotaInicial)
+            estadoInicial = EstadoDoFluxoDeEntrada(
+                api: api, relogio: relogio, verificadorDeIdade: verificadorDeIdade,
+                rotaInicial: rotaInicial
+            )
         }
         #else
-        _rotaAtual = State(initialValue: rotaInicial)
+        estadoInicial = EstadoDoFluxoDeEntrada(
+            api: api, relogio: relogio, verificadorDeIdade: verificadorDeIdade,
+            rotaInicial: rotaInicial
+        )
         #endif
-        _entradaVM = State(initialValue: EntradaViewModel(api: api))
+        _estado = State(initialValue: estadoInicial)
     }
 
     public var body: some View {
         Group {
-            switch rotaAtual {
+            switch estado.rotaAtual {
             case .entrada:
                 TelaEntrada(
-                    viewModel: entradaVM,
+                    viewModel: estado.entradaVM,
                     aoAvancarParaCodigo: { email in
-                        codigoVM = CodigoViewModel(api: api, email: email, esperaInicialSegundos: esperaPadraoOTPSegundos)
-                        rotaAtual = .codigo(email: email)
+                        estado.codigoVM = CodigoViewModel(api: api, email: email, esperaInicialSegundos: estado.esperaPadraoOTPSegundos)
+                        estado.rotaAtual = .codigo(email: email)
                     },
                     aoEntrarComSenha: { email in
-                        entradaComSenhaVM = EntradaComSenhaViewModel(api: api, emailInicial: email, documentoAtivo: documentoProfissionalObrigatorio)
-                        rotaAtual = .senha(email: email)
+                        estado.voltarParaSenha(email: email)
                     }
                 )
             case let .codigo(email):
-                if let codigoVM {
+                if let codigoVM = estado.codigoVM {
                     TelaCodigo(
                         viewModel: codigoVM,
-                        aoVoltar: { rotaAtual = .entrada },
+                        aoVoltar: {
+                            estado.codigoVM = nil
+                            estado.rotaAtual = .entrada
+                        },
                         aoConcluir: { destino in
                             if DemonstracaoContas.ehEmailDeDemonstracao(email) {
                                 encaminharDestino(destino)
                             } else {
-                                destinoAposDefinirSenha = destino
-                                rotaAtual = .definirSenhaAposRecuperacao(
+                                estado.destinoAposDefinirSenha = destino
+                                estado.rotaAtual = .definirSenhaAposRecuperacao(
                                     manterDispositivoAtual: codigoVM.dispositivoLembradoNaConfirmacao
                                 )
                             }
@@ -91,41 +198,40 @@ public struct FluxoDeEntrada: View {
                 } else {
                     EstadoCarregando()
                         .onAppear {
-                            codigoVM = CodigoViewModel(api: api, email: email, esperaInicialSegundos: esperaPadraoOTPSegundos)
+                            estado.codigoVM = CodigoViewModel(api: api, email: email, esperaInicialSegundos: estado.esperaPadraoOTPSegundos)
                         }
                 }
             case let .senha(email):
-                if let entradaComSenhaVM {
+                if let entradaComSenhaVM = estado.entradaComSenhaVM {
                     TelaEntradaComSenha(
                         viewModel: entradaComSenhaVM,
                         aoCriarConta: { emailAtual in
-                            entradaVM.email = emailAtual
-                            rotaAtual = .entrada
+                            estado.entradaVM.email = emailAtual
+                            estado.rotaAtual = .entrada
                         },
                         aoEsqueciSenha: { emailAtual in
-                            recuperacaoVM = RecuperacaoSenhaViewModel(api: api, emailInicial: emailAtual)
-                            rotaAtual = .recuperacao(email: emailAtual)
+                            estado.recuperacaoVM = RecuperacaoSenhaViewModel(api: api, emailInicial: emailAtual)
+                            estado.rotaAtual = .recuperacao(email: emailAtual)
                         },
                         aoConcluir: encaminharDestino
                     )
                 } else {
                     EstadoCarregando()
                         .onAppear {
-                            entradaComSenhaVM = EntradaComSenhaViewModel(api: api, emailInicial: email, documentoAtivo: documentoProfissionalObrigatorio)
+                            estado.entradaComSenhaVM = EntradaComSenhaViewModel(api: api, emailInicial: email, documentoAtivo: estado.documentoProfissionalObrigatorio)
                         }
                 }
             case let .desafioDispositivo(email, desafioID):
-                if let codigoVM {
+                if let codigoVM = estado.codigoVM {
                     TelaCodigo(
                         viewModel: codigoVM,
                         aoVoltar: {
-                            entradaComSenhaVM = EntradaComSenhaViewModel(api: api, emailInicial: email, documentoAtivo: documentoProfissionalObrigatorio)
-                            rotaAtual = .senha(email: email)
+                            estado.voltarParaSenha(email: email)
                         },
                         aoConcluir: { destino in
                             if codigoVM.precisaDefinirSenhaAposConfirmacao {
-                                destinoAposDefinirSenha = destino
-                                rotaAtual = .definirSenhaAposRecuperacao(
+                                estado.destinoAposDefinirSenha = destino
+                                estado.rotaAtual = .definirSenhaAposRecuperacao(
                                     manterDispositivoAtual: codigoVM.dispositivoLembradoNaConfirmacao
                                 )
                             } else {
@@ -136,50 +242,49 @@ public struct FluxoDeEntrada: View {
                 } else {
                     EstadoCarregando()
                         .onAppear {
-                            codigoVM = CodigoViewModel(api: api, email: email, modo: .loginDispositivo(desafioID: desafioID))
+                            estado.codigoVM = CodigoViewModel(api: api, email: email, modo: .loginDispositivo(desafioID: desafioID))
                         }
                 }
             case let .recuperacao(email):
-                if let recuperacaoVM {
+                if let recuperacaoVM = estado.recuperacaoVM {
                     TelaRecuperacaoSenha(
                         viewModel: recuperacaoVM,
                         aoVoltar: { emailAtual in
-                            entradaComSenhaVM = EntradaComSenhaViewModel(api: api, emailInicial: emailAtual, documentoAtivo: documentoProfissionalObrigatorio)
-                            rotaAtual = .senha(email: emailAtual)
+                            estado.voltarParaSenha(email: emailAtual)
                         },
                         aoAvancarParaCodigo: { emailAtual in
-                            codigoVM = CodigoViewModel(
+                            estado.codigoVM = CodigoViewModel(
                                 api: api,
                                 email: emailAtual,
                                 modo: .recuperacao,
-                                esperaInicialSegundos: esperaPadraoOTPSegundos
+                                esperaInicialSegundos: estado.esperaPadraoOTPSegundos
                             )
-                            rotaAtual = .codigoDeRecuperacao(email: emailAtual)
+                            estado.rotaAtual = .codigoDeRecuperacao(email: emailAtual)
                         }
                     )
                 } else {
                     EstadoCarregando()
                         .onAppear {
-                            recuperacaoVM = RecuperacaoSenhaViewModel(api: api, emailInicial: email)
+                            estado.recuperacaoVM = RecuperacaoSenhaViewModel(api: api, emailInicial: email)
                         }
                 }
             case let .codigoDeRecuperacao(email):
-                if let codigoVM {
+                if let codigoVM = estado.codigoVM {
                     TelaCodigo(
                         viewModel: codigoVM,
                         aoVoltar: {
-                            recuperacaoVM = RecuperacaoSenhaViewModel(api: api, emailInicial: email)
-                            rotaAtual = .recuperacao(email: email)
+                            estado.codigoVM = nil
+                            estado.recuperacaoVM = RecuperacaoSenhaViewModel(api: api, emailInicial: email)
+                            estado.rotaAtual = .recuperacao(email: email)
                         },
                         aoConcluir: { destino in
                             // Recuperação de senha nunca encaminha para criação de cadastro novo.
                             if case .cadastro = destino {
-                                destinoAposDefinirSenha = nil
-                                rotaAtual = .senha(email: email)
+                                estado.voltarParaSenha(email: email)
                                 return
                             }
-                            destinoAposDefinirSenha = destino
-                            rotaAtual = .definirSenhaAposRecuperacao(
+                            estado.destinoAposDefinirSenha = destino
+                            estado.rotaAtual = .definirSenhaAposRecuperacao(
                                 manterDispositivoAtual: codigoVM.dispositivoLembradoNaConfirmacao
                             )
                         }
@@ -187,47 +292,46 @@ public struct FluxoDeEntrada: View {
                 } else {
                     EstadoCarregando()
                         .onAppear {
-                            codigoVM = CodigoViewModel(
+                            estado.codigoVM = CodigoViewModel(
                                 api: api,
                                 email: email,
                                 modo: .recuperacao,
-                                esperaInicialSegundos: esperaPadraoOTPSegundos
+                                esperaInicialSegundos: estado.esperaPadraoOTPSegundos
                             )
                         }
                 }
             case let .definirSenhaAposRecuperacao(manterDispositivoAtual):
                 NavigationStack {
                     TelaDefinirSenha(api: api, permitirPular: false, manterDispositivoAtual: manterDispositivoAtual) {
-                        if let destino = destinoAposDefinirSenha {
-                            destinoAposDefinirSenha = nil
+                        if let destino = estado.destinoAposDefinirSenha {
+                            estado.destinoAposDefinirSenha = nil
                             encaminharDestino(destino)
                         } else {
-                            rotaAtual = .senha(email: "")
+                            estado.voltarParaSenha(email: "")
                         }
                     }
                 }
             case let .cadastro(email):
-                if let cadastroVM {
+                if let cadastroVM = estado.cadastroVM {
                     TelaCadastro(
                         viewModel: cadastroVM,
                         apiDaExclusao: api,
                         aoExcluirConta: {
-                            rotaAtual = .senha(email: "")
-                            self.cadastroVM = nil
+                            estado.reiniciarParaEntrada()
                         },
                         aoConcluir: { destino in
-                            aoConcluir(destino)
+                            estado.concluirCadastro(destino, aoConcluir: aoConcluir)
                         }
                     )
                 } else {
                     EstadoCarregando()
                         .onAppear {
-                            cadastroVM = CadastroViewModel(
+                            estado.cadastroVM = CadastroViewModel(
                                 api: api,
                                 email: email,
                                 relogio: relogio,
                                 verificadorDeIdade: verificadorDeIdade,
-                                documentoProfissionalObrigatorio: documentoProfissionalObrigatorio
+                                documentoProfissionalObrigatorio: estado.documentoProfissionalObrigatorio
                             )
                         }
                 }
@@ -235,39 +339,15 @@ public struct FluxoDeEntrada: View {
         }
         .task {
             if let configuracao = try? await api.configuracaoDoApp() {
-                esperaPadraoOTPSegundos = configuracao.reenviarOTPEmSegundos
-                documentoProfissionalObrigatorio = configuracao.recursos.documentoProfissionalObrigatorio
-                cadastroVM?.documentoProfissionalObrigatorio = documentoProfissionalObrigatorio
-                entradaComSenhaVM?.documentoAtivo = documentoProfissionalObrigatorio
+                estado.esperaPadraoOTPSegundos = configuracao.reenviarOTPEmSegundos
+                estado.documentoProfissionalObrigatorio = configuracao.recursos.documentoProfissionalObrigatorio
+                estado.cadastroVM?.documentoProfissionalObrigatorio = estado.documentoProfissionalObrigatorio
+                estado.entradaComSenhaVM?.documentoAtivo = estado.documentoProfissionalObrigatorio
             }
         }
     }
 
     private func encaminharDestino(_ destino: DestinoCodigo) {
-        switch destino {
-        case let .cadastro(email):
-            cadastroVM = CadastroViewModel(
-                api: api,
-                email: email,
-                relogio: relogio,
-                verificadorDeIdade: verificadorDeIdade,
-                documentoProfissionalObrigatorio: documentoProfissionalObrigatorio,
-                nomeSugerido: entradaComSenhaVM?.nomeSugerido(para: email)
-            )
-            rotaAtual = .cadastro(email: email)
-        case let .destino(destinoFinal):
-            aoConcluir(destinoFinal)
-        case let .desafioOTP(email, desafioID, reenviarEmSegundos):
-            codigoVM = CodigoViewModel(
-                api: api,
-                email: email,
-                modo: .loginDispositivo(desafioID: desafioID),
-                esperaInicialSegundos: reenviarEmSegundos
-            )
-            rotaAtual = .desafioDispositivo(email: email, desafioID: desafioID)
-        case let .definirSenha(proximo):
-            destinoAposDefinirSenha = proximo
-            rotaAtual = .definirSenhaAposRecuperacao(manterDispositivoAtual: true)
-        }
+        estado.encaminharDestino(destino, aoConcluir: aoConcluir)
     }
 }

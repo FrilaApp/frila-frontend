@@ -312,6 +312,7 @@ private struct EntradaDoApp: View {
     @State private var contaID: UUID?
     @State private var avisoDeContaExcluida = AvisoDeContaExcluida()
     @State private var destinoAtual: DestinoDaConta?
+    @State private var geracaoDaEntrada: Int = 0
     @State private var carregandoDestino: Bool = true
     @State private var erroAoAvaliar: String?
     #if DEBUG
@@ -592,6 +593,8 @@ private struct EntradaDoApp: View {
                 roteadorDePush.semSessao()
                 contaID = nil
                 roteador.reiniciarParaOutraConta()
+                geracaoDaEntrada &+= 1
+                carregandoDestino = true
                 destinoAtual = nil
                 await avaliarSessao()
             }
@@ -661,6 +664,7 @@ private struct EntradaDoApp: View {
             FluxoDeEntrada(api: api, verificadorDeIdade: verificadorDeIdade) { destino in
                 aplicarDestinoManual(destino)
             }
+            .id(geracaoDaEntrada)
         } else {
             conteudoPrincipal
         }
@@ -700,6 +704,7 @@ private struct EntradaDoApp: View {
                 FluxoDeEntrada(api: api, verificadorDeIdade: verificadorDeIdade, rotaInicial: .cadastro(email: email ?? "")) { destino in
                     aplicarDestinoManual(destino)
                 }
+                .id(geracaoDaEntrada)
             case let .contaSuspensa(situacao):
                 TelaContaSuspensa(
                     viewModel: ContaSuspensaViewModel(
@@ -731,6 +736,7 @@ private struct EntradaDoApp: View {
             FluxoDeEntrada(api: api, verificadorDeIdade: verificadorDeIdade) { destino in
                 aplicarDestinoManual(destino)
             }
+            .id(geracaoDaEntrada)
         }
     }
 
@@ -759,8 +765,9 @@ private struct EntradaDoApp: View {
     }
 
     private func aplicarDestinoManual(_ destino: DestinoAposEntrada) {
-        // Uma nova autenticação nunca herda o ID da conta anterior, nem mesmo sem rede.
+        // Uma nova autenticação nunca herda o ID da conta anterior nem o estado de código usado.
         contaID = nil
+        geracaoDaEntrada &+= 1
         destinoAtual = nil
         carregandoDestino = true
         Task {
@@ -952,6 +959,7 @@ private struct EntradaDoApp: View {
                 await api.sair(tokenFCM: nil)
                 roteadorDePush.semSessao()
                 contaID = nil
+                geracaoDaEntrada &+= 1
                 destinoAtual = nil
                 carregandoDestino = false
                 return
@@ -995,6 +1003,8 @@ private struct EntradaDoApp: View {
     private func sairDaConta() async {
         roteadorDePush.semSessao()
         contaID = nil
+        geracaoDaEntrada &+= 1
+        carregandoDestino = true
         destinoAtual = nil
         // A saída suspende a entrega do sistema neste aparelho, antes e depois de falar com o
         // servidor, e tira da central o que a conta recebeu, para quem pegar o aparelho depois (RN15).
@@ -1015,9 +1025,14 @@ private struct EntradaDoApp: View {
         if let atual = await porta.contaDaSessao(), atual != conta { return true }
         roteadorDePush.semSessao()
         contaID = nil
+        geracaoDaEntrada &+= 1
+        carregandoDestino = true
         destinoAtual = nil
         let saiu = await saidaDaConta.sair(contaExcluida: conta, porta: porta)
-        if let atual = await porta.contaDaSessao(), atual != conta { return true }
+        if let atual = await porta.contaDaSessao(), atual != conta {
+            await avaliarSessao()
+            return true
+        }
         roteador.reiniciarParaOutraConta()
         roteadorDoContratante.voltarParaAsVagas()
         destinoAtual = nil
