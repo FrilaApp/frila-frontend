@@ -172,13 +172,34 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
     func falharAoGravar(_ erro: (any Error)?) { falhaAoGravar = erro }
     #endif
 
-    /// O caminho das gravações: muda e grava.
+    /// O que repor nos registros já carregados se a gravação em andamento falhar.
+    private var reposicoes: [() -> Void] = []
+
+    /// O caminho das gravações: muda e grava. Se falhar, desfaz o que ficou no contexto e devolve a falha.
     private func gravando(_ mudanca: () throws -> Void) throws {
-        try mudanca()
-        #if DEBUG
-        if let falhaAoGravar { throw falhaAoGravar }
-        #endif
-        try modelContext.save()
+        reposicoes = []
+        defer { reposicoes = [] }
+        do {
+            try mudanca()
+            #if DEBUG
+            if let falhaAoGravar { throw falhaAoGravar }
+            #endif
+            try modelContext.save()
+        } catch {
+            modelContext.rollback()
+            // O registro já carregado pode conservar o valor mudado depois do desfazer.
+            reposicoes.forEach { $0() }
+            throw error
+        }
+    }
+
+    /// Muda um campo de um registro já guardado, lembrando o valor de antes.
+    private func mudar<Registro: AnyObject, Valor>(
+        _ registro: Registro, _ campo: ReferenceWritableKeyPath<Registro, Valor>, para novo: Valor
+    ) {
+        let anterior = registro[keyPath: campo]
+        reposicoes.append { registro[keyPath: campo] = anterior }
+        registro[keyPath: campo] = novo
     }
 
     private func apagar<Modelo: PersistentModel>(_ descritor: FetchDescriptor<Modelo>) throws {
@@ -191,7 +212,7 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
         let descritor = FetchDescriptor<SessaoPersistida>(predicate: #Predicate { $0.chave == chave })
         try gravando {
             if let existente = try modelContext.fetch(descritor).first {
-                existente.conteudo = dados
+                mudar(existente, \.conteudo, para: dados)
             } else {
                 modelContext.insert(SessaoPersistida(conteudo: dados))
             }
@@ -214,10 +235,10 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
                 let id = turno.id
                 let descritor = FetchDescriptor<TurnoPersistido>(predicate: #Predicate { $0.id == id })
                 if let existente = try modelContext.fetch(descritor).first {
-                    existente.conteudo = try encoder.encode(turno)
-                    existente.fim = turno.vaga.periodo.fim
-                    existente.contatoVisivelAte = turno.contatoVisivelAte
-                    existente.salvoEm = instante
+                    mudar(existente, \.conteudo, para: try encoder.encode(turno))
+                    mudar(existente, \.fim, para: turno.vaga.periodo.fim)
+                    mudar(existente, \.contatoVisivelAte, para: turno.contatoVisivelAte)
+                    mudar(existente, \.salvoEm, para: instante)
                 } else {
                     modelContext.insert(TurnoPersistido(
                         id: turno.id,
@@ -272,7 +293,7 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
         let descritor = FetchDescriptor<ContatoDoTurnoPersistido>(predicate: #Predicate { $0.turnoID == turnoID })
         try gravando {
             if let existente = try modelContext.fetch(descritor).first {
-                existente.conteudo = dados
+                mudar(existente, \.conteudo, para: dados)
             } else {
                 modelContext.insert(ContatoDoTurnoPersistido(turnoID: turnoID, conteudo: dados))
             }
@@ -302,7 +323,7 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
                 let id = funcao.id
                 let descritor = FetchDescriptor<FuncaoPersistida>(predicate: #Predicate { $0.id == id })
                 if let existente = try modelContext.fetch(descritor).first {
-                    existente.conteudo = try encoder.encode(funcao)
+                    mudar(existente, \.conteudo, para: try encoder.encode(funcao))
                 } else {
                     modelContext.insert(FuncaoPersistida(id: id, conteudo: try encoder.encode(funcao)))
                 }
@@ -356,27 +377,19 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
         let id = acao.id
         let descritor = FetchDescriptor<AcaoPendentePersistida>(predicate: #Predicate { $0.id == id })
         let conteudo = try encoder.encode(acao)
-        if let existente = try modelContext.fetch(descritor).first {
-            existente.tipo = acao.tipo.rawValue
-            existente.conteudo = conteudo
-            existente.instanteDoToque = acao.instanteDoToque
-        } else {
-            modelContext.insert(AcaoPendentePersistida(
-                id: acao.id,
-                tipo: acao.tipo.rawValue,
-                conteudo: conteudo,
-                instanteDoToque: acao.instanteDoToque
-            ))
-        }
-        // Sem desfazer, o que não foi gravado segue no contexto: a leitura da fila o devolve e a próxima gravação o leva.
-        do {
-            #if DEBUG
-            if let falhaAoGravar { throw falhaAoGravar }
-            #endif
-            try modelContext.save()
-        } catch {
-            modelContext.rollback()
-            throw error
+        try gravando {
+            if let existente = try modelContext.fetch(descritor).first {
+                mudar(existente, \.tipo, para: acao.tipo.rawValue)
+                mudar(existente, \.conteudo, para: conteudo)
+                mudar(existente, \.instanteDoToque, para: acao.instanteDoToque)
+            } else {
+                modelContext.insert(AcaoPendentePersistida(
+                    id: acao.id,
+                    tipo: acao.tipo.rawValue,
+                    conteudo: conteudo,
+                    instanteDoToque: acao.instanteDoToque
+                ))
+            }
         }
     }
 
@@ -395,14 +408,10 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
         let id = acao.id
         // Se a sessão foi encerrada durante o envio, a limpeza já retirou a ação: não recria o aviso.
         guard try modelContext.fetch(FetchDescriptor<AcaoPendentePersistida>(predicate: #Predicate { $0.id == id })).first != nil else { return }
-        do {
+        try gravando {
             let registro = AcaoRecusada(acao: acao, codigo: codigo, motivo: motivo)
             modelContext.insert(AcaoRecusadaPersistida(id: id, conteudo: try JSONEncoder().encode(registro)))
-            try modelContext.delete(model: AcaoPendentePersistida.self, where: #Predicate { $0.id == id })
-            try modelContext.save()
-        } catch {
-            modelContext.rollback()
-            throw error
+            try apagar(FetchDescriptor<AcaoPendentePersistida>(predicate: #Predicate { $0.id == id }))
         }
         NotificationCenter.default.post(name: .filaDeAcoesAtualizada, object: nil)
     }
@@ -427,15 +436,11 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
 
     private func reconhecer(_ registros: [AcaoRecusadaPersistida]) throws {
         guard !registros.isEmpty else { return }
-        do {
+        try gravando {
             for registro in registros {
                 let recusa = try JSONDecoder().decode(AcaoRecusada.self, from: registro.conteudo)
-                registro.conteudo = try JSONEncoder().encode(recusa.comAvisoReconhecido())
+                mudar(registro, \.conteudo, para: try JSONEncoder().encode(recusa.comAvisoReconhecido()))
             }
-            try modelContext.save()
-        } catch {
-            modelContext.rollback()
-            throw error
         }
         NotificationCenter.default.post(name: .filaDeAcoesAtualizada, object: nil)
     }
