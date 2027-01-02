@@ -87,6 +87,9 @@ public final class MeuTurnoViewModel {
     }
     public var podeTentarAvisarDeNovo: Bool { podeAvisarACaminho && envioDeACaminho.podeTentarDeNovo }
 
+    public var falhaDoCancelamento: String? { nil }
+    public func dispensarFalhaDoCancelamento() {}
+
     /// A tela do turno apareceu, e o envio pode vir de outra tela dele: o turno desta manda sobre o que ficou.
     func retomarEnvios() {
         presenca?.retomar(turnoLido: turno)

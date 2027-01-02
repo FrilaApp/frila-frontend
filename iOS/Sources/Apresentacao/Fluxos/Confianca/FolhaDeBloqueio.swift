@@ -7,6 +7,7 @@ struct CancelamentoDaTela {
     /// `nil`: o turno não é desta tela.
     let pode: @MainActor (Turno) -> Bool?
     let folha: @MainActor (Turno) -> CancelamentoViewModel?
+    var registro: EnviosDosTurnos? = nil
 
     /// A tela do turno do profissional.
     @MainActor static func doProfissional(_ tela: MeuTurnoViewModel) -> CancelamentoDaTela {

@@ -9,6 +9,9 @@ final class EnviosDosTurnos {
     private var presencas: [UUID: PresencaDoTurnoViewModel] = [:]
     private var avisosACaminho: [UUID: EnvioDeACaminho] = [:]
 
+    func cancelamento(turnoID: UUID) -> CancelamentoViewModel? { nil }
+    func cancelamento(turnoID: UUID, criando: () -> CancelamentoViewModel) -> CancelamentoViewModel { criando() }
+
     /// A presença do turno, criada na primeira tela que o mostra.
     func presenca(turnoID: UUID, criando: () -> PresencaDoTurnoViewModel) -> PresencaDoTurnoViewModel {
         if let presenca = presencas[turnoID] { return presenca }
