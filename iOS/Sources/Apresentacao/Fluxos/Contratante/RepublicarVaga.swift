@@ -69,6 +69,12 @@ public final class RepublicarVagaViewModel {
     public private(set) var camposBloqueados = false
     public private(set) var republicacaoPendente: RepublicacaoVaga?
     public private(set) var acaoPendente: AcaoPendente?
+    /// A republicação pendente está guardada e o reenvio a alcança.
+    private var pendenteGuardada = false
+    /// A pendente já está na fila: não é descartada, e o toque seguinte usa a mesma chave.
+    private var pendenteNaFila = false
+    /// Só com a gravação feita a folha diz que a republicação continua.
+    public var mostraAvisoContinuacao: Bool { republicacaoPendente != nil && pendenteGuardada }
 
     public private(set) var restaurandoTentativa = false
     public private(set) var tentativaRestaurada: Bool
@@ -154,11 +160,16 @@ public final class RepublicarVagaViewModel {
         defer { restaurandoTentativa = false }
         do {
             let pendentes = try await fila.pendentes()
+            let conta = leitor?.sessaoDaAcao().sessao?.contaID
             if let acao = pendentes.first(where: {
                 $0.tipo == .republicacaoVaga && $0.republicacao?.vagaID == vagaOriginal.vaga.id
+                    && (leitor == nil || $0.contaID == nil || $0.contaID == conta)
             }), let rep = acao.republicacao {
+                // Sem conta anotada, o reenvio não a alcança: volta como tentativa não enviada, e a pessoa decide.
+                pendenteGuardada = leitor == nil || acao.contaID != nil
                 self.acaoPendente = acao
                 self.republicacaoPendente = rep
+                self.pendenteNaFila = true
                 self.chave = acao.chave
                 self.inicio = rep.periodo.inicio
                 self.fim = rep.periodo.fim
@@ -225,6 +236,8 @@ public final class RepublicarVagaViewModel {
             )
             self.republicacaoPendente = rep
             self.acaoPendente = acao
+            pendenteGuardada = false
+            pendenteNaFila = false
         }
 
         guard let acao = acaoPendente, let rep = republicacaoPendente else { return }
@@ -234,21 +247,27 @@ public final class RepublicarVagaViewModel {
         defer { enviando = false }
 
         if leitor != nil, sessao == nil {
-            republicacaoPendente = nil
-            acaoPendente = nil
+            if !pendenteNaFila {
+                republicacaoPendente = nil
+                acaoPendente = nil
+            }
             mensagemErro = TextosRepublicarVaga.erroGenerico
             return
         }
         if let fila {
             do {
                 guard try await fila.aplicar(.guardar(acao), sessao: sessao, leitor: leitor) else {
-                    republicacaoPendente = nil
-                    acaoPendente = nil
+                    if !pendenteNaFila {
+                        republicacaoPendente = nil
+                        acaoPendente = nil
+                    }
                     mensagemErro = TextosRepublicarVaga.erroGenerico
                     return
                 }
+                pendenteGuardada = true
+                pendenteNaFila = true
             } catch {
-                // Falha ao registrar na fila não impede o envio direto
+                // Falha ao registrar na fila não impede o envio direto. O que já estava guardado segue para o reenvio.
             }
         }
 
@@ -265,10 +284,9 @@ public final class RepublicarVagaViewModel {
             resultado = vagaPublicada
         } catch let erro as ErroDaApi {
             if erro.codigo == .semRede {
-                // Sem rede: campos travados para reenvio e a republicação continua na fila.
-                // Não define mensagemErro para exibir apenas o aviso azul de continuação.
+                // Sem rede: campos travados para reenvio. Guardada, só o aviso azul de continuação; sem isso, a falha.
                 camposBloqueados = true
-                mensagemErro = nil
+                mensagemErro = pendenteGuardada ? nil : TextosRepublicarVaga.erroGenerico
             } else {
                 tratarErro(erro)
                 if erro.codigo.recusaDefinitivaDePublicacao || erro.codigo == .vagaOculta {
@@ -283,7 +301,7 @@ public final class RepublicarVagaViewModel {
             }
         } catch is URLError {
             camposBloqueados = true
-            mensagemErro = nil
+            mensagemErro = pendenteGuardada ? nil : TextosRepublicarVaga.erroGenerico
         } catch {
             mensagemErro = TextosRepublicarVaga.erroGenerico
             camposBloqueados = true
@@ -364,7 +382,7 @@ public struct TelaRepublicarVaga: View {
                             .accessibilityIdentifier("fechar-aviso-republicacao-recusada")
                     }
                 }
-                if viewModel.republicacaoPendente != nil {
+                if viewModel.mostraAvisoContinuacao {
                     AvisoFrila(verbatim: TextosRepublicarVaga.tentativaContinua, tom: .informativo)
                         .accessibilityIdentifier("aviso-republicacao-continua")
                 }

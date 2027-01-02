@@ -330,6 +330,7 @@ struct RepublicarVagaViewModelTests {
         let base = Date(timeIntervalSince1970: 1_800_000_000)
         let viewModel = RepublicarVagaViewModel(
             vagaOriginal: vaga,
+            fila: FilaEspia(),
             agora: { @Sendable in base },
             republicar: { _, _, _ in throw ErroDaApi(codigo: .semRede) }
         )

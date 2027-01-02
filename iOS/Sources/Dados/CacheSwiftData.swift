@@ -319,10 +319,11 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
         // Um aviso já gravado é terminal para este envio, mesmo se uma tela antiga guardar a ação.
         if try modelContext.fetch(FetchDescriptor<AcaoRecusadaPersistida>(predicate: #Predicate { $0.id == idRecusado })).first != nil { return }
         // Só uma nova gravação recebe a identidade da sessão. A leitura/migração não atribui
-        // ações legadas à conta que entrou; reenfileirar o mesmo ID conserva o autor original.
+        // ações legadas à conta que entrou; reenfileirar o mesmo ID conserva o autor original, e o que estava sem autor
+        // recebe o de quem o guarda de novo, quando a ação o traz.
         let anterior = try pendentes().first { $0.id == acao.id }
         let autor: UUID?
-        if let anterior { autor = anterior.contaID }
+        if let anterior { autor = anterior.contaID ?? acao.contaID }
         else { autor = try acao.contaID ?? sessao()?.usuarioID }
         let acao = autor.map { acao.com(contaID: $0) } ?? acao
         // A fila também protege dois modelos da mesma tela: mantém a primeira resposta por autor/turno.

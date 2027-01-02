@@ -270,6 +270,7 @@ public final class CancelamentoViewModel: Identifiable {
     /// Se já há um cancelamento deste alvo esperando na fila: a tela não oferece cancelar de novo.
     public static func pendenteNaFila(_ fila: (any FilaDeAcoes)?, alvo: AlvoDoCancelamento) async -> Bool {
         guard let fila, let acoes = try? await fila.pendentes() else { return false }
-        return acoes.contains { $0.tipo == alvo.tipoDaAcao && $0.alvoID == alvo.id }
+        // Sem conta anotada o reenvio não alcança o pedido: ele não impede pedir de novo.
+        return acoes.contains { $0.tipo == alvo.tipoDaAcao && $0.alvoID == alvo.id && $0.contaID != nil }
     }
 }

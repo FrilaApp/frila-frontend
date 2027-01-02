@@ -222,6 +222,10 @@ public final class PublicarVagaViewModel {
     /// A credencial que o pedido usa. `nil` só quando quem monta a tela injeta a própria chamada.
     private let leitor: (any LeitorDaSessao)?
     private var acaoPendente: AcaoPendente?
+    /// A publicação pendente está guardada e o reenvio a alcança. Só assim a tela diz que ela continua.
+    private var pendenteGuardada = false
+    /// A pendente já está na fila: não é descartada, e o toque seguinte usa a mesma chave.
+    private var pendenteNaFila = false
     private let agora: @Sendable () -> Date
 
     public init(api: any ApiCliente, fila: any FilaDeAcoes, estabelecimento: Estabelecimento, agora: @escaping @Sendable () -> Date = Date.init) {
@@ -302,7 +306,7 @@ public final class PublicarVagaViewModel {
         (publicacaoPendente != nil || resultado != nil) ? TextosPublicarVaga.voltar : TextosPublicarVaga.cancelar
     }
     public var mostraAvisoPublicacaoContinua: Bool {
-        publicacaoPendente != nil && resultado == nil && !enviando
+        publicacaoPendente != nil && pendenteGuardada && resultado == nil && !enviando
     }
 
     public func fecharAvisoDaFila() async {
@@ -328,12 +332,17 @@ public final class PublicarVagaViewModel {
         defer { restaurandoPublicacao = false }
         do {
             let pendentes = try await fila.pendentes()
+            let conta = leitor?.sessaoDaAcao().sessao?.contaID
             if let estabelecimentoID = estabelecimento?.id,
                let acao = pendentes.first(where: {
                    $0.tipo == .publicacaoVaga && $0.publicacao?.estabelecimentoID == estabelecimentoID
+                       && (leitor == nil || $0.contaID == nil || $0.contaID == conta)
                }), let publicacao = acao.publicacao {
                 acaoPendente = acao
                 publicacaoPendente = publicacao
+                pendenteNaFila = true
+                // Sem conta anotada, o reenvio não a alcança: volta como tentativa não enviada, e a pessoa decide.
+                pendenteGuardada = leitor == nil || acao.contaID != nil
                 preencherComPublicacao(publicacao)
             }
         } catch {
@@ -478,6 +487,8 @@ public final class PublicarVagaViewModel {
                 chave: UUID()
             )
             publicacaoPendente = nova
+            pendenteGuardada = false
+            pendenteNaFila = false
             acaoPendente = AcaoPendente(tipo: .publicacaoVaga, instanteDoToque: agora(), chave: nova.chave, publicacao: nova)
         }
         guard let acaoPendente, let publicacao = publicacaoPendente else { return }
@@ -488,16 +499,23 @@ public final class PublicarVagaViewModel {
         let sessao = leitor?.sessaoDaAcao().sessao
         do {
             guard try await fila.aplicar(.guardar(acaoPendente), sessao: sessao, leitor: leitor) else {
+                if !pendenteNaFila {
+                    publicacaoPendente = nil
+                    self.acaoPendente = nil
+                }
+                mensagemErro = TextosPublicarVaga.falhaFila
+                return
+            }
+            pendenteGuardada = true
+            pendenteNaFila = true
+        } catch {
+            // O que já estava na fila continua lá: gravar de novo falhou, e o envio segue com a mesma chave.
+            if !pendenteNaFila {
                 publicacaoPendente = nil
                 self.acaoPendente = nil
                 mensagemErro = TextosPublicarVaga.falhaFila
                 return
             }
-        } catch {
-            publicacaoPendente = nil
-            self.acaoPendente = nil
-            mensagemErro = TextosPublicarVaga.falhaFila
-            return
         }
         do {
             resultado = try await SessaoDaAcao.$esperada.withValue(sessao) { try await publicarAPI(publicacao) }
@@ -507,9 +525,8 @@ public final class PublicarVagaViewModel {
             self.acaoPendente = nil
         } catch let erro as ErroDaApi {
             if erro.codigo == .semRede {
-                // Sem rede: a publicação continua na fila em segundo plano.
-                // Não define mensagemErro para exibir apenas o aviso azul de continuação.
-                mensagemErro = nil
+                // Sem rede: guardada, só o aviso azul de continuação; sem dono que o reenvio alcance, a falha.
+                mensagemErro = pendenteGuardada ? nil : TextosPublicarVaga.erroPublicar
             } else {
                 tratar(erro)
                 if erro.codigo.recusaDefinitivaDePublicacao {
@@ -519,8 +536,8 @@ public final class PublicarVagaViewModel {
                 }
             }
         } catch is URLError {
-            // Falha de rede: continua na fila sem erro vermelho.
-            mensagemErro = nil
+            // Falha de rede: como sem rede.
+            mensagemErro = pendenteGuardada ? nil : TextosPublicarVaga.erroPublicar
         } catch {
             mensagemErro = TextosPublicarVaga.erroPublicar
         }

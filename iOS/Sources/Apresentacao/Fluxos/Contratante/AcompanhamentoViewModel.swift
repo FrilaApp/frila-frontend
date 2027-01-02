@@ -465,7 +465,10 @@ public final class AcompanhamentoViewModel {
     /// Lê a fila: o cancelamento guardado sem rede continua valendo depois que a tela reabre.
     public func lerCancelamentosNaFila() async {
         guard let fila, let acoes = try? await fila.pendentes() else { return }
-        cancelamentosNaFila = Set(acoes.filter { $0.tipo == .cancelamentoPosicao || $0.tipo == .cancelamentoVaga }.compactMap(\.alvoID))
+        // Sem conta anotada o reenvio não alcança o pedido: ele não impede pedir de novo.
+        cancelamentosNaFila = Set(acoes.filter {
+            ($0.tipo == .cancelamentoPosicao || $0.tipo == .cancelamentoVaga) && $0.contaID != nil
+        }.compactMap(\.alvoID))
     }
 
     // MARK: Avaliação (#22)
