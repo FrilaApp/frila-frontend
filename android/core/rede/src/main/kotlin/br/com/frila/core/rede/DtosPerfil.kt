@@ -4,7 +4,6 @@ import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.Transient
 import kotlinx.serialization.json.JsonElement
 
 // DTOs do perfil do profissional (L1-0a). Ficam fora do `Dtos.kt` para não disputar a fila D. Campos opcionais de corpo usam
@@ -57,11 +56,13 @@ data class ApresentacaoDoProfissionalDto(
  * Corpo de `POST /rest/v1/rpc/definir_regioes_atendidas` (0.2.53; corpo inline, sem schema nomeado).
  * Substitui as regiões marcadas (ids de `GET /regiao_administrativa`). Com [atendeTodoDf] ligado, a lista é ignorada e gravada vazia.
  */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class DefinirRegioesAtendidasDto(
     @SerialName("regioes") val regioes: List<Int>,
     @SerialName("atende_todo_df") val atendeTodoDf: Boolean,
-    @Transient @SerialName("versao_vista") val versaoVista: String? = null,
+    /** A `versao_das_regioes` da leitura que a pessoa viu; omitida, grava sem conferir. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) @SerialName("versao_vista") val versaoVista: String? = null,
 )
 
 /** Item de estabelecimento em `equipes_de_confianca` de `CriteriosDeNotificacao` (RF27). */

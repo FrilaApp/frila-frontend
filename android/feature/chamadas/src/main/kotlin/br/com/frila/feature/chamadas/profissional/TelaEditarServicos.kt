@@ -20,7 +20,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
+import br.com.frila.core.designsystem.componentes.AvisoFrila
 import br.com.frila.core.designsystem.componentes.BotaoPrimario
+import br.com.frila.core.designsystem.componentes.BotaoSecundario
 import br.com.frila.core.designsystem.componentes.CampoDeTexto
 import br.com.frila.core.designsystem.componentes.CartaoFrila
 import br.com.frila.core.designsystem.componentes.ChipFrila
@@ -31,6 +33,7 @@ import br.com.frila.core.designsystem.componentes.MensagemJuntoAoBotao
 import br.com.frila.core.designsystem.componentes.RodapeAncorado
 import br.com.frila.core.designsystem.componentes.RotuloDeGrupo
 import br.com.frila.core.designsystem.componentes.TituloDaTela
+import br.com.frila.core.designsystem.componentes.TomAviso
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
@@ -50,6 +53,8 @@ fun TelaEditarServicos(
         aoEditar = viewModel::editar,
         aoAlternarEspecialidade = viewModel::alternarEspecialidade,
         aoSalvar = { viewModel.salvar() },
+        aoUsarOSalvo = viewModel::usarOSalvo,
+        aoManterOQueEstaNaTela = viewModel::manterOQueEstaNaTela,
         aoTentarNovamente = { viewModel.carregar() },
         aoVoltar = aoVoltar,
         modifier = modifier,
@@ -71,6 +76,8 @@ fun ConteudoEditarServicos(
     aoTentarNovamente: () -> Unit,
     aoVoltar: () -> Unit,
     modifier: Modifier = Modifier,
+    aoUsarOSalvo: () -> Unit = {},
+    aoManterOQueEstaNaTela: () -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -80,6 +87,19 @@ fun ConteudoEditarServicos(
             RodapeAncorado {
                 if (tela.carregou) {
                     tela.erro?.let { MensagemJuntoAoBotao(it) }
+                    tela.conflito?.let { salvo ->
+                        AvisoFrila(tom = TomAviso.ALERTA, titulo = TextosChamadaProfissional.SERVICOS_MUDARAM, mensagem = salvo)
+                        BotaoSecundario(
+                            texto = TextosChamadaProfissional.USAR_O_SALVO,
+                            aoClicar = aoUsarOSalvo,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        BotaoSecundario(
+                            texto = TextosChamadaProfissional.MANTER_O_DA_TELA,
+                            aoClicar = aoManterOQueEstaNaTela,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     if (tela.sucesso) {
                         MensagemJuntoAoBotao(
                             texto = TextosChamadaProfissional.SERVICOS_SALVOS,
@@ -90,7 +110,7 @@ fun ConteudoEditarServicos(
                 BotaoPrimario(
                     texto = TextosChamadaProfissional.SERVICOS_SALVAR,
                     aoClicar = aoSalvar,
-                    habilitado = tela.carregou && !tela.carregando && !tela.salvando,
+                    habilitado = tela.carregou && !tela.carregando && !tela.salvando && tela.conflito == null,
                     modifier = Modifier.fillMaxWidth().testTag("salvar-servicos"),
                 )
             }

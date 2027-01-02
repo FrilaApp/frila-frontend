@@ -29,6 +29,10 @@ object TextosApresentacaoERegioes {
     const val REGIOES_MUDARAM_SEM_SALVAR = "Suas regiões mudaram em outro aparelho. Elas não foram salvas."
     const val USAR_O_SALVO = "Usar o que está salvo"
     const val MANTER_O_DA_TELA = "Manter o que está na tela"
+    const val SALVO_TODO_O_DF = "Todo o DF"
+    const val SALVO_NENHUMA_REGIAO = "Nenhuma região"
+
+    fun salvoAgora(resumo: String): String = "Salvo agora: $resumo"
     const val CARREGANDO = "Carregando…"
     const val SUCESSO = "Apresentação atualizada com sucesso."
     const val VOLTAR = "Voltar"
