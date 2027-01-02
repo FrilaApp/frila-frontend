@@ -11,6 +11,7 @@ import br.com.frila.core.dominio.modelo.Coordenada
 import br.com.frila.core.localizacao.ProvedorDeLocalizacao
 import br.com.frila.core.rede.ClienteSupabase
 import br.com.frila.core.rede.MonitorDeConectividadeFalso
+import br.com.frila.core.rede.RepositorioTurnos
 import br.com.frila.core.rede.ServicoAutenticacao
 import br.com.frila.core.rede.ServicoConta
 import br.com.frila.core.rede.ServicoPerfil
@@ -102,6 +103,71 @@ class AppNavegacaoMeusTurnosDepoisDeAvaliarTest {
                 },
             ),
         )
+        montar(servicoTurnos)
+        rule.waitForIdle()
+        rule.runOnUiThread { navController.navigate(Rotas.MEUS_TURNOS) }
+
+        // A resposta do servidor chega fora da composição: espera-se a condição, com limite (como no teste do #1170).
+        aguardar { rule.onAllNodesWithText("Garçom").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals("a primeira leitura", 1, leituras.get())
+
+        rule.onNodeWithText("Avaliar turno").performClick()
+        rule.waitForIdle()
+        assertEquals(Rotas.AVALIACAO, rule.runOnUiThread<String?> { navController.currentDestination?.route })
+        // AvaliacaoViewModel lê meus_turnos para achar o turno (medido: a segunda leitura acontece com a avaliação no topo da
+        // pilha). Espera-se essa leitura antes de o turno passar a avaliado no servidor.
+        aguardar { leituras.get() == 2 }
+        avaliado.set(true)
+
+        rule.onNodeWithContentDescription("Voltar").performClick()
+
+        // Só depois de a lista nova ("Barista") estar na tela é que a ausência do botão vale: durante a releitura a lista
+        // some e o botão também, e isso não prova nada.
+        aguardar { rule.onAllNodesWithText("Barista").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(Rotas.MEUS_TURNOS, rule.runOnUiThread<String?> { navController.currentDestination?.route })
+        assertEquals("ao abrir, na avaliação e ao voltar pela pilha", 3, leituras.get())
+        rule.onNodeWithText("Avaliar turno").assertDoesNotExist()
+    }
+
+    @Test
+    fun `avaliada e sem conseguir reler ao voltar, o botao Avaliar turno nao fica`() {
+        // O monitor do cliente, e não o da navegação: sem conexão, a releitura falha na hora, sem repetição.
+        val conexao = MonitorDeConectividadeFalso(StatusConectividade.CONECTADO)
+        val leituras = AtomicInteger(0)
+        val servicoTurnos = ServicoTurnos(
+            ClienteSupabase(
+                baseUrl = "https://frila.supabase.co",
+                apiKey = "chave-teste",
+                monitorDeConectividade = conexao,
+                engine = MockEngine { request ->
+                    if (request.url.encodedPath.endsWith("meus_turnos")) {
+                        leituras.incrementAndGet()
+                        respond(turnoJson(podeAvaliar = true, funcao = "Garçom"), headers = headersOf(HttpHeaders.ContentType, "application/json"))
+                    } else {
+                        respond("""{"turno_id":"t1","resposta":true,"criada_em":"2026-11-03T00:00:00Z"}""",
+                            headers = headersOf(HttpHeaders.ContentType, "application/json"))
+                    }
+                },
+            ),
+        )
+        montar(servicoTurnos, RepositorioTurnos(null, buscarNaRede = servicoTurnos::listarMeusTurnos))
+        rule.waitForIdle()
+        rule.runOnUiThread { navController.navigate(Rotas.MEUS_TURNOS) }
+        aguardar { rule.onAllNodesWithText("Avaliar turno").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Avaliar turno").performClick()
+        aguardar { leituras.get() == 2 }
+        rule.onNodeWithText("Sim, trabalharia").performClick()
+        aguardar { rule.onAllNodesWithText("Avaliação registrada").fetchSemanticsNodes().isNotEmpty() }
+        conexao.definirStatus(StatusConectividade.SEM_CONEXAO)
+
+        rule.onNodeWithContentDescription("Voltar").performClick()
+
+        aguardar { rule.onAllNodesWithText("Sem conexão", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Garçom").assertExists()
+        rule.onNodeWithText("Avaliar turno").assertDoesNotExist()
+    }
+
+    private fun montar(servicoTurnos: ServicoTurnos, repositorio: RepositorioTurnos? = null) {
         val provedor = object : ProvedorDeLocalizacao {
             override suspend fun obterCoordenadaAtual(): Coordenada? = null
             override fun temPermissaoDeLocalizacao(): Boolean = false
@@ -126,11 +192,14 @@ class AppNavegacaoMeusTurnosDepoisDeAvaliarTest {
                         single { mockk<ServicoConta>(relaxed = true) }
                         single { armazenamento }
                         viewModel { entradaVm }
-                        viewModel { MeusTurnosViewModel(servicoTurnos = servicoTurnos, escopo = CoroutineScope(Dispatchers.Unconfined)) }
+                        viewModel {
+                            MeusTurnosViewModel(servicoTurnos = servicoTurnos, escopo = CoroutineScope(Dispatchers.Unconfined),
+                                repositorioTurnos = repositorio)
+                        }
                         viewModel { (turnoId: String, coordenadaDaVaga: Coordenada?) ->
                             CheckinViewModel(turnoId, coordenadaDaVaga, servicoTurnos, provedor)
                         }
-                        viewModel { AvaliacaoViewModel(servicoTurnos) }
+                        viewModel { AvaliacaoViewModel(servicoTurnos, repositorioTurnos = repositorio) }
                     },
                 )
             }) {
@@ -142,29 +211,6 @@ class AppNavegacaoMeusTurnosDepoisDeAvaliarTest {
                 )
             }
         }
-        rule.waitForIdle()
-        rule.runOnUiThread { navController.navigate(Rotas.MEUS_TURNOS) }
-
-        // A resposta do servidor chega fora da composição: espera-se a condição, com limite (como no teste do #1170).
-        aguardar { rule.onAllNodesWithText("Garçom").fetchSemanticsNodes().isNotEmpty() }
-        assertEquals("a primeira leitura", 1, leituras.get())
-
-        rule.onNodeWithText("Avaliar turno").performClick()
-        rule.waitForIdle()
-        assertEquals(Rotas.AVALIACAO, rule.runOnUiThread<String?> { navController.currentDestination?.route })
-        // AvaliacaoViewModel lê meus_turnos para achar o turno (medido: a segunda leitura acontece com a avaliação no topo da
-        // pilha). Espera-se essa leitura antes de o turno passar a avaliado no servidor.
-        aguardar { leituras.get() == 2 }
-        avaliado.set(true)
-
-        rule.onNodeWithContentDescription("Voltar").performClick()
-
-        // Só depois de a lista nova ("Barista") estar na tela é que a ausência do botão vale: durante a releitura a lista
-        // some e o botão também, e isso não prova nada.
-        aguardar { rule.onAllNodesWithText("Barista").fetchSemanticsNodes().isNotEmpty() }
-        assertEquals(Rotas.MEUS_TURNOS, rule.runOnUiThread<String?> { navController.currentDestination?.route })
-        assertEquals("ao abrir, na avaliação e ao voltar pela pilha", 3, leituras.get())
-        rule.onNodeWithText("Avaliar turno").assertDoesNotExist()
     }
 
     private fun aguardar(condicao: () -> Boolean) = rule.waitUntil(10_000, condicao)

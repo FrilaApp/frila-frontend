@@ -1,5 +1,6 @@
 package br.com.frila.feature.turnos
 
+import br.com.frila.core.rede.AvaliacaoDto
 import br.com.frila.core.rede.PedidoDaSessao
 import br.com.frila.core.rede.SessaoDaAcao
 import br.com.frila.core.rede.EventoDeTelemetria
@@ -12,6 +13,7 @@ import br.com.frila.core.rede.TipoAcaoPendente
 import java.io.IOException
 import java.time.Instant
 import br.com.frila.core.rede.ErroDaApi
+import br.com.frila.core.rede.RepositorioTurnos
 import br.com.frila.core.rede.ServicoTurnos
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -40,6 +42,8 @@ class AvaliacaoViewModel(
     /** A sessão de quem toca, lida da credencial; o app sempre a informa. Nula, a tela não exige sessão. */
     private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
     private val instanteAtual: () -> Instant = Instant::now,
+    /** A lista de turnos do aparelho, que recebe a avaliação aceita. Sem ele, ela só muda na próxima leitura. */
+    private val repositorioTurnos: RepositorioTurnos? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -83,7 +87,7 @@ class AvaliacaoViewModel(
      */
     private fun lerAvaliacaoGravada(turnoId: String) {
         leituraInicial = escopoDeTrabalho.launch {
-            val gravada = lerAvaliacaoDoTurno(turnoId) ?: return@launch
+            val gravada = lerAvaliacaoDoTurno(turnoId)?.resposta ?: return@launch
             _estado.update { e ->
                 if (e.status == StatusAvaliacao.OCIOSO && turnoObservado == turnoId) {
                     e.copy(status = StatusAvaliacao.JA_AVALIADO, respostaRegistrada = gravada, mensagemErro = null)
@@ -94,10 +98,10 @@ class AvaliacaoViewModel(
         }
     }
 
-    /** `Turno.avaliacao.resposta` do turno desta tela, ou `null` (sem avaliação, turno fora da lista ou leitura que falhou). */
-    private suspend fun lerAvaliacaoDoTurno(turnoId: String): Boolean? = try {
+    /** `Turno.avaliacao` do turno desta tela, ou `null` (sem avaliação, turno fora da lista ou leitura que falhou). */
+    private suspend fun lerAvaliacaoDoTurno(turnoId: String): AvaliacaoDto? = try {
         val turnos = estabelecimentoObservado?.let { servicoTurnos.listarMeusTurnosDaCasa(it) } ?: servicoTurnos.listarMeusTurnos()
-        turnos.firstOrNull { it.id == turnoId }?.avaliacao?.resposta
+        turnos.firstOrNull { it.id == turnoId }?.avaliacao
     } catch (erro: CancellationException) {
         throw erro
     } catch (_: Exception) {
@@ -173,9 +177,13 @@ class AvaliacaoViewModel(
             }.forEach { fila.reconhecerRecusa(it.id) } }
         }
         _estado.update { it.copy(status = StatusAvaliacao.ENVIANDO, mensagemErro = null) }
+        // A lista do aparelho é a da sessão deste toque.
+        val daSessao = repositorioTurnos?.geracaoDaSessao()
         return escopoDeTrabalho.launch {
             try {
                 val avaliacao = pedido.enviar { servicoTurnos.avaliarTurno(turnoId = turnoId, resposta = resposta) }
+                // O aceite entra primeiro na lista, que confere a própria geração.
+                marcarAvaliadoNaLista(daSessao, turnoId, avaliacao)
                 // A resposta vale na sessão do toque.
                 if (!pedido.aindaVale()) {
                     _estado.value = EstadoAvaliacao()
@@ -192,7 +200,7 @@ class AvaliacaoViewModel(
                 }
                 if (erro.codigo == CodigoErroAPI.SEM_REDE && guardarNaFila(turnoId, resposta, toque, conta, pedido)) return@launch
                 if (erro.codigo == CodigoErroAPI.AVALIACAO_JA_REGISTRADA) {
-                    encerrarComoJaAvaliado(turnoId)
+                    encerrarComoJaAvaliado(turnoId, daSessao)
                     return@launch
                 }
                 _estado.update { it.copy(status = StatusAvaliacao.ERRO, mensagemErro = mensagemDeErro(erro)) }
@@ -216,9 +224,16 @@ class AvaliacaoViewModel(
      * resposta. Não é erro a tentar de novo: a pergunta acabou. Relê os turnos para mostrar `avaliacao.resposta`
      * (contrato 0.2.31); se a releitura falhar, encerra do mesmo jeito, sem inventar a resposta.
      */
-    private suspend fun encerrarComoJaAvaliado(turnoId: String) {
+    private suspend fun encerrarComoJaAvaliado(turnoId: String, daSessao: Long?) {
         val gravada = lerAvaliacaoDoTurno(turnoId)
-        _estado.update { it.copy(status = StatusAvaliacao.JA_AVALIADO, respostaRegistrada = gravada, mensagemErro = null) }
+        marcarAvaliadoNaLista(daSessao, turnoId, gravada)
+        _estado.update { it.copy(status = StatusAvaliacao.JA_AVALIADO, respostaRegistrada = gravada?.resposta, mensagemErro = null) }
+    }
+
+    /** Este lado do turno já votou: a lista deixa de oferecer a avaliação. Sem [avaliacao], a resposta chega na próxima leitura. */
+    private suspend fun marcarAvaliadoNaLista(daSessao: Long?, turnoId: String, avaliacao: AvaliacaoDto?) {
+        if (daSessao == null) return
+        repositorioTurnos?.aceitar(daSessao, turnoId) { it.copy(podeAvaliar = false, avaliacao = avaliacao ?: it.avaliacao) }
     }
 
     private fun mensagemDeErro(erro: ErroDaApi): String = when (erro.codigo) {
