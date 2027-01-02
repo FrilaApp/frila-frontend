@@ -104,6 +104,31 @@ final class ServicosDoProfissionalUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Vagas no DF"].waitForExistence(timeout: 10))
     }
 
+    /// Pega: a linha que vem de outro aparelho em outra unidade perder os detalhes ao entrar na tela, e o salvar seguinte
+    /// gravar sem eles. Cobre também o aviso e a escolha na tela.
+    func testUsarOSalvoMantemOsDetalhesDaOutraUnidade() {
+        let app = abrir("servicos-mudados-fora")
+        XCTAssertEqual(app.textFields["horas-servico"].value as? String, "8")
+        tocar(app.buttons["salvar-servicos"], app)
+        XCTAssertTrue(app.descendants(matching: .any)["conflito-de-edicao"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["salvar-servicos"].isEnabled, "com a escolha aberta, o salvar espera")
+        tocar(app.buttons["usar-o-salvo"], app)
+        conferirServicoPorHora(app)
+        tocar(app.buttons["salvar-servicos"], app)
+        XCTAssertTrue(app.descendants(matching: .any)["servicos-sucesso"].waitForExistence(timeout: 10))
+        // Sair e voltar relê: é o que o salvar gravou.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        tocar(app.buttons["editar-servicos"], app)
+        conferirServicoPorHora(app)
+    }
+
+    private func conferirServicoPorHora(_ app: XCUIApplication) {
+        XCTAssertTrue(app.textFields["minimo-horas-servico"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.textFields["valor-servico"].value as? String, "35,00")
+        XCTAssertEqual(app.textFields["valor-maximo-servico"].value as? String, "45,00", "o máximo que veio do outro aparelho")
+        XCTAssertEqual(app.textFields["minimo-horas-servico"].value as? String, "4", "o mínimo de horas que veio do outro aparelho")
+    }
+
     func testRecusaDeInclusosMantemTextoEIndicaCampo() { recusarInclusos(ax5: false) }
     func testRecusaDeInclusosEmAX5LevaAoCampo() { recusarInclusos(ax5: true) }
 

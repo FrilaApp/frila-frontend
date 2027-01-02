@@ -516,6 +516,10 @@ public protocol ApiCliente: TurnoRepositorio, LeitorDaSessao, Sendable {
     func meuPerfilProfissional() async throws -> PerfilProfissional
     func meusServicos() async throws -> [ServicoNoPerfil]
     func definirServicos(_ servicos: [ServicoOferecido]) async throws -> [ServicoNoPerfil]
+    /// Os serviços com a versão deles, e a gravação que a devolve (0.2.164): com `versaoVista`, o servidor recusa com
+    /// `perfilMudou` se o conjunto mudou depois dela.
+    func servicosComVersao() async throws -> ServicosComVersao
+    func definirServicos(_ servicos: [ServicoOferecido], versaoVista: String?) async throws -> ServicosComVersao
     func especialidades(funcaoID: UUID) async throws -> [Especialidade]
     func atualizarPerfilProfissional(_ alteracao: AlteracaoPerfilProfissional) async throws -> PerfilProfissional
     /// Apresentação e regiões atendidas (Fatia F2, contrato 0.2.53)
@@ -869,6 +873,14 @@ public extension ApiCliente {
 
     func regioesAdministrativas() async throws -> [RegiaoAdministrativa] {
         []
+    }
+
+    func servicosComVersao() async throws -> ServicosComVersao {
+        ServicosComVersao(servicos: try await meusServicos(), versao: nil)
+    }
+
+    func definirServicos(_ servicos: [ServicoOferecido], versaoVista: String?) async throws -> ServicosComVersao {
+        ServicosComVersao(servicos: try await definirServicos(servicos), versao: nil)
     }
 
     func meuPerfilDetalhado() async throws -> PerfilProfissionalDetalhado {

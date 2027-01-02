@@ -75,6 +75,12 @@ class ApiClienteEncaminhador: ApiCliente, @unchecked Sendable {
     func atualizarPerfilProfissional(_ alteracao: AlteracaoPerfilProfissional) async throws -> PerfilProfissional { try await base.atualizarPerfilProfissional(alteracao) }
     func meusServicos() async throws -> [ServicoNoPerfil] { try await base.meusServicos() }
     func definirServicos(_ servicos: [ServicoOferecido]) async throws -> [ServicoNoPerfil] { try await base.definirServicos(servicos) }
+    // Sem a versão, e pelos dois de cima, para os dublês que só os sobrescrevem continuarem valendo. Quem testa a versão
+    // sobrescreve estes.
+    func servicosComVersao() async throws -> ServicosComVersao { ServicosComVersao(servicos: try await meusServicos(), versao: nil) }
+    func definirServicos(_ servicos: [ServicoOferecido], versaoVista: String?) async throws -> ServicosComVersao {
+        ServicosComVersao(servicos: try await definirServicos(servicos), versao: nil)
+    }
     func meuPerfilDetalhado() async throws -> PerfilProfissionalDetalhado { try await base.meuPerfilDetalhado() }
     func atualizarApresentacaoProfissional(_ apresentacao: ApresentacaoDoProfissional) async throws -> PerfilProfissionalDetalhado { try await base.atualizarApresentacaoProfissional(apresentacao) }
     func definirRegioesAtendidas(_ regioes: RegioesAtendidas) async throws -> PerfilProfissionalDetalhado { try await base.definirRegioesAtendidas(regioes) }
