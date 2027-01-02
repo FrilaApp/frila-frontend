@@ -1571,3 +1571,148 @@ struct AvisoDoAcompanhamentoPorAlvoTests {
         #expect(viewModel.resultadoParaAviso(vaga: UUID(), posicao: UUID()) == nil)
     }
 }
+
+/// O que o acompanhamento guarda e é de todas as telas: a pergunta de reabrir e as mensagens de uma ação. Um aviso que abre
+/// outra tela as leva, e a resposta atrasada da anterior não escreve por cima.
+@MainActor
+@Suite("Acompanhamento quando um aviso abre outra tela")
+struct AcompanhamentoComOutraTelaTests {
+    /// A confirmação fica presa no portão e depois responde, ou falha.
+    private func pendente(
+        falhando: Bool
+    ) async throws -> (viewModel: AcompanhamentoViewModel, portao: Portao, chamadas: Contador) {
+        let portao = Portao()
+        let chamadas = Contador()
+        let viewModel = AcompanhamentoViewModel(
+            buscarPainel: { try PainelDeTeste.painel(pendente: true) },
+            confirmar: { _ in
+                await chamadas.somar()
+                await portao.esperar()
+                if falhando { throw ErroDaApi(codigo: .semRede) }
+                return PainelDeTeste.confirmado
+            },
+            reabrir: { _ in PainelDeTeste.reaberto },
+            agora: { agoraDoTeste }
+        )
+        await viewModel.carregar()
+        return (viewModel, portao, chamadas)
+    }
+
+    private func turno(_ viewModel: AcompanhamentoViewModel) throws -> TurnoAcompanhado {
+        try #require(viewModel.turno(turnoID: PainelDeTeste.turnoID))
+    }
+
+    private func confirmar(
+        _ viewModel: AcompanhamentoViewModel, _ chamadas: Contador
+    ) async throws -> Task<Void, Never> {
+        let atual = try turno(viewModel)
+        let tarefa = Task { await viewModel.confirmarPresenca(atual) }
+        try await esperarChamada(chamadas)
+        return tarefa
+    }
+
+    /// Espera o pedido sair, com prazo: sem ele o teste reprova em vez de ficar parado.
+    private func esperarChamada(_ chamadas: Contador) async throws {
+        for _ in 0..<500 {
+            if await chamadas.valor > 0 { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        Issue.record("o pedido não saiu")
+    }
+
+    @Test("A falha que chega depois não aparece na tela que o aviso abriu")
+    func falhaAtrasada() async throws {
+        let (viewModel, portao, chamadas) = try await pendente(falhando: true)
+        let tarefa = try await confirmar(viewModel, chamadas)
+
+        viewModel.telaAberta(depoisDe: 1)
+        await portao.abrir()
+        await tarefa.value
+
+        #expect(viewModel.falha == nil)
+    }
+
+    @Test("A confirmação que chega depois vale no painel e não deixa mensagem na outra tela")
+    func sucessoAtrasado() async throws {
+        let (viewModel, portao, chamadas) = try await pendente(falhando: false)
+        let tarefa = try await confirmar(viewModel, chamadas)
+
+        viewModel.telaAberta(depoisDe: 1)
+        await portao.abrir()
+        await tarefa.value
+
+        #expect(viewModel.resultado == nil)
+        #expect(viewModel.chegada(try turno(viewModel)) == .verificada)
+    }
+
+    @Test("Sem aviso novo, a falha continua: é a mesma tela")
+    func mesmaTela() async throws {
+        let (viewModel, portao, chamadas) = try await pendente(falhando: true)
+        let tarefa = try await confirmar(viewModel, chamadas)
+
+        viewModel.telaAberta(depoisDe: 0)
+        await portao.abrir()
+        await tarefa.value
+        viewModel.telaAberta(depoisDe: 0)
+
+        #expect(viewModel.falha != nil)
+    }
+
+    @Test("A pergunta de reabrir sai com a tela do aviso, e reler o painel não a tira")
+    func perguntaDeReabrir() async throws {
+        let reaberturas = Contador()
+        let viewModel = AcompanhamentoViewModel(
+            buscarPainel: { try PainelDeTeste.painel(emAtraso: true) },
+            confirmar: { _ in PainelDeTeste.confirmado },
+            reabrir: { _ in
+                await reaberturas.somar()
+                return PainelDeTeste.reaberto
+            },
+            agora: { agoraDoTeste }
+        )
+        await viewModel.carregar()
+        viewModel.pedirReabertura(try turno(viewModel))
+        try #require(viewModel.reaberturaEmConfirmacao != nil)
+
+        await viewModel.carregar()
+        #expect(viewModel.reaberturaEmConfirmacao != nil)
+
+        viewModel.telaAberta(depoisDe: 1)
+        #expect(viewModel.reaberturaEmConfirmacao == nil)
+        #expect(viewModel.confirmarReabertura() == nil)
+        #expect(await reaberturas.valor == 0)
+    }
+
+    @Test("O cancelamento pedido numa tela não deixa mensagem na que o aviso abriu")
+    func cancelamentoAtrasado() async throws {
+        let portao = Portao()
+        let chamadas = Contador()
+        let viewModel = AcompanhamentoViewModel(
+            buscarPainel: {
+                Painel(estabelecimentoID: PainelDeTeste.casa,
+                       vagas: [try PainelDeTeste.vaga(inicioEm: 48 * hora, posicoes: [PainelDeTeste.posicao()])],
+                       checkinsPendentes: [])
+            },
+            confirmar: { _ in PainelDeTeste.confirmado },
+            reabrir: { _ in PainelDeTeste.reaberto },
+            cancelarPosicao: { _, _ in
+                await chamadas.somar()
+                await portao.esperar()
+                return PainelDeTeste.reaberto
+            },
+            agora: { agoraDoTeste }
+        )
+        await viewModel.carregar()
+        let atual = try turno(viewModel)
+        let folha = try #require(viewModel.criarCancelamento(de: atual))
+        folha.motivo = .mudancaDePlanos
+        let tarefa = Task { await folha.confirmar() }
+        try await esperarChamada(chamadas)
+
+        viewModel.telaAberta(depoisDe: 1)
+        await portao.abrir()
+        await tarefa.value
+
+        #expect(viewModel.resultado == nil)
+    }
+}

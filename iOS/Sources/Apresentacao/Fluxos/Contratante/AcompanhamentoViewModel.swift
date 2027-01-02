@@ -322,6 +322,9 @@ public final class AcompanhamentoViewModel {
         turnos.first { $0.id == turno.id }
     }
 
+    /// A tela de uma vaga ou de um turno foi montada, com `avisos` abertos até aqui.
+    public func telaAberta(depoisDe avisos: Int) {}
+
     /// Um toque: o turno sai dos pendentes e a presença fica verificada assim que o servidor responde.
     /// Só envia se o check-in ainda está pendente no painel de agora.
     public func confirmarPresenca(_ turno: TurnoAcompanhado) async {
