@@ -124,7 +124,6 @@ struct EnvioQueFalhaForaDaTelaTests {
 
         volta.envioDeAjuda?.dispensarFalha()
         #expect(volta.falhaDaAjuda == nil)
-        #expect(volta.criarAjuda() !== ajuda)
     }
 
     @Test("Pega: sem resposta, trocar o motivo seguir com a chave do anterior e ficar registrado com o motivo antigo")
@@ -188,7 +187,7 @@ struct EnvioQueFalhaForaDaTelaTests {
         #expect(ajuda.protocolo != nil)
     }
 
-    @Test("Pega: depois de aceita, o mesmo motivo abrir outro chamado, ou outro motivo não abrir")
+    @Test("Pega: com a folha ainda aberta, o mesmo motivo abrir outro chamado, ou outro motivo não abrir")
     func motivoDepoisDeAceita() async throws {
         api.falha = nil
         await api.portao.abrir()
@@ -207,6 +206,98 @@ struct EnvioQueFalhaForaDaTelaTests {
         await reaberta.registrarEEnviar(abridorURL: { _ in })
         #expect(api.chaves.count == 2)
         #expect(Set(api.chaves).count == 2)
+    }
+
+    @Test("Pega: depois de aceita e vista, uma segunda ocorrência com o mesmo motivo não abrir chamado novo")
+    func segundaOcorrencia() async throws {
+        api.falha = nil
+        await api.portao.abrir()
+        let turno = try turnoConcluido()
+        let conta = try await contaDaSessao()
+        let tela = abrirTela(turno, conta: conta)
+        let primeira = tela.criarAjuda()
+        primeira.folhaApareceu()
+        primeira.relato = "Relato sintético"
+        await primeira.registrarEEnviar(abridorURL: { _ in })
+        primeira.folhaSumiu()
+
+        let segunda = tela.criarAjuda()
+        #expect(segunda !== primeira)
+        segunda.relato = "Outro relato sintético"
+        await segunda.registrarEEnviar(abridorURL: { _ in })
+
+        #expect(api.chaves.count == 2)
+        #expect(Set(api.chaves).count == 2)
+        #expect(abrirTela(turno, conta: conta).criarAjuda() === segunda, "a segunda ainda não foi vista saindo de cena")
+    }
+
+    @Test("Pega: Fechar o aviso, com a resposta perdida, jogar fora o relato e a chave")
+    func fecharOAviso() async throws {
+        await api.portao.abrir()
+        let turno = try turnoConcluido()
+        let conta = try await contaDaSessao()
+        let tela = abrirTela(turno, conta: conta)
+        let ajuda = tela.criarAjuda()
+        ajuda.folhaApareceu()
+        ajuda.relato = "Relato sintético"
+        await ajuda.registrarEEnviar(abridorURL: { _ in })
+        ajuda.folhaSumiu()
+
+        tela.envioDeAjuda?.dispensarFalha()
+
+        #expect(tela.falhaDaAjuda == nil)
+        let reaberta = abrirTela(turno, conta: conta).criarAjuda()
+        #expect(reaberta === ajuda)
+        #expect(reaberta.relato == "Relato sintético")
+        reaberta.folhaApareceu()
+        await reaberta.registrarEEnviar(abridorURL: { _ in })
+        #expect(api.chaves.count == 2)
+        #expect(Set(api.chaves).count == 1)
+    }
+
+    @Test("Pega: aceita com a folha fechada, o turno não dizer que o relato ainda não foi")
+    func aceitaSemEmail() async throws {
+        api.falha = nil
+        let turno = try turnoConcluido()
+        let conta = try await contaDaSessao()
+        var primeira: MeuTurnoViewModel? = abrirTela(turno, conta: conta)
+        let ajuda = try #require(primeira?.criarAjuda())
+        ajuda.folhaApareceu()
+        ajuda.relato = "Relato sintético"
+        let envio = enviar(ajuda, EmailsAbertos())
+        #expect(await api.aguardarPedido())
+        ajuda.folhaSumiu()
+        primeira = nil
+        await api.portao.abrir()
+        await envio.value
+
+        let volta = abrirTela(turno, conta: conta)
+        #expect(volta.faltaOEmailDaAjuda)
+        #expect(volta.falhaDaAjuda == nil)
+        let reaberta = volta.criarAjuda()
+        #expect(reaberta === ajuda)
+        reaberta.folhaApareceu()
+        reaberta.folhaSumiu()
+        #expect(!volta.faltaOEmailDaAjuda)
+        #expect(volta.criarAjuda() !== ajuda)
+    }
+
+    @Test("Pega: na casa, aceita com a folha fechada, o turno não dizer que o relato ainda não foi")
+    func aceitaSemEmailNaCasa() async throws {
+        api.falha = nil
+        let conta = try await contaDaSessao()
+        let vm = casa(conta: conta)
+        let turno = try turnoDaCasa()
+        let ajuda = vm.criarAjuda(de: turno, api: api)
+        ajuda.folhaApareceu()
+        ajuda.relato = "Relato sintético"
+        let envio = enviar(ajuda, EmailsAbertos())
+        #expect(await api.aguardarPedido())
+        ajuda.folhaSumiu()
+        await api.portao.abrir()
+        await envio.value
+
+        #expect(vm.faltaOEmailDaAjuda(turno))
     }
 
     @Test("Pega: a avaliação que falha depois de a tela sair não é dita no turno")
