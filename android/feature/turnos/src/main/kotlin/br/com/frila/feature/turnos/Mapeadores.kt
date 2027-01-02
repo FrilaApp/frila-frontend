@@ -4,6 +4,7 @@ import br.com.frila.core.dominio.modelo.ComprovanteCheckin
 import br.com.frila.core.dominio.modelo.Coordenada
 import br.com.frila.core.dominio.modelo.Dinheiro
 import br.com.frila.core.dominio.modelo.GeradorComprovanteCheckin
+import br.com.frila.core.dominio.modelo.QuemConfirmouPresenca
 import br.com.frila.core.dominio.modelo.TipoVerificacaoCheckin
 import br.com.frila.core.dominio.regra.instanteDoServidor
 import br.com.frila.core.rede.TurnoDto
@@ -76,6 +77,7 @@ fun TurnoDto.paraItem(): ItemTurno {
             turnoId = id,
             registradoEm = instanteCheckin,
             tipoVerificacao = tipoVerificacao,
+            confirmadoPor = QuemConfirmouPresenca.doServidor(checkinConfirmadoPor),
         )
     }
 

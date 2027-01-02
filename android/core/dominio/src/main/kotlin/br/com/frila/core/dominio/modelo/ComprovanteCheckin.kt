@@ -11,8 +11,20 @@ import java.time.format.DateTimeFormatter
 enum class TipoVerificacaoCheckin(val descricao: String) {
     GEOLOCALIZADO("Geolocalizado na vaga"),
     MANUAL_PENDENTE("Check-in manual pendente de confirmação"),
-    MANUAL_CONFIRMADO("Check-in manual confirmado pelo contratante"),
+    MANUAL_CONFIRMADO("Check-in manual confirmado"),
     NAO_VERIFICADO("Sem verificação"),
+}
+
+/** Quem confirmou a presença (`checkin_confirmado_por`, contrato 0.2.163). */
+enum class QuemConfirmouPresenca(private val valorDoServidor: String) {
+    ESTABELECIMENTO("estabelecimento"),
+    EQUIPE_FRILA("equipe_frila"),
+    ;
+
+    companion object {
+        /** Campo ausente, nulo ou com um valor que o app não conhece fica nulo, e a tela não diz quem (como no iPhone). */
+        fun doServidor(valor: String?): QuemConfirmouPresenca? = entries.firstOrNull { it.valorDoServidor == valor }
+    }
 }
 
 /**
@@ -25,7 +37,22 @@ data class ComprovanteCheckin(
     val registradoEm: Instant?,
     val tipoVerificacao: TipoVerificacaoCheckin,
     val codigoAutenticacao: String,
+    val confirmadoPor: QuemConfirmouPresenca? = null,
 ) {
+    /** A frase da confirmação pela Equipe Frila, ou nulo se não foi ela: a dela nunca é atribuída à casa. */
+    val fraseDaEquipe: String?
+        get() = CONFIRMADA_PELA_EQUIPE.takeIf { confirmadoPor == QuemConfirmouPresenca.EQUIPE_FRILA }
+
+    /** O status do comprovante, na tela e no texto compartilhado. A casa só é citada quando o servidor diz que foi ela. */
+    val descricao: String
+        get() = fraseDaEquipe ?: if (
+            tipoVerificacao == TipoVerificacaoCheckin.MANUAL_CONFIRMADO && confirmadoPor == QuemConfirmouPresenca.ESTABELECIMENTO
+        ) {
+            "${tipoVerificacao.descricao} pelo contratante"
+        } else {
+            tipoVerificacao.descricao
+        }
+
     fun horarioFormatado(fuso: ZoneId = FUSO_BRASILIA): String =
         registradoEm?.let { FORMATO_DATA_HORA.withZone(fuso).format(it) } ?: HORARIO_INDISPONIVEL
 
@@ -33,13 +60,14 @@ data class ComprovanteCheckin(
         appendLine("Comprovante de Check-in · Frila")
         appendLine("Código: $codigoAutenticacao")
         appendLine("Horário: ${horarioFormatado()}")
-        appendLine("Status: ${tipoVerificacao.descricao}")
+        appendLine("Status: $descricao")
         append("Turno: $turnoId")
     }
 
     companion object {
         /** O que a tela e o texto compartilhado dizem quando a hora do check-in é desconhecida. */
         const val HORARIO_INDISPONIVEL = "indisponível"
+        const val CONFIRMADA_PELA_EQUIPE = "Presença confirmada pela equipe do Frila."
         private val FUSO_BRASILIA: ZoneId = ZoneId.of("America/Sao_Paulo")
         private val FORMATO_DATA_HORA: DateTimeFormatter =
             DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss")
@@ -55,11 +83,13 @@ object GeradorComprovanteCheckin {
         turnoId: String,
         registradoEm: Instant?,
         tipoVerificacao: TipoVerificacaoCheckin,
+        confirmadoPor: QuemConfirmouPresenca? = null,
     ): ComprovanteCheckin = ComprovanteCheckin(
         turnoId = turnoId,
         registradoEm = registradoEm,
         tipoVerificacao = tipoVerificacao,
         codigoAutenticacao = calcularCodigoAutenticacao(turnoId, registradoEm),
+        confirmadoPor = confirmadoPor,
     )
 
     fun calcularCodigoAutenticacao(turnoId: String, registradoEm: Instant?): String {
