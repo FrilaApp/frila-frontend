@@ -19,6 +19,7 @@ import br.com.frila.core.rede.ServicoChamadaDireta
 import br.com.frila.core.rede.ServicoConfianca
 import br.com.frila.core.rede.ServicoVagas
 import br.com.frila.core.seguranca.ArmazenamentoDeSessao
+import br.com.frila.core.seguranca.Sessao
 import br.com.frila.feature.chamadas.casa.AcompanharChamadasViewModel
 import br.com.frila.feature.entrada.entrada.EntradaViewModel
 import br.com.frila.feature.entrada.entrada.EstadoEntrada
@@ -198,6 +199,8 @@ class ChamadaAceitaSemConferirTest {
         val sessao = mockk<ArmazenamentoDeSessao>(relaxed = true) {
             every { estaAutenticado() } returns false
             every { isBiometriaAtivada() } returns false
+            // Cada ação usa a sessão de quem a pediu.
+            every { obterSessao() } returns sessaoDeTeste()
         }
         val entrada = mockk<EntradaViewModel>(relaxed = true) { every { estado } returns MutableStateFlow(EstadoEntrada()) }
         // Só a tela de entrada, que fica embaixo na pilha, é de mentira; o resto do grafo é o do app.
@@ -229,6 +232,12 @@ class ChamadaAceitaSemConferirTest {
             }
         }
         rule.runOnIdle { nav.navigate(rota) }
+    }
+
+    private fun sessaoDeTeste(): Sessao {
+        val corpo = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString("""{"sub":"conta-a","session_id":"sessao-a"}""".toByteArray())
+        return Sessao("cabecalho.$corpo.assinatura-sintetica", "r", "bearer", 3600)
     }
 
     private fun contar(texto: String) = rule.onAllNodesWithText(texto).fetchSemanticsNodes().size
