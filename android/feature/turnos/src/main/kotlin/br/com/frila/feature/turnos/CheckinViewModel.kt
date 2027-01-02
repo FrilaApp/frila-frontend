@@ -69,6 +69,8 @@ class CheckinViewModel(
     private val pedirReenvio: () -> Unit = {},
     /** Onde fica o código liberado deste turno: a tela criada de novo, ou o app reaberto, continua sabendo. */
     private val marcas: MarcasDaConta? = null,
+    /** Um registro de cada tipo por turno, valendo para todos os cartões dele; `null` = cartão sozinho. */
+    private val registros: RegistrosEmAndamento? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope

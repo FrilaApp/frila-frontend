@@ -199,6 +199,7 @@ val moduloSeguranca = module {
      * por `limparGuardas`.
      */
     single { BloqueiosDaSessao() }
+    single { br.com.frila.feature.turnos.RegistrosEmAndamento() }
     single<ArmazenamentoDeSessao> {
         val origem = getOrNull<Context>()?.let(::ArmazenamentoDeSessaoKeystore)
             ?: ArmazenamentoDeSessaoEmMemoria()

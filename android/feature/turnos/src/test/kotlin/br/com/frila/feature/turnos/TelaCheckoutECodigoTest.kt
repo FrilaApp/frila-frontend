@@ -130,6 +130,7 @@ class TelaCheckoutECodigoTest {
         esperar: suspend (Long) -> Unit = { kotlinx.coroutines.awaitCancellation() },
         dono: LifecycleOwner? = null,
         fila: FilaDeAcoes? = null,
+        registros: RegistrosEmAndamento? = null,
     ): Rede {
         val meusTurnos = MeusTurnosViewModel(
             servicoTurnos = ServicoTurnos(
@@ -161,6 +162,7 @@ class TelaCheckoutECodigoTest {
                                     escopo = CoroutineScope(Dispatchers.Default),
                                     filaDeAcoes = fila,
                                     contaAtual = { "conta-sintetica" },
+                                    registros = registros,
                                 )
                             }
                         },
@@ -513,5 +515,77 @@ class TelaCheckoutECodigoTest {
         montar(turnoJson(), noMeioDoTurno, validacao = validacao(Envios()))
 
         assertEquals(0, contar(TextosCheckoutECodigo.BOTAO_CONFIRMAR_CODIGO))
+    }
+
+    // ---- Um registro por turno: outro cartão do mesmo turno está registrando ----
+
+    /** Segura a leitura: o registro do outro cartão fica em andamento até o teste acabar. */
+    private val gpsPreso = object : ProvedorDeLocalizacao {
+        override suspend fun obterCoordenadaAtual(): Coordenada? = null
+        override suspend fun lerParaCheckin(): br.com.frila.core.localizacao.LeituraDeLocalizacao? = kotlinx.coroutines.awaitCancellation()
+        override fun temPermissaoDeLocalizacao(): Boolean = true
+        override fun isGpsAtivado(): Boolean = true
+    }
+
+    private val gpsNoLocal = object : ProvedorDeLocalizacao {
+        override suspend fun obterCoordenadaAtual(): Coordenada = Coordenada(-15.7942, -47.8822)
+        override suspend fun lerParaCheckin() =
+            br.com.frila.core.localizacao.LeituraDeLocalizacao(obterCoordenadaAtual(), precisaoMetros = 10f, simulada = false)
+        override fun temPermissaoDeLocalizacao(): Boolean = true
+        override fun isGpsAtivado(): Boolean = true
+    }
+
+    private fun outroCartao(registros: RegistrosEmAndamento, gps: ProvedorDeLocalizacao, coordenada: Coordenada?) = CheckinViewModel(
+        turnoId = "t1",
+        coordenadaDaVaga = coordenada,
+        servicoTurnos = ServicoTurnos(cliente(Rede(), HttpStatusCode.OK, registroJson)),
+        provedorDeLocalizacao = gps,
+        instanteAtual = { noMeioDoTurno },
+        escopo = CoroutineScope(Dispatchers.Default),
+        registros = registros,
+    )
+
+    @Test
+    fun `com a saida em andamento noutro cartao, este mostra Registrando o check-out`() {
+        val registros = RegistrosEmAndamento()
+        montar(turnoJson(), noMeioDoTurno, registros = registros)
+
+        outroCartao(registros, gpsPreso, Coordenada(-15.7942, -47.8822)).fazerCheckout()
+
+        compose.waitUntil(5_000) { contar(TextosCheckoutECodigo.CHECKOUT_REGISTRANDO) == 1 }
+        assertEquals(0, contar(TextosCheckoutECodigo.BOTAO_CHECKOUT))
+    }
+
+    @Test
+    fun `com o codigo em conferencia noutro cartao, o campo diz Conferindo o codigo e o botao fica desligado`() {
+        val registros = RegistrosEmAndamento()
+        fun campo(aoValidar: suspend () -> Unit) = ValidacaoDoCodigoViewModel(
+            turnoId = "t1",
+            validar = { _, _, _ ->
+                aoValidar()
+                Result.success(ResultadoRegistroDto("t1", "codigo", "verificado", "2026-11-01T21:10:00Z", 20))
+            },
+            medirDistancia = { 20 },
+            escopo = CoroutineScope(Dispatchers.Default),
+            registros = registros,
+        )
+        montar(manualPendente, noMeioDoTurno, validacao = campo {}, registros = registros)
+
+        campo { kotlinx.coroutines.awaitCancellation() }.validar("049215")
+
+        compose.waitUntil(5_000) { contar(TextosCheckoutECodigo.CODIGO_ENVIANDO) == 1 }
+        compose.onNodeWithText(TextosCheckoutECodigo.BOTAO_CONFIRMAR_CODIGO).performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
+    fun `a chegada feita noutro cartao aparece neste sem abrir o comprovante por cima`() {
+        val registros = RegistrosEmAndamento()
+        montar(turnoJson(checkinEm = null, checkinTipo = null, verificacao = "pendente"), noMeioDoTurno, registros = registros)
+
+        outroCartao(registros, gpsNoLocal, coordenada = null).fazerCheckin()
+
+        compose.waitUntil(5_000) { selo("Presença marcada") == 1 }
+        compose.waitForIdle()
+        assertEquals(0, contar("Comprovante de presença"))
     }
 }

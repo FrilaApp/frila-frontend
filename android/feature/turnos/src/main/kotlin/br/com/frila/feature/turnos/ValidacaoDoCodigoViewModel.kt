@@ -73,12 +73,17 @@ class ValidacaoDoCodigoViewModel(
     private val medirDistancia: suspend () -> Int? = { null },
     private val aoPresencaVerificada: (() -> Unit)? = null,
     escopo: CoroutineScope? = null,
+    /** Um envio de código por turno, valendo para todos os cartões dele; `null` = cartão sozinho. */
+    private val registros: RegistrosEmAndamento? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
 
     private val _estado = MutableStateFlow<ResultadoDaValidacao>(ResultadoDaValidacao.Aguardando)
     val estado: StateFlow<ResultadoDaValidacao> = _estado.asStateFlow()
+
+    /** Outro cartão do mesmo turno está conferindo o código. */
+    val emOutroCartao: StateFlow<Boolean> = MutableStateFlow(false)
 
     fun validar(codigo: String): Job {
         if (_estado.value == ResultadoDaValidacao.Enviando) return escopoDeTrabalho.launch { }
