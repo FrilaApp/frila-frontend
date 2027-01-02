@@ -9,6 +9,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import br.com.frila.core.designsystem.componentes.EstadoErro
 import br.com.frila.core.designsystem.componentes.EstadoVazio
 import br.com.frila.core.designsystem.componentes.FrilaBarraDeTopo
 import br.com.frila.core.designsystem.componentes.TituloDaTela
@@ -22,6 +23,31 @@ object TextosTurnoNaoEncontrado {
     const val NAO_ENCONTRADO_TITULO = "Não encontramos este turno"
     const val NAO_ENCONTRADO_MENSAGEM = "Ele não está entre os turnos desta conta."
     const val BOTAO_VER_MEUS_TURNOS = "Ver meus turnos"
+    /** Sem resposta do servidor não se diz que o turno não existe: a mesma frase de Meus turnos sem rede. */
+    const val SEM_CONEXAO = "Sem conexão. Verifique sua internet e tente de novo."
+}
+
+/** O turno do aviso não está na cópia do aparelho e o servidor não respondeu: não dá para saber se ele existe. */
+@Composable
+fun TelaTurnoSemConexao(aoVoltar: () -> Unit, aoTentarNovamente: () -> Unit, modifier: Modifier = Modifier) {
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = FrilaTema.cores.fundo,
+        topBar = { FrilaBarraDeTopo(aoVoltar = aoVoltar) },
+    ) { preenchimento ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(preenchimento)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            TituloDaTela(
+                texto = TextosTurnoNaoEncontrado.TITULO_BARRA,
+                modifier = Modifier.padding(horizontal = FrilaEspacamento.grupo),
+            )
+            EstadoErro(titulo = TextosTurnoNaoEncontrado.SEM_CONEXAO, mensagem = null, aoTentarNovamente = aoTentarNovamente)
+        }
+    }
 }
 
 /**
