@@ -90,6 +90,8 @@ public final class PresencaDoTurnoViewModel {
     private var recursosLidos: RecursosDoApp?
     private var pontoDaVaga: Coordenada?
     private var toque: Date?
+    /// A sessão do toque: o registro pertence a ela.
+    private var sessaoDoToque: LeituraDaSessao = .semSessao
     private var jaEmitiuCheckinConcluido = false
     private var jaEmitiuCheckoutConcluido = false
     private var jaEmitiuEnfileiramento = false
@@ -381,6 +383,7 @@ public final class PresencaDoTurnoViewModel {
         guard !ocupado, pode(registro) else { return }
         mensagemDeErro = nil
         toque = relogio.agora
+        sessaoDoToque = api.sessaoDaAcao()
         // Ocupado antes do primeiro `await`: o segundo toque de um toque duplo para na guarda acima.
         etapa = .lendo(registro)
         if registro == .checkin {
@@ -415,6 +418,7 @@ public final class PresencaDoTurnoViewModel {
     public func registrarSemGPS() async {
         guard case let .semGPS(registro, _) = etapa, pode(registro) else { return }
         mensagemDeErro = nil
+        sessaoDoToque = api.sessaoDaAcao()
         await enviar(registro, distanciaMetros: nil, toque: relogio.agora)
     }
 
@@ -497,11 +501,17 @@ public final class PresencaDoTurnoViewModel {
     private func enviar(_ registro: Registro, distanciaMetros: Int?, toque: Date, leitura: LeituraDeLocalizacao? = nil) async {
         etapa = .enviando(registro)
         defer { etapa = .parada }
+        guard case let .aberta(sessao) = sessaoDoToque else {
+            mensagemDeErro = TextosDoProfissional.Presenca.falhaAoEnviar
+            return
+        }
         do {
             let sinaisDoToque = await sinais(de: leitura, para: registro)
-            let resultado = switch registro {
-            case .checkin: try await api.fazerCheckin(turnoID: turno.id, distanciaMetros: distanciaMetros, registradoEm: toque, sinais: sinaisDoToque)
-            case .checkout: try await api.fazerCheckout(turnoID: turno.id, distanciaMetros: distanciaMetros, registradoEm: toque)
+            let resultado = try await SessaoDaAcao.$esperada.withValue(sessao) { () async throws -> ResultadoRegistro in
+                switch registro {
+                case .checkin: try await api.fazerCheckin(turnoID: turno.id, distanciaMetros: distanciaMetros, registradoEm: toque, sinais: sinaisDoToque)
+                case .checkout: try await api.fazerCheckout(turnoID: turno.id, distanciaMetros: distanciaMetros, registradoEm: toque)
+                }
             }
             // O servidor é quem diz o que ficou gravado: reenviar devolve o registro anterior.
             let feito = RegistroFeito(instante: resultado.registradoEm, distanciaMetros: resultado.distanciaMetros, manual: resultado.tipo == .manual)
@@ -522,13 +532,15 @@ public final class PresencaDoTurnoViewModel {
                 }
             }
             verificacao = resultado.verificacao
-            try? await fila?.resolverRecusas(AcaoPendente(
+            _ = try? await fila?.aplicar(.resolverRecusas(AcaoPendente(
                 tipo: registro == .checkin ? .checkin : .checkout, turnoID: turno.id,
                 instanteDoToque: toque, chave: UUID()
-            ))
+            )), da: sessao, lendo: api)
             aoRegistrar()
+        } catch is SessaoDaAcaoRecusada {
+            mensagemDeErro = TextosDoProfissional.Presenca.falhaAoEnviar
         } catch let erro as ErroDaApi where erro.codigo == .semRede {
-            await guardarNaFila(registro, distanciaMetros: distanciaMetros, toque: toque)
+            await guardarNaFila(registro, distanciaMetros: distanciaMetros, toque: toque, sessao: sessao)
         } catch let erro as ErroDaApi {
             mensagemDeErro = Self.mensagem(erro, em: registro)
         } catch {
@@ -536,7 +548,7 @@ public final class PresencaDoTurnoViewModel {
         }
     }
 
-    private func guardarNaFila(_ registro: Registro, distanciaMetros: Int?, toque: Date) async {
+    private func guardarNaFila(_ registro: Registro, distanciaMetros: Int?, toque: Date, sessao: SessaoDaAcao) async {
         guard let fila else {
             mensagemDeErro = TextosDoProfissional.Lista.semConexaoMensagem
             return
@@ -555,7 +567,10 @@ public final class PresencaDoTurnoViewModel {
             entradaID: entradaID
         )
         do {
-            try await fila.enfileirar(acao)
+            guard try await fila.aplicar(.guardar(acao), da: sessao, lendo: api) else {
+                mensagemDeErro = TextosDoProfissional.Presenca.falhaAoGuardar
+                return
+            }
             if !jaEmitiuEnfileiramento {
                 jaEmitiuEnfileiramento = true
                 await telemetria?.registrar(.acaoEnfileiradaOffline, turnoID: turno.id, ocorridoEm: toque)

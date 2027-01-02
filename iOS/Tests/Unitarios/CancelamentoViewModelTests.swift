@@ -63,7 +63,7 @@ private final class ChamadaEspiada: @unchecked Sendable {
         let chamada = ChamadaEspiada(resposta)
         let viewModel = CancelamentoViewModel(
             lado: lado, alvo: alvo ?? .posicao(id: posicaoID, turnoID: turnoID), periodo: try periodo(inicioEm: horas),
-            relogio: RelogioFixo(agora), fila: fila,
+            relogio: RelogioFixo(agora), fila: fila, leitor: ApiClienteEmMemoria(),
             executar: { try chamada.executar($0) }, aoConcluir: aoConcluir
         )
         return (viewModel, chamada)

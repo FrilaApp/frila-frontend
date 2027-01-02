@@ -413,7 +413,7 @@ public final class AcompanhamentoViewModel {
         return CancelamentoViewModel(
             lado: .contratante, alvo: .posicao(id: posicaoID, turnoID: turno.posicao.turnoID), periodo: turno.vaga.periodo,
             relogio: RelogioDaFuncao(funcao: agora), fila: fila,
-            executar: { .posicao(try await chamada(posicaoID, $0)) },
+            leitor: api, executar: { .posicao(try await chamada(posicaoID, $0)) },
             aoConcluir: { [weak self] desfecho in self?.aplicar(desfecho, alvoID: posicaoID, vagaID: turno.vaga.id) },
             origem: turno.vaga.origem
         )
@@ -426,7 +426,7 @@ public final class AcompanhamentoViewModel {
         let vagaID = vaga.vaga.id
         return CancelamentoViewModel(
             lado: .contratante, alvo: .vaga(id: vagaID), periodo: vaga.vaga.periodo, relogio: RelogioDaFuncao(funcao: agora), fila: fila,
-            executar: { .vaga(try await chamada(vagaID, $0)) },
+            leitor: api, executar: { .vaga(try await chamada(vagaID, $0)) },
             aoConcluir: { [weak self] desfecho in self?.aplicar(desfecho, alvoID: vagaID, vagaID: vagaID) }
         )
     }
@@ -465,7 +465,10 @@ public final class AcompanhamentoViewModel {
     /// Lê a fila: o cancelamento guardado sem rede continua valendo depois que a tela reabre.
     public func lerCancelamentosNaFila() async {
         guard let fila, let acoes = try? await fila.pendentes() else { return }
-        cancelamentosNaFila = Set(acoes.filter { $0.tipo == .cancelamentoPosicao || $0.tipo == .cancelamentoVaga }.compactMap(\.alvoID))
+        // Sem conta anotada o reenvio não alcança o pedido: ele não impede pedir de novo.
+        cancelamentosNaFila = Set(acoes.filter {
+            ($0.tipo == .cancelamentoPosicao || $0.tipo == .cancelamentoVaga) && $0.contaID != nil
+        }.compactMap(\.alvoID))
     }
 
     // MARK: Avaliação (#22)

@@ -18,6 +18,8 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     let filaDeSessao = FilaDeSessao()
     public let travaDeExclusao = TravaDeExclusaoDeConta()
     private let armazenamentoDeDispositivo: any ArmazenamentoDeDeviceToken
+    /// O que foi achado na última leitura da credencial, para distinguir "não há" de "não deu para ler".
+    private let leituraDaCredencial: LeituraDaCredencial
     private let tentativasDeDenuncia: TentativasDeDenuncia
     /// A configuração lida por último, para quem só precisa dos recursos sem fazer outro pedido.
     private let travaDosRecursos = NSLock()
@@ -43,11 +45,11 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     ) {
         // A sessão de autenticação fica no Keychain só deste aparelho (`SessaoNoKeychainDoAparelho`):
         // o armazenamento padrão do supabase-swift a deixava ir no backup para outro iPhone.
-        let auth: SupabaseClientOptions.AuthOptions = if let armazenamentoDaSessao {
-            .init(storage: armazenamentoDaSessao, autoRefreshToken: true, emitLocalSessionAsInitialSession: true)
-        } else {
-            .init(storage: SessaoNoKeychainDoAparelho(), autoRefreshToken: true, emitLocalSessionAsInitialSession: true)
-        }
+        let guardaDaSessao: any AuthLocalStorage = if let armazenamentoDaSessao { armazenamentoDaSessao } else { SessaoNoKeychainDoAparelho() }
+        let leituraDaCredencial = LeituraDaCredencial(guardaDaSessao)
+        self.leituraDaCredencial = leituraDaCredencial
+        let auth = SupabaseClientOptions.AuthOptions(
+            storage: leituraDaCredencial, autoRefreshToken: true, emitLocalSessionAsInitialSession: true)
         let guardaDasTentativas: any ArmazenamentoDasTentativas = tentativasDeDenuncia
             ?? (armazenamentoDaSessao != nil ? TentativasEmMemoria() : TentativasNoKeychain())
         self.tentativasDeDenuncia = TentativasDeDenuncia(armazenamento: guardaDasTentativas)
@@ -1315,17 +1317,32 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
 
     // As leituras que o contrato descreve em GET vão por POST: o PostgREST aceita os dois para
     // qualquer função, e o POST não esbarra na transação somente-leitura do GET.
+    /// Os registros que só saem com a sessão esperada anotada (`SessaoDaAcao.esperada`).
+    static let rpcsDaSessaoEsperada: Set<String> = [
+        "fazer_checkin", "fazer_checkout", "avaliar", "publicar_vaga", "republicar_vaga", "cancelar_posicao", "cancelar_vaga",
+    ]
+
     private func rpc<Resposta: Decodable>(_ nome: String, params: some Encodable = SemParametros()) async throws -> Resposta {
+        let esperada = SessaoDaAcao.esperada
+        if esperada == nil, Self.rpcsDaSessaoEsperada.contains(nome) { throw SessaoDaAcaoRecusada() }
         let relogio = ContinuousClock()
         let inicio = relogio.now
         // A sessão com que a chamada sai, só em memória e nunca registrada. Serve para um 401 que
         // chegue depois de uma entrada nova não derrubar a sessão nova.
-        let sessaoUsada = cliente.auth.currentSession?.accessToken
+        var sessaoUsada = cliente.auth.currentSession?.accessToken
         let podeRetentar = Self.rpcsDeLeitura.contains(nome)
         do {
-            return try await executarComRetentativaSeTransiente(podeRetentar: podeRetentar) { [cliente] in
-                try await cliente.rpc(nome, params: params).execute().value
+            return try await executarComRetentativaSeTransiente(podeRetentar: podeRetentar) {
+                guard let esperada else { return try await cliente.rpc(nome, params: params).execute().value }
+                // Cada tentativa confere, renova se preciso e monta o pedido com o token conferido.
+                _ = try tokenDa(esperada)
+                _ = try await cliente.auth.session
+                let token = try tokenDa(esperada)
+                sessaoUsada = token
+                return try await banco(com: token).rpc(nome, params: params).execute().value
             }
+        } catch let recusada as SessaoDaAcaoRecusada {
+            throw recusada
         } catch {
             if Self.comprovaSessaoInvalida(error) {
                 _ = await encerrarPorSessaoInvalida(sessaoUsada: sessaoUsada)
@@ -1334,6 +1351,41 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
             await telemetria.registrarErroDaApi(codigo: tipado.codigoOriginal, rpc: nome, duracao: inicio.duration(to: relogio.now))
             throw tipado
         }
+    }
+
+    /// O token da sessão esperada, se ela ainda for a aberta. Uma leitura só da credencial.
+    private func tokenDa(_ esperada: SessaoDaAcao) throws -> String {
+        guard let atual = cliente.auth.currentSession, Self.sessao(de: atual) == esperada else { throw SessaoDaAcaoRecusada() }
+        return atual.accessToken
+    }
+
+    /// Um cliente do banco com o token escolhido.
+    private func banco(com token: String) -> PostgrestClient {
+        PostgrestClient(
+            url: urlBase.appendingPathComponent("rest/v1"),
+            headers: ["apikey": chavePublicavel, "Authorization": "Bearer \(token)"],
+            fetch: { [sessaoHTTP] in try await sessaoHTTP.data(for: $0) },
+            decoder: ContratoAPI.decodificador()
+        )
+    }
+
+    public func sessaoDaAcao() -> LeituraDaSessao {
+        guard let atual = cliente.auth.currentSession else {
+            return leituraDaCredencial.haviaAlgoIlegivel ? .ilegivel : .semSessao
+        }
+        return Self.sessao(de: atual).map { .aberta($0) } ?? .ilegivel
+    }
+
+    /// Sem `session_id` legível no token, a sessão é desconhecida.
+    private static func sessao(de sessao: Session) -> SessaoDaAcao? {
+        let partes = sessao.accessToken.split(separator: ".")
+        guard partes.count == 3 else { return nil }
+        var base64 = partes[1].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
+        guard let dados = Data(base64Encoded: base64),
+              let campos = try? JSONSerialization.jsonObject(with: dados) as? [String: Any],
+              let geracao = campos["session_id"] as? String, !geracao.isEmpty else { return nil }
+        return SessaoDaAcao(contaID: sessao.user.id, geracao: geracao)
     }
 
     /// Lista do contrato em que um item com valor que este app não conhece (enum novo, campo fora
@@ -1480,6 +1532,35 @@ actor FilaDeSessao {
         ultima = Task { _ = try? await tarefa.value }
         return try await tarefa.value
     }
+}
+
+/// Repassa ao armazenamento da sessão e anota o que a última leitura achou.
+private final class LeituraDaCredencial: AuthLocalStorage, @unchecked Sendable {
+    private let base: any AuthLocalStorage
+    private let trava = NSLock()
+    private var achado = false
+
+    init(_ base: any AuthLocalStorage) {
+        self.base = base
+    }
+
+    /// A última leitura falhou, ou trouxe algo que não virou sessão.
+    var haviaAlgoIlegivel: Bool { trava.withLock { achado } }
+
+    func store(key: String, value: Data) throws { try base.store(key: key, value: value) }
+
+    func retrieve(key: String) throws -> Data? {
+        do {
+            let valor = try base.retrieve(key: key)
+            trava.withLock { achado = valor != nil }
+            return valor
+        } catch {
+            trava.withLock { achado = true }
+            throw error
+        }
+    }
+
+    func remove(key: String) throws { try base.remove(key: key) }
 }
 
 /// Armazenamento da sessão em memória, só para os testes (que não podem importar o Supabase nem

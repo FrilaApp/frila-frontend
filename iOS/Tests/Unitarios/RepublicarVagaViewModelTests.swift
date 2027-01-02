@@ -330,6 +330,7 @@ struct RepublicarVagaViewModelTests {
         let base = Date(timeIntervalSince1970: 1_800_000_000)
         let viewModel = RepublicarVagaViewModel(
             vagaOriginal: vaga,
+            fila: FilaEspia(),
             agora: { @Sendable in base },
             republicar: { _, _, _ in throw ErroDaApi(codigo: .semRede) }
         )
@@ -577,7 +578,8 @@ struct RepublicarVagaViewModelTests {
         let vaga = try await origem(api: api, base: base)
         let fila = ArmazenamentoSwiftData(modelContainer: try PersistenciaFrila.criarContainer(emMemoria: true))
         let periodo = try Periodo(inicio: base.addingTimeInterval(3 * 3600), fim: base.addingTimeInterval(7 * 3600))
-        let acao = AcaoPendente(tipo: .republicacaoVaga, instanteDoToque: base, chave: UUID(),
+        let conta = try await api.minhaConta().id
+        let acao = AcaoPendente(tipo: .republicacaoVaga, contaID: conta, instanteDoToque: base, chave: UUID(),
                                 republicacao: RepublicacaoVaga(vagaID: vaga.id, periodo: periodo))
         try await fila.enfileirar(acao)
         await SincronizadorAcoes(fila: fila, api: api).sincronizar()
@@ -656,7 +658,8 @@ struct RepublicarVagaViewModelTests {
         let base = Date(timeIntervalSince1970: 1_800_000_000)
         let periodo = try Periodo(inicio: base, fim: base.addingTimeInterval(4 * 3600))
         let vaga = try criarVagaNoPainel()
-        let acao = AcaoPendente(tipo: .republicacaoVaga, instanteDoToque: base, chave: UUID(),
+        let conta = try await api.minhaConta().id
+        let acao = AcaoPendente(tipo: .republicacaoVaga, contaID: conta, instanteDoToque: base, chave: UUID(),
                                 republicacao: RepublicacaoVaga(vagaID: vaga.id, periodo: periodo))
         try await fila.enfileirar(acao)
         await SincronizadorAcoes(fila: fila, api: api).sincronizar()

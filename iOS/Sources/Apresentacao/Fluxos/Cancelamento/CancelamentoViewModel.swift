@@ -88,6 +88,8 @@ public final class CancelamentoViewModel: Identifiable {
 
     private let relogio: any Relogio
     private let fila: (any FilaDeAcoes)?
+    /// A credencial que o pedido usa. `nil` só quando quem monta a folha injeta a própria chamada.
+    private let leitor: (any LeitorDaSessao)?
     private let telemetria: RegistradorDeTelemetria?
     private let executar: @Sendable (String) async throws -> DesfechoDoCancelamento
     private let aoConcluir: @MainActor (DesfechoDoCancelamento) -> Void
@@ -102,6 +104,7 @@ public final class CancelamentoViewModel: Identifiable {
         periodo: Periodo,
         relogio: any Relogio = RelogioDoSistema(),
         fila: (any FilaDeAcoes)? = nil,
+        leitor: (any LeitorDaSessao)? = nil,
         executar: @escaping @Sendable (String) async throws -> DesfechoDoCancelamento,
         aoConcluir: @escaping @MainActor (DesfechoDoCancelamento) -> Void = { _ in },
         telemetria: RegistradorDeTelemetria? = nil,
@@ -113,6 +116,7 @@ public final class CancelamentoViewModel: Identifiable {
         self.periodo = periodo
         self.relogio = relogio
         self.fila = fila
+        self.leitor = leitor
         self.executar = executar
         self.aoConcluir = aoConcluir
         self.telemetria = telemetria
@@ -133,7 +137,7 @@ public final class CancelamentoViewModel: Identifiable {
     ) {
         self.init(
             lado: lado, alvo: .posicao(id: posicaoID, turnoID: turnoID), periodo: periodo, relogio: relogio, fila: fila,
-            executar: { .posicao(try await api.cancelarPosicao(id: posicaoID, motivo: $0)) },
+            leitor: api, executar: { .posicao(try await api.cancelarPosicao(id: posicaoID, motivo: $0)) },
             aoConcluir: aoConcluir,
             telemetria: telemetria ?? RegistradorDeTelemetria(api: api),
             origem: origem
@@ -152,7 +156,7 @@ public final class CancelamentoViewModel: Identifiable {
     ) {
         self.init(
             lado: .contratante, alvo: .vaga(id: vagaID), periodo: periodo, relogio: relogio, fila: fila,
-            executar: { .vaga(try await api.cancelarVaga(id: vagaID, motivo: $0)) },
+            leitor: api, executar: { .vaga(try await api.cancelarVaga(id: vagaID, motivo: $0)) },
             aoConcluir: aoConcluir,
             telemetria: telemetria ?? RegistradorDeTelemetria(api: api)
         )
@@ -213,13 +217,19 @@ public final class CancelamentoViewModel: Identifiable {
 
     public func confirmar() async {
         guard podeConfirmar, let motivoCompleto else { return }
+        // A sessão do toque: o pedido pertence a ela.
+        let sessao = leitor?.sessaoDaAcao().sessao
+        if leitor != nil, sessao == nil {
+            estado = .falha(TextosDoCancelamento.falhaGenerica)
+            return
+        }
         estado = .enviando
         do {
-            let desfecho = try await executar(motivoCompleto)
+            let desfecho = try await SessaoDaAcao.$esperada.withValue(sessao) { try await executar(motivoCompleto) }
             estado = .concluido(desfecho)
             aoConcluir(desfecho)
         } catch let erro as ErroDaApi where erro.codigo == .semRede {
-            await guardarNaFila(motivoCompleto)
+            await guardarNaFila(motivoCompleto, sessao: sessao)
         } catch let erro as ErroDaApi {
             estado = .falha(TextosDoCancelamento.falha(erro))
         } catch {
@@ -229,7 +239,7 @@ public final class CancelamentoViewModel: Identifiable {
 
     /// Sem rede, a ação entra na fila (contrato 0.2.17) e a tela diz que o cancelamento será
     /// enviado. Sem fila, só há o aviso de que não foi enviado.
-    private func guardarNaFila(_ motivoCompleto: String) async {
+    private func guardarNaFila(_ motivoCompleto: String, sessao: SessaoDaAcao?) async {
         guard let fila else {
             estado = .falha(TextosDoCancelamento.semRedeSemFila)
             return
@@ -241,7 +251,10 @@ public final class CancelamentoViewModel: Identifiable {
             alvoID: alvo.id, motivo: motivoCompleto
         )
         do {
-            try await fila.enfileirar(acao)
+            guard try await fila.aplicar(.guardar(acao), sessao: sessao, leitor: leitor) else {
+                estado = .falha(TextosDoCancelamento.falhaAoGuardar)
+                return
+            }
             if !jaEmitiuEnfileiramento {
                 jaEmitiuEnfileiramento = true
                 await telemetria?.registrar(.acaoEnfileiradaOffline, turnoID: turnoID, ocorridoEm: relogio.agora)
@@ -257,6 +270,7 @@ public final class CancelamentoViewModel: Identifiable {
     /// Se já há um cancelamento deste alvo esperando na fila: a tela não oferece cancelar de novo.
     public static func pendenteNaFila(_ fila: (any FilaDeAcoes)?, alvo: AlvoDoCancelamento) async -> Bool {
         guard let fila, let acoes = try? await fila.pendentes() else { return false }
-        return acoes.contains { $0.tipo == alvo.tipoDaAcao && $0.alvoID == alvo.id }
+        // Sem conta anotada o reenvio não alcança o pedido: ele não impede pedir de novo.
+        return acoes.contains { $0.tipo == alvo.tipoDaAcao && $0.alvoID == alvo.id && $0.contaID != nil }
     }
 }

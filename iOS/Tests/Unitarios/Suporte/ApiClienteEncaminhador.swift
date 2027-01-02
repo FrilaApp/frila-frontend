@@ -16,6 +16,8 @@ class ApiClienteEncaminhador: ApiCliente, @unchecked Sendable {
         self.base = base
     }
 
+    func sessaoDaAcao() -> LeituraDaSessao { base.sessaoDaAcao() }
+
     // Entrada
     func solicitarCodigo(email: String) async throws { try await base.solicitarCodigo(email: email) }
     func solicitarCodigoDeRecuperacao(email: String) async throws { try await base.solicitarCodigoDeRecuperacao(email: email) }

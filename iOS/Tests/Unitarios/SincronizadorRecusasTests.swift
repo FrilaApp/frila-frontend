@@ -7,7 +7,8 @@ import SwiftData
 
 private final class ApiPresencaRecusada: ApiClienteEncaminhador, @unchecked Sendable {
     let erro: any Error
-    let erroDaConta: (any Error)?
+    let leitura: LeituraDaSessao?
+    override func sessaoDaAcao() -> LeituraDaSessao { leitura ?? base.sessaoDaAcao() }
     private let trava = NSLock()
     private var envios = 0
     private var consultasDaConta = 0
@@ -15,12 +16,11 @@ private final class ApiPresencaRecusada: ApiClienteEncaminhador, @unchecked Send
     var consultas: Int { trava.withLock { consultasDaConta } }
     override func minhaConta() async throws -> Conta {
         trava.withLock { consultasDaConta += 1 }
-        if let erroDaConta { throw erroDaConta }
         return try await base.minhaConta()
     }
-    init(erro: any Error, erroDaConta: (any Error)? = nil) {
+    init(erro: any Error, leitura: LeituraDaSessao? = nil) {
         self.erro = erro
-        self.erroDaConta = erroDaConta
+        self.leitura = leitura
         super.init()
     }
     override func fazerCheckin(turnoID: UUID, distanciaMetros: Int?, registradoEm: Date) async throws -> ResultadoRegistro {
@@ -157,10 +157,9 @@ struct SincronizadorRecusasTests {
         #expect(try await fila.recusadas(incluirReconhecidas: true).contains { $0.id == primeira.id && $0.avisoReconhecido == true })
     }
 
-    @Test("Erro da consulta de conta conserva ação autorada; sem rede interrompe também o legado",
-          arguments: [CodigoErroAPI.naoEncontrado, .semPermissao, .contaSuspensa, .semRede])
-    func falhaDaContaNaoRecusaAcao(codigo: CodigoErroAPI) async throws {
-        let api = ApiPresencaRecusada(erro: ErroDaApi(codigo: .foraDaJanela), erroDaConta: ErroDaApi(codigo: codigo))
+    @Test("Sem sessão legível, nada sai nem é recusado", arguments: [LeituraDaSessao.semSessao, .ilegivel])
+    func semSessaoNadaSai(leitura: LeituraDaSessao) async throws {
+        let api = ApiPresencaRecusada(erro: ErroDaApi(codigo: .foraDaJanela), leitura: leitura)
         let fila = ArmazenamentoSwiftData(modelContainer: try PersistenciaFrila.criarContainer(emMemoria: true))
         let instante = Date(timeIntervalSince1970: 1_800_000_000)
         let autorada = AcaoPendente(tipo: .checkin, turnoID: UUID(), contaID: UUID(), instanteDoToque: instante, chave: UUID())
@@ -171,15 +170,13 @@ struct SincronizadorRecusasTests {
         let pendentes = try await fila.pendentes()
         let recusadas = try await fila.recusadas()
         #expect(pendentes.contains(autorada))
-        #expect(!recusadas.contains { $0.id == autorada.id })
-        #expect(api.consultas == 1)
-        #expect(api.total == (codigo == .semRede ? 0 : 1))
-        #expect(pendentes.contains(legado) == (codigo == .semRede))
-        #expect(recusadas.contains { $0.id == legado.id } == (codigo != .semRede))
+        #expect(pendentes.contains(legado))
+        #expect(recusadas.isEmpty)
+        #expect(api.total == 0)
     }
 
-    @Test("Três ações do mesmo autor consultam minhaConta uma vez por sincronização")
-    func consultaDaContaUmaVez() async throws {
+    @Test("A conta vem da sessão, sem consulta ao servidor")
+    func contaVemDaSessao() async throws {
         let api = ApiPresencaRecusada(erro: ErroDaApi(codigo: .foraDaJanela))
         let conta = try await api.base.minhaConta()
         let fila = ArmazenamentoSwiftData(modelContainer: try PersistenciaFrila.criarContainer(emMemoria: true))
@@ -188,7 +185,7 @@ struct SincronizadorRecusasTests {
                 instanteDoToque: .now, chave: UUID()))
         }
         await SincronizadorAcoes(fila: fila, api: api).sincronizar()
-        #expect(api.consultas == 1)
+        #expect(api.consultas == 0)
         #expect(api.total == 3)
         #expect(try await fila.pendentes().isEmpty)
         #expect(try await fila.recusadas().count == 3)
@@ -202,7 +199,7 @@ struct SincronizadorRecusasTests {
         try await fila.enfileirar(acao)
         await SincronizadorAcoes(fila: fila, api: api).sincronizar()
         #expect(api.total == 0)
-        #expect(api.consultas == 1, "todos os tipos conferem autoria antes de despachar")
+        #expect(api.consultas == 0)
         #expect(try await fila.pendentes() == [acao])
         #expect(try await fila.recusadas().isEmpty)
     }
@@ -248,7 +245,8 @@ struct SincronizadorRecusasTests {
     func definitiva(tipo: TipoAcaoPendente, codigo: CodigoErroAPI) async throws {
         let fila = ArmazenamentoSwiftData(modelContainer: try PersistenciaFrila.criarContainer(emMemoria: true))
         let api = ApiPresencaRecusada(erro: ErroDaApi(codigo: codigo))
-        let acao = AcaoPendente(tipo: tipo, turnoID: UUID(), instanteDoToque: .now, chave: UUID())
+        let conta = try await api.base.minhaConta()
+        let acao = AcaoPendente(tipo: tipo, turnoID: UUID(), contaID: conta.id, instanteDoToque: .now, chave: UUID())
         try await fila.enfileirar(acao)
         let sincronizador = SincronizadorAcoes(fila: fila, api: api)
         await sincronizador.sincronizar()
@@ -294,7 +292,8 @@ struct SincronizadorRecusasTests {
         for erro in erros {
             let fila = ArmazenamentoSwiftData(modelContainer: try PersistenciaFrila.criarContainer(emMemoria: true))
             let api = ApiPresencaRecusada(erro: erro)
-            let acao = AcaoPendente(tipo: tipo, turnoID: UUID(), instanteDoToque: Date(timeIntervalSince1970: 1_800_000_000), chave: UUID())
+            let conta = try await api.base.minhaConta()
+            let acao = AcaoPendente(tipo: tipo, turnoID: UUID(), contaID: conta.id, instanteDoToque: Date(timeIntervalSince1970: 1_800_000_000), chave: UUID())
             try await fila.enfileirar(acao)
             let sincronizador = SincronizadorAcoes(fila: fila, api: api)
             await sincronizador.sincronizar()
@@ -310,7 +309,8 @@ struct SincronizadorRecusasTests {
         let fila = ArmazenamentoSwiftData(modelContainer: try PersistenciaFrila.criarContainer(emMemoria: true))
         let erro400 = DecodificadorErroAPI.mapear(statusCode: 400, dados: Data("Bad Request".utf8))
         let api = ApiPresencaRecusada(erro: erro400)
-        let acao = AcaoPendente(tipo: tipo, turnoID: UUID(), instanteDoToque: Date(timeIntervalSince1970: 1_800_000_000), chave: UUID())
+        let conta = try await api.base.minhaConta()
+        let acao = AcaoPendente(tipo: tipo, turnoID: UUID(), contaID: conta.id, instanteDoToque: Date(timeIntervalSince1970: 1_800_000_000), chave: UUID())
         try await fila.enfileirar(acao)
         let sincronizador = SincronizadorAcoes(fila: fila, api: api)
         await sincronizador.sincronizar()
@@ -480,7 +480,8 @@ struct DependenciaDaFilaTests {
     func semCheckinPendente() async throws {
         let fila = ArmazenamentoSwiftData(modelContainer: try PersistenciaFrila.criarContainer(emMemoria: true))
         let api = ApiPresencaRecusada(erro: ErroDaApi(codigo: .checkinPendente))
-        let acao = AcaoPendente(tipo: .checkout, turnoID: UUID(), instanteDoToque: .now, chave: UUID())
+        let conta = try await api.base.minhaConta()
+        let acao = AcaoPendente(tipo: .checkout, turnoID: UUID(), contaID: conta.id, instanteDoToque: .now, chave: UUID())
         try await fila.enfileirar(acao)
         let sincronizador = SincronizadorAcoes(fila: fila, api: api)
         await sincronizador.sincronizar()
@@ -496,8 +497,9 @@ struct DependenciaDaFilaTests {
         let api = ApiPresencaRecusada(erro: ErroDaApi(codigo: .checkinPendente))
         let turnoID = UUID()
         let instante = Date(timeIntervalSince1970: 1_800_000_000)
-        let entrada = AcaoPendente(tipo: .checkin, turnoID: turnoID, instanteDoToque: instante, chave: UUID())
-        let saida = AcaoPendente(tipo: .checkout, turnoID: turnoID, instanteDoToque: instante.addingTimeInterval(3_600), chave: UUID())
+        let conta = try await api.base.minhaConta()
+        let entrada = AcaoPendente(tipo: .checkin, turnoID: turnoID, contaID: conta.id, instanteDoToque: instante, chave: UUID())
+        let saida = AcaoPendente(tipo: .checkout, turnoID: turnoID, contaID: conta.id, instanteDoToque: instante.addingTimeInterval(3_600), chave: UUID())
         try await fila.enfileirar(entrada)
         try await fila.enfileirar(saida)
         await SincronizadorAcoes(fila: fila, api: api).sincronizar()

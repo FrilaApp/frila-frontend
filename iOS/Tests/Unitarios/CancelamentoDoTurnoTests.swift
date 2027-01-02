@@ -149,8 +149,9 @@ private actor FilaDeAcoesMemoria: FilaDeAcoes {
         let turnoComRede = try await turnoConfirmado(comRede)
         let acao = try #require(await fila.itens.first)
         try await fila.remover(id: acao.id)
+        let conta = try await comRede.minhaConta().id
         try await fila.enfileirar(AcaoPendente(
-            tipo: acao.tipo, turnoID: turnoComRede.id, instanteDoToque: acao.instanteDoToque, chave: acao.chave,
+            tipo: acao.tipo, turnoID: turnoComRede.id, contaID: conta, instanteDoToque: acao.instanteDoToque, chave: acao.chave,
             alvoID: turnoComRede.posicaoID, motivo: acao.motivo
         ))
         await SincronizadorAcoes(fila: fila, api: comRede).sincronizar()
@@ -165,8 +166,9 @@ private actor FilaDeAcoesMemoria: FilaDeAcoes {
         let turno = try await turnoConfirmado(api)
         _ = try await api.cancelarPosicao(id: turno.posicaoID, motivo: "Imprevisto pessoal")
         let fila = FilaDeAcoesMemoria()
+        let conta = try await api.minhaConta().id
         try await fila.enfileirar(AcaoPendente(
-            tipo: .cancelamentoPosicao, turnoID: turno.id, instanteDoToque: agora, chave: UUID(),
+            tipo: .cancelamentoPosicao, turnoID: turno.id, contaID: conta, instanteDoToque: agora, chave: UUID(),
             alvoID: turno.posicaoID, motivo: "Imprevisto pessoal"
         ))
         await SincronizadorAcoes(fila: fila, api: api).sincronizar()
@@ -174,8 +176,9 @@ private actor FilaDeAcoesMemoria: FilaDeAcoes {
 
         let aindaSemRede = ApiClienteEmMemoria(cenario: .cancelarSemRede, relogio: RelogioFixo(agora))
         let outro = try await turnoConfirmado(aindaSemRede)
+        let contaSemRede = try await aindaSemRede.minhaConta().id
         try await fila.enfileirar(AcaoPendente(
-            tipo: .cancelamentoPosicao, turnoID: outro.id, instanteDoToque: agora, chave: UUID(),
+            tipo: .cancelamentoPosicao, turnoID: outro.id, contaID: contaSemRede, instanteDoToque: agora, chave: UUID(),
             alvoID: outro.posicaoID, motivo: "Imprevisto pessoal"
         ))
         await SincronizadorAcoes(fila: fila, api: aindaSemRede).sincronizar()

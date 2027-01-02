@@ -120,7 +120,8 @@ private func criarTurno(
 
 @Suite("Avaliação do turno (#22)")
 struct AvaliacaoTurnoViewModelTests {
-    private let contaID = UUID()
+    /// A conta da sessão do dublê.
+    private let contaID = UUID(uuidString: "10000000-0000-0000-0000-000000000001")!
     private let agora = Date(timeIntervalSince1970: 1_800_000_000)
 
     @Test("Sucesso: registra avaliação online e salva resposta no armazenamento local")

@@ -815,12 +815,13 @@ struct AcompanhamentoViewModelTests {
         #expect(vm.podeCancelarVaga(vaga))
 
         // Simula pendências na fila para a posição e a vaga
+        let conta = UUID()
         let acaoPosicao = AcaoPendente(
-            id: UUID(), tipo: .cancelamentoPosicao, turnoID: turno.posicao.turnoID,
+            id: UUID(), tipo: .cancelamentoPosicao, turnoID: turno.posicao.turnoID, contaID: conta,
             instanteDoToque: agora, chave: UUID(), alvoID: posicaoID
         )
         let acaoVaga = AcaoPendente(
-            id: UUID(), tipo: .cancelamentoVaga, turnoID: nil,
+            id: UUID(), tipo: .cancelamentoVaga, turnoID: nil, contaID: conta,
             instanteDoToque: agora, chave: UUID(), alvoID: vagaID
         )
         try await fila.enfileirar(acaoPosicao)
@@ -1053,7 +1054,8 @@ private final class ApiClienteAvaliarMock: ApiClienteEncaminhador, @unchecked Se
 @MainActor
 @Suite("Avaliação do profissional pelo contratante (#22)")
 struct AvaliacaoDoContratanteTests {
-    private let contaID = UUID()
+    /// A conta da sessão do dublê.
+    private let contaID = UUID(uuidString: "10000000-0000-0000-0000-000000000001")!
     private let agora = agoraDoTeste
 
     @Test("podeAvaliar só é verdadeiro quando turno está confirmado, presença verificada e fim passou")
@@ -1270,6 +1272,7 @@ struct AvaliacaoDoContratanteTests {
             id: UUID(),
             tipo: .cancelamentoPosicao,
             turnoID: turno.posicao.turnoID,
+            contaID: contaID,
             instanteDoToque: agora,
             chave: UUID(),
             alvoID: turno.posicao.id

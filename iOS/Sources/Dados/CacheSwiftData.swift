@@ -294,15 +294,36 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
         try legiveis(try modelContext.fetch(FetchDescriptor<FuncaoPersistida>()), JSONDecoder(), origem: "funcoes")
     }
 
+    /// A conferência da sessão e a gravação são uma operação só do ator.
+    public func aplicar(_ efeito: EfeitoNaFila, da sessao: SessaoDaAcao, lendo leitor: any LeitorDaSessao) async throws -> Bool {
+        guard leitor.sessaoDaAcao() == .aberta(sessao), let efeito = efeito.na(sessao) else { return false }
+        try efetivar(efeito)
+        return true
+    }
+
+    /// Síncrono, para as chamadas serem as do próprio ator, sem suspensão.
+    private func efetivar(_ efeito: EfeitoNaFila) throws {
+        switch efeito {
+        case let .guardar(acao): try enfileirar(acao)
+        case let .concluir(acao):
+            try resolver(acao)
+            try remover(id: acao.id)
+        case let .remover(id): try remover(id: id)
+        case let .recusar(acao, codigo, motivo): try recusar(acao, codigo: codigo, motivo: motivo)
+        case let .resolverRecusas(acao): try resolver(acao)
+        }
+    }
+
     public func enfileirar(_ acao: AcaoPendente) throws {
         let idRecusado = acao.id
         // Um aviso já gravado é terminal para este envio, mesmo se uma tela antiga guardar a ação.
         if try modelContext.fetch(FetchDescriptor<AcaoRecusadaPersistida>(predicate: #Predicate { $0.id == idRecusado })).first != nil { return }
         // Só uma nova gravação recebe a identidade da sessão. A leitura/migração não atribui
-        // ações legadas à conta que entrou; reenfileirar o mesmo ID conserva o autor original.
+        // ações legadas à conta que entrou; reenfileirar o mesmo ID conserva o autor original, e o que estava sem autor
+        // recebe o de quem o guarda de novo, quando a ação o traz.
         let anterior = try pendentes().first { $0.id == acao.id }
         let autor: UUID?
-        if let anterior { autor = anterior.contaID }
+        if let anterior { autor = anterior.contaID ?? acao.contaID }
         else { autor = try acao.contaID ?? sessao()?.usuarioID }
         let acao = autor.map { acao.com(contaID: $0) } ?? acao
         // A fila também protege dois modelos da mesma tela: mantém a primeira resposta por autor/turno.
@@ -391,6 +412,10 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
     }
 
     public func resolverRecusas(_ acao: AcaoPendente) async throws {
+        try resolver(acao)
+    }
+
+    private func resolver(_ acao: AcaoPendente) throws {
         let autor = try acao.contaID ?? sessao()?.usuarioID
         let aceita = autor.map { acao.com(contaID: $0) } ?? acao
         let decoder = JSONDecoder()

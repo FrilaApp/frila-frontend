@@ -246,7 +246,7 @@ struct ContratoDoModoSelecaoTests {
         let indisponivel = try Self.cliente(host: "409-candidatura-indisponivel.frila-teste.supabase.co")
         await #expect(throws: ErroDaApi(codigo: .candidaturaIndisponivel)) { _ = try await indisponivel.retirarCandidatura(id: IDs.minhaCandidatura) }
 
-        let semAntecedencia = try Self.cliente(host: "422-selecao-sem-antecedencia.frila-teste.supabase.co")
+        let semAntecedencia = try await SessaoSintetica.cliente(BackendDaSelecao.self, host: "422-selecao-sem-antecedencia.frila-teste.supabase.co")
         let inicio = Date(timeIntervalSince1970: 1_791_579_600)
         let publicacao = PublicacaoVaga(
             estabelecimentoID: UUID(), funcaoID: UUID(), periodo: try Periodo(inicio: inicio, fim: inicio.addingTimeInterval(14_400)),
@@ -255,7 +255,9 @@ struct ContratoDoModoSelecaoTests {
             inclusos: Inclusos(refeicao: false, transporte: false, exigeMaterialProprio: false),
             responsavelLocal: "Marina", modo: .selecao, chave: UUID()
         )
-        let erro = await #expect(throws: ErroDaApi.self) { _ = try await semAntecedencia.publicarVaga(publicacao) }
+        let erro = await #expect(throws: ErroDaApi.self) {
+            _ = try await semAntecedencia.naSessaoAberta { try await semAntecedencia.publicarVaga(publicacao) }
+        }
         #expect(erro?.codigo == .selecaoSemAntecedencia)
         #expect(erro?.codigo.recusaDefinitivaDePublicacao == true)
         #expect(BackendDaSelecao.corpo(host: "422-selecao-sem-antecedencia.frila-teste.supabase.co", rota: "publicar_vaga")?["modo"] as? String == "selecao")

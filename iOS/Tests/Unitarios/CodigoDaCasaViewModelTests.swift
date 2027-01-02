@@ -1039,12 +1039,14 @@ struct CheckinSemiautoLocalPostgrestIntegrationTests {
         #expect(estadoInicial == .semCodigoParaEsteCheckin, "Antes da chegada, o servidor responde checkin_pendente e não vaza código")
 
         // 2. Profissional registra chegada a 30m simulados via PostgREST local
-        let resultadoChegada = try await apiProf.fazerCheckin(
-            turnoID: turnoID,
-            distanciaMetros: 30,
-            registradoEm: Date(),
-            sinais: SinaisDoCheckin(localizacaoSimulada: true, precisaoMetros: nil, saltoDePosicao: false)
-        )
+        let resultadoChegada = try await apiProf.naSessaoAberta {
+            try await apiProf.fazerCheckin(
+                turnoID: turnoID,
+                distanciaMetros: 30,
+                registradoEm: Date(),
+                sinais: SinaisDoCheckin(localizacaoSimulada: true, precisaoMetros: nil, saltoDePosicao: false)
+            )
+        }
         #expect(resultadoChegada.verificacao == .pendente, "Presença manual permanece pendente")
 
         // 3. Com a MESMA instância do ViewModel da Casa AINDA ATIVA, carrega o código emitido

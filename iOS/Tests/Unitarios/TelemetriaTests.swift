@@ -705,6 +705,7 @@ struct TelemetriaTests {
             periodo: turno.vaga.periodo,
             relogio: RelogioFixo(agora: Self.instante),
             fila: filaDeAcoes,
+            leitor: api,
             executar: { _ in throw ErroDaApi(codigo: .semRede) },
             telemetria: registrador
         )
