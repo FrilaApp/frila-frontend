@@ -14,6 +14,8 @@ import br.com.frila.core.rede.FilaDeAcoes
 import br.com.frila.core.rede.TipoAcaoPendente
 import br.com.frila.core.rede.CancelamentoDaPosicaoDto
 import br.com.frila.core.rede.EventoDeTelemetria
+import br.com.frila.core.rede.Envio
+import br.com.frila.core.rede.EnviosDaSessao
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.PerfilPublicoDto
 import br.com.frila.core.rede.PosicaoNoPainelDto
@@ -249,6 +251,8 @@ class AcompanhamentoContratanteViewModel(
      */
     /** O turno lido pela casa: a avaliação que ela já deu e se o profissional já saiu (o painel não diz nenhum dos dois). */
     private val lerTurnoDaCasa: (suspend (turnoId: String, estabelecimentoId: String) -> LidoDoTurnoDaCasa?)? = null,
+    /** Os pedidos da sessão, que não morrem com a tela. Sem ele, o pedido vive no escopo desta tela. */
+    envios: EnviosDaSessao? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -265,6 +269,9 @@ class AcompanhamentoContratanteViewModel(
 
     private val recusasMostradas = mutableSetOf<String>()
     private var leituraDaAvaliacao: Job? = null
+    private val registro = envios ?: EnviosDaSessao(escopoDeTrabalho)
+    /** Um pedido por posição: com o cancelamento no ar a reabertura não sai, e vice-versa. */
+    private val chave = "posicao:${contexto.posicaoId}"
 
     /** Uma falha ou um turno sem avaliação deixa como está: a avaliação não se desfaz, então o servidor nunca "apaga" o que já se soube. */
     private fun lerAvaliacaoDoServidor() {
@@ -292,8 +299,56 @@ class AcompanhamentoContratanteViewModel(
 
     init {
         lerAvaliacaoDoServidor()
+        // Antes da fila: o que ela e o painel disserem entra por cima do que o registro guardava.
+        if (registro.de(chave) != null) acompanharPedido()
         reconciliarComAFila()
         filaDeAcoes?.let { fila -> escopoDeTrabalho.launch { fila.versao.collect { reconciliarComAFila() } } }
+    }
+
+    /**
+     * O cancelamento ou a reabertura desta posição enquanto está no ar, saia de que tela sair; acabado, a tela não olha mais. Falha
+     * de outra tela e saída sem desfecho releem o painel.
+     */
+    private fun acompanharPedido() {
+        val deOutraNoAr = registro.de(chave)?.let { it.dono !== this && it.situacao == Envio.Situacao.EM_ANDAMENTO } == true
+        escopoDeTrabalho.launch {
+            registro.acompanhar(chave).collect { envio ->
+                val deOutra = envio != null && envio.dono !== this@AcompanhamentoContratanteViewModel
+                if (envio != null && deOutra) mostrar(envio)
+                val saiu = envio == null && deOutraNoAr
+                if (saiu) {
+                    _estado.update { it.copy(cancelando = false, reabrindo = false) }
+                    reconciliarComAFila()
+                }
+                if (saiu || (deOutra && envio?.situacao == Envio.Situacao.FALHOU)) relerAposCancelamento(contaAtual())
+                if (envio?.situacao == Envio.Situacao.ACEITO) registro.esquecer(chave)
+            }
+        }
+    }
+
+    private fun mostrar(envio: Envio) {
+        val fim = envio.dado as? EstadoTurnoDoContratante ?: return
+        _estado.update { tela ->
+            // O painel já diz cancelada: a falha guardada não passa por cima, mas o andamento acaba.
+            if (envio.situacao == Envio.Situacao.FALHOU && tela.contexto.posicaoCancelada) {
+                return@update tela.copy(cancelando = false, reabrindo = false)
+            }
+            tela.copy(
+                cancelando = fim.cancelando,
+                reabrindo = fim.reabrindo,
+                cancelamento = fim.cancelamento ?: tela.cancelamento,
+                reabertura = fim.reabertura ?: tela.reabertura,
+                contexto = if (envio.situacao == Envio.Situacao.ACEITO) {
+                    tela.contexto.copy(estadoDaPosicao = "cancelada", emAtraso = false)
+                } else {
+                    tela.contexto
+                },
+                cancelamentoRecusado = tela.cancelamentoRecusado || fim.cancelamentoRecusado,
+                reaberturaRecusada = fim.reaberturaRecusada,
+                avisoDoCancelamento = fim.avisoDoCancelamento,
+                avisoDaReabertura = fim.avisoDaReabertura,
+            )
+        }
     }
 
     private fun reconciliarComAFila() {
@@ -414,39 +469,43 @@ class AcompanhamentoContratanteViewModel(
         val geracao = pedido.geracaoDaFila
         val toque = relogio()
         _estado.update { it.copy(pedindoCancelamento = false, cancelando = true, avisoDoCancelamento = null) }
-        return escopoDeTrabalho.launch {
+        /** Fica a falha, a não ser que o painel já tenha dito que a posição foi cancelada. */
+        fun falha(): Envio? = _estado.value.takeUnless { it.contexto.posicaoCancelada }?.let { Envio(Envio.Situacao.FALHOU, it) }
+        val mandado = registro.enviar(chave, this, _estado.value) {
             try {
                 val resultado = pedido.enviar { chamada(atual.contexto.posicaoId!!, texto) }
-                if (cancelamentoDeSessaoAntiga(conta, geracao, pedido)) return@launch
+                if (cancelamentoDeSessaoAntiga(conta, geracao, pedido)) return@enviar null
                 _estado.update { it.copy(cancelando = false, cancelamento = resultado,
                     contexto = it.contexto.copy(estadoDaPosicao = "cancelada", emAtraso = false),
                     avisoDoCancelamento = if (resultado.reaberta) "Posição cancelada. A vaga voltou a procurar profissional."
                         else "Posição cancelada. O turno ficou descoberto.") }
+                val aceito = _estado.value
                 relerAposCancelamento(conta)
+                Envio(Envio.Situacao.ACEITO, aceito)
             } catch (erro: CancellationException) { throw erro
             } catch (erro: Exception) {
-                if (disseQueNaoValeu(pedido, erro)) return@launch
-                if (cancelamentoDeSessaoAntiga(conta, geracao, pedido)) return@launch
+                if (disseQueNaoValeu(pedido, erro)) return@enviar null
+                if (cancelamentoDeSessaoAntiga(conta, geracao, pedido)) return@enviar null
                 val fila = filaDeAcoes
                 if ((erro as? ErroDaApi)?.codigo == CodigoErroAPI.SEM_REDE && fila != null && conta != null) {
                     try {
                         synchronized(fila) {
-                            if (disseQueNaoValeu(pedido, erro)) return@launch
-                            if (cancelamentoDeSessaoAntiga(conta, geracao, pedido)) return@launch
+                            if (disseQueNaoValeu(pedido, erro)) return@enviar null
+                            if (cancelamentoDeSessaoAntiga(conta, geracao, pedido)) return@enviar null
                             if (fila.pendentes().none { it.tipo == TipoAcaoPendente.CANCELAMENTO_POSICAO &&
                                 it.alvoId == atual.contexto.posicaoId && it.contaId == conta }) {
                                 val acao = AcaoPendente(TipoAcaoPendente.CANCELAMENTO_POSICAO, conta, toque.toString(),
                                     turnoId = atual.contexto.turnoId, alvoId = atual.contexto.posicaoId, motivo = texto)
                                 if (geracao == null || !fila.enfileirar(acao, geracao)) {
                                     _estado.update { it.copy(cancelando = false, avisoDoCancelamento = PedidoDaSessao.SEM_SESSAO) }
-                                    return@launch
+                                    return@enviar null
                                 }
                                 registrarEvento(EventoDeTelemetria.ACAO_ENFILEIRADA_OFFLINE, null, atual.contexto.turnoId)
                             }
                             _estado.update { it.copy(cancelando = false, cancelamentoNaFila = true,
                                 avisoDoCancelamento = TextosDoCancelamento.NA_FILA_SEM_CONEXAO) }
                         }
-                        return@launch
+                        return@enviar null
                     } catch (_: IOException) { /* Sem gravação durável, não anunciar que entrou na fila. */ }
                 }
                 donaDoBloqueio(conta)
@@ -462,8 +521,11 @@ class AcompanhamentoContratanteViewModel(
                 // profissional desistiu): relê o painel já, para a tela se resolver sem sair e voltar.
                 val situacaoMudou = (erro as? ErroDaApi)?.codigo == CodigoErroAPI.POSICAO_NAO_CANCELAVEL
                 if (!definitiva || jaTrabalhou || situacaoMudou) relerAposCancelamento(conta)
+                falha()
             }
         }
+        acompanharPedido()
+        return mandado ?: escopoDeTrabalho.launch { }
     }
 
     /** A falha é por causa da sessão: a tela diz, e o botão volta a aceitar o toque. */
@@ -506,6 +568,11 @@ class AcompanhamentoContratanteViewModel(
             }
         }
         if (atualizado.contexto != contexto) return
+        // O que o painel diz agora vence a falha guardada.
+        if (contexto.posicaoCancelada && registro.de(chave)?.situacao == Envio.Situacao.FALHOU) {
+            registro.esquecer(chave)
+            _estado.update { it.copy(avisoDaReabertura = null, avisoDoCancelamento = porQueNaoCancela(it)) }
+        }
         filaDeAcoes?.let { fila ->
             synchronized(fila) {
                 runCatching {
@@ -571,10 +638,21 @@ class AcompanhamentoContratanteViewModel(
             _estado.update { it.copy(pedindoReabertura = false) }
             return null
         }
+        // Colhido no toque, antes de qualquer espera: o pedido sai sabendo de quem é.
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(pedindoReabertura = false, avisoDaReabertura = AvisoDaReabertura.SESSAO_EXPIRADA) }
+            return null
+        }
         _estado.update { it.copy(pedindoReabertura = false, reabrindo = true, avisoDaReabertura = null) }
-        return escopoDeTrabalho.launch {
+        /** A sessão mudou: o pedido não valeu, e o botão volta. */
+        fun semSessao(): Envio? {
+            _estado.update { it.copy(reabrindo = false, avisoDaReabertura = AvisoDaReabertura.SESSAO_EXPIRADA) }
+            return null
+        }
+        val mandado = registro.enviar(chave, this, _estado.value) {
             try {
-                val cancelamento = chamada(posicaoId)
+                val cancelamento = pedido.enviar { chamada(posicaoId) }
+                if (!pedido.aindaVale()) return@enviar semSessao()
                 _estado.update {
                     it.copy(
                         reabrindo = false,
@@ -588,18 +666,25 @@ class AcompanhamentoContratanteViewModel(
                         },
                     )
                 }
+                Envio(Envio.Situacao.ACEITO, _estado.value)
             } catch (erro: CancellationException) {
                 throw erro
-            } catch (erro: ErroDaApi) {
-                aplicarFalhaDaReabertura(erro)
-            } catch (_: Exception) {
+            } catch (erro: Exception) {
+                if (pedido.avisoDeSessao(erro) != null) return@enviar semSessao()
                 // Resposta que não decodifica (HTML de portal, campo omitido) não é ErroDaApi: nunca o corpo cru (RN15). O
                 // servidor pode já ter reaberto e registrado a falta, então o resultado é incerto, como na falha de rede.
-                _estado.update {
-                    it.copy(reabrindo = false, avisoDaReabertura = AvisoDaReabertura.RESULTADO_INCERTO, reaberturaRecusada = true)
+                if (erro is ErroDaApi) {
+                    aplicarFalhaDaReabertura(erro)
+                } else {
+                    _estado.update {
+                        it.copy(reabrindo = false, avisoDaReabertura = AvisoDaReabertura.RESULTADO_INCERTO, reaberturaRecusada = true)
+                    }
                 }
+                Envio(Envio.Situacao.FALHOU, _estado.value)
             }
         }
+        acompanharPedido()
+        return mandado ?: escopoDeTrabalho.launch { }
     }
 
     /**

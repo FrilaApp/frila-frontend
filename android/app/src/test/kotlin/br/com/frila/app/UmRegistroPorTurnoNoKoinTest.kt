@@ -35,6 +35,9 @@ import br.com.frila.core.rede.VagaAbertaDto
 import br.com.frila.feature.chamadas.profissional.ChamadaRecebidaViewModel
 import br.com.frila.feature.vagas.detalhe.DetalheVagaViewModel
 import br.com.frila.feature.vagas.publicacao.EstabelecimentoDaVaga
+import br.com.frila.feature.vagas.publicacao.GuardaDaPublicacao
+import br.com.frila.feature.vagas.publicacao.GuardaDaRepublicacao
+import br.com.frila.feature.vagas.publicacao.RepublicacaoPendente
 import br.com.frila.feature.vagas.publicacao.PublicarVagaViewModel
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -151,13 +154,48 @@ class UmRegistroPorTurnoNoKoinTest : KoinTest {
             get<DetalheVagaViewModel> { parametersOf(vaga) },
             get<ChamadaRecebidaViewModel> { parametersOf("c1") },
             get<MeusTurnosViewModel>(),
+            get<br.com.frila.feature.vagas.painel.CancelarVagaViewModel> { parametersOf("v1", Instant.parse("2031-11-01T21:00:00Z")) },
+            get<br.com.frila.feature.vagas.painel.MinhasVagasViewModel> { parametersOf("casa", null, null) },
+            get<AcompanhamentoContratanteViewModel> {
+                parametersOf(
+                    ContextoDoTurnoContratante(
+                        turnoId = "t1", funcao = "Garçom", local = "SQN 108", inicio = null, fim = null, profissional = null,
+                        aCaminhoEm = null, checkinEm = null, checkinTipo = null, verificacao = "pendente", emAtraso = false,
+                    ),
+                )
+            },
         )
 
-        telas.forEach { assertSame(envios, campo(it, "registro"), "${it.javaClass.simpleName} usa o registro da sessão") }
+        telas.forEach {
+            val doPainel = it is br.com.frila.feature.vagas.painel.MinhasVagasViewModel
+            assertSame(envios, campo(it, if (doPainel) "envios" else "registro"), "${it.javaClass.simpleName} usa o registro da sessão")
+        }
         envios.enviar("item", Any()) { Envio(Envio.Situacao.FALHOU) }
         assertTrue(envios.de("item") != null)
         get<CacheVagasDaSessao>().limpar()
         assertTrue(envios.de("item") == null)
+        fechar(*telas.toTypedArray())
+    }
+
+    @Test
+    fun `publicar e republicar recebem as guardas da sessao, e sair da conta as esvazia`() {
+        comOGrafo(servidorVazio)
+        val publicacao = get<GuardaDaPublicacao>()
+        val republicacao = get<GuardaDaRepublicacao>()
+        val casa = EstabelecimentoDaVaga("casa", "Endereço sintético", "Região sintética", CoordenadaDto(0.0, 0.0))
+        val telas = listOf<Any>(
+            get<PublicarVagaViewModel> { parametersOf(casa) },
+            get<br.com.frila.feature.vagas.painel.RepublicarVagaViewModel> { parametersOf("v1", false, java.time.Duration.ofHours(6)) },
+        )
+        assertSame(publicacao, campo(telas[0], "guarda"))
+        assertSame(republicacao, campo(telas[1], "guarda"))
+        val (_, geracao) = republicacao.abrir("v2")
+        republicacao.manter("v2", RepublicacaoPendente("chave", Instant.EPOCH, Instant.EPOCH, "aviso"), geracao)
+        assertTrue(republicacao.abrir("v2").first != null)
+
+        get<CacheVagasDaSessao>().limpar()
+
+        assertTrue(republicacao.abrir("v2").first == null)
         fechar(*telas.toTypedArray())
     }
 
