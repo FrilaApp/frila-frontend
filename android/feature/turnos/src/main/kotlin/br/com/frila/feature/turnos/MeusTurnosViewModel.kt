@@ -1,5 +1,7 @@
 package br.com.frila.feature.turnos
 
+import br.com.frila.core.rede.PedidoDaSessao
+import br.com.frila.core.rede.SessaoDaAcao
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
@@ -58,6 +60,8 @@ class MeusTurnosViewModel(
     escopo: CoroutineScope? = null,
     private val filaDeAcoes: FilaDeAcoes? = null,
     private val contaAtual: () -> String? = { null },
+    /** A sessão de quem toca, lida da credencial; o app sempre a informa. Nula, a tela não exige sessão. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
     private val registrarEvento: (EventoDeTelemetria, String?, String?) -> Unit = { _, _, _ -> },
     /** Uma linha que não virou item (início ilegível, campo ausente) fica de fora da tela; recebe o id do turno, só para o log. */
     private val registrarLinhaDescartada: (turnoId: String) -> Unit = {},
@@ -144,15 +148,19 @@ class MeusTurnosViewModel(
         }
     }
 
-    private fun guardarNaFila(c: EstadoCancelamentoTurno, motivo: String, toque: Instant, conta: String?): Boolean {
+    private fun guardarNaFila(
+        c: EstadoCancelamentoTurno, motivo: String, toque: Instant, conta: String?, pedido: PedidoDaSessao,
+    ): Boolean {
         val fila = filaDeAcoes ?: return false
-        if (conta == null || contaAtual() != conta) return false
+        val geracao = pedido.geracaoDaFila ?: return false
+        if (conta == null || contaAtual() != conta || !pedido.aindaVale()) return false
         return try {
             synchronized(fila) {
                 val existe = fila.pendentes().any { it.tipo == TipoAcaoPendente.CANCELAMENTO_POSICAO && it.alvoId == c.turno.posicaoId && it.contaId == conta }
                 if (!existe) {
-                    fila.enfileirar(AcaoPendente(TipoAcaoPendente.CANCELAMENTO_POSICAO, conta, toque.toString(),
-                        turnoId = c.turno.turnoId, alvoId = c.turno.posicaoId, motivo = motivo))
+                    val acao = AcaoPendente(TipoAcaoPendente.CANCELAMENTO_POSICAO, conta, toque.toString(),
+                        turnoId = c.turno.turnoId, alvoId = c.turno.posicaoId, motivo = motivo)
+                    if (!fila.enfileirar(acao, geracao)) return false
                     registrarEvento(EventoDeTelemetria.ACAO_ENFILEIRADA_OFFLINE, null, c.turno.turnoId)
                 }
                 _estado.update { it.copy(cancelamento = it.cancelamento?.copy(naFila = true, enviando = false, mensagemErro = CANCELAMENTO_NA_FILA)) }
@@ -400,16 +408,27 @@ class MeusTurnosViewModel(
         val cancelamento = _estado.value.cancelamento ?: return null
         val motivo = cancelamento.motivoCompleto
         if (!cancelamento.podeConfirmar || motivo == null) return null
+        // Colhido no toque, antes de qualquer espera: o pedido sai sabendo de quem é.
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, filaDeAcoes) ?: run {
+            _estado.update { it.copy(cancelamento = cancelamento.copy(mensagemErro = PedidoDaSessao.SEM_SESSAO)) }
+            return null
+        }
         val toque = relogio.instant()
-        val conta = contaAtual()
+        val conta = pedido.conta ?: contaAtual()
         reconhecerRecusas(cancelamento.turno.turnoId, conta)
         _estado.update { it.copy(cancelamento = cancelamento.copy(enviando = true, mensagemErro = null)) }
 
         val sessaoDoPedido = repositorioTurnos?.geracaoDaSessao()
         return escopoDeTrabalho.launch {
             try {
-                val resultado = servicoTurnos.cancelarPosicao(cancelamento.turno.posicaoId, motivo)
+                val resultado = pedido.enviar { servicoTurnos.cancelarPosicao(cancelamento.turno.posicaoId, motivo) }
+                // O aceite do servidor entra primeiro na lista, que confere a própria geração.
                 aceitarNaSessao(sessaoDoPedido, cancelamento.turno.turnoId) { it.copy(estado = "cancelada") }
+                // A resposta vale na sessão do toque.
+                if (!pedido.aindaVale()) {
+                    _estado.update { it.copy(cancelamento = null) }
+                    return@launch
+                }
                 val cancelado = cancelamento.turno.copy(estado = "cancelada")
                 _estado.update { atual ->
                     atual.copy(
@@ -424,26 +443,28 @@ class MeusTurnosViewModel(
                     )
                 }
             } catch (erro: ErroDaApi) {
-                if (erro.codigo == CodigoErroAPI.SEM_REDE && guardarNaFila(cancelamento, motivo, toque, conta)) return@launch
+                if (erro.codigo == CodigoErroAPI.SEM_REDE && guardarNaFila(cancelamento, motivo, toque, conta, pedido)) return@launch
+                val aviso = pedido.avisoDeSessao(erro)
                 _estado.update { atual ->
                     atual.copy(
                         cancelamento = atual.cancelamento?.copy(
                             enviando = false,
-                            mensagemErro = mensagemDeErroCancelamento(erro),
-                            semVolta = erro.detalhes == "presenca_confirmada",
+                            mensagemErro = aviso ?: mensagemDeErroCancelamento(erro),
+                            semVolta = aviso == null && erro.detalhes == "presenca_confirmada",
                         ),
                     )
                 }
                 // O turno mudou no servidor: relê para o cartão atrás do aviso não oferecer o cancelamento de novo.
-                if (erro.codigo == CodigoErroAPI.POSICAO_NAO_CANCELAVEL) atualizarSemPiscar().join()
+                if (aviso == null && erro.codigo == CodigoErroAPI.POSICAO_NAO_CANCELAVEL) atualizarSemPiscar().join()
             } catch (erro: CancellationException) {
                 throw erro
-            } catch (_: Exception) {
+            } catch (erro: Exception) {
+                val aviso = pedido.avisoDeSessao(erro)
                 _estado.update { atual ->
                     atual.copy(
                         cancelamento = atual.cancelamento?.copy(
                             enviando = false,
-                            mensagemErro = "Não foi possível cancelar o turno. Tente novamente.",
+                            mensagemErro = aviso ?: "Não foi possível cancelar o turno. Tente novamente.",
                         ),
                     )
                 }

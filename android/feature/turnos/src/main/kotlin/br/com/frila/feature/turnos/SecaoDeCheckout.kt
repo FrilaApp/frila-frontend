@@ -1,5 +1,6 @@
 package br.com.frila.feature.turnos
 
+import br.com.frila.core.rede.PedidoDaSessao
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -240,5 +241,6 @@ internal fun textoDoResultado(resultado: ResultadoDaValidacao): String? = when (
     }
     ResultadoDaValidacao.RecursoDesligado -> TextosCheckoutECodigo.CODIGO_RECURSO_DESLIGADO
     ResultadoDaValidacao.RespostaPerdida -> TextosCheckoutECodigo.CODIGO_RESPOSTA_PERDIDA
+    ResultadoDaValidacao.SemSessao -> PedidoDaSessao.SEM_SESSAO
     ResultadoDaValidacao.Falhou -> TextosCheckoutECodigo.CODIGO_FALHOU
 }

@@ -1,5 +1,7 @@
 package br.com.frila.feature.vagas.painel
 
+import br.com.frila.core.rede.PedidoDaSessao
+import br.com.frila.core.rede.SessaoDaAcao
 import br.com.frila.core.dominio.modelo.MotivoDeCancelamentoDaCasa
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -63,6 +65,8 @@ class CancelarVagaViewModel(
     escopo: CoroutineScope? = null,
     private val filaDeAcoes: FilaDeAcoes? = null,
     private val contaAtual: () -> String? = { null },
+    /** A sessão de quem toca, lida da credencial; o app sempre a informa. Nula, a tela não exige sessão. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
     private val registrarEvento: (EventoDeTelemetria, String?, String?) -> Unit = { _, _, _ -> },
 ) : ViewModel() {
 
@@ -105,14 +109,16 @@ class CancelarVagaViewModel(
         }
     }
 
-    private fun guardarNaFila(motivo: String, toque: Instant, conta: String?): Boolean {
+    private fun guardarNaFila(motivo: String, toque: Instant, conta: String?, pedido: PedidoDaSessao): Boolean {
         val fila = filaDeAcoes ?: return false
-        if (conta == null || contaAtual() != conta) return false
+        val geracao = pedido.geracaoDaFila ?: return false
+        if (conta == null || contaAtual() != conta || !pedido.aindaVale()) return false
         return try {
             synchronized(fila) {
                 val existe = fila.pendentes().any { it.tipo == TipoAcaoPendente.CANCELAMENTO_VAGA && it.alvoId == vagaId && it.contaId == conta }
                 if (!existe) {
-                    fila.enfileirar(AcaoPendente(TipoAcaoPendente.CANCELAMENTO_VAGA, conta, toque.toString(), alvoId = vagaId, motivo = motivo))
+                    val acao = AcaoPendente(TipoAcaoPendente.CANCELAMENTO_VAGA, conta, toque.toString(), alvoId = vagaId, motivo = motivo)
+                    if (!fila.enfileirar(acao, geracao)) return false
                     registrarEvento(EventoDeTelemetria.ACAO_ENFILEIRADA_OFFLINE, vagaId, null)
                 }
                 _estado.update { it.copy(naFila = true, enviando = false, erro = TextosCancelarVaga.NA_FILA) }
@@ -139,20 +145,33 @@ class CancelarVagaViewModel(
             _estado.update { estadoInicial() }
             return null
         }
-        val conta = contaAtual()
+        // Colhido no toque, antes de qualquer espera: o pedido sai sabendo de quem é.
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, filaDeAcoes) ?: run {
+            _estado.update { it.copy(erro = PedidoDaSessao.SEM_SESSAO) }
+            return null
+        }
+        val conta = pedido.conta ?: contaAtual()
         filaDeAcoes?.let { fila -> runCatching { fila.recusadas().filter {
             it.tipo == TipoAcaoPendente.CANCELAMENTO_VAGA && it.vagaId == vagaId && it.contaId == conta
         }.forEach { fila.reconhecerRecusa(it.id) } } }
         _estado.update { it.copy(enviando = true, erro = null) }
         return escopoDeTrabalho.launch {
             try {
-                cancelar(vagaId, motivo)
+                pedido.enviar { cancelar(vagaId, motivo) }
+                // A resposta vale na sessão do toque.
+                if (!pedido.aindaVale()) {
+                    _estado.update { estadoInicial() }
+                    return@launch
+                }
                 _estado.update { it.copy(enviando = false, concluida = true) }
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: Exception) {
-                if (erro is ErroDaApi && erro.codigo == CodigoErroAPI.SEM_REDE && guardarNaFila(motivo, toque, conta)) return@launch
-                _estado.update { it.copy(enviando = false, erro = mensagemDaFalha(erro)) }
+                if (erro is ErroDaApi && erro.codigo == CodigoErroAPI.SEM_REDE && guardarNaFila(motivo, toque, conta, pedido)) {
+                    return@launch
+                }
+                val aviso = pedido.avisoDeSessao(erro)
+                _estado.update { it.copy(enviando = false, erro = aviso ?: mensagemDaFalha(erro)) }
             }
         }
     }

@@ -17,11 +17,20 @@ import kotlinx.serialization.json.Json
  */
 class MarcasDaConta(private val arquivo: File?, private val agora: () -> Instant = Instant::now) {
     private var marcas: Map<String, Long>? = null
+    private var geracaoAtual = 0L
+
+    /** Muda a cada [limpar]: identifica a conta dona das marcas. */
+    @Synchronized fun geracao(): Long = geracaoAtual
 
     /** Desde quando a casa pode gerar o código deste turno (`codigo_disponivel`), ou `null` se o servidor não liberou. */
     fun codigoLiberadoEm(turnoId: String): Instant? = ler(CODIGO + turnoId)
 
     fun guardarCodigoLiberado(turnoId: String, em: Instant?) = guardar(CODIGO + turnoId, em)
+
+    /** Grava na geração [deGeracao], conferida e gravada num passo só. */
+    @Synchronized fun guardarCodigoLiberado(turnoId: String, em: Instant?, deGeracao: Long?) {
+        if (deGeracao == null || deGeracao == geracaoAtual) guardar(CODIGO + turnoId, em)
+    }
 
     /**
      * Um pedido de exclusão da [conta] saiu, e ninguém soube dizer se ela foi excluída. Leva a conta no nome porque pode ser guardada
@@ -34,6 +43,7 @@ class MarcasDaConta(private val arquivo: File?, private val agora: () -> Instant
     fun guardarExclusaoSemConfirmacao(conta: String, duvida: Boolean) = guardar(EXCLUSAO + conta, if (duvida) agora() else null)
 
     @Synchronized fun limpar() {
+        geracaoAtual++
         marcas = emptyMap()
         arquivo?.let { if (it.exists() && !it.delete()) throw IOException("Não foi possível apagar as marcas da conta") }
     }
@@ -76,7 +86,8 @@ suspend fun enviarCheckinDaFila(
     servico: ServicoTurnos, marcas: MarcasDaConta, acao: AcaoPendente, agora: () -> Instant = Instant::now,
 ): ResultadoRegistroDto {
     val turnoId = checkNotNull(acao.turnoId)
+    val geracao = marcas.geracao()
     val resultado = servico.fazerCheckin(turnoId, acao.distanciaMetros, acao.instanteDoToque)
-    marcas.guardarCodigoLiberado(turnoId, agora().takeIf { resultado.codigoDisponivel == true })
+    marcas.guardarCodigoLiberado(turnoId, agora().takeIf { resultado.codigoDisponivel == true }, geracao)
     return resultado
 }

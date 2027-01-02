@@ -1,5 +1,7 @@
 package br.com.frila.feature.turnos.contratante
 
+import br.com.frila.core.rede.PedidoDaSessao
+import br.com.frila.core.rede.SessaoDaAcao
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
@@ -237,6 +239,8 @@ class AcompanhamentoContratanteViewModel(
     private val relogio: () -> Instant = Instant::now,
     private val filaDeAcoes: FilaDeAcoes? = null,
     private val contaAtual: () -> String? = { null },
+    /** A sessão de quem toca, lida da credencial; o app sempre a informa. Nula, a tela não exige sessão. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
     private val registrarEvento: (EventoDeTelemetria, String?, String?) -> Unit = { _, _, _ -> },
     private val reler: suspend (ContextoDoTurnoContratante) -> ContextoDoTurnoContratante? = { null },
     /**
@@ -401,14 +405,19 @@ class AcompanhamentoContratanteViewModel(
             _estado.update { it.copy(avisoDoCancelamento = "Informe um motivo com pelo menos 3 caracteres.") }
             return null
         }
-        val conta = contaAtual()
-        val geracao = filaDeAcoes?.geracao()
+        // Colhido no toque, antes de qualquer espera: o pedido sai sabendo de quem é.
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, filaDeAcoes) ?: run {
+            _estado.update { it.copy(avisoDoCancelamento = PedidoDaSessao.SEM_SESSAO) }
+            return null
+        }
+        val conta = pedido.conta ?: contaAtual()
+        val geracao = pedido.geracaoDaFila
         val toque = relogio()
         _estado.update { it.copy(pedindoCancelamento = false, cancelando = true, avisoDoCancelamento = null) }
         return escopoDeTrabalho.launch {
             try {
-                val resultado = chamada(atual.contexto.posicaoId!!, texto)
-                if (cancelamentoDeSessaoAntiga(conta, geracao)) return@launch
+                val resultado = pedido.enviar { chamada(atual.contexto.posicaoId!!, texto) }
+                if (cancelamentoDeSessaoAntiga(conta, geracao, pedido)) return@launch
                 _estado.update { it.copy(cancelando = false, cancelamento = resultado,
                     contexto = it.contexto.copy(estadoDaPosicao = "cancelada", emAtraso = false),
                     avisoDoCancelamento = if (resultado.reaberta) "Posição cancelada. A vaga voltou a procurar profissional."
@@ -416,16 +425,22 @@ class AcompanhamentoContratanteViewModel(
                 relerAposCancelamento(conta)
             } catch (erro: CancellationException) { throw erro
             } catch (erro: Exception) {
-                if (cancelamentoDeSessaoAntiga(conta, geracao)) return@launch
+                if (disseQueNaoValeu(pedido, erro)) return@launch
+                if (cancelamentoDeSessaoAntiga(conta, geracao, pedido)) return@launch
                 val fila = filaDeAcoes
                 if ((erro as? ErroDaApi)?.codigo == CodigoErroAPI.SEM_REDE && fila != null && conta != null) {
                     try {
                         synchronized(fila) {
-                            if (cancelamentoDeSessaoAntiga(conta, geracao)) return@launch
+                            if (disseQueNaoValeu(pedido, erro)) return@launch
+                            if (cancelamentoDeSessaoAntiga(conta, geracao, pedido)) return@launch
                             if (fila.pendentes().none { it.tipo == TipoAcaoPendente.CANCELAMENTO_POSICAO &&
                                 it.alvoId == atual.contexto.posicaoId && it.contaId == conta }) {
-                                fila.enfileirar(AcaoPendente(TipoAcaoPendente.CANCELAMENTO_POSICAO, conta, toque.toString(),
-                                    turnoId = atual.contexto.turnoId, alvoId = atual.contexto.posicaoId, motivo = texto))
+                                val acao = AcaoPendente(TipoAcaoPendente.CANCELAMENTO_POSICAO, conta, toque.toString(),
+                                    turnoId = atual.contexto.turnoId, alvoId = atual.contexto.posicaoId, motivo = texto)
+                                if (geracao == null || !fila.enfileirar(acao, geracao)) {
+                                    _estado.update { it.copy(cancelando = false, avisoDoCancelamento = PedidoDaSessao.SEM_SESSAO) }
+                                    return@launch
+                                }
                                 registrarEvento(EventoDeTelemetria.ACAO_ENFILEIRADA_OFFLINE, null, atual.contexto.turnoId)
                             }
                             _estado.update { it.copy(cancelando = false, cancelamentoNaFila = true,
@@ -451,8 +466,15 @@ class AcompanhamentoContratanteViewModel(
         }
     }
 
-    private fun cancelamentoDeSessaoAntiga(conta: String?, geracao: Long?): Boolean {
-        if (contaAtual() == conta && filaDeAcoes?.geracao() == geracao) return false
+    /** A falha é por causa da sessão: a tela diz, e o botão volta a aceitar o toque. */
+    private fun disseQueNaoValeu(pedido: PedidoDaSessao, erro: Exception): Boolean {
+        val aviso = pedido.avisoDeSessao(erro) ?: return false
+        _estado.update { it.copy(cancelando = false, avisoDoCancelamento = aviso) }
+        return true
+    }
+
+    private fun cancelamentoDeSessaoAntiga(conta: String?, geracao: Long?, pedido: PedidoDaSessao): Boolean {
+        if (contaAtual() == conta && filaDeAcoes?.geracao() == geracao && pedido.aindaVale()) return false
         _estado.update { it.copy(cancelando = false) }
         return true
     }

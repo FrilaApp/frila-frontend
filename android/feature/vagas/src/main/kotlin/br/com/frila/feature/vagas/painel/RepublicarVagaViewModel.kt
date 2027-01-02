@@ -1,5 +1,8 @@
 package br.com.frila.feature.vagas.painel
 
+import br.com.frila.core.rede.PedidoDaSessao
+import br.com.frila.core.rede.SessaoDaAcao
+import br.com.frila.core.rede.SessaoMudou
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
@@ -65,6 +68,8 @@ class RepublicarVagaViewModel(
     escopo: CoroutineScope? = null,
     private val filaDeAcoes: FilaDeAcoes? = null,
     private val contaAtual: () -> String? = { null },
+    /** A sessão de quem toca, lida da credencial; o app sempre a informa. Nula, a tela não exige sessão. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
     private val registrarEvento: (EventoDeTelemetria, String?, String?) -> Unit = { _, _, _ -> },
 ) : ViewModel() {
 
@@ -111,17 +116,21 @@ class RepublicarVagaViewModel(
         }
     }
 
-    private fun guardarNaFila(envio: EstadoRepublicarVaga, chave: String, toque: Instant, conta: String?): Boolean {
+    private fun guardarNaFila(
+        envio: EstadoRepublicarVaga, chave: String, toque: Instant, conta: String?, pedido: PedidoDaSessao,
+    ): Boolean {
         val fila = filaDeAcoes ?: return false
-        if (conta == null || contaAtual() != conta) return false
+        val geracao = pedido.geracaoDaFila ?: return false
+        if (conta == null || contaAtual() != conta || !pedido.aindaVale()) return false
         return try {
             synchronized(fila) {
                 val existente = fila.pendentes().any {
                     it.tipo == TipoAcaoPendente.REPUBLICACAO_VAGA && it.contaId == conta && it.republicacao?.vagaId == vagaId
                 }
                 if (!existente) {
-                    fila.enfileirar(AcaoPendente(TipoAcaoPendente.REPUBLICACAO_VAGA, conta, toque.toString(), chave = chave,
-                        republicacao = RepublicarVagaDto(vagaId, envio.inicio.toString(), envio.fim.toString(), chave)))
+                    val acao = AcaoPendente(TipoAcaoPendente.REPUBLICACAO_VAGA, conta, toque.toString(), chave = chave,
+                        republicacao = RepublicarVagaDto(vagaId, envio.inicio.toString(), envio.fim.toString(), chave))
+                    if (!fila.enfileirar(acao, geracao)) return false
                     registrarEvento(EventoDeTelemetria.ACAO_ENFILEIRADA_OFFLINE, vagaId, null)
                 }
                 reconciliarComAFila()
@@ -185,26 +194,47 @@ class RepublicarVagaViewModel(
         if (!_estado.value.podeConfirmar) return null
         // Com chave guardada é reenvio da mesma tentativa: o horário está travado e quem o julga é o servidor.
         if (chave == null && !validar()) return null
-        val chaveDoEnvio = chave ?: novaChave().also { chave = it }
         val envio = _estado.value
+        // Colhido no toque, antes de qualquer espera: o pedido sai sabendo de quem é.
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, filaDeAcoes) ?: run {
+            _estado.update { it.copy(mensagemErro = PedidoDaSessao.SEM_SESSAO) }
+            return null
+        }
+        val chaveNova = chave == null
+        val chaveDoEnvio = chave ?: novaChave().also { chave = it }
         val toque = relogio()
-        val conta = contaAtual()
-        val geracao = filaDeAcoes?.geracao()
+        val conta = pedido.conta ?: contaAtual()
+        val geracao = pedido.geracaoDaFila
+        // A resposta vale na sessão e na fila do toque; fora delas, a tela relê.
+        fun outraSessao() = !pedido.aindaVale() || (filaDeAcoes != null && (contaAtual() != conta || filaDeAcoes.geracao() != geracao))
+        fun largar() {
+            _estado.update { it.copy(enviando = false) }
+            reconciliarComAFila()
+        }
         filaDeAcoes?.let { fila -> runCatching { fila.recusadas().filter {
             it.tipo == TipoAcaoPendente.REPUBLICACAO_VAGA && it.contaId == conta && it.vagaId == vagaId
         }.forEach { fila.reconhecerRecusa(it.id) } }.onFailure { if (it !is IOException) throw it } }
         _estado.update { it.copy(enviando = true, mensagemErro = null) }
         return escopoDeTrabalho.launch {
             try {
-                val publicada = republicar(vagaId, envio.inicio, envio.fim, chaveDoEnvio)
-                if (filaDeAcoes != null && (contaAtual() != conta || filaDeAcoes.geracao() != geracao)) { reconciliarComAFila(); return@launch }
+                val publicada = pedido.enviar { republicar(vagaId, envio.inicio, envio.fim, chaveDoEnvio) }
+                if (outraSessao()) return@launch largar()
                 chave = null
                 _estado.update { it.copy(enviando = false, camposBloqueados = false, vagaPublicadaId = publicada.vagaId) }
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: Exception) {
-                if (filaDeAcoes != null && (contaAtual() != conta || filaDeAcoes.geracao() != geracao)) { reconciliarComAFila(); return@launch }
-                if ((erro as? ErroDaApi)?.codigo == CodigoErroAPI.SEM_REDE && guardarNaFila(envio, chaveDoEnvio, toque, conta)) return@launch
+                pedido.avisoDeSessao(erro)?.let { aviso ->
+                    // A primeira tentativa que não saiu não guarda a chave nem trava o horário.
+                    val nadaSaiu = erro is SessaoMudou && chaveNova
+                    if (nadaSaiu) chave = null
+                    _estado.update { it.copy(enviando = false, camposBloqueados = !nadaSaiu, mensagemErro = aviso) }
+                    return@launch
+                }
+                if (outraSessao()) return@launch largar()
+                if ((erro as? ErroDaApi)?.codigo == CodigoErroAPI.SEM_REDE &&
+                    guardarNaFila(envio, chaveDoEnvio, toque, conta, pedido)
+                ) return@launch
                 falhar(erro)
             }
         }

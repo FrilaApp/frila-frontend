@@ -56,6 +56,15 @@ class FilaDeAcoes(private val arquivo: File?) {
         }
     }
 
+    /**
+     * Enfileira na geração [deGeracao], conferida e gravada num passo só. Devolve se gravou.
+     */
+    @Synchronized fun enfileirar(acao: AcaoPendente, deGeracao: Long): Boolean {
+        if (geracaoAtual != deGeracao) return false
+        enfileirar(acao)
+        return true
+    }
+
     @Synchronized fun remover(id: String) {
         val atual = ler()
         if (atual.pendentes.any { it.id == id }) gravar(atual.copy(pendentes = atual.pendentes.filterNot { it.id == id }))
