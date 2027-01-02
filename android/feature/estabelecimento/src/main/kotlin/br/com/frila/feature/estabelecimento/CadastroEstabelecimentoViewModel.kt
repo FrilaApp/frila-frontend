@@ -125,7 +125,11 @@ class CadastroEstabelecimentoViewModel(
 
     fun editarNome(nome: String) = editar(CampoCadastro.NOME) { copy(nome = nome) }
 
-    fun editarDocumento(texto: String) = editar(CampoCadastro.DOCUMENTO) { copy(documento = filtrarDocumento(texto)) }
+    /** Colado, o rótulo "CPF" ou "CNPJ" do começo sai antes do filtro; digitando, nada do que já está no campo sai. */
+    fun editarDocumento(texto: String) = editar(CampoCadastro.DOCUMENTO) {
+        val semRotulo = if (foiDigitado(documento, texto)) texto else texto.replaceFirst(ROTULO_DO_DOCUMENTO, "")
+        copy(documento = filtrarDocumento(semRotulo))
+    }
 
     fun escolherTipo(tipo: TipoEstabelecimento) = editar(null) { copy(tipo = tipo) }
 
@@ -366,6 +370,14 @@ internal fun filtrarDocumento(texto: String): String = buildString {
         if (length < 14 && (c in '0'..'9' || (letra && length < 12))) append(c.uppercaseChar())
     }
 }
+
+/** "CPF" ou "CNPJ" no começo, seguido de espaço (inclusive o sem quebra), dois-pontos ou ponto. A mesma regra do iPhone. */
+private val ROTULO_DO_DOCUMENTO = Regex("""^[\s\p{Z}]*(?i:cpf|cnpj)(?=[\s\p{Z}:.])""")
+
+/** O campo entrega o texto inteiro: digitar é ter um caractere a mais que [antes], em qualquer posição; o resto é colagem. */
+private fun foiDigitado(antes: String, depois: String): Boolean =
+    depois.length == antes.length + 1 &&
+        antes.commonPrefixWith(depois).length + antes.commonSuffixWith(depois).length >= antes.length
 
 /** Aceita "-15,78" e "-15.78"; `null` se não for um número finito. */
 /** Como a dica da tela pede: vírgula, e até seis casas (cerca de 11 cm). [lerGrau] lê de volta. */

@@ -94,6 +94,49 @@ class CadastroEstabelecimentoViewModelTest {
     }
 
     @Test
+    fun `documento colado com o rotulo entra sem o rotulo`() {
+        listOf(
+            "CPF: 123.456.789-01" to "12345678901",
+            "CNPJ 12.ABC.345/01DE-35" to "12ABC34501DE35",
+            "  cnpj:\u00a012.345.678/0001-99" to "12345678000199",
+            "\u00a0Cpf.12345678901" to "12345678901",
+        ).forEach { (colado, guardado) ->
+            val vm = viewModelCom(Rede { ok() })
+            vm.editarDocumento(colado)
+            assertEquals(guardado, vm.estado.value.documento, colado)
+        }
+    }
+
+    @Test
+    fun `colar por cima do que ja estava tambem tira o rotulo`() {
+        val vm = viewModelCom(Rede { ok() })
+        vm.editarDocumento("12345678000199")
+
+        vm.editarDocumento("CPF 12345678901")
+
+        assertEquals("12345678901", vm.estado.value.documento)
+    }
+
+    @Test
+    fun `digitar o separador depois das letras nao apaga o que ja foi digitado`() {
+        listOf(" ", ":", ".", "\u00a0").forEach { separador ->
+            val vm = viewModelCom(Rede { ok() })
+            listOf("c", "Cp", "CPf", "CPF$separador").forEach(vm::editarDocumento)
+
+            assertEquals("CPF", vm.estado.value.documento, "separador '$separador'")
+        }
+    }
+
+    @Test
+    fun `sem separador as letras ficam, coladas ou digitadas`() {
+        listOf("CPF12" to "CPF12", "cnpjab" to "CNPJAB").forEach { (colado, guardado) ->
+            val vm = viewModelCom(Rede { ok() })
+            vm.editarDocumento(colado)
+            assertEquals(guardado, vm.estado.value.documento, colado)
+        }
+    }
+
+    @Test
     fun `cadastro valido manda POST rpc cadastrar_estabelecimento com o corpo do contrato`() = runBlocking {
         val rede = Rede { ok() }
         val vm = viewModelCom(rede)
