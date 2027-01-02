@@ -5,12 +5,14 @@ import br.com.frila.core.designsystem.componentes.TextosConfirmarSaida
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import br.com.frila.core.designsystem.tema.FrilaTheme
 import br.com.frila.core.rede.FuncaoDto
 import br.com.frila.core.rede.JanelaDeDisponibilidadeDto
@@ -222,5 +224,35 @@ class TelaFuncoesEHorariosTest {
         } finally {
             android.provider.Settings.Global.putFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         }
+    }
+
+    @Test
+    fun `horario digitado e ainda nao adicionado continua depois de recriar a tela`() {
+        val restauracao = StateRestorationTester(rule)
+        val adicionadas = mutableListOf<Triple<Int, String, String>>()
+        restauracao.setContent {
+            FrilaTheme {
+                ConteudoFuncoesEHorarios(
+                    estado = estadoPadrao,
+                    aoAlternarFuncao = {},
+                    aoSelecionarDia = {},
+                    aoAdicionarJanela = { dia, ini, fim ->
+                        adicionadas += Triple(dia, ini, fim)
+                        true
+                    },
+                    aoRemoverJanela = {},
+                    aoSalvar = {},
+                    aoTentarRecarregar = {},
+                    aoVoltar = {},
+                )
+            }
+        }
+        rule.onNodeWithTag("campo-inicio").performScrollTo().performTextReplacement("19:30")
+        rule.onNodeWithTag("campo-fim").performScrollTo().performTextReplacement("23:45")
+
+        restauracao.emulateSavedInstanceStateRestore()
+
+        rule.onNodeWithTag("botao-adicionar-horario").performScrollTo().performClick()
+        assertEquals(listOf(Triple(1, "19:30", "23:45")), adicionadas)
     }
 }

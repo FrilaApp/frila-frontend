@@ -139,10 +139,11 @@ fun ConteudoFuncoesEHorarios(
 ) {
     val cores = FrilaTema.cores
     var confirmarSair by rememberSaveable { mutableStateOf(false) }
-    var horaInicio by remember(estado.diaSelecionado, estado.janelaEmEdicao) {
+    // Salvos com a tela: girar o aparelho não apaga a faixa que ainda não foi adicionada.
+    var horaInicio by rememberSaveable(estado.diaSelecionado, estado.janelaEmEdicao) {
         mutableStateOf(estado.janelaEmEdicao?.inicio ?: "08:00")
     }
-    var horaFim by remember(estado.diaSelecionado, estado.janelaEmEdicao) {
+    var horaFim by rememberSaveable(estado.diaSelecionado, estado.janelaEmEdicao) {
         mutableStateOf(estado.janelaEmEdicao?.fim ?: "16:00")
     }
     val funcoesVisiveis = remember(estado.funcoesDisponiveis, estado.buscaFuncao, estado.sugestoesFuncao) {
