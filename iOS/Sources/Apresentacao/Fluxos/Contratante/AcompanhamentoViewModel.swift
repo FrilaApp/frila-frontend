@@ -450,6 +450,9 @@ public final class AcompanhamentoViewModel {
         )
     }
 
+    func cancelamentosComFalha(vaga vagaID: UUID?, posicao posicaoID: UUID?) -> [CancelamentoViewModel] { [] }
+    func dispensarCancelamento(_ alvoID: UUID) {}
+
     /// O que a folha devolveu entra no painel da tela na hora; a releitura só confirma. Sem rede, a
     /// posição ou a vaga fica marcada para a tela não oferecer cancelar de novo.
     public func aplicar(_ desfecho: DesfechoDoCancelamento, alvoID: UUID, vagaID: UUID, naTela: Int? = nil) {

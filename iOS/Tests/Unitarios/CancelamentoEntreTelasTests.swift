@@ -65,7 +65,7 @@ private final class ApiSemRedeDepoisRecusa: ApiClienteEncaminhador, @unchecked S
     }
 }
 
-private actor FilaComRecusa: FilaDeAcoes {
+actor FilaComRecusaDeCancelamento: FilaDeAcoes {
     private var itens: [AcaoPendente] = []
     private var recusas: [AcaoRecusada] = []
 
@@ -136,7 +136,7 @@ struct CancelamentoEntreTelasTests {
     @Test("Sem rede, depois recusa do servidor: ao reabrir o turno há só a recusa e o botão de cancelar")
     func recusaDaFilaAoReabrir() async throws {
         let api = ApiSemRedeDepoisRecusa()
-        let fila = FilaComRecusa()
+        let fila = FilaComRecusaDeCancelamento()
         let turno = try await turnoDe(api)
         var primeira: MeuTurnoViewModel? = abrirTela(turno, api, fila: fila)
         let folha = try #require(primeira?.criarCancelamentoViewModel())
