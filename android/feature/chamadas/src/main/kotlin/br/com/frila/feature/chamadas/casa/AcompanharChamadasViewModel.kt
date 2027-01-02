@@ -51,6 +51,10 @@ data class EstadoAcompanharChamadas(
     val leuAsChamadas: Boolean = false,
     /** Há ao menos 2 h até o início e há `estabelecimentoId` + vaga direta: a casa pode chamar outra pessoa da equipe. */
     val podeChamarOutraPessoa: Boolean = false,
+    /** A última tentativa não leu o painel (sem casa, falhou, ou ele não trouxe a vaga): não se sabe quem está no turno. */
+    val painelNaoLido: Boolean = false,
+    /** A casa da vaga: a das chamadas dela ou, sem nenhuma, a de quem abriu a tela. */
+    val estabelecimentoId: String? = null,
     /**
      * Uma nova chamada saiu por "Chamar outra pessoa" e a lista ainda não foi relida com sucesso:
      * bloqueia ações sobre a lista antiga enquanto a releitura está em voo ou se ela falhar.
@@ -61,6 +65,12 @@ data class EstadoAcompanharChamadas(
 
     val temChamadaAberta: Boolean get() = chamadas.any { it.estado == ESTADO_ABERTA }
 
+    /** "Aceita" é a resposta que a chamada teve; sem o painel, a tela não diz que a pessoa continua no turno. */
+    val confirmacaoNaoConferida: Boolean get() = painelNaoLido && temChamadaAceita
+
+    /** Sem chamada desta vaga na lista nem casa na rota, não há painel a consultar: a tela não afirma nada sobre ela. */
+    val casaDesconhecida: Boolean get() = leuAsChamadas && chamadas.isEmpty() && estabelecimentoId == null
+
     /**
      * Todas as chamadas terminaram sem confirmação — ou quem aceitou saiu e a posição reabriu (vWyU8iDS / F13,
      * paridade com `AcompanharChamadasViewModel.swift:71-76`): a casa pode abrir a vaga para todos.
@@ -68,6 +78,7 @@ data class EstadoAcompanharChamadas(
     val podePublicarParaTodos: Boolean
         get() = !carregando &&
             !aguardandoReleituraAposEnvio &&
+            falhaAoCarregar == null &&
             (chamadas.isNotEmpty() || (posicaoReaberta && leuAsChamadas)) &&
             (!temChamadaAceita || posicaoReaberta) &&
             vagaPublicadaId == null &&
@@ -75,6 +86,12 @@ data class EstadoAcompanharChamadas(
             !vagaEncerrada &&
             !temChamadaAberta &&
             (chamadas.all { it.estado in ESTADOS_SEM_ACEITE } || posicaoReaberta)
+
+    /**
+     * A tela com a lista oferece "Tentar novamente", um só: a última leitura da lista ou a do painel não deu certo.
+     * Sem chamada nem casa, a tela inteira já é o pedido de nova leitura.
+     */
+    val oferecerNovaLeitura: Boolean get() = !casaDesconhecida && (falhaAoCarregar != null || painelNaoLido)
 
     fun rotuloDoEstado(estado: String): String = rotuloDoEstadoDaChamada(estado)
 
@@ -159,10 +176,10 @@ class AcompanharChamadasViewModel(
     escopo: CoroutineScope? = null,
     /** A casa parou de procurar gente para a vaga: não há o que publicar para todos. */
     private val buscaEncerrada: Boolean = false,
-    /** vWyU8iDS (F13): id da casa, necessário para oferecer "Chamar outra pessoa". */
-    val estabelecimentoId: String? = null,
-    /** vWyU8iDS (F13): lê a vaga no painel do contratante para detectar saída de quem aceitou e termos da vaga. */
-    private val buscarVagaNoPainel: (suspend () -> VagaNoPainelDto?)? = null,
+    /** A casa de quem abriu a tela, quando a rota a traz. A das chamadas da vaga vale mais. */
+    private val estabelecimentoId: String? = null,
+    /** vWyU8iDS (F13): lê a vaga no painel da casa dela para detectar saída de quem aceitou e termos da vaga. */
+    private val buscarVagaNoPainel: (suspend (estabelecimentoId: String) -> VagaNoPainelDto?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -207,13 +224,9 @@ class AcompanharChamadasViewModel(
         try {
             val todas = withTimeout(prazoMs) { lerTodasAsPaginas() }
             val daVaga = todas.filter { c -> c.vagaId == vagaId }
-            val vagaPainel = try {
-                buscarVagaNoPainel?.let { ler -> withTimeout(prazoMs) { ler() } }
-            } catch (erro: CancellationException) {
-                throw erro
-            } catch (_: Exception) {
-                _estado.value.vagaNoPainel
-            }
+            // Aberta por um aviso, a rota não traz a casa, e a da vaga pode não ser a que está em uso.
+            val casa = daVaga.firstOrNull()?.estabelecimentoId ?: estabelecimentoId
+            val vagaPainel = casa?.let { lerVagaNoPainel(it) }
             val causaSaida = vagaPainel?.let(::causaDaUltimaSaida)
             val reaberta = causaSaida != null
             val aceitouESaiu = reaberta && causaSaida in setOf("profissional", "outro")
@@ -237,25 +250,55 @@ class AcompanharChamadasViewModel(
                     chamadas = daVaga,
                     vagaEncerrada = encerrada,
                     vagaNoPainel = vagaPainel,
+                    painelNaoLido = buscarVagaNoPainel != null && vagaPainel == null,
+                    estabelecimentoId = casa,
                     posicaoReaberta = reaberta,
                     quemAceitouSaiu = aceitouESaiu,
                     leuAsChamadas = true,
                 )
                 val podeChamar = proximo.podePublicarParaTodos &&
-                    estabelecimentoId != null &&
+                    casa != null &&
                     vagaPainel?.vaga?.origem == "chamada_direta" &&
                     inicioVaga != null &&
                     !Duration.between(agora, inicioVaga).minus(ANTECEDENCIA_MINIMA_CHAMAR_OUTRA).isNegative
                 proximo.copy(podeChamarOutraPessoa = podeChamar)
             }
         } catch (erro: TimeoutCancellationException) {
-            _estado.update { it.copy(carregando = false, falhaAoCarregar = TextosChamadaCasa.ERRO) }
+            falhouAoCarregar(TextosChamadaCasa.ERRO)
         } catch (erro: CancellationException) {
             throw erro
         } catch (erro: ErroDaApi) {
-            _estado.update { it.copy(carregando = false, falhaAoCarregar = mensagemAoCarregar(erro)) }
+            falhouAoCarregar(mensagemAoCarregar(erro))
         } catch (_: Exception) {
-            _estado.update { it.copy(carregando = false, falhaAoCarregar = TextosChamadaCasa.ERRO) }
+            falhouAoCarregar(TextosChamadaCasa.ERRO)
+        }
+    }
+
+    /** `null` quando o painel não pôde ser lido a tempo, ou não trouxe a vaga. A lista de chamadas segue valendo. */
+    private suspend fun lerVagaNoPainel(estabelecimentoId: String): VagaNoPainelDto? = try {
+        buscarVagaNoPainel?.let { ler -> withTimeout(prazoMs) { ler(estabelecimentoId) } }
+    } catch (_: TimeoutCancellationException) {
+        null
+    } catch (erro: CancellationException) {
+        throw erro
+    } catch (_: Exception) {
+        null
+    }
+
+    /**
+     * Sem a lista, o painel nem foi perguntado: o que ele disse antes (confirmação ou saída) não vale como leitura de
+     * agora, e as ações que chamam gente ficam suspensas até uma releitura dar certo.
+     */
+    private fun falhouAoCarregar(mensagem: String) {
+        _estado.update {
+            it.copy(
+                carregando = false,
+                falhaAoCarregar = mensagem,
+                painelNaoLido = buscarVagaNoPainel != null,
+                posicaoReaberta = false,
+                quemAceitouSaiu = false,
+                podeChamarOutraPessoa = false,
+            )
         }
     }
 

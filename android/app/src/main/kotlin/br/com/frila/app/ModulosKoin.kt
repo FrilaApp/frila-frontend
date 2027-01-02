@@ -838,9 +838,7 @@ internal fun moduloFeaturesCom(
             publicarAPartirDaChamada = chamadas::publicarAPartirDaChamada,
             buscaEncerrada = buscaEncerrada,
             estabelecimentoId = estabelecimentoId,
-            buscarVagaNoPainel = estabelecimentoId?.let { casaId ->
-                { relerVagaNoPainel(vagas, casaId, vagaId) }
-            },
+            buscarVagaNoPainel = { casaId -> relerVagaNoPainel(vagas, casaId, vagaId) },
         )
     }
     viewModel { (vaga: br.com.frila.core.rede.VagaNoPainelDto, estabelecimentoId: String) ->
