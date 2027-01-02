@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import br.com.frila.core.rede.ClienteSupabase
@@ -37,6 +38,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.isActive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -535,7 +537,8 @@ class ChamadaAceitaSemConferirTest {
     /** Como o app navega no toque de um aviso, com a tela que estiver aberta. */
     private fun tocarAvisoDe(vagaId: String) {
         val rota = rotaDoAviso(AvisoDoToque("chamada_recusada", vagaId = vagaId), PapelDaRaiz.Contratante(casaEmUso, Rotas.minhasVagas(casaEmUso)))!!
-        rule.runOnIdle { nav.navigate(rota) { launchSingleTop = true } }
+        // Como o app abre o toque num aviso.
+        rule.runOnIdle { nav.abrirPorCima { nav.navigate(rota, it) } }
         rule.waitForIdle()
     }
 
@@ -631,12 +634,10 @@ class ChamadaAceitaSemConferirTest {
         tocarAvisoDe(outraVaga)
         esperar(saiu)
         assertTrue("a A ainda esperava o painel quando a B apareceu", daVagaA.estado.value.carregando)
+        // A tela da A saiu com o modelo dela: a leitura em andamento é encerrada e não tem onde aparecer.
+        rule.waitUntil(5_000) { rule.runOnIdle { }; !daVagaA.viewModelScope.isActive }
         resposta.complete(Unit)
-        // O fim da carga da A, no modelo dela, com o painel que é dela.
-        rule.waitUntil(5_000) { rule.runOnIdle { }; !daVagaA.estado.value.carregando }
         rule.waitForIdle()
-        assertEquals(vaga, daVagaA.estado.value.vagaNoPainel?.vaga?.id)
-        assertEquals(listOf("a1"), daVagaA.estado.value.chamadas.map { it.id })
 
         assertEquals(0, contar("Pessoa de Teste a1"))
         assertEquals(1, contar("Pessoa de Teste b1"))

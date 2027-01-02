@@ -2,9 +2,12 @@ package br.com.frila.app
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import br.com.frila.feature.turnos.ItemTurno
 import br.com.frila.feature.turnos.LocalCriarValidacaoDoCodigo
 import br.com.frila.feature.turnos.ValidacaoDoCodigoViewModel
@@ -41,6 +44,21 @@ fun ComConfirmacaoPorCodigo(habilitada: Boolean, aoPresencaVerificada: () -> Uni
 @Composable
 fun codigoDaCasaDoTurno(habilitado: Boolean, turnoId: String, aoConfirmar: () -> Unit): CodigoDaCasaViewModel? {
     if (!habilitado) return null
-    val aoConfirmarAtual by rememberUpdatedState(aoConfirmar)
-    return koinViewModel(key = "codigo-da-casa-$turnoId", parameters = { parametersOf(turnoId, { aoConfirmarAtual() }) })
+    val aoConfirmarNaTelaAberta = daTelaAberta("ao-confirmar-$turnoId", aoConfirmar)
+    return koinViewModel(key = "codigo-da-casa-$turnoId", parameters = { parametersOf(turnoId, aoConfirmarNaTelaAberta) })
+}
+
+internal class FuncaoDaTela : ViewModel() {
+    var atual: () -> Unit = {}
+}
+
+/**
+ * O modelo recebe a função uma vez, ao nascer, e vive mais que a composição (girar o aparelho, ir ao perfil e voltar). A que
+ * sai daqui chama sempre a da tela que está aberta.
+ */
+@Composable
+private fun daTelaAberta(chave: String, funcao: () -> Unit): () -> Unit {
+    val guardada = viewModel(key = chave) { FuncaoDaTela() }
+    SideEffect { guardada.atual = funcao }
+    return remember(guardada) { { guardada.atual() } }
 }
