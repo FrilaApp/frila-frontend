@@ -4,14 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.regra.naReleitura
-import br.com.frila.core.rede.SessaoDaAcao
 import br.com.frila.core.rede.AlteracaoDoPerfilProfissionalDto
 import br.com.frila.core.rede.CoordenadaDto
 import br.com.frila.core.rede.DadosDoPerfilProfissionalDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.FuncaoDto
 import br.com.frila.core.rede.JanelaDeDisponibilidadeDto
+import br.com.frila.core.rede.PedidoDaSessao
 import br.com.frila.core.rede.PerfilProfissionalDto
+import br.com.frila.core.rede.SessaoDaAcao
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -68,7 +69,7 @@ class FuncoesEHorariosViewModel(
     escopo: CoroutineScope? = null,
     private val resolverFuncoes: (suspend (String) -> List<FuncaoDto>)? = null,
     /** Cada ação usa a sessão de quem a pediu. */
-    sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -327,24 +328,30 @@ class FuncoesEHorariosViewModel(
             _estado.update { it.copy(erro = TextosFuncoesEHorarios.ERRO_INFORME_PONTO_BASE) }
             return escopoDeTrabalho.launch {}
         }
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(erro = PedidoDaSessao.SEM_SESSAO) }
+            return escopoDeTrabalho.launch {}
+        }
         _estado.update { it.copy(salvando = true, erro = null) }
         return escopoDeTrabalho.launch {
             try {
-                if (atual.semPerfil) {
-                    criarOuManter(
-                        DadosDoPerfilProfissionalDto(
-                            funcoes = atual.funcoesSelecionadas.toList(),
-                            pontoBase = checkNotNull(pontoBaseDaCriacao),
-                            disponibilidades = atual.disponibilidades,
-                        ),
-                    )
-                } else {
-                    atualizarPerfil(
-                        AlteracaoDoPerfilProfissionalDto(
-                            funcoes = atual.funcoesSelecionadas.toList(),
-                            disponibilidades = atual.disponibilidades,
-                        ),
-                    )
+                pedido.enviar<Unit> {
+                    if (atual.semPerfil) {
+                        criarOuManter(
+                            DadosDoPerfilProfissionalDto(
+                                funcoes = atual.funcoesSelecionadas.toList(),
+                                pontoBase = checkNotNull(pontoBaseDaCriacao),
+                                disponibilidades = atual.disponibilidades,
+                            ),
+                        )
+                    } else {
+                        atualizarPerfil(
+                            AlteracaoDoPerfilProfissionalDto(
+                                funcoes = atual.funcoesSelecionadas.toList(),
+                                disponibilidades = atual.disponibilidades,
+                            ),
+                        )
+                    }
                 }
                 _estado.update { it.copy(salvando = false, salvo = true, erro = null) }
             } catch (e: CancellationException) {
@@ -352,7 +359,7 @@ class FuncoesEHorariosViewModel(
             } catch (e: ErroDaApi) {
                 _estado.update { it.copy(salvando = false, erro = mensagemDoErro(e)) }
             } catch (e: Exception) {
-                _estado.update { it.copy(salvando = false, erro = TextosFuncoesEHorarios.ERRO_SALVAR) }
+                _estado.update { it.copy(salvando = false, erro = pedido.avisoDeSessao(e) ?: TextosFuncoesEHorarios.ERRO_SALVAR) }
             }
         }
     }

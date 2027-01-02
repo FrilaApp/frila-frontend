@@ -4,11 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.regra.naReleitura
-import br.com.frila.core.rede.SessaoDaAcao
 import br.com.frila.core.rede.DefinirPreferenciaChamadasDto
 import br.com.frila.core.rede.ErroDaApi
+import br.com.frila.core.rede.PedidoDaSessao
 import br.com.frila.core.rede.PerfilProfissionalDetalhadoDto
 import br.com.frila.core.rede.PreferenciaChamadasDto
+import br.com.frila.core.rede.SessaoDaAcao
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -61,7 +62,7 @@ class PreferenciasChamadaViewModel(
     private val hoje: () -> LocalDate = { LocalDate.now(FormatoChamada.fuso) },
     escopo: CoroutineScope? = null,
     /** Cada ação usa a sessão de quem a pediu. */
-    sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -133,18 +134,22 @@ class PreferenciasChamadaViewModel(
             _estado.update { it.copy(erro = null, sucesso = true) }
             return escopoDeTrabalho.launch { }
         }
+        val quem = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(erro = PedidoDaSessao.SEM_SESSAO, sucesso = false) }
+            return escopoDeTrabalho.launch { }
+        }
         _estado.update { it.copy(salvando = true, erro = null, sucesso = false) }
         envios++
         return escopoDeTrabalho.launch {
             try {
-                val resposta = definirPreferencias(pedido)
+                val resposta = quem.enviar { definirPreferencias(pedido) }
                 aplicar(resposta, sucesso = true, manterMudancas = false)
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: ErroDaApi) {
                 _estado.update { it.copy(salvando = false, erro = mensagemDeErro(erro, TextosChamadaProfissional.PREFERENCIAS_ERRO_AO_SALVAR)) }
-            } catch (_: Exception) {
-                _estado.update { it.copy(salvando = false, erro = TextosChamadaProfissional.PREFERENCIAS_ERRO_AO_SALVAR) }
+            } catch (erro: Exception) {
+                _estado.update { it.copy(salvando = false, erro = quem.avisoDeSessao(erro) ?: TextosChamadaProfissional.PREFERENCIAS_ERRO_AO_SALVAR) }
             }
         }
     }

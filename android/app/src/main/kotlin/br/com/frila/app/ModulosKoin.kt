@@ -666,6 +666,7 @@ internal fun moduloFeaturesCom(
             vagaDoTurno = { turno -> get<ServicoTurnos>().listarMeusTurnos().firstOrNull { it.id == turno }?.vaga?.id },
             bloquearComRegra = bloqueioComRegra(confianca, bloqueios),
             chavesIncertas = chavesIncertas(),
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     // GpINsbhj: o bloqueio avulso de quem chamou (chamada recebida) e, no item 187, do perfil público visto pela casa.
@@ -900,6 +901,7 @@ internal fun moduloFeaturesCom(
             listarRegioes = get<ServicoDeRegioes>()::regioesAtivas,
             buscarCasa = get<ServicoMembros>()::meuEstabelecimento,
             guarda = get(),
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     /**
@@ -914,6 +916,7 @@ internal fun moduloFeaturesCom(
             carregarRegioes = perfil::regioesAdministrativas,
             salvarApresentacao = perfil::atualizarApresentacaoProfissional,
             salvarRegioes = perfil::definirRegioesAtendidas,
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     /**
@@ -934,6 +937,7 @@ internal fun moduloFeaturesCom(
                     b.buscar(consulta).map { OpcaoDePontoBase(it.texto, br.com.frila.core.dominio.modelo.Coordenada(it.latitude, it.longitude)) }
                 }
             },
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     /**
@@ -951,6 +955,7 @@ internal fun moduloFeaturesCom(
             // Sem perfil, a tela o cria já com o ponto base, como o iOS (#1434).
             opcoesDePontoBase = GeocodificadorDfOffline.REGIOES_ADMINISTRATIVAS.map { OpcaoDePontoBase(it.nome, it.centroide) },
             resolverFuncoes = vagas::resolverServico,
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     /**
@@ -1116,6 +1121,7 @@ internal fun moduloFeaturesCom(
             desfazer = { tipo, id -> bloqueios.removendoAposSucesso(tipo, id) { confianca.desbloquear(tipo, id) } },
             bloquear = { tipo, id -> bloqueios.registrandoAposSucesso(tipo, id) { confianca.bloquear(tipo, id) } },
             bloquearComRegra = bloqueioComRegra(confianca, bloqueios),
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     viewModel { (estabelecimentoId: String, profissionalId: String) ->
@@ -1135,6 +1141,7 @@ internal fun moduloFeaturesCom(
             carregarPerfil = chamadas::meuPerfilDetalhado,
             listarEspecialidades = especialidades::especialidadesDaFuncao,
             definir = chamadas::definirServicos,
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     viewModel {
@@ -1142,6 +1149,7 @@ internal fun moduloFeaturesCom(
         PreferenciasChamadaViewModel(
             carregarPerfil = chamadas::meuPerfilDetalhado,
             definirPreferencias = chamadas::definirPreferenciaChamadas,
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     viewModel { (chamadaId: String) ->

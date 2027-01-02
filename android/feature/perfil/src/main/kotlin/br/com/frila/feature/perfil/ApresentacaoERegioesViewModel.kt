@@ -4,12 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.regra.naReleitura
-import br.com.frila.core.rede.SessaoDaAcao
 import br.com.frila.core.rede.ApresentacaoDoProfissionalDto
 import br.com.frila.core.rede.DefinirRegioesAtendidasDto
 import br.com.frila.core.rede.ErroDaApi
+import br.com.frila.core.rede.PedidoDaSessao
 import br.com.frila.core.rede.PerfilProfissionalDetalhadoDto
 import br.com.frila.core.rede.RegiaoAdministrativaDto
+import br.com.frila.core.rede.SessaoDaAcao
+import br.com.frila.core.rede.SessaoMudou
 import br.com.frila.core.rede.foiRespostaPerdida
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -84,7 +86,7 @@ class ApresentacaoERegioesViewModel(
     private val salvarRegioes: suspend (DefinirRegioesAtendidasDto) -> PerfilProfissionalDetalhadoDto,
     escopo: CoroutineScope? = null,
     /** Cada ação usa a sessão de quem a pediu. */
-    sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -293,6 +295,10 @@ class ApresentacaoERegioesViewModel(
         } else {
             atual.cursos
         }
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(sucesso = false, erroGeral = PedidoDaSessao.SEM_SESSAO) }
+            return escopoDeTrabalho.launch { }
+        }
         var iniciou = false
         _estado.update {
             iniciou = !it.salvando
@@ -319,9 +325,9 @@ class ApresentacaoERegioesViewModel(
                 // Sem diferença para o que foi lido não há pedido: o que mudou em outro aparelho não é regravado.
                 if (apresentacaoIncerta || apresentacao != pedidoDaApresentacao(lido)) {
                     try {
-                        salvarApresentacao(apresentacao)
+                        pedido.enviar { salvarApresentacao(apresentacao) }
                     } catch (erro: Throwable) {
-                        if (erro.foiRespostaPerdida()) apresentacaoIncerta = true
+                        if (erro !is SessaoMudou && erro.foiRespostaPerdida()) apresentacaoIncerta = true
                         throw erro
                     }
                     apresentacaoIncerta = false
@@ -332,7 +338,7 @@ class ApresentacaoERegioesViewModel(
                         cursos = cursos, idiomas = atual.idiomas,
                     )
                 }
-                val resposta = salvarRegioes(regioes)
+                val resposta = pedido.enviar { salvarRegioes(regioes) }
                 lido = lido.copy(atendeTodoDf = atual.atendeTodoDf, regioesSelecionadas = atual.regioesSelecionadas)
                 vistas = atual.atendeTodoDf to atual.regioesSelecionadas
                 versaoDasRegioes = resposta.versaoDasRegioes
@@ -353,7 +359,7 @@ class ApresentacaoERegioesViewModel(
                 }
             } catch (erro: Exception) {
                 // Resposta 200 ilegível não é ErroDaApi: sem isto o botão ficaria preso em "Salvando…".
-                _estado.update { it.copy(erroGeral = TextosApresentacaoERegioes.ERRO_SALVAR) }
+                _estado.update { it.copy(erroGeral = pedido.avisoDeSessao(erro) ?: TextosApresentacaoERegioes.ERRO_SALVAR) }
             } finally {
                 _estado.update { it.copy(salvando = false) }
             }
