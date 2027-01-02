@@ -4,12 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.regra.naReleitura
-import br.com.frila.core.rede.EspecialidadeDto
 import br.com.frila.core.rede.ErroDaApi
+import br.com.frila.core.rede.EspecialidadeDto
 import br.com.frila.core.rede.FuncaoDto
+import br.com.frila.core.rede.PedidoDaSessao
 import br.com.frila.core.rede.PerfilProfissionalDetalhadoDto
 import br.com.frila.core.rede.ServicoNoPerfilDto
 import br.com.frila.core.rede.ServicoOferecidoDto
+import br.com.frila.core.rede.SessaoDaAcao
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -185,6 +187,8 @@ class EditarServicosViewModel(
     private val listarEspecialidades: suspend (funcaoId: String) -> List<EspecialidadeDto>,
     private val definir: suspend (List<ServicoOferecidoDto>, versaoVista: String?) -> PerfilProfissionalDetalhadoDto,
     escopo: CoroutineScope? = null,
+    /** Cada ação usa a sessão de quem a pediu. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -356,11 +360,15 @@ class EditarServicosViewModel(
                 return escopoDeTrabalho.launch { }
             }
         }
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(sucesso = false, erro = PedidoDaSessao.SEM_SESSAO, funcaoComErro = null, campoComErro = null) }
+            return escopoDeTrabalho.launch { }
+        }
         _estado.update { it.copy(salvando = true, sucesso = false, erro = null, funcaoComErro = null, campoComErro = null) }
         envios++
         return escopoDeTrabalho.launch {
             try {
-                val resposta = definir(ofertas, versaoVista)
+                val resposta = pedido.enviar { definir(ofertas, versaoVista) }
                 // O que foi aceito passa a ser o do servidor. A versão se refere ao que ele devolveu ("200" volta "200,00").
                 lido = atual.rascunhos
                 visto = atual.rascunhos.map { linha ->
@@ -376,8 +384,8 @@ class EditarServicosViewModel(
                 } else {
                     _estado.update { it.copy(salvando = false, erro = mensagemDeErro(erro, TextosChamadaProfissional.SERVICOS_ERRO_AO_SALVAR), campoComErro = campoDoErro(erro)) }
                 }
-            } catch (_: Exception) {
-                _estado.update { it.copy(salvando = false, erro = TextosChamadaProfissional.SERVICOS_ERRO_AO_SALVAR) }
+            } catch (erro: Exception) {
+                _estado.update { it.copy(salvando = false, erro = pedido.avisoDeSessao(erro) ?: TextosChamadaProfissional.SERVICOS_ERRO_AO_SALVAR) }
             }
         }
     }

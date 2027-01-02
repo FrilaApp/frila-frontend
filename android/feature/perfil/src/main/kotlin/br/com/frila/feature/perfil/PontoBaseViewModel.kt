@@ -10,7 +10,9 @@ import br.com.frila.core.rede.CoordenadaDto
 import br.com.frila.core.rede.DadosDoPerfilProfissionalDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.FuncaoDto
+import br.com.frila.core.rede.PedidoDaSessao
 import br.com.frila.core.rede.PerfilProfissionalDto
+import br.com.frila.core.rede.SessaoDaAcao
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -74,6 +76,8 @@ class PontoBaseViewModel(
     private val atualizarPerfil: suspend (AlteracaoDoPerfilProfissionalDto) -> PerfilProfissionalDto,
     escopo: CoroutineScope? = null,
     private val buscarEnderecos: (suspend (String) -> List<OpcaoDePontoBase>)? = null,
+    /** Cada ação usa a sessão de quem a pediu. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -196,14 +200,18 @@ class PontoBaseViewModel(
             return escopoDeTrabalho.launch { }
         }
         val ponto = CoordenadaDto(escolhida.coordenada.latitude, escolhida.coordenada.longitude)
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(erro = PedidoDaSessao.SEM_SESSAO) }
+            return escopoDeTrabalho.launch { }
+        }
         _estado.update { it.copy(salvando = true, erro = null) }
         return escopoDeTrabalho.launch {
             try {
-                if (atual.semPerfil) criar(atual.funcoesEscolhidas, ponto) else atualizar(ponto)
+                pedido.enviar { if (atual.semPerfil) criar(atual.funcoesEscolhidas, ponto) else atualizar(ponto) }
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: Exception) {
-                _estado.update { it.copy(salvando = false, erro = mensagemDe(erro, TextosPontoBase.ERRO_SALVAR)) }
+                _estado.update { it.copy(salvando = false, erro = pedido.avisoDeSessao(erro) ?: mensagemDe(erro, TextosPontoBase.ERRO_SALVAR)) }
             }
         }
     }

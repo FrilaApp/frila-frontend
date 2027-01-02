@@ -14,7 +14,10 @@ import br.com.frila.core.dominio.modelo.TipoDeAlvo
 import br.com.frila.core.rede.BloqueioDto
 import br.com.frila.core.rede.DenunciarDto
 import br.com.frila.core.rede.ErroDaApi
+import br.com.frila.core.rede.PedidoDaSessao
 import br.com.frila.core.rede.ProtocoloDto
+import br.com.frila.core.rede.SessaoDaAcao
+import br.com.frila.core.rede.SessaoMudou
 import br.com.frila.core.rede.foiRespostaPerdida
 import java.security.MessageDigest
 import java.time.LocalDate
@@ -110,6 +113,8 @@ class DenunciaViewModel(
     /** Só com `recursos.aceite_do_bloqueio`: a confirmação mostra a frase da regra, e o bloqueio leva a versão dela. */
     private val bloquearComRegra: (suspend (alvoTipo: String, alvoId: String) -> BloqueioDto)? = null,
     private val chavesIncertas: ChavesIncertas = ChavesIncertas.Nenhuma,
+    /** Cada ação usa a sessão de quem a pediu. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -362,6 +367,7 @@ class DenunciaViewModel(
             }
         }
         val conteudo = conteudoDe(atual) ?: return escopoDeTrabalho.launch { }
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null)
         val urgente = conteudo.urgente
         val resumo = resumoDoConteudo(conteudo)
         val guardada = noAparelho { chavesIncertas.chave(resumo) }
@@ -399,16 +405,17 @@ class DenunciaViewModel(
         )
         _estado.update { it.copy(faltam = emptySet(), enviando = true, erroDenuncia = null, respostaPerdidaDenuncia = false, mudouDepoisDeDuvidaDenuncia = false) }
         return escopoDeTrabalho.launch {
+            val enviar: suspend (DenunciarDto) -> ProtocoloDto = { dto -> pedido?.enviar { denunciar(dto) } ?: denunciar(dto) }
             try {
                 val protocolo = try {
-                    denunciar(corpo)
+                    enviar(corpo)
                 } catch (erro: ErroDaApi) {
                     // A denúncia vale mais que o vínculo: recusada só a vaga, ela vai sem a vaga, com a mesma chave. Quando a vaga
                     // é o próprio conteúdo denunciado, não há o que tirar.
                     val soOVinculo = urgente?.vagaDoConteudo == null && corpo.vagaId != null &&
                         erro.codigo == CodigoErroAPI.CAMPO_INVALIDO && erro.detalhes == "vaga_id"
                     if (!soOVinculo) throw erro
-                    denunciar(corpo.copy(vagaId = null))
+                    enviar(corpo.copy(vagaId = null))
                 }
                 noAparelho { chavesIncertas.confirmar(resumo, chave) }
                 chavesPorResumo.clear()
@@ -456,6 +463,11 @@ class DenunciaViewModel(
                         )
                     }
                 }
+            } catch (_: SessaoMudou) {
+                if (!jaEstavaEmDuvida) {
+                    removerDuvida(resumo, manterChaveEmMemoria = true, restaurarDespejada = despejadaSeSemRede)
+                }
+                _estado.update { it.copy(enviando = false, respostaPerdidaDenuncia = false, mudouDepoisDeDuvidaDenuncia = false, erroDenuncia = PedidoDaSessao.SEM_SESSAO) }
             } catch (erro: Exception) {
                 if (erro.foiRespostaPerdida()) {
                     registrarDuvida(resumo, chave)
@@ -488,11 +500,15 @@ class DenunciaViewModel(
     fun confirmarBloqueio(): Job {
         val atual = _estado.value
         if (atual.bloqueado || atual.bloqueando) return escopoDeTrabalho.launch { }
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(dialogoBloqueioAberto = false, erroBloqueio = PedidoDaSessao.SEM_SESSAO, respostaPerdidaBloqueio = false) }
+            return escopoDeTrabalho.launch { }
+        }
         _estado.update { it.copy(dialogoBloqueioAberto = false, bloqueando = true, erroBloqueio = null, respostaPerdidaBloqueio = false) }
         return escopoDeTrabalho.launch {
             try {
                 val pedir = bloquearComRegra?.takeIf { atual.regraNoDialogo } ?: bloquear
-                pedir(alvoTipo.chave, alvoId)
+                pedido.enviar { pedir(alvoTipo.chave, alvoId) }
                 _estado.update { it.copy(bloqueando = false, bloqueado = true) }
             } catch (_: TimeoutCancellationException) {
                 _estado.update { it.copy(bloqueando = false, respostaPerdidaBloqueio = true, erroBloqueio = null) }
@@ -504,6 +520,8 @@ class DenunciaViewModel(
                 } else {
                     _estado.update { it.copy(bloqueando = false, respostaPerdidaBloqueio = false, erroBloqueio = mensagemDeErro(erro)) }
                 }
+            } catch (_: SessaoMudou) {
+                _estado.update { it.copy(bloqueando = false, respostaPerdidaBloqueio = false, erroBloqueio = PedidoDaSessao.SEM_SESSAO) }
             } catch (erro: Exception) {
                 if (erro.foiRespostaPerdida()) {
                     _estado.update { it.copy(bloqueando = false, respostaPerdidaBloqueio = true, erroBloqueio = null) }
