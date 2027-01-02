@@ -8,6 +8,7 @@ import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.regra.ClassificacaoCoberturaDF
 import br.com.frila.core.dominio.regra.CoberturaDoDF
 import br.com.frila.core.rede.CoordenadaDto
+import br.com.frila.core.rede.DocumentoLogin
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.EstabelecimentoDto
 import br.com.frila.core.rede.NovoEstabelecimentoDto
@@ -40,7 +41,7 @@ enum class ErroGlobalCadastro(val mensagem: String) {
 
 data class EstadoCadastroEstabelecimento(
     val nome: String = "",
-    /** Só dígitos, no máximo 14. */
+    /** CPF ou CNPJ sem pontuação, letras em maiúscula, no máximo 14. */
     val documento: String = "",
     val tipo: TipoEstabelecimento = TipoEstabelecimento.ALIMENTACAO,
     val endereco: String = "",
@@ -124,7 +125,6 @@ class CadastroEstabelecimentoViewModel(
 
     fun editarNome(nome: String) = editar(CampoCadastro.NOME) { copy(nome = nome) }
 
-    /** Fica só com os dígitos, até 14: o contrato é `^([0-9]{11}|[0-9]{14})$`. */
     fun editarDocumento(texto: String) = editar(CampoCadastro.DOCUMENTO) { copy(documento = filtrarDocumento(texto)) }
 
     fun escolherTipo(tipo: TipoEstabelecimento) = editar(null) { copy(tipo = tipo) }
@@ -284,7 +284,7 @@ class CadastroEstabelecimentoViewModel(
 
     private fun validar(estado: EstadoCadastroEstabelecimento): Map<CampoCadastro, String> = buildMap {
         if (estado.nome.isBlank()) put(CampoCadastro.NOME, TextosCadastroEstabelecimento.CAMPO_OBRIGATORIO)
-        if (estado.documento.length != 11 && estado.documento.length != 14) {
+        if (!DocumentoLogin.formatoValido(estado.documento)) {
             put(CampoCadastro.DOCUMENTO, TextosCadastroEstabelecimento.DOCUMENTO_INVALIDO)
         }
         if (estado.endereco.isBlank()) put(CampoCadastro.ENDERECO, TextosCadastroEstabelecimento.CAMPO_OBRIGATORIO)
@@ -356,7 +356,16 @@ class CadastroEstabelecimentoViewModel(
     }
 }
 
-internal fun filtrarDocumento(texto: String): String = texto.filter(Char::isDigit).take(14)
+/**
+ * O que o campo do documento guarda, como no iPhone: até 14; letra só nas 12 primeiras posições (o CNPJ com letras), em
+ * maiúscula; o resto, como a pontuação, sai.
+ */
+internal fun filtrarDocumento(texto: String): String = buildString {
+    for (c in texto) {
+        val letra = c in 'a'..'z' || c in 'A'..'Z'
+        if (length < 14 && (c in '0'..'9' || (letra && length < 12))) append(c.uppercaseChar())
+    }
+}
 
 /** Aceita "-15,78" e "-15.78"; `null` se não for um número finito. */
 /** Como a dica da tela pede: vírgula, e até seis casas (cerca de 11 cm). [lerGrau] lê de volta. */

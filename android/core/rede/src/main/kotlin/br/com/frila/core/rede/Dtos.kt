@@ -636,8 +636,8 @@ data class MembroDaEquipeDto(
 
 /**
  * Corpo de `POST /rest/v1/rpc/cadastrar_estabelecimento` (schema `NovoEstabelecimento`, RF02, UC10).
- * `documento` é CPF (11) ou CNPJ (14), só dígitos. `tipo` leva a chave de fio (`food_service`,
- * `evento`, `varejo`, `logistica`, `servico_domestico`, `outro`). A coordenada vai aninhada em `ponto`.
+ * `documento` é CPF (11 números) ou CNPJ (12 letras ou números e 2 números), sem pontuação.
+ * `tipo` leva a chave de fio (`food_service`, `evento`, `varejo`, `logistica`, `servico_domestico`, `outro`). A coordenada vai aninhada em `ponto`.
  */
 @Serializable
 data class NovoEstabelecimentoDto(
