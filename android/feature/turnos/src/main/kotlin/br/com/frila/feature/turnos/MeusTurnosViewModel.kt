@@ -72,6 +72,18 @@ class MeusTurnosViewModel(
     val estado: StateFlow<EstadoMeusTurnos> = _estado.asStateFlow()
 
     private var contaObservada = contaAtual()
+
+    @Volatile private var telaAVista = true
+
+    fun aTelaAbriu() {
+        telaAVista = true
+    }
+
+    /** Coberta por outra tela, uma recusa nova não relê a lista: a tela relê quando volta. */
+    fun aTelaSaiu() {
+        telaAVista = false
+    }
+
     init {
         repositorioTurnos?.observarInvalidacao {
             _estado.update { EstadoMeusTurnos(status = StatusMeusTurnos.VAZIO) }
@@ -112,7 +124,7 @@ class MeusTurnosViewModel(
             }
         }
         // O turno mudou no servidor enquanto o pedido esperava a internet: relê, como na recusa direta, para o cartão mostrar a chegada.
-        if (recusaNova) atualizarSemPiscar()
+        if (recusaNova && telaAVista) atualizarSemPiscar()
     }
 
     private fun textoDaRecusa(recusa: AcaoRecusada): String =

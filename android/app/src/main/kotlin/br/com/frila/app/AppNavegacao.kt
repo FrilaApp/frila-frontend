@@ -41,7 +41,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavDeepLinkRequest
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -622,7 +621,7 @@ fun AppNavegacao(
             return@LaunchedEffect
         }
         // Por cima do que está aberto: um formulário a meio fica embaixo, e "voltar" o devolve.
-        navController.abrirPorCima { navController.navigate(rota, it) }
+        navController.abrirRota(rota)
     }
 
     val linkPendente = linkComAppAberto?.collectAsStateWithLifecycle()?.value
@@ -633,7 +632,7 @@ fun AppNavegacao(
         aoConsumirLinkComAppAberto()
         if (!podeSeguirLinkComAppAberto(papelDaRaiz, padraoAtual) || !navController.graph.hasDeepLink(link)) return@LaunchedEffect
         // Por cima do que está aberto, como o toque num aviso: "voltar" devolve a tela de antes.
-        navController.abrirPorCima { navController.navigate(NavDeepLinkRequest.Builder.fromUri(link).build(), it) }
+        navController.abrirLink(link)
     }
 
     val convitePendente = linkDeConvite?.collectAsStateWithLifecycle()?.value
@@ -1378,6 +1377,7 @@ fun AppNavegacao(
                 RotaProtegida(guardaBiometrico) {
                     val turnoId = entrada.arguments?.getString("turnoId").orEmpty()
                     val viewModel: MeusTurnosViewModel = koinViewModel()
+                    ComATelaAVista(viewModel)
                     val estado by viewModel.estado.collectAsStateWithLifecycle()
                     // I1PonzKJ: o turno de uma casa que o profissional bloqueou nesta sessão diz isso (estado: bloquear com a lista aberta também vale).
                     val estabelecimentosBloqueados = alvosBloqueadosDaSessao().idsDeEstabelecimentos()
@@ -1483,6 +1483,7 @@ fun AppNavegacao(
             ) {
                 RotaProtegida(guardaBiometrico) {
                     val viewModel: MeusTurnosViewModel = koinViewModel()
+                    ComATelaAVista(viewModel)
                     LaunchedEffect(viewModel) { viewModel.carregar() }
                     // I1PonzKJ: o turno de uma casa que o profissional bloqueou nesta sessão diz isso (estado: bloquear com a lista aberta também vale).
                     val estabelecimentosBloqueados = alvosBloqueadosDaSessao().idsDeEstabelecimentos()
@@ -2547,6 +2548,15 @@ private fun duracaoDaVagaEmMinutos(inicio: Instant?, fim: Instant?): Long {
 }
 
 private const val CHAVE_VAGA_SALVA = "vaga_aberta_json"
+
+/** Diz ao modelo se a tela dele está à vista: coberta por outra, ele não relê a lista a cada mudança da fila. */
+@Composable
+private fun ComATelaAVista(viewModel: MeusTurnosViewModel) {
+    DisposableEffect(viewModel) {
+        viewModel.aTelaAbriu()
+        onDispose { viewModel.aTelaSaiu() }
+    }
+}
 
 /** Chama [aoVoltar] na passagem de "sem conexão" para "conectado", só enquanto a tela está aberta. */
 @Composable

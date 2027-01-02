@@ -2,7 +2,7 @@ package br.com.frila.app
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -59,6 +59,10 @@ internal class FuncaoDaTela : ViewModel() {
 @Composable
 private fun daTelaAberta(chave: String, funcao: () -> Unit): () -> Unit {
     val guardada = viewModel(key = chave) { FuncaoDaTela() }
-    SideEffect { guardada.atual = funcao }
+    DisposableEffect(guardada, funcao) {
+        guardada.atual = funcao
+        // A tela que saiu não é mais chamada: quem a substituir põe a sua.
+        onDispose { if (guardada.atual === funcao) guardada.atual = {} }
+    }
     return remember(guardada) { { guardada.atual() } }
 }
