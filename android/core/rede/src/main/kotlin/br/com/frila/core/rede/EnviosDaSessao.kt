@@ -1,5 +1,7 @@
 package br.com.frila.core.rede
 
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -23,7 +25,11 @@ class Envio(val situacao: Situacao, val dado: Any? = null, val dono: Any? = null
  * andamento ou a falha. "Na fila" não entra: quem sabe é a fila. Só em memória; sair da conta, trocar de conta ou a sessão expirar
  * esvazia ([limpar]).
  */
-class EnviosDaSessao(private val escopo: CoroutineScope) {
+class EnviosDaSessao(
+    private val escopo: CoroutineScope,
+    /** Somado ao [escopo] em cada pedido. Só é lido ao enviar: criar o registro não toca a linha principal. */
+    private val contextoDoPedido: () -> CoroutineContext = { EmptyCoroutineContext },
+) {
     private val _envios = MutableStateFlow<Map<String, Envio>>(emptyMap())
     val envios: StateFlow<Map<String, Envio>> = _envios.asStateFlow()
     private var sessao = 0
@@ -54,7 +60,7 @@ class EnviosDaSessao(private val escopo: CoroutineScope) {
             _envios.value = _envios.value + (chave to Envio(Envio.Situacao.EM_ANDAMENTO, emAndamento, dono))
             sessao
         }
-        return escopo.launch {
+        return escopo.launch(contextoDoPedido()) {
             var fim: Envio? = null
             try {
                 fim = pedido()
