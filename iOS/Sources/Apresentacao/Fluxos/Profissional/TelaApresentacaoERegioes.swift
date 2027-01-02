@@ -66,6 +66,9 @@ public struct TelaApresentacaoERegioes: View {
                 .frame(maxWidth: FrilaMetrica.larguraMaximaDeLeitura)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .onChange(of: viewModel.conflito) { _, conflito in
+                if conflito != nil { rolagem.scrollTo(AvisoDeConflito.ancora, anchor: .top) }
+            }
             .scrollDismissesKeyboard(.interactively)
             .frilaKeyboardDismissScope()
             .background(FrilaCor.fundo)
@@ -260,6 +263,12 @@ public struct TelaApresentacaoERegioes: View {
             )
 
             // Esclarecimento sobre ponto base (Critério 5)
+            if let conflito = viewModel.conflito {
+                AvisoDeConflito(mensagem: conflito.mensagem, salvo: conflito.salvo,
+                                usar: conflito.escolher ? viewModel.usarOSalvo : nil,
+                                manter: conflito.escolher ? viewModel.manterOQueEstaNaTela : nil)
+            }
+
             AvisoFrila(verbatim: TextosApresentacaoERegioes.avisoPontoBase, tom: .informativo)
                 .accessibilityIdentifier("aviso-ponto-base")
 
@@ -313,6 +322,7 @@ public struct TelaApresentacaoERegioes: View {
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .disabled(viewModel.conflito?.escolher == true)
         .accessibilityIdentifier("botao-salvar-apresentacao")
         .frilaKeyboardPassThrough(id: "apresentacao-salvar")
     }

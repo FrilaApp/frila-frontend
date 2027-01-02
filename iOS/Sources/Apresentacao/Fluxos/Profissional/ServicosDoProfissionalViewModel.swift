@@ -70,10 +70,99 @@ public final class ServicosDoProfissionalViewModel {
     /// Os serviços mudaram em outro aparelho e nada foi gravado: o que está salvo, em uma linha.
     private(set) var conflito: String?
 
+    /// As linhas como o servidor as tinha na última leitura ou gravação: a igual a elas não foi mexida.
+    @ObservationIgnored private var lido: [ServicoEmEdicao] = []
+    /// A `versao_dos_servicos` do que a pessoa viu.
+    @ObservationIgnored private var versaoVista: String?
+    /// A leitura feita depois do conflito, guardada até a pessoa escolher.
+    @ObservationIgnored private var salvoNoConflito: Leitura?
+
+    private struct Leitura {
+        let rascunhos: [ServicoEmEdicao]
+        let especialidades: [UUID: [Especialidade]]
+        let salvos: ServicosComVersao
+    }
+
     public init(api: any ApiCliente) { self.api = api }
 
-    func usarOSalvo() {}
-    func manterOQueEstaNaTela() {}
+    func usarOSalvo() {
+        guard let leitura = salvoNoConflito else { return }
+        adotar(leitura, rascunhos: leitura.rascunhos)
+    }
+
+    /// Fica a linha em que a pessoa mexeu; as outras passam a mostrar o salvo. Quem grava é o "Salvar".
+    func manterOQueEstaNaTela() {
+        guard let leitura = salvoNoConflito else { return }
+        adotar(leitura, rascunhos: leitura.rascunhos.map { salvo in
+            guard let naTela = rascunhos.first(where: { $0.id == salvo.id }),
+                  let antes = lido.first(where: { $0.id == salvo.id }), naTela != antes else { return salvo }
+            return naTela
+        })
+    }
+
+    private func adotar(_ leitura: Leitura, rascunhos novos: [ServicoEmEdicao]) {
+        rascunhos = novos
+        especialidades = leitura.especialidades
+        lido = leitura.rascunhos
+        versaoVista = leitura.salvos.versao
+        salvoNoConflito = nil
+        conflito = nil
+        erro = nil
+        funcaoComErro = nil
+        rascunhosRecusados = []
+    }
+
+    private func ler() async throws -> Leitura {
+        let api = api
+        let perfil = try await PrazoDaAbertura.esperar(.seconds(15)) { try await api.meuPerfilProfissional() }
+        let salvos = try await PrazoDaAbertura.esperar(.seconds(15)) { try await api.servicosComVersao() }
+        var catalogo: [UUID: [Especialidade]] = [:]
+        for funcao in perfil.funcoes {
+            let todas = try await PrazoDaAbertura.esperar(.seconds(15)) { try await api.especialidades(funcaoID: funcao.id) }
+            catalogo[funcao.id] = todas.filter { $0.ativo == true && $0.funcaoID == funcao.id }
+        }
+        let linhas = perfil.funcoes.map { funcao in
+            ServicoEmEdicao(funcao: funcao, existente: salvos.servicos.first { $0.id == funcao.id }?.servico)
+        }
+        return Leitura(rascunhos: linhas, especialidades: catalogo, salvos: salvos)
+    }
+
+    /// Nada foi gravado: lê o que está salvo sem trocar a tela. Sem essa leitura, fica só a recusa.
+    private func avisarConflito(_ falha: ErroDaApi) async {
+        guard let leitura = try? await ler() else {
+            erro = falha
+            return
+        }
+        salvoNoConflito = leitura
+        conflito = resumo(leitura)
+    }
+
+    /// O salvo em uma linha; se a tela difere dele em algo que a linha não mostra, ela avisa.
+    private func resumo(_ leitura: Leitura) -> String {
+        let salvos = leitura.salvos.servicos.map {
+            "\($0.funcao.nome): \(TextosDosServicos.resumoDoServico($0.servico) ?? TextosDosServicos.unidade($0.servico.unidade))"
+        }
+        let linha = TextosDoConflito.salvoAgora(salvos.isEmpty ? TextosDoConflito.nenhumServico : salvos.joined(separator: "; "))
+        let escondida = leitura.rascunhos.contains { salvo in
+            guard salvo.habilitado, let naTela = rascunhos.first(where: { $0.id == salvo.id }), naTela.habilitado else { return false }
+            return Self.foraDoResumo(naTela) != Self.foraDoResumo(salvo)
+        }
+        return escondida ? "\(linha). \(TextosDoConflito.outrosDetalhes)" : linha
+    }
+
+    /// O que a linha do salvo não diz: tudo menos a unidade, o valor e as horas da diária.
+    private static func foraDoResumo(_ rascunho: ServicoEmEdicao) -> ServicoOferecido {
+        var dados = rascunho.dados
+        dados.unidade = .aCombinar
+        dados.valorCentavos = nil
+        dados.horasIncluidas = nil
+        // "250" digitado e "250,00" do servidor são o mesmo valor, e espaço nas pontas não é diferença.
+        dados.valorMaxCentavos = try? ServicoEmEdicao.centavos(rascunho.valorMaximo)
+        dados.itensInclusos = dados.itensInclusos.flatMap { $0.aparadoParaEnvio.isEmpty ? nil : $0.aparadoParaEnvio }
+        dados.descricaoPacote = dados.descricaoPacote.flatMap { $0.aparadoParaEnvio.isEmpty ? nil : $0.aparadoParaEnvio }
+        dados.especialidadeIDs = dados.especialidadeIDs.flatMap { $0.isEmpty ? nil : $0.sorted { $0.uuidString < $1.uuidString } }
+        return dados
+    }
 
     func limparSucesso() { sucesso = false }
 
@@ -82,20 +171,14 @@ public final class ServicosDoProfissionalViewModel {
         carregando = true; erro = nil
         defer { carregando = false }
         do {
-            let perfil = try await api.meuPerfilProfissional()
-            let existentes = try await api.meusServicos()
-            var catalogo: [UUID: [Especialidade]] = [:]
-            for funcao in perfil.funcoes {
-                catalogo[funcao.id] = try await api.especialidades(funcaoID: funcao.id).filter { $0.ativo == true && $0.funcaoID == funcao.id }
-            }
-            especialidades = catalogo
-            rascunhos = perfil.funcoes.map { funcao in ServicoEmEdicao(funcao: funcao, existente: existentes.first { $0.id == funcao.id }?.servico) }
+            let leitura = try await ler()
+            adotar(leitura, rascunhos: leitura.rascunhos)
             carregou = true
         } catch { self.erro = (error as? ErroDaApi) ?? ErroDaApi(codigo: .respostaInvalida) }
     }
 
     func salvar() async {
-        guard carregou, !salvando else { return }
+        guard carregou, !salvando, conflito == nil else { return }
         salvando = true; sucesso = false; erro = nil; funcaoComErro = nil; rascunhosRecusados = []
         defer { salvando = false }
         do {
@@ -105,10 +188,16 @@ public final class ServicosDoProfissionalViewModel {
                 ofertas.append(try rascunho.oferta())
             }
             funcaoComErro = nil
-            _ = try await api.definirServicos(ofertas)
+            let enviados = rascunhos
+            let gravado = try await api.definirServicos(ofertas, versaoVista: versaoVista)
+            (lido, versaoVista) = (enviados, gravado.versao)
             sucesso = true
         } catch {
             let falha = (error as? ErroDaApi) ?? ErroDaApi(codigo: .respostaInvalida)
+            if falha.codigo == .perfilMudou {
+                await avisarConflito(falha)
+                return
+            }
             erro = falha
             // Com a função marcada, a recusa é da conferência do aparelho, antes do envio.
             if funcaoComErro == nil { marcarTextoRecusado(falha) }

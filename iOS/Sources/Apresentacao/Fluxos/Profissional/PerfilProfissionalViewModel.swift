@@ -200,7 +200,10 @@ public final class PerfilProfissionalViewModel {
 
     /// O "Concluir" do editor sobre um horário que já existia.
     public func concluirHorario(_ antiga: JanelaDeDisponibilidade, como nova: JanelaDeDisponibilidade) {
-        substituirJanela(antiga, por: nova)
+        // Trocado ou tirado por fora com o editor aberto: o que a pessoa concluiu entra como horário novo, à vista.
+        if !substituirJanela(antiga, por: nova), nova != antiga {
+            adicionarJanela(diaDaSemana: nova.diaDaSemana, inicio: nova.inicio, fim: nova.fim)
+        }
     }
 
     /// Troca uma janela por outra, sem remover a antiga antes de saber que a nova é válida: se a nova

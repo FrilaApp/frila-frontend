@@ -22,3 +22,28 @@ enum TextosDoConflito {
         String(localized: "Salvo agora: \(resumo)", bundle: bundleApresentacao)
     }
 }
+
+/// O aviso de conflito e as duas escolhas. Sem `usar` e `manter`, só o aviso.
+struct AvisoDeConflito: View {
+    let mensagem: String
+    let salvo: String
+    var usar: (@MainActor () -> Void)?
+    var manter: (@MainActor () -> Void)?
+
+    /// Onde a rolagem para para mostrar o aviso.
+    static let ancora = "conflito-de-edicao"
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: FrilaEspaco.item) {
+            AvisoFrila(verbatim: "\(mensagem) \(salvo)", tom: .alerta)
+                .accessibilityIdentifier("conflito-de-edicao")
+            if let usar, let manter {
+                BotaoSecundario(verbatim: TextosDoConflito.usarOSalvo) { usar() }
+                    .accessibilityIdentifier("usar-o-salvo")
+                BotaoSecundario(verbatim: TextosDoConflito.manterONaTela) { manter() }
+                    .accessibilityIdentifier("manter-o-da-tela")
+            }
+        }
+        .id(Self.ancora)
+    }
+}

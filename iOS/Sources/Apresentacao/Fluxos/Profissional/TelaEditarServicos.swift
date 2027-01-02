@@ -32,6 +32,10 @@ public struct TelaEditarServicos: View {
                         .font(FrilaTipo.apoio)
                         .foregroundStyle(FrilaCor.textoSecundario)
                         .fixedSize(horizontal: false, vertical: true)
+                    if let salvo = modelo.conflito {
+                        AvisoDeConflito(mensagem: TextosDoConflito.servicosMudaram, salvo: salvo,
+                                        usar: modelo.usarOSalvo, manter: modelo.manterOQueEstaNaTela)
+                    }
                     if modelo.carregando { EstadoCarregando() }
                     ForEach($modelo.rascunhos) { $rascunho in
                         EditorDeServico(rascunho: $rascunho, especialidades: modelo.especialidades[rascunho.id] ?? [],
@@ -49,6 +53,9 @@ public struct TelaEditarServicos: View {
                 .padding(.bottom, FrilaEspaco.grupo)
                 .frame(maxWidth: FrilaMetrica.larguraMaximaDeLeitura)
                 .frame(maxWidth: .infinity)
+            }
+            .onChange(of: modelo.conflito) { _, conflito in
+                if conflito != nil { leitor.scrollTo(AvisoDeConflito.ancora, anchor: .top) }
             }
             .onChange(of: modelo.recusasDeTexto) { _, _ in
                 guard let id = modelo.rascunhosRecusados.first, let campo = modelo.erro?.detalhes else { return }
@@ -89,7 +96,7 @@ public struct TelaEditarServicos: View {
     @ViewBuilder private var rodape: some View {
         // Texto recusado não se resolve tentando de novo: a orientação fica só junto do campo.
         if let erro = modelo.erro, modelo.carregou, !modelo.textoRecusado {
-            MensagemJuntoAoBotao(verbatim: MensagemDoErroAPI.texto(erro))
+            MensagemJuntoAoBotao(verbatim: erro.codigo == .perfilMudou ? TextosDoConflito.servicosMudaram : MensagemDoErroAPI.texto(erro))
         }
         // V18: o sucesso é uma mensagem junto ao botão, e não um texto cinza solto.
         if modelo.sucesso {
@@ -101,7 +108,7 @@ public struct TelaEditarServicos: View {
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             Task { await modelo.salvar() }
         }
-        .disabled(!modelo.carregou || modelo.carregando)
+        .disabled(!modelo.carregou || modelo.carregando || modelo.conflito != nil)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityIdentifier("salvar-servicos")
     }
