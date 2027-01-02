@@ -112,16 +112,16 @@ class TelaHistoricoDeTurnosTest {
     }
 
     @Test
-    fun periodoAcimaDeTrintaDiasExibeAvisoEDesabilitaExportar() {
+    fun periodoAcimaDeTrintaEUmDiasExibeAvisoEDesabilitaExportar() {
         val estado = estadoPadrao.copy(
             atalho = AtalhoHistorico.INTERVALO,
-            inicioEscolhido = LocalDate.of(2026, 9, 1),
-            fimEscolhido = LocalDate.of(2026, 10, 3), // 33 dias
+            inicioEscolhido = LocalDate.of(2026, 9, 2),
+            fimEscolhido = LocalDate.of(2026, 10, 3), // 32 dias
         )
         montar(estado)
 
         rule.onNodeWithTag("historico-periodo-invalido").assertIsDisplayed()
-        rule.onNodeWithText(TextosHistoricoDeTurnos.INTERVALO_MAXIMO_EXCEDIDO).assertIsDisplayed()
+        rule.onNodeWithText("Escolha um período de até 31 dias para exportar os turnos.").assertIsDisplayed()
         rule.onNodeWithTag("historico-exportar").assertIsNotEnabled()
     }
 

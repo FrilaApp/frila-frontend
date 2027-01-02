@@ -970,7 +970,7 @@ class ServicoTurnosTest {
                 apiKey = "chave-teste",
                 engine = MockEngine {
                     respond(
-                        content = """{"code":"intervalo_maximo_excedido","message":"Intervalo acima de 30 dias"}""",
+                        content = """{"code":"intervalo_maximo_excedido","message":"Intervalo acima de 31 dias"}""",
                         status = HttpStatusCode.UnprocessableEntity,
                         headers = headersOf(HttpHeaders.ContentType, "application/json"),
                     )
