@@ -799,6 +799,7 @@ internal fun moduloFeaturesCom(
             pararDeProcurar = if (BuildConfig.PARAR_DE_PROCURAR) vagas::pararDeProcurar else null,
             filaDeAcoes = get(),
             contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) },
+            envios = getOrNull(),
         )
     }
     /**
@@ -833,6 +834,7 @@ internal fun moduloFeaturesCom(
                             ?.let { ContextoDoTurnoContratante.dePainel(vaga.vaga, it, casa, vaga.buscaEncerradaEm != null) } }
                 }
             },
+            envios = getOrNull(),
         )
     }
     /**
@@ -1050,7 +1052,7 @@ internal fun moduloFeaturesCom(
         val armazenamento = get<ArmazenamentoDeSessao>()
         CancelarVagaViewModel(vagaId = vagaId, inicioDaVaga = inicioDaVaga, cancelar = get<ServicoVagas>()::cancelarVaga,
             filaDeAcoes = get(), contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) }, sessaoDaAcao = { sessaoDaAcao(armazenamento.obterSessao()) },
-            registrarEvento = get<RegistradorDeTelemetria>()::disparar)
+            registrarEvento = get<RegistradorDeTelemetria>()::disparar, envios = getOrNull())
     }
     viewModel { (vagaId: String, selecao: Boolean, duracaoOriginal: Duration) ->
         val armazenamento = get<ArmazenamentoDeSessao>()

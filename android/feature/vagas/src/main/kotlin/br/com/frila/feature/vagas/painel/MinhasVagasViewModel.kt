@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.regra.instanteDoServidor
+import br.com.frila.core.rede.Envio
 import br.com.frila.core.rede.EnviosDaSessao
 import br.com.frila.core.rede.AcaoRecusada
 import br.com.frila.core.rede.BuscaEncerradaDto
@@ -188,7 +189,7 @@ class MinhasVagasViewModel(
     /** `ServicoVagas.pararDeProcurar`. Nulo (a chave desligada): a lista não oferece parar de procurar. */
     private val pararDeProcurar: (suspend (vagaId: String) -> BuscaEncerradaDto)? = null,
     /** Os pedidos da sessão: o que a casa mandou por outra tela muda o painel quando termina. */
-    envios: EnviosDaSessao? = null,
+    private val envios: EnviosDaSessao? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -200,6 +201,19 @@ class MinhasVagasViewModel(
 
     init {
         filaDeAcoes?.let { fila -> escopoDeTrabalho.launch { fila.versao.collect { lerRecusasDeCancelar(fila) } } }
+        envios?.let { registro -> escopoDeTrabalho.launch { relerQuandoOPedidoTerminar(registro) } }
+    }
+
+    /** Cancelar a vaga ou a posição terminou, saia de que tela sair: o painel à vista relê. */
+    private suspend fun relerQuandoOPedidoTerminar(registro: EnviosDaSessao) {
+        var noAr = emptySet<String>()
+        registro.envios.collect { todos ->
+            val agora = todos.filter { (chave, envio) ->
+                envio.situacao == Envio.Situacao.EM_ANDAMENTO && (chave.startsWith("cancelar-vaga:") || chave.startsWith("posicao:"))
+            }.keys
+            if ((noAr - agora).isNotEmpty()) atualizarEmSilencio()
+            noAr = agora
+        }
     }
 
     private fun recusasDaConta(fila: FilaDeAcoes): List<AcaoRecusada> {
