@@ -269,6 +269,43 @@ struct AfirmacaoDaFilaTests {
         #expect(modelo.mostraAvisoPublicacaoContinua)
     }
 
+    private func cancelamento(_ tipo: TipoAcaoPendente, conta: UUID, alvo: UUID, motivo: String = "Imprevisto pessoal") -> AcaoPendente {
+        AcaoPendente(tipo: tipo, contaID: conta, instanteDoToque: instante, chave: UUID(), alvoID: alvo, motivo: motivo)
+    }
+
+    @Test("Pega: um segundo cancelamento igual entrar na fila; vale o primeiro",
+          arguments: [TipoAcaoPendente.cancelamentoPosicao, .cancelamentoVaga])
+    func cancelamentoRepetido(tipo: TipoAcaoPendente) async throws {
+        let fila = try armazenamento()
+        let (conta, alvo) = (UUID(), UUID())
+        let primeiro = cancelamento(tipo, conta: conta, alvo: alvo)
+        try await fila.enfileirar(primeiro)
+
+        try await fila.enfileirar(cancelamento(tipo, conta: conta, alvo: alvo, motivo: "Problema de saúde"))
+
+        let pendentes = try await fila.pendentes()
+        #expect(pendentes.map(\.id) == [primeiro.id])
+        #expect(pendentes.first?.motivo == "Imprevisto pessoal")
+    }
+
+    @Test("Guarda: outro alvo, outro tipo ou outra conta entram na fila, e depois da recusa dá para pedir de novo")
+    func cancelamentoDiferenteEntra() async throws {
+        let fila = try armazenamento()
+        let (conta, alvo) = (UUID(), UUID())
+        let primeiro = cancelamento(.cancelamentoPosicao, conta: conta, alvo: alvo)
+        try await fila.enfileirar(primeiro)
+
+        try await fila.enfileirar(cancelamento(.cancelamentoPosicao, conta: conta, alvo: UUID()))
+        try await fila.enfileirar(cancelamento(.cancelamentoVaga, conta: conta, alvo: alvo))
+        try await fila.enfileirar(cancelamento(.cancelamentoPosicao, conta: UUID(), alvo: alvo))
+        #expect(try await fila.pendentes().count == 4)
+
+        try await fila.recusar(primeiro, codigo: .posicaoNaoCancelavel)
+        let novo = cancelamento(.cancelamentoPosicao, conta: conta, alvo: alvo)
+        try await fila.enfileirar(novo)
+        #expect(try await fila.pendentes().contains { $0.id == novo.id })
+    }
+
     @Test("Cancelamento guardado sem conta não impede pedir de novo", arguments: [true, false])
     func cancelamentoSemConta(comConta: Bool) async throws {
         let fila = try armazenamento()

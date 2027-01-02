@@ -295,6 +295,21 @@ struct CancelamentoEntreTelasTests {
         #expect(daquele.cancelamentoNaFila)
     }
 
+    @Test("Pega: sem rede, cancelar de novo pela folha do bloqueio guardar um segundo pedido igual")
+    func segundoPedidoPelaFolhaSemRede() async throws {
+        let api = ApiSemRedeDepoisRecusa()
+        let fila = ArmazenamentoSwiftData(modelContainer: try PersistenciaFrila.criarContainer(emMemoria: true))
+        let listado = try await turnoDe(api)
+        let desta = abrirTela(vizinho(listado), api, fila: fila)
+        await confirmar(try #require(CancelamentoDaTela.doProfissional(desta).deOutroTurno?(listado))).value
+
+        let segunda = try #require(CancelamentoDaTela.doProfissional(desta).deOutroTurno?(listado))
+        await confirmar(segunda).value
+
+        #expect(segunda.estado == .concluido(.naFila), "a pessoa vê o mesmo aviso de que o pedido vai")
+        #expect(try await fila.pendentes().map(\.alvoID) == [listado.posicaoID])
+    }
+
     @Test("A lista é relida quando o cancelamento dá certo, mesmo sem nenhuma tela do turno")
     func listaRelidaSemTela() async throws {
         let api = ApiQueSeguraOCancelamento()
