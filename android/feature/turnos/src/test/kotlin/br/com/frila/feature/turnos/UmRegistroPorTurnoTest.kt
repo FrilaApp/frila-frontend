@@ -7,7 +7,9 @@ import br.com.frila.core.dominio.modelo.TipoVerificacaoCheckin
 import br.com.frila.core.localizacao.LeituraDeLocalizacao
 import br.com.frila.core.localizacao.ProvedorDeLocalizacao
 import br.com.frila.core.rede.ClienteSupabase
+import br.com.frila.core.rede.EventoDeTelemetria
 import br.com.frila.core.rede.FilaDeAcoes
+import br.com.frila.core.rede.MarcasDaConta
 import br.com.frila.core.rede.ResultadoRegistroDto
 import br.com.frila.core.rede.ServicoTurnos
 import br.com.frila.core.rede.SincronizadorDeAcoes
@@ -65,6 +67,11 @@ class UmRegistroPorTurnoTest {
     @Volatile private var respostaPresa: CompletableDeferred<Unit>? = null
     @Volatile private var leituraPresa: CompletableDeferred<Unit>? = null
     @Volatile private var chegadaNoServidor = false
+    /** Como o turno vem em `meus_turnos`, e se o registro aceito já libera o código da casa. */
+    @Volatile private var verificacaoNoServidor = "pendente"
+    @Volatile private var codigoDisponivel = false
+    /** Completa quando uma leitura dos turnos chega ao servidor. */
+    private val leituraEntrou = CompletableDeferred<Unit>()
 
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
 
@@ -73,6 +80,7 @@ class UmRegistroPorTurnoTest {
             if (semRede) throw IOException("sem rede sintética")
             val operacao = pedido.url.encodedPath.substringAfterLast('/')
             if (operacao == "meus_turnos") {
+                leituraEntrou.complete(Unit)
                 leituraPresa?.await()
                 return@MockEngine respond(turnosDoServidor(), HttpStatusCode.OK, json)
             }
@@ -88,11 +96,12 @@ class UmRegistroPorTurnoTest {
             } else {
                 respond(
                     """{"turno_id":"t1","tipo":"$tipo","verificacao":"$verificacao",
-                        "registrado_em":"${hora ?: primeiroToque}","distancia_m":null}""",
+                        "registrado_em":"${hora ?: primeiroToque}","distancia_m":null,"codigo_disponivel":$codigoDisponivel}""",
                     HttpStatusCode.OK, json,
                 )
             }
         }),
+        registros::leitura,
     )
 
     private fun turnosDoServidor(): String {
@@ -100,7 +109,7 @@ class UmRegistroPorTurnoTest {
         return """[{"id":"t1","posicao_id":"p1","vaga":{"id":"v1","funcao":"Garçom","local":"CLS 405","regiao_administrativa":"Plano Piloto",
             "inicio_em":"2026-11-01T21:00:00Z","fim_em":"2026-11-02T03:00:00Z","valor_centavos":16000},
             "contraparte":{"id":"e1","tipo":"estabelecimento","nome":"Bar do Zé","reputacao":{"positivas":1,"total":1,"turnos_considerados":1,"turnos_realizados":1}},
-            "valor_acordado_centavos":16000,"estado":"confirmada","verificacao":"pendente","pode_avaliar":false,
+            "valor_acordado_centavos":16000,"estado":"confirmada","verificacao":"$verificacaoNoServidor","pode_avaliar":false,
             "checkin_em":"$primeiroToque","checkin_tipo":"manual"}]"""
     }
 
@@ -117,10 +126,17 @@ class UmRegistroPorTurnoTest {
         override fun isGpsAtivado() = true
     }
 
-    private fun cartao(gps: Gps, escopo: CoroutineScope = CoroutineScope(Dispatchers.Default), fila: FilaDeAcoes? = null) = CheckinViewModel(
+    private fun cartao(
+        gps: Gps,
+        escopo: CoroutineScope = CoroutineScope(Dispatchers.Default),
+        fila: FilaDeAcoes? = null,
+        aoEnfileirar: () -> Unit = {},
+        marcas: MarcasDaConta? = null,
+    ) = CheckinViewModel(
         turnoId = "t1", coordenadaDaVaga = casa, servicoTurnos = servico, provedorDeLocalizacao = gps,
         instanteAtual = { agora.get() }, escopo = escopo, registros = registros,
-        filaDeAcoes = fila, contaAtual = { "conta-a" },
+        filaDeAcoes = fila, contaAtual = { "conta-a" }, marcas = marcas,
+        registrarEvento = { evento, _, _ -> if (evento == EventoDeTelemetria.ACAO_ENFILEIRADA_OFFLINE) aoEnfileirar() },
     )
 
     @TempDir lateinit var diretorio: File
@@ -140,8 +156,6 @@ class UmRegistroPorTurnoTest {
             },
         ),
         checkinJaGravado = servico::checkinGravado,
-        aoConfirmarGravada = { registros.aceitaPelaFila(it) },
-        aoRecusar = registros::recusadaPelaFila,
     ).sincronizar()
 
     private fun campoDoCodigo(validar: suspend () -> Unit) = ValidacaoDoCodigoViewModel(
@@ -463,6 +477,8 @@ class UmRegistroPorTurnoTest {
         leituraPresa = leitura
 
         reenviar()
+        // A releitura de quem esperava a fila já saiu e está parada no servidor.
+        withTimeout(2_000) { leituraEntrou.await() }
         val noIntervalo = cartao(Gps(perto, preso = false), fila = fila)
         terminar(noIntervalo.fazerCheckin())
         terminar(noIntervalo.prosseguirCheckinManual())
@@ -516,5 +532,102 @@ class UmRegistroPorTurnoTest {
 
         assertEquals(listOf("fazer_checkout"), envios.toList())
         depois.esperarQue("o cartão criado depois mostrar a saída") { it.checkout == StatusCheckout.FEITO }
+    }
+
+    // ---- A recusa no meio e o que o servidor diz na leitura ----
+
+    @Test
+    fun `recusada antes de o cartao voltar de guardar, ele mostra a recusa e outro cartao pode registrar`() = runBlocking<Unit> {
+        semRede = true
+        // O cartão para logo depois de gravar na fila, e o reenvio acontece inteiro nesse intervalo: o servidor recusa de vez.
+        val produtor = cartao(Gps(perto, preso = false), fila = fila, aoEnfileirar = {
+            semRede = false
+            recusa = "nao_encontrado"
+            runBlocking { reenviar() }
+            recusa = null
+            Thread.sleep(200)
+        })
+        terminar(produtor.fazerCheckin())
+
+        produtor.esperarQue("o cartão mostrar a recusa") {
+            it.status == StatusCheckin.OCIOSO && it.avisoCheckin == TextosDaFilaDePresenca.CHECKIN_RECUSADO
+        }
+        terminar(cartao(Gps(perto, preso = false), fila = fila).fazerCheckin())
+        assertEquals(listOf("fazer_checkin", "fazer_checkin"), envios.toList())
+    }
+
+    @Test
+    fun `confirmada numa leitura dos turnos, o cartao com a lista antiga nao oferece o codigo`() = runBlocking<Unit> {
+        tipo = "manual"
+        verificacao = "pendente"
+        val cartao = cartao(Gps(perto, preso = false))
+        terminar(cartao.fazerCheckin())
+        // A casa confirma, e outra tela relê os turnos.
+        chegadaNoServidor = true
+        verificacaoNoServidor = "verificado"
+        servico.listarMeusTurnos()
+
+        val listaAntiga = turno(comprovante(TipoVerificacaoCheckin.MANUAL_PENDENTE))
+        cartao.esperarQue("o cartão mostrar a confirmação") { it.comOServidor(listaAntiga).status == StatusCheckin.VERIFICADO }
+        terminar(campoDoCodigo {}.validar("049215"))
+        assertEquals(listOf("fazer_checkin"), envios.toList())
+    }
+
+    @Test
+    fun `reenvio fora da janela com a chegada ja verificada, o cartao novo a mostra e o codigo nao sai`() = runBlocking<Unit> {
+        val escopoDaTela = CoroutineScope(Job() + Dispatchers.Default)
+        semRede = true
+        terminar(cartao(Gps(perto, preso = false), escopoDaTela, fila).fazerCheckin())
+        escopoDaTela.coroutineContext[Job]!!.cancel()
+        semRede = false
+        recusa = "fora_da_janela"
+        chegadaNoServidor = true
+        verificacaoNoServidor = "verificado"
+        reenviar()
+        recusa = null
+
+        val novo = cartao(Gps(perto, preso = false), fila = fila)
+        val listaAntiga = turno(comprovante(TipoVerificacaoCheckin.MANUAL_PENDENTE))
+        novo.esperarQue("o cartão novo mostrar a confirmação") { it.comOServidor(listaAntiga).status == StatusCheckin.VERIFICADO }
+        terminar(campoDoCodigo {}.validar("049215"))
+        assertEquals(listOf("fazer_checkin"), envios.toList())
+    }
+
+    @Test
+    fun `a chegada relida como pendente nao apaga o codigo ja liberado`() = runBlocking<Unit> {
+        tipo = "manual"
+        verificacao = "pendente"
+        codigoDisponivel = true
+        terminar(cartao(Gps(perto, preso = false)).fazerCheckin())
+        chegadaNoServidor = true
+        servico.listarMeusTurnos()
+
+        cartao(Gps(perto, preso = false)).esperarQue("o cartão novo manter o código liberado") {
+            it.status == StatusCheckin.MANUAL_PENDENTE && it.codigoLiberadoEm != null
+        }
+    }
+
+    @Test
+    fun `o codigo liberado guardado no aparelho continua no cartao depois de uma leitura dos turnos`() = runBlocking<Unit> {
+        val marcas = MarcasDaConta(null).apply { guardarCodigoLiberado("t1", primeiroToque) }
+        chegadaNoServidor = true
+        servico.listarMeusTurnos()
+
+        cartao(Gps(perto, preso = false), marcas = marcas).esperarQue("o cartão mostrar a chegada sem perder o código") {
+            it.status == StatusCheckin.MANUAL_PENDENTE && it.codigoLiberadoEm == primeiroToque
+        }
+    }
+
+    @Test
+    fun `a leitura dos turnos vale na sessao em que foi feita`() = runBlocking<Unit> {
+        chegadaNoServidor = true
+        val lidos = servico.listarMeusTurnos()
+        val entregar = registros.leitura()
+        registros.limpar()
+        entregar(lidos)
+
+        terminar(cartao(Gps(perto, preso = false)).fazerCheckin())
+
+        assertEquals(listOf("fazer_checkin"), envios.toList())
     }
 }

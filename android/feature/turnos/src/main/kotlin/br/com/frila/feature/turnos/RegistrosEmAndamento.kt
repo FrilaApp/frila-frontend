@@ -18,5 +18,8 @@ class RegistrosEmAndamento {
 
     fun recusadaPelaFila(acao: AcaoPendente) = Unit
 
+    /** Para o `ServicoTurnos`: o que o servidor lê entra na sessão. */
+    fun leitura(): (List<br.com.frila.core.rede.TurnoDto>) -> Unit = {}
+
     fun limpar() = Unit
 }
