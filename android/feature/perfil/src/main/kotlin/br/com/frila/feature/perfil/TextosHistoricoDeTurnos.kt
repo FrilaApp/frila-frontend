@@ -14,7 +14,7 @@ object TextosHistoricoDeTurnos {
     const val DE = "De"
     const val ATE = "Até"
     const val PERIODO_INVALIDO = "A data inicial precisa ser igual ou anterior à final, e nenhuma pode estar no futuro."
-    const val INTERVALO_MAXIMO_EXCEDIDO = "Escolha um período de até 30 dias para exportar os turnos."
+    const val INTERVALO_MAXIMO_EXCEDIDO = "Escolha um período de até 31 dias para exportar os turnos."
     const val FORMATO = "Formato"
     const val EXPORTAR = "Exportar"
     const val DICA_EXPORTAR = "Gera o arquivo do período e abre o compartilhamento do sistema."

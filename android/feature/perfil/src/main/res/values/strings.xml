@@ -41,7 +41,7 @@
     <string name="historico_turnos_de">De</string>
     <string name="historico_turnos_ate">Até</string>
     <string name="historico_turnos_periodo_invalido">A data inicial precisa ser igual ou anterior à final, e nenhuma pode estar no futuro.</string>
-    <string name="historico_turnos_intervalo_maximo_excedido">Escolha um período de até 30 dias para exportar os turnos.</string>
+    <string name="historico_turnos_intervalo_maximo_excedido">Escolha um período de até 31 dias para exportar os turnos.</string>
     <string name="historico_turnos_formato">Formato</string>
     <string name="historico_turnos_exportar">Exportar</string>
     <string name="historico_turnos_dica_exportar">Gera o arquivo do período e abre o compartilhamento do sistema.</string>

@@ -107,8 +107,8 @@ class KoinGrafoHistoricoDaCasaTest : KoinTest {
         val vm = get<HistoricoDeTurnosViewModel> { parametersOf("casa-1") }.also { viewModels += it }
         val pasta = Files.createTempDirectory("hist-casa").toFile()
         try {
-            // Intervalo explícito de 1 dia relativo à data do ViewModel: evita exceder o limite funcional de 30 dias
-            // quando `ESTE_MES` cai no dia 31 de um mês de 31 dias, preservando o grafo real e a regra de 30 dias.
+            // Intervalo explícito de 1 dia relativo à data do ViewModel: o pedido não depende do dia do mês em que o
+            // teste roda, e o grafo continua o real.
             val hoje = vm.estado.value.hoje
             diaDoTurno = hoje
             vm.escolher(AtalhoHistorico.INTERVALO)

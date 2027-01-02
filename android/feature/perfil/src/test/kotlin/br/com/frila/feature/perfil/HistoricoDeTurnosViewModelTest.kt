@@ -124,26 +124,43 @@ class HistoricoDeTurnosViewModelTest {
     }
 
     @Test
-    fun limiteDeTrintaDiasExcedido() {
+    fun limiteDeTrintaEUmDias() {
         val vm = HistoricoDeTurnosViewModel(servicoTurnos, relogioPadrao)
         vm.escolher(AtalhoHistorico.INTERVALO)
-        // 04/09 a 03/10 = 27 dias em set + 3 dias em out = 30 dias
-        vm.escolherInicio(LocalDate.of(2026, 9, 4))
+        // 03/09 a 03/10 = 28 dias em set + 3 dias em out = 31 dias
+        vm.escolherInicio(LocalDate.of(2026, 9, 3))
         vm.escolherFim(LocalDate.of(2026, 10, 3))
+        assertEquals(31L, vm.estado.value.periodoEscolhido?.dias)
         assertFalse(vm.estado.value.excedeLimite)
         assertTrue(vm.estado.value.periodoValido)
 
-        // 03/09 a 03/10 = 31 dias -> excedeLimite
-        vm.escolherInicio(LocalDate.of(2026, 9, 3))
+        // 02/09 a 03/10 = 32 dias -> excedeLimite
+        vm.escolherInicio(LocalDate.of(2026, 9, 2))
+        assertEquals(32L, vm.estado.value.periodoEscolhido?.dias)
         assertTrue(vm.estado.value.excedeLimite)
         assertFalse(vm.estado.value.periodoValido)
+    }
 
-        // Em novembro, o mês passado (outubro) tem 31 dias -> excedeLimite
-        val relogioNovembro = Clock.fixed(Instant.parse("2026-11-03T15:00:00Z"), fusoSaoPaulo)
-        val vmNovembro = HistoricoDeTurnosViewModel(servicoTurnos, relogioNovembro)
-        vmNovembro.escolher(AtalhoHistorico.MES_PASSADO)
-        assertTrue(vmNovembro.estado.value.excedeLimite)
-        assertFalse(vmNovembro.estado.value.periodoValido)
+    @Test
+    fun esteMesNoDiaTrintaEUmCabeNoLimite() {
+        // 31/10 às 23:00 em São Paulo (já é 01/11 em UTC): o mês corrente inteiro tem 31 dias.
+        val relogio = Clock.fixed(Instant.parse("2026-11-01T02:00:00Z"), fusoSaoPaulo)
+        val vm = HistoricoDeTurnosViewModel(servicoTurnos, relogio)
+        val periodo = vm.estado.value.periodoEscolhido
+        assertEquals(LocalDate.of(2026, 10, 1), periodo?.de)
+        assertEquals(LocalDate.of(2026, 10, 31), periodo?.ate)
+        assertFalse(vm.estado.value.excedeLimite)
+        assertTrue(vm.estado.value.periodoValido)
+    }
+
+    @Test
+    fun mesPassadoDeTrintaEUmDiasCabeNoLimite() {
+        val relogio = Clock.fixed(Instant.parse("2026-11-03T15:00:00Z"), fusoSaoPaulo)
+        val vm = HistoricoDeTurnosViewModel(servicoTurnos, relogio)
+        vm.escolher(AtalhoHistorico.MES_PASSADO)
+        assertEquals(31L, vm.estado.value.periodoEscolhido?.dias)
+        assertFalse(vm.estado.value.excedeLimite)
+        assertTrue(vm.estado.value.periodoValido)
     }
 
     @Test

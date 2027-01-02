@@ -47,7 +47,7 @@ data class PeriodoDeExportacao(
     }
 
     val dias: Long get() = ChronoUnit.DAYS.between(de, ate) + 1
-    val excedeLimite: Boolean get() = dias > 30
+    val excedeLimite: Boolean get() = dias > 31
 
     companion object {
         fun esteMes(hoje: LocalDate): PeriodoDeExportacao =

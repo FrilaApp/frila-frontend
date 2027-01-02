@@ -10,10 +10,13 @@ import br.com.frila.core.rede.VagaResumoDto
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.slot
 import java.io.File
 import java.nio.file.Files
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -210,6 +213,55 @@ class HistoricoDeTurnosDaCasaTest {
     }
 
     @Test
+    fun `PDF da casa de 31 dias vai do comeco do primeiro ao fim do ultimo e cabe em 31 x 24 h`() = runTest {
+        val de = slot<String>()
+        val ate = slot<String>()
+        coEvery { servicoTurnos.exportarTurnos(capture(de), capture(ate), "pdf", casa) } returns
+            br.com.frila.core.rede.ResultadoExportacaoTurnos.SemTurnos
+        val vm = viewModelDaCasa()
+
+        val pasta = Files.createTempDirectory("extrato-casa-31-dias").toFile()
+        try {
+            vm.escolher(AtalhoHistorico.INTERVALO)
+            // 03/09 a 03/10 em São Paulo = 31 dias
+            vm.escolherInicio(LocalDate.of(2026, 9, 3))
+            vm.escolherFim(LocalDate.of(2026, 10, 3))
+            vm.escolher(FormatoExportacao.PDF)
+            assertEquals(31L, vm.estado.value.periodoEscolhido?.dias)
+            vm.exportar(pasta)
+            advanceUntilIdle()
+
+            assertTrue("o pedido tinha de chegar ao servidor", de.isCaptured && ate.isCaptured)
+            assertEquals("2026-09-03T03:00:00Z", de.captured)
+            assertEquals("2026-10-04T02:59:59.999999Z", ate.captured)
+            val duracao = Duration.between(Instant.parse(de.captured), Instant.parse(ate.captured))
+            assertTrue("passou de 31 x 24 h: $duracao", duracao <= Duration.ofHours(31 * 24))
+        } finally {
+            pasta.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `PDF da casa de 32 dias nem chega a pedir ao servidor`() = runTest {
+        val vm = viewModelDaCasa()
+
+        val pasta = Files.createTempDirectory("extrato-casa-32-dias").toFile()
+        try {
+            vm.escolher(AtalhoHistorico.INTERVALO)
+            vm.escolherInicio(LocalDate.of(2026, 9, 2))
+            vm.escolherFim(LocalDate.of(2026, 10, 3))
+            vm.escolher(FormatoExportacao.PDF)
+            assertEquals(32L, vm.estado.value.periodoEscolhido?.dias)
+            vm.exportar(pasta)
+            advanceUntilIdle()
+
+            coVerify(exactly = 0) { servicoTurnos.exportarTurnos(any(), any(), any(), any()) }
+        } finally {
+            pasta.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `PDF da casa com 422 intervalo_maximo_excedido mostra mensagem sem repetir`() = runTest {
         coEvery { servicoTurnos.exportarTurnos(any(), any(), "pdf", casa) } throws
             ErroDaApi(CodigoErroAPI.DESCONHECIDO, "intervalo_maximo_excedido", null, "x")
@@ -222,7 +274,7 @@ class HistoricoDeTurnosDaCasaTest {
             advanceUntilIdle()
 
             val erro = vm.estado.value.estado as EstadoHistorico.Erro
-            assertEquals(TextosHistoricoDeTurnos.INTERVALO_MAXIMO_EXCEDIDO, erro.mensagem)
+            assertEquals("Escolha um período de até 31 dias para exportar os turnos.", erro.mensagem)
             assertFalse(erro.repetivel)
             assertEquals(null, vm.estado.value.arquivoParaCompartilhar)
         } finally {
