@@ -2,15 +2,31 @@ package br.com.frila.feature.vagas.publicacao
 
 import java.time.Instant
 
-/** O pedido com resultado incerto de cada item, guardado acima da tela. */
+/**
+ * O pedido com resultado incerto de cada item, guardado acima da tela, como a `GuardaDaEscala`: voltar e tentar de novo manda a mesma
+ * `chave`. Não reenvia sozinho. O logout, a troca e a expiração da sessão esvaziam, e a tela que nasceu antes não devolve nada.
+ */
 open class GuardaDoReenvio<T : Any> {
+    private val porItem = HashMap<String, T>()
+    private var geracaoAtual = 0
+
     /** O que está guardado para o item e a geração de agora, lidos juntos. */
-    fun abrir(item: String): Pair<T?, Int> = null to 0
+    fun abrir(item: String): Pair<T?, Int> = synchronized(this) { porItem[item] to geracaoAtual }
 
     /** Guarda [valor], ou tira o item se nulo; só na geração em que a tela nasceu. */
-    fun manter(item: String, valor: T?, geracao: Int) {}
+    fun manter(item: String, valor: T?, geracao: Int) {
+        synchronized(this) {
+            if (geracao != geracaoAtual) return
+            if (valor == null) porItem.remove(item) else porItem[item] = valor
+        }
+    }
 
-    fun limpar() {}
+    fun limpar() {
+        synchronized(this) {
+            porItem.clear()
+            geracaoAtual++
+        }
+    }
 }
 
 /** A publicação de cada casa, com o corpo e a `chave`. */

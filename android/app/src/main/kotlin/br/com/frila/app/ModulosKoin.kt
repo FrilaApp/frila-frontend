@@ -124,6 +124,8 @@ import br.com.frila.feature.vagas.candidatos.CandidatosDaVagaViewModel
 import br.com.frila.feature.vagas.publicacao.EstabelecimentoDaVaga
 import br.com.frila.feature.vagas.escala.EscalaDeEventoViewModel
 import br.com.frila.feature.vagas.escala.GuardaDaEscala
+import br.com.frila.feature.vagas.publicacao.GuardaDaPublicacao
+import br.com.frila.feature.vagas.publicacao.GuardaDaRepublicacao
 import br.com.frila.feature.vagas.publicacao.PublicarVagaViewModel
 import br.com.frila.feature.perfil.ApresentacaoERegioesViewModel
 import br.com.frila.feature.perfil.EnderecosOficiais
@@ -189,6 +191,9 @@ val moduloSeguranca = module {
                 // Cada guarda se esvazia sozinha: uma falha numa não deixa a outra com o que é da conta que saiu.
                 runCatching { getOrNull<GuardaDaEscala>()?.limpar() }
                 runCatching { getOrNull<GuardaDaBusca>()?.limpar() }
+                // A publicação e a republicação sem resposta, com a chave delas, também.
+                runCatching { getOrNull<GuardaDaPublicacao>()?.limpar() }
+                runCatching { getOrNull<GuardaDaRepublicacao>()?.limpar() }
                 // O responsável do local de cada vaga agendada (QpgRwPFM) é lido da conta que estava na sessão.
                 runCatching { getOrNull<QuemRecebeDasVagas>()?.limpar() }
                 // Quem a pessoa bloqueou nesta sessão (I1PonzKJ) é da conta que saiu: a próxima começa sem nenhum.
@@ -715,6 +720,7 @@ internal fun moduloFeaturesCom(
             estabelecimento = estabelecimento,
             buscarFuncoes = vagas::listarFuncoes,
             enviarVaga = vagas::publicarVaga,
+            guarda = getOrNull(),
             lerValoresParaComparar = {
                 if (consultarConfiguracaoDoApp(get<GestorClienteKtor>().clienteAtual).recursos.valorSugerido) vagas.valoresParaComparar() else emptyList()
             },
@@ -750,6 +756,8 @@ internal fun moduloFeaturesCom(
     viewModel { TrocarDeCasaViewModel(listar = get<ServicoMembros>()::listarMeusEstabelecimentos) }
     /** A escala pendente de cada casa, acima da tela (a pendência sobrevive a sair e voltar); o logout a esvazia pelo [CacheVagasDaSessao]. */
     single { GuardaDaEscala() }
+    single { GuardaDaPublicacao() }
+    single { GuardaDaRepublicacao() }
     /** Escala de evento (RF19, `publicar_escala`): o mesmo estabelecimento lido da publicação de vaga, com a chave única da escala. */
     viewModel { (estabelecimento: EstabelecimentoDaVaga) ->
         val vagas = get<ServicoVagas>()
@@ -1058,6 +1066,7 @@ internal fun moduloFeaturesCom(
         val armazenamento = get<ArmazenamentoDeSessao>()
         RepublicarVagaViewModel(vagaId = vagaId, selecao = selecao, duracaoOriginal = duracaoOriginal,
             republicar = get<ServicoVagas>()::republicarVaga,
+            guarda = getOrNull(),
             filaDeAcoes = get(),
             contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) }, sessaoDaAcao = { sessaoDaAcao(armazenamento.obterSessao()) },
             registrarEvento = get<RegistradorDeTelemetria>()::disparar)

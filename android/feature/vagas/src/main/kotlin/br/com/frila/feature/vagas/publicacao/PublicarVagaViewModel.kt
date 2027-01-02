@@ -179,7 +179,7 @@ class PublicarVagaViewModel(
     /** `ServicoVagas.valoresParaComparar`, já sabendo se o recurso `valor_sugerido` está ligado; sem ele não há tabela. */
     lerValoresParaComparar: suspend () -> List<ValorParaCompararDto> = { emptyList() },
     /** O que sobrevive à saída da tela enquanto o resultado é incerto. */
-    guarda: GuardaDaPublicacao? = null,
+    private val guarda: GuardaDaPublicacao? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -187,7 +187,8 @@ class PublicarVagaViewModel(
     /** A tabela da convenção coletiva desta visita, fora do estado do formulário ([LeituraParaComparar]). */
     val paraComparar = LeituraParaComparar(escopoDeTrabalho, lerValoresParaComparar)
 
-    private val _estado = MutableStateFlow(estadoInicial())
+    private val naGuarda = guarda?.abrir(estabelecimento.id)
+    private val _estado = MutableStateFlow(naGuarda?.first?.copy(enviando = false) ?: estadoInicial())
     val estado: StateFlow<EstadoPublicarVaga> = _estado.asStateFlow()
 
     private var contaObservada = contaAtual()
@@ -195,6 +196,13 @@ class PublicarVagaViewModel(
     init {
         reconciliarComAFila()
         filaDeAcoes?.let { fila -> escopoDeTrabalho.launch { fila.versao.collect { reconciliarComAFila() } } }
+        guarda?.let { escopoDeTrabalho.launch { manterGuarda(it) } }
+    }
+
+    /** Guarda o formulário enquanto há um pedido sem resposta; o que foi para a fila é dela. */
+    private suspend fun manterGuarda(guarda: GuardaDaPublicacao) = _estado.collect { estado ->
+        val incerto = estado.takeIf { it.pendente != null && !it.naFila && !it.concluida }
+        guarda.manter(estabelecimento.id, incerto, naGuarda!!.second)
     }
 
     private fun reconciliarComAFila() {
