@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.ComponentName
 import android.net.Uri
 import android.os.Bundle
+import android.os.Parcel
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.ui.test.hasText
@@ -290,6 +291,25 @@ class AppNavegacaoAceiteDepoisDeVoltarTest {
         rule.runOnIdle { nav().navigate(Rotas.detalhe(VAGA_ID)) }
     }
 
+    /**
+     * O sistema guarda o estado salvo serializado: o processo novo recebe uma cópia, e não os objetos do anterior, que ainda
+     * mudam quando a Activity dele é destruída.
+     */
+    private fun comoOSistemaGuarda(estado: Bundle): Bundle {
+        val gravado = Parcel.obtain()
+        val lido = Parcel.obtain()
+        try {
+            gravado.writeBundle(estado)
+            val bytes = gravado.marshall()
+            lido.unmarshall(bytes, 0, bytes.size)
+            lido.setDataPosition(0)
+            return checkNotNull(lido.readBundle(ComponentActivity::class.java.classLoader))
+        } finally {
+            gravado.recycle()
+            lido.recycle()
+        }
+    }
+
     /** Aceita o turno, fecha o app com o pedido de notificação na tela e o sobe de novo com o estado salvo. */
     private fun aceitarFecharEVoltar(
         noServidorDepois: NoServidor = NoServidor.ACEITO_VAGA_PREENCHIDA,
@@ -297,6 +317,7 @@ class AppNavegacaoAceiteDepoisDeVoltarTest {
         abrirAVaga: () -> Unit,
     ): ActivityController<ActivityAceiteDepoisDeVoltarDeTeste> {
         val estadoSalvo = Bundle()
+        var guardado: Bundle? = null
         configurar(NoServidor.ANTES_DO_ACEITE, vagaNaListaAntes)
         val antes = Robolectric.buildActivity(ActivityAceiteDepoisDeVoltarDeTeste::class.java).setup()
         try {
@@ -305,6 +326,7 @@ class AppNavegacaoAceiteDepoisDeVoltarTest {
             tocarAceitar()
             assertEquals(Rotas.DETALHE, rota())
             antes.saveInstanceState(estadoSalvo)
+            guardado = comoOSistemaGuarda(estadoSalvo)
         } finally {
             antes.pause().stop().destroy()
             ActivityAceiteDepoisDeVoltarDeTeste.navAtual = null
@@ -314,7 +336,7 @@ class AppNavegacaoAceiteDepoisDeVoltarTest {
         ControleSessaoNotificacao.resetarParaTestes()
         configurar(noServidorDepois)
         return Robolectric.buildActivity(ActivityAceiteDepoisDeVoltarDeTeste::class.java)
-            .create(estadoSalvo)
+            .create(guardado)
             .start()
             .resume()
             .visible()
