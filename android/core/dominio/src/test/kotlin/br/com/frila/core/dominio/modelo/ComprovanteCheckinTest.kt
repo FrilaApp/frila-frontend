@@ -45,10 +45,11 @@ class ComprovanteCheckinTest {
             turnoId = turnoId,
             registradoEm = instante,
             tipoVerificacao = TipoVerificacaoCheckin.MANUAL_CONFIRMADO,
+            confirmadoPor = QuemConfirmouPresenca.ESTABELECIMENTO,
         )
 
         assertEquals(TipoVerificacaoCheckin.MANUAL_CONFIRMADO, comprovante.tipoVerificacao)
-        assertEquals("Check-in manual confirmado pelo contratante", comprovante.tipoVerificacao.descricao)
+        assertEquals("Check-in manual confirmado pelo contratante", comprovante.descricao)
         val texto = comprovante.textoCompartilhamento()
         assertTrue(texto.contains("Status: Check-in manual confirmado pelo contratante"))
     }

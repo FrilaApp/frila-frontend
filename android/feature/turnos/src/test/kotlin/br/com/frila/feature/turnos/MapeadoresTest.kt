@@ -145,12 +145,12 @@ class MapeadoresTest {
             checkinDistanciaM = null,
             checkinConfirmadoEm = "2026-11-01T21:15:00Z",
             verificacao = "verificado",
-        )
+        ).copy(checkinConfirmadoPor = "estabelecimento")
         val item = dto.paraItem()
 
         assertNotNull(item.comprovante)
         assertEquals(TipoVerificacaoCheckin.MANUAL_CONFIRMADO, item.comprovante!!.tipoVerificacao)
-        assertEquals("Check-in manual confirmado pelo contratante", item.comprovante!!.tipoVerificacao.descricao)
+        assertEquals("Check-in manual confirmado pelo contratante", item.comprovante!!.descricao)
     }
 
     @Test

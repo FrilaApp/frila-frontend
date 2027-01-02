@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import br.com.frila.core.designsystem.tema.FrilaTheme
 import br.com.frila.core.dominio.modelo.ComprovanteCheckin
+import br.com.frila.core.dominio.modelo.QuemConfirmouPresenca
 import br.com.frila.core.dominio.modelo.TipoVerificacaoCheckin
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -108,6 +109,7 @@ class DialogoComprovanteCheckinTest {
             registradoEm = Instant.parse("2026-10-27T18:30:00Z"),
             tipoVerificacao = TipoVerificacaoCheckin.MANUAL_CONFIRMADO,
             codigoAutenticacao = "CHK-MAN12345",
+            confirmadoPor = QuemConfirmouPresenca.ESTABELECIMENTO,
         )
 
         compose.setContent {

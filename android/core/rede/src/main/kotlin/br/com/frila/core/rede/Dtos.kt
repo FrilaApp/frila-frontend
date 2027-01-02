@@ -292,6 +292,8 @@ data class TurnoDto(
     @SerialName("cancelamento") val cancelamento: CancelamentoDoTurnoDto? = null,
     /** Contrato 0.2.106: quando a posição foi confirmada. Opcional para servidores anteriores; ausente vale o mesmo que nulo. */
     @SerialName("confirmado_em") val confirmadoEm: String? = null,
+    /** Contrato 0.2.163: `estabelecimento` ou `equipe_frila`; texto, para um valor novo não derrubar a lista. */
+    @SerialName("checkin_confirmado_por") val checkinConfirmadoPor: String? = null,
 )
 
 /**

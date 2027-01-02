@@ -105,7 +105,7 @@ fun DialogoComprovanteCheckin(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = comprovante.tipoVerificacao.descricao,
+                        text = comprovante.descricao,
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }

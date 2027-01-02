@@ -565,7 +565,16 @@ private fun CartaoDoTurno(
             is EstadoContagemRegressiva.TurnoFinalizado -> if (viewModel != null) {
                 SecaoDeCheckout(turno = turno, viewModel = viewModel, relogio = relogio, esperar = esperar, destaque = !presencaPendente)
             }
-            null -> if (encerradoSemSaida) estadoCheckin?.avisoCheckout?.let { MensagemDeAcao(texto = it) }
+            null -> {
+                // A equipe só confirma com o turno já cumprido, que não tem seção de chegada: entram a frase e o comprovante do
+                // servidor, sem ação, antes do aviso da saída (a ordem do iPhone).
+                val daEquipe = turno.comprovante?.takeIf { turno.estado == "cumprida" && it.fraseDaEquipe != null }
+                if (daEquipe != null) {
+                    FatoDoCheckin(texto = daEquipe.descricao, descricao = daEquipe.descricao)
+                    BotaoVerComprovante { aoExibirComprovante(daEquipe) }
+                }
+                if (encerradoSemSaida) estadoCheckin?.avisoCheckout?.let { MensagemDeAcao(texto = it) }
+            }
         }
         // Agendamento pontual (sem polling): espera o `fim` previsto com a tela aberta, esconde o aviso e relê os turnos para o
         // servidor confirmar `pode_avaliar`. O aviso some mesmo se a releitura falhar, para não ficar uma hora que já passou.
@@ -752,7 +761,6 @@ object TextosCheckin {
     const val REGISTRANDO = "Registrando check-in…"
     const val CHECKIN_VERIFICADO = "Check-in verificado"
     const val CHECKIN_MANUAL_CONFIRMADO = "Check-in manual confirmado"
-    const val CHECKIN_MANUAL_CONFIRMADO_DESCRICAO = "Check-in manual confirmado pelo contratante"
     const val CHECKIN_MANUAL_PENDENTE = "Check-in manual, aguardando confirmação do contratante"
     const val CHECKIN_SEM_VERIFICACAO = "Check-in sem verificação"
     // Os textos da web (`textos/profissional.ts`): ajudaDaNovaChegada e chegarDeNovo.
@@ -881,15 +889,16 @@ private fun SecaoDeCheckin(
                 )
             }
             estado.status == StatusCheckin.VERIFICADO || (estado.status == StatusCheckin.OCIOSO && comprovante?.tipoVerificacao == TipoVerificacaoCheckin.GEOLOCALIZADO) -> {
-                FatoDoCheckin(texto = TextosCheckin.CHECKIN_VERIFICADO, descricao = TextosCheckin.CHECKIN_VERIFICADO)
+                val verificado = comprovante?.fraseDaEquipe ?: TextosCheckin.CHECKIN_VERIFICADO
+                FatoDoCheckin(texto = verificado, descricao = verificado)
                 if (comprovante != null) {
                     BotaoVerComprovante { aoExibirComprovante(comprovante) }
                 }
             }
             estado.status == StatusCheckin.OCIOSO && comprovante?.tipoVerificacao == TipoVerificacaoCheckin.MANUAL_CONFIRMADO -> {
                 FatoDoCheckin(
-                    texto = TextosCheckin.CHECKIN_MANUAL_CONFIRMADO,
-                    descricao = TextosCheckin.CHECKIN_MANUAL_CONFIRMADO_DESCRICAO,
+                    texto = comprovante.fraseDaEquipe ?: TextosCheckin.CHECKIN_MANUAL_CONFIRMADO,
+                    descricao = comprovante.descricao,
                 )
                 BotaoVerComprovante { aoExibirComprovante(comprovante) }
             }
