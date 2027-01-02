@@ -13,11 +13,17 @@ open class GuardaDoReenvio<T : Any> {
     /** O que está guardado para o item e a geração de agora, lidos juntos. */
     fun abrir(item: String): Pair<T?, Int> = synchronized(this) { porItem[item] to geracaoAtual }
 
-    /** Guarda [valor], ou tira o item se nulo; só na geração em que a tela nasceu. */
-    fun manter(item: String, valor: T?, geracao: Int) {
+    /** Guarda [valor]; só na geração em que a tela nasceu. */
+    fun manter(item: String, valor: T, geracao: Int) {
         synchronized(this) {
-            if (geracao != geracaoAtual) return
-            if (valor == null) porItem.remove(item) else porItem[item] = valor
+            if (geracao == geracaoAtual) porItem[item] = valor
+        }
+    }
+
+    /** Tira o item só se o guardado for o de quem pede ([daTela]): uma segunda tela do mesmo item não apaga a chave da outra. */
+    fun tirar(item: String, geracao: Int, daTela: (T) -> Boolean) {
+        synchronized(this) {
+            if (geracao == geracaoAtual && porItem[item]?.let(daTela) == true) porItem.remove(item)
         }
     }
 

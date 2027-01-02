@@ -99,11 +99,18 @@ class RepublicarVagaViewModel(
     }
 
     /** Guarda a chave e o horário enquanto há um pedido sem resposta; o que foi para a fila é dela. */
-    private suspend fun manterGuarda(guarda: GuardaDaRepublicacao) = _estado.collect { estado ->
-        val incerta = chave?.takeUnless { estado.naFila || estado.vagaPublicadaId != null }?.let {
-            RepublicacaoPendente(it, estado.inicio, estado.fim, estado.mensagemErro ?: TextosRepublicarVaga.ERRO_GENERICO)
+    private suspend fun manterGuarda(guarda: GuardaDaRepublicacao) {
+        var minha: String? = null
+        _estado.collect { estado ->
+            val incerta = chave?.takeUnless { estado.naFila || estado.vagaPublicadaId != null }
+            if (incerta != null) {
+                val mensagem = estado.mensagemErro ?: TextosRepublicarVaga.ERRO_GENERICO
+                guarda.manter(vagaId, RepublicacaoPendente(incerta, estado.inicio, estado.fim, mensagem), naGuarda!!.second)
+            } else {
+                minha?.let { dela -> guarda.tirar(vagaId, naGuarda!!.second) { it.chave == dela } }
+            }
+            minha = incerta
         }
-        guarda.manter(vagaId, incerta, naGuarda!!.second)
     }
 
     private fun reconciliarComAFila() {

@@ -200,9 +200,17 @@ class PublicarVagaViewModel(
     }
 
     /** Guarda o formulário enquanto há um pedido sem resposta; o que foi para a fila é dela. */
-    private suspend fun manterGuarda(guarda: GuardaDaPublicacao) = _estado.collect { estado ->
-        val incerto = estado.takeIf { it.pendente != null && !it.naFila && !it.concluida }
-        guarda.manter(estabelecimento.id, incerto, naGuarda!!.second)
+    private suspend fun manterGuarda(guarda: GuardaDaPublicacao) {
+        var minha: String? = null
+        _estado.collect { estado ->
+            val incerta = estado.pendente?.chave?.takeUnless { estado.naFila || estado.concluida }
+            if (incerta != null) {
+                guarda.manter(estabelecimento.id, estado, naGuarda!!.second)
+            } else {
+                minha?.let { dela -> guarda.tirar(estabelecimento.id, naGuarda!!.second) { it.pendente?.chave == dela } }
+            }
+            minha = incerta
+        }
     }
 
     private fun reconciliarComAFila() {

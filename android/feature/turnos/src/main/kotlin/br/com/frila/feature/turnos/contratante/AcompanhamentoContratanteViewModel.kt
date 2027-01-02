@@ -329,8 +329,10 @@ class AcompanhamentoContratanteViewModel(
     private fun mostrar(envio: Envio) {
         val fim = envio.dado as? EstadoTurnoDoContratante ?: return
         _estado.update { tela ->
-            // O painel já diz cancelada: a falha guardada não passa por cima.
-            if (envio.situacao == Envio.Situacao.FALHOU && tela.contexto.posicaoCancelada) return@update tela
+            // O painel já diz cancelada: a falha guardada não passa por cima, mas o andamento acaba.
+            if (envio.situacao == Envio.Situacao.FALHOU && tela.contexto.posicaoCancelada) {
+                return@update tela.copy(cancelando = false, reabrindo = false)
+            }
             tela.copy(
                 cancelando = fim.cancelando,
                 reabrindo = fim.reabrindo,
