@@ -7,6 +7,8 @@ import br.com.frila.core.dominio.modelo.TipoDeAlvo
 import br.com.frila.core.rede.BloqueioDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ItemBloqueioDto
+import br.com.frila.core.rede.PedidoDaSessao
+import br.com.frila.core.rede.SessaoDaAcao
 import java.io.IOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
@@ -64,6 +66,8 @@ class BloqueiosViewModel(
     escopo: CoroutineScope? = null,
     /** Só com `recursos.aceite_do_bloqueio`: a confirmação mostra a frase da regra, e o bloqueio leva a versão dela. */
     private val bloquearComRegra: (suspend (alvoTipo: String, alvoId: String) -> BloqueioDto)? = null,
+    /** Cada ação usa a sessão de quem a pediu. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -167,6 +171,10 @@ class BloqueiosViewModel(
         if (carregando || atual.desbloqueando != null || atual.atualizando || atual.bloqueandoDeNovo || atual.estado !is EstadoBloqueios.Conteudo) {
             return escopoDeTrabalho.launch { }
         }
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(mensagemErro = PedidoDaSessao.SEM_SESSAO) }
+            return escopoDeTrabalho.launch { }
+        }
         val chave = chaveDoBloqueio(item)
         _estado.update {
             it.copy(
@@ -179,11 +187,11 @@ class BloqueiosViewModel(
         return escopoDeTrabalho.launch {
             try {
                 try {
-                    desfazer(item.alvoTipo, item.alvoId)
+                    pedido.enviar { desfazer(item.alvoTipo, item.alvoId) }
                 } catch (erro: CancellationException) {
                     throw erro
                 } catch (erro: Exception) {
-                    val mensagem = mensagemAoDesbloquear(erro)
+                    val mensagem = pedido.avisoDeSessao(erro) ?: mensagemAoDesbloquear(erro)
                     _estado.update { it.copy(desbloqueando = null, mensagemErro = mensagem) }
                     return@launch
                 }
@@ -238,16 +246,21 @@ class BloqueiosViewModel(
         if (carregando || atual.bloqueandoDeNovo || atual.desbloqueando != null || atual.atualizando) {
             return escopoDeTrabalho.launch { }
         }
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(mensagemErro = PedidoDaSessao.SEM_SESSAO) }
+            return escopoDeTrabalho.launch { }
+        }
         val chave = chaveDoBloqueio(item)
         _estado.update { it.copy(bloqueandoDeNovo = true, mensagemErro = null) }
         return escopoDeTrabalho.launch {
             try {
                 try {
-                    acaoBloquear(item.alvoTipo, item.alvoId)
+                    pedido.enviar { acaoBloquear(item.alvoTipo, item.alvoId) }
                 } catch (erro: CancellationException) {
                     throw erro
                 } catch (erro: Exception) {
-                    val (mensagem, emDuvida) = mensagemAoBloquear(erro, _estado.value.bloqueioDeNovoEmDuvida)
+                    val duvida = _estado.value.bloqueioDeNovoEmDuvida
+                    val (mensagem, emDuvida) = pedido.avisoDeSessao(erro)?.let { it to duvida } ?: mensagemAoBloquear(erro, duvida)
                     _estado.update {
                         it.copy(
                             bloqueandoDeNovo = false,
