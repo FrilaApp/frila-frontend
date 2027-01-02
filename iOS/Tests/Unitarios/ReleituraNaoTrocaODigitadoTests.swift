@@ -30,7 +30,7 @@ private actor PortaoDaLeitura {
 
 private final class ApiQueSeguraALeitura: ApiClienteEncaminhador, @unchecked Sendable {
     let portao = PortaoDaLeitura()
-    /// O servidor guarda o ponto com uma casa decimal, e não a coordenada enviada.
+    /// Simula um servidor que arredonda o ponto, e não devolve a coordenada enviada.
     var arredondaOPonto = false
 
     override func atualizarPerfilProfissional(_ alteracao: AlteracaoPerfilProfissional) async throws -> PerfilProfissional {
