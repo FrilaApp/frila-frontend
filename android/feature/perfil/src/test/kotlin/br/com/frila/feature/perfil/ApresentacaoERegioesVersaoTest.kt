@@ -283,10 +283,12 @@ class ApresentacaoERegioesVersaoTest {
         servidor.perfil = perfil("v2", listOf(5))
         servidor.conflito()
         vm.salvar().join()
+        // De volta ao que tinha lido, só o aviso aberto impede a releitura de trocar a lista.
+        vm.alternarRegiao(3)
 
         vm.carregar().join()
 
-        assertEquals(setOf(1, 3), vm.estado.value.regioesSelecionadas)
+        assertEquals(setOf(1), vm.estado.value.regioesSelecionadas)
         assertTrue(vm.estado.value.conflito != null)
     }
 

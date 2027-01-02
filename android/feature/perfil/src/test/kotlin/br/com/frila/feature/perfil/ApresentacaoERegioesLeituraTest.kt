@@ -313,4 +313,27 @@ class ApresentacaoERegioesLeituraTest {
         // A pessoa não mexeu na apresentação: ela nunca é enviada.
         assertEquals(0, gravacoes.count { it.first == "atualizar_apresentacao_profissional" })
     }
+
+    @Test
+    fun `quem nao mexeu nas regioes ve o aviso sem botoes e pode salvar`() {
+        perfil = json(comVersao("v1"))
+        abrir()
+        esperar { contar(TextosApresentacaoERegioes.SALVAR) > 0 }
+        perfil = json(comVersao("v2").replace("\"id\":3,\"numero\":\"III\",\"nome\":\"Taguatinga\"", "\"id\":1,\"numero\":\"I\",\"nome\":\"Plano Piloto\""))
+        respostaDasRegioes = Resposta(HttpStatusCode.Conflict, """{"code":"perfil_mudou","message":"x","details":"regioes"}""")
+
+        rule.onNodeWithText(TextosApresentacaoERegioes.SALVAR).performClick()
+        esperar { contar(TextosApresentacaoERegioes.REGIOES_MUDARAM_NADA_SALVO) > 0 && !viewModel.estado.value.salvando }
+
+        rule.onNodeWithText(TextosApresentacaoERegioes.salvoAgora("Plano Piloto")).assertIsDisplayed()
+        assertEquals(0, contar(TextosApresentacaoERegioes.USAR_O_SALVO))
+        assertEquals(0, contar(TextosApresentacaoERegioes.MANTER_O_DA_TELA))
+
+        respostaDasRegioes = null
+        rule.onNodeWithText(TextosApresentacaoERegioes.SALVAR).assertIsEnabled().performClick()
+        esperar { gravacoes.size == 2 }
+
+        val segunda = gravacoes.last().second
+        assertTrue(segunda, segunda.contains("\"versao_vista\":\"v2\"") && segunda.contains("[1]"))
+    }
 }
