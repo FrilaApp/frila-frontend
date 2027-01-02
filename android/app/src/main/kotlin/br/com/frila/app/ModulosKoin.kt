@@ -190,6 +190,8 @@ val moduloSeguranca = module {
                 runCatching { getOrNull<QuemRecebeDasVagas>()?.limpar() }
                 // Quem a pessoa bloqueou nesta sessão (I1PonzKJ) é da conta que saiu: a próxima começa sem nenhum.
                 runCatching { getOrNull<BloqueiosDaSessao>()?.limpar() }
+                // Os registros de presença em andamento, e os aceitos, são da conta que saiu.
+                runCatching { getOrNull<br.com.frila.feature.turnos.RegistrosEmAndamento>()?.limpar() }
             },
         )
     }
@@ -199,6 +201,7 @@ val moduloSeguranca = module {
      * por `limparGuardas`.
      */
     single { BloqueiosDaSessao() }
+    single { br.com.frila.feature.turnos.RegistrosEmAndamento() }
     single<ArmazenamentoDeSessao> {
         val origem = getOrNull<Context>()?.let(::ArmazenamentoDeSessaoKeystore)
             ?: ArmazenamentoDeSessaoEmMemoria()
@@ -326,7 +329,12 @@ val moduloRede = module {
         }
     }
     single { ServicoDispositivo { get<GestorClienteKtor>().clienteAtual } }
-    single { ServicoTurnos { get<GestorClienteKtor>().clienteAtual } }
+    single {
+        // Toda leitura dos turnos conta à sessão o que o servidor disse, com ou sem cartão aberto.
+        ServicoTurnos({ getOrNull<br.com.frila.feature.turnos.RegistrosEmAndamento>()?.leitura() ?: {} }) {
+            get<GestorClienteKtor>().clienteAtual
+        }
+    }
     factory {
         val servico = get<ServicoTurnos>()
         val armazenamento = get<ArmazenamentoDeSessao>()
@@ -345,12 +353,23 @@ val moduloRede = module {
         val vagas = get<ServicoVagas>()
         val conta = get<ServicoConta>()
         val marcas = get<MarcasDaConta>()
+        val registros = getOrNull<br.com.frila.feature.turnos.RegistrosEmAndamento>()
         SincronizadorDeAcoes(
             fila = get(),
             contaAtual = { conta.minhaConta().id },
             envios = mapOf(
-                TipoAcaoPendente.CHECKIN to { a -> enviarCheckinDaFila(turnos, marcas, a) },
-                TipoAcaoPendente.CHECKOUT to { a -> turnos.fazerCheckout(checkNotNull(a.turnoId), a.distanciaMetros, a.instanteDoToque); Unit },
+                // A chegada e a saída aceitas entram no registro da sessão antes de a ação sair da fila. Vale na sessão em que o
+                // envio começou.
+                TipoAcaoPendente.CHECKIN to { a ->
+                    val desde = registros?.geracao()
+                    val resultado = enviarCheckinDaFila(turnos, marcas, a)
+                    registros?.aceitaPelaFila(a, resultado, marcas.codigoLiberadoEm(resultado.turnoId), desde)
+                },
+                TipoAcaoPendente.CHECKOUT to { a ->
+                    val desde = registros?.geracao()
+                    turnos.fazerCheckout(checkNotNull(a.turnoId), a.distanciaMetros, a.instanteDoToque)
+                    registros?.aceitaPelaFila(a, desde = desde)
+                },
                 TipoAcaoPendente.AVALIACAO to { a -> turnos.avaliarTurno(checkNotNull(a.turnoId), checkNotNull(a.resposta)); Unit },
                 TipoAcaoPendente.PUBLICACAO_VAGA to { a -> vagas.publicarVaga(checkNotNull(a.publicacao)); Unit },
                 TipoAcaoPendente.REPUBLICACAO_VAGA to { a ->
@@ -536,6 +555,7 @@ internal fun moduloFeaturesCom(
             contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) },
             pedirReenvio = { escopoDaFila.launch { sincronizador.sincronizar() } },
             marcas = get(),
+            registros = get(),
         )
     }
     viewModel {
@@ -995,6 +1015,7 @@ internal fun moduloFeaturesCom(
             validar = turnos::validarCodigoCheckin,
             medirDistancia = { MedidorDeDistancia(localizacao, coordenadaDaVaga).medir() },
             aoPresencaVerificada = aoPresencaVerificada,
+            registros = get(),
         )
     }
     /** Código de chegada, lado da casa (L1-5): `gerar_codigo_checkin`; `aoConfirmar` avisa a tela quando a presença foi verificada. */

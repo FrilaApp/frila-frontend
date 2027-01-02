@@ -56,19 +56,47 @@ data class EstadoCheckin(
     val avisoDaNovaChegada: AvisoDaNovaChegada? = null,
     /** Quando o servidor disse que a casa pode gerar o código (`codigo_disponivel`). Vale [RegraDePresenca.VALIDADE_DA_CHEGADA]. */
     val codigoLiberadoEm: Instant? = null,
+    /** Outro cartão do mesmo turno está registrando a chegada, ou a saída. */
+    val chegadaEmOutroCartao: Boolean = false,
+    val saidaEmOutroCartao: Boolean = false,
+    /** O [comprovante] veio de outro cartão: este não o abre sozinho. */
+    val comprovanteDeOutroCartao: Boolean = false,
 ) {
     /** Com o código da casa liberado, a tela oferece um caminho só: digitá-lo. Vencida a chegada, registrar de novo volta. */
     fun codigoLiberado(agora: Instant): Boolean =
         codigoLiberadoEm != null && agora.isBefore(codigoLiberadoEm.plus(RegraDePresenca.VALIDADE_DA_CHEGADA))
 
     /**
-     * A presença pode ter sido confirmada depois do check-in feito aqui (código aceito, ou a casa confirmou): o turno relido já vem
-     * verificado, e é ele que vale, não o "pendente" que este aparelho guardou.
+     * O que o cartão mostra, juntando o turno lido do servidor. A presença pode ter sido confirmada depois do check-in feito
+     * aqui (código aceito, ou a casa confirmou): o turno relido já vem verificado, e é ele que vale, não o "pendente" que este
+     * aparelho guardou. A falha antiga sai quando o turno já traz a chegada. E o registro em andamento noutro cartão do mesmo
+     * turno aparece aqui como em andamento.
      */
     internal fun comOServidor(turno: ItemTurno): EstadoCheckin {
         val tipo = turno.comprovante?.tipoVerificacao
         val verificado = tipo == TipoVerificacaoCheckin.GEOLOCALIZADO || tipo == TipoVerificacaoCheckin.MANUAL_CONFIRMADO
-        return if (verificado && status == StatusCheckin.MANUAL_PENDENTE) copy(status = StatusCheckin.OCIOSO, comprovante = null) else this
+        var visto = if (verificado && (status == StatusCheckin.MANUAL_PENDENTE || comprovanteDeOutroCartao)) {
+            copy(status = StatusCheckin.OCIOSO, comprovante = null)
+        } else {
+            this
+        }
+        if (turno.comprovante != null && visto.status == StatusCheckin.ERRO) {
+            visto = visto.copy(status = StatusCheckin.OCIOSO, mensagemErro = null)
+        }
+        if (chegadaEmOutroCartao) {
+            val chegada = visto.comprovante ?: turno.comprovante
+            if (chegada?.tipoVerificacao == TipoVerificacaoCheckin.MANUAL_PENDENTE) {
+                visto = visto.copy(registrandoDeNovo = true)
+            } else if (chegada == null && (visto.status == StatusCheckin.OCIOSO || visto.status == StatusCheckin.ERRO)) {
+                visto = visto.copy(status = StatusCheckin.REGISTRANDO)
+            }
+        }
+        if (saidaEmOutroCartao && turno.checkoutEm == null &&
+            (visto.checkout == StatusCheckout.OCIOSO || visto.checkout == StatusCheckout.ERRO)
+        ) {
+            visto = visto.copy(checkout = StatusCheckout.REGISTRANDO)
+        }
+        return visto
     }
 }
 
