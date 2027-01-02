@@ -108,8 +108,10 @@ class MeusTurnosViewModel(
     private suspend fun mostrarOQueASessaoSabe() {
         if (!comListaNaTela()) return
         val turnos = repositorioTurnos?.jaSabidos() ?: return
-        val agendados = agendadosDe(turnos)
-        val historicoCompleto = itensDe(turnos, ESTADOS_HISTORICO)
+        // A linha ruim já foi registrada pela leitura que a trouxe: a fila muda muitas vezes com a mesma lista.
+        val semRegistrar: (String) -> Unit = {}
+        val agendados = agendadosDe(turnos, semRegistrar)
+        val historicoCompleto = itensDe(turnos, ESTADOS_HISTORICO, semRegistrar)
         _estado.update {
             if (!it.comListaNaTela()) return@update it
             it.copy(
@@ -247,19 +249,23 @@ class MeusTurnosViewModel(
      * Os itens dos turnos nos [estados]. Uma linha que não mapeia (início ilegível, campo ausente) é descartada e registrada, e as outras
      * seguem: antes um único turno ruim lançava e derrubava a tela inteira em ERRO. Mesmo critério de `MinhasCandidaturasViewModel`.
      */
-    private fun itensDe(turnos: List<TurnoDto>, estados: Set<String>): List<ItemTurno> =
+    private fun itensDe(
+        turnos: List<TurnoDto>,
+        estados: Set<String>,
+        registrar: (turnoId: String) -> Unit = registrarLinhaDescartada,
+    ): List<ItemTurno> =
         turnos.filter { it.estado in estados }.mapNotNull { dto ->
             runCatching { dto.paraItem() }.getOrElse { erro ->
                 if (erro is CancellationException) throw erro
-                registrarLinhaDescartada(dto.id)
+                registrar(dto.id)
                 null
             }
         }
 
     /** Os agendados, já com o responsável que o cache da sessão conhece (sem rede): a releitura não faz o nome piscar nem voltar à casa. */
-    private fun agendadosDe(turnos: List<TurnoDto>): List<ItemTurno> {
+    private fun agendadosDe(turnos: List<TurnoDto>, registrar: (turnoId: String) -> Unit = registrarLinhaDescartada): List<ItemTurno> {
         val cache = quemRecebeDasVagas
-        return itensDe(turnos, ESTADOS_AGENDADOS).map { item ->
+        return itensDe(turnos, ESTADOS_AGENDADOS, registrar).map { item ->
             val lido = cache?.noCache(item.vagaId)
             item.copy(quemRecebe = item.quemRecebe ?: lido?.valor, observacoes = item.observacoes ?: lido?.observacoes)
         }
