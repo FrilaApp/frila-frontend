@@ -117,22 +117,24 @@ fun ConteudoApresentacaoERegioes(
                             titulo = conflito.mensagem,
                             mensagem = TextosApresentacaoERegioes.salvoAgora(conflito.salvoAgora),
                         )
-                        BotaoSecundario(
-                            texto = TextosApresentacaoERegioes.USAR_O_SALVO,
-                            aoClicar = acoes.aoUsarOSalvo,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        BotaoSecundario(
-                            texto = TextosApresentacaoERegioes.MANTER_O_DA_TELA,
-                            aoClicar = acoes.aoManterOQueEstaNaTela,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        if (conflito.escolher) {
+                            BotaoSecundario(
+                                texto = TextosApresentacaoERegioes.USAR_O_SALVO,
+                                aoClicar = acoes.aoUsarOSalvo,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            BotaoSecundario(
+                                texto = TextosApresentacaoERegioes.MANTER_O_DA_TELA,
+                                aoClicar = acoes.aoManterOQueEstaNaTela,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                     if (estado.sucesso) MensagemJuntoAoBotao(TextosApresentacaoERegioes.SUCESSO)
                     BotaoPrimario(
                         texto = if (estado.salvando) TextosApresentacaoERegioes.SALVANDO else TextosApresentacaoERegioes.SALVAR,
                         aoClicar = acoes.aoSalvar,
-                        habilitado = !estado.salvando && !estado.carregando && estado.conflito == null,
+                        habilitado = !estado.salvando && !estado.carregando && estado.conflito?.escolher != true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

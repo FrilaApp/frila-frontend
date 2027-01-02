@@ -287,6 +287,8 @@ class ApresentacaoERegioesLeituraTest {
         perfil = json(comVersao("v1"))
         abrir()
         esperar { contar(TextosApresentacaoERegioes.SALVAR) > 0 }
+        // Só há o que escolher para quem mexeu nas regiões.
+        rule.runOnIdle { viewModel.alternarRegiao(1) }
         perfil = json(comVersao("v2"))
         respostaDasRegioes = Resposta(HttpStatusCode.Conflict, """{"code":"perfil_mudou","message":"x","details":"regioes"}""")
 

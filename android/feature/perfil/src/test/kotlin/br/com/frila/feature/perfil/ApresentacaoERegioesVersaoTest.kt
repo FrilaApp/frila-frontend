@@ -44,6 +44,7 @@ class ApresentacaoERegioesVersaoTest {
         val apresentacoes = mutableListOf<ApresentacaoDoProfissionalDto>()
         val enviadas = mutableListOf<DefinirRegioesAtendidasDto>()
         val respostas = ArrayDeque<Result<PerfilProfissionalDetalhadoDto>>()
+        var falhaDaApresentacao: Throwable? = null
 
         fun aceitar(resposta: PerfilProfissionalDetalhadoDto) = respostas.addLast(Result.success(resposta))
 
@@ -56,7 +57,7 @@ class ApresentacaoERegioesVersaoTest {
         fun viewModel() = ApresentacaoERegioesViewModel(
             carregarPerfil = { perfil },
             carregarRegioes = { regioes },
-            salvarApresentacao = { apresentacoes += it; perfil },
+            salvarApresentacao = { apresentacoes += it; falhaDaApresentacao?.let { f -> falhaDaApresentacao = null; throw f }; perfil },
             salvarRegioes = { enviadas += it; respostas.removeFirst().getOrThrow() },
             escopo = CoroutineScope(Dispatchers.Unconfined),
         )
@@ -278,13 +279,57 @@ class ApresentacaoERegioesVersaoTest {
         val servidor = Servidor(perfil("v1"))
         val vm = servidor.viewModel()
         vm.carregar().join()
+        vm.alternarRegiao(3)
         servidor.perfil = perfil("v2", listOf(5))
         servidor.conflito()
         vm.salvar().join()
 
         vm.carregar().join()
 
-        assertEquals(setOf(1), vm.estado.value.regioesSelecionadas)
+        assertEquals(setOf(1, 3), vm.estado.value.regioesSelecionadas)
         assertTrue(vm.estado.value.conflito != null)
+    }
+
+    @Test
+    fun `quem nao mexeu nas regioes ve a lista salva e nao tem o que manter`() = runBlocking {
+        val servidor = Servidor(perfil("v1"))
+        val vm = servidor.viewModel()
+        vm.carregar().join()
+        vm.alterarSobreMim("Texto novo")
+        servidor.perfil = perfil("v2", listOf(5), apresentacao = "Texto novo")
+        servidor.conflito()
+
+        vm.salvar().join()
+
+        assertEquals(setOf(5), vm.estado.value.regioesSelecionadas)
+        assertEquals(false, vm.estado.value.conflito?.escolher)
+        assertEquals("Ceilândia", vm.estado.value.conflito?.salvoAgora)
+        servidor.aceitar(perfil("v3", listOf(5), apresentacao = "Texto novo"))
+        vm.salvar().join()
+        assertEquals("v2", servidor.enviadas.last().versaoVista)
+        assertEquals(listOf(5), servidor.enviadas.last().regioes)
+        assertNull(vm.estado.value.conflito)
+    }
+
+    @Test
+    fun `depois de um envio sem resposta, o proximo salvar manda a apresentacao, seja qual for`() = runBlocking {
+        val servidor = Servidor(perfil("v1"))
+        val vm = servidor.viewModel()
+        vm.carregar().join()
+        vm.alterarSobreMim("Texto X")
+        servidor.falhaDaApresentacao = ErroDaApi(
+            codigo = CodigoErroAPI.SEM_REDE, codigoOriginal = ErroDaApi.CODIGO_TEMPO_ESGOTADO, detalhes = null, mensagemCrua = "x",
+        )
+        vm.salvar().join()
+        vm.alterarSobreMim("Garçom há 8 anos")
+        servidor.aceitar(perfil("v1"))
+
+        vm.salvar().join()
+
+        assertEquals(
+            listOf("Texto X", "Garçom há 8 anos"),
+            servidor.apresentacoes.map { it.apresentacao?.jsonPrimitive?.content },
+        )
+        assertTrue(vm.estado.value.sucesso)
     }
 }
