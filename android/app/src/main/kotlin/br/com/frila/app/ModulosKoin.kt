@@ -377,7 +377,16 @@ val moduloRede = module {
                     vagas.republicarVaga(r.vagaId, instanteDoServidor(r.inicioEm), instanteDoServidor(r.fimEm), a.chave)
                     Unit
                 },
-                TipoAcaoPendente.CANCELAMENTO_POSICAO to { a -> turnos.cancelarPosicao(checkNotNull(a.alvoId), checkNotNull(a.motivo)); Unit },
+                // O cancelamento guardado, quando aceito, também vale para a lista da sessão.
+                TipoAcaoPendente.CANCELAMENTO_POSICAO to { a ->
+                    val copia = runCatching { get<br.com.frila.core.rede.RepositorioTurnos>() }.getOrNull()
+                    val daGeracao = copia?.geracaoDaSessao()
+                    turnos.cancelarPosicao(checkNotNull(a.alvoId), checkNotNull(a.motivo))
+                    val turnoId = a.turnoId
+                    if (copia != null && daGeracao != null && turnoId != null) {
+                        copia.aceitar(daGeracao, turnoId) { it.copy(estado = "cancelada") }
+                    }
+                },
                 TipoAcaoPendente.CANCELAMENTO_VAGA to { a -> vagas.cancelarVaga(checkNotNull(a.alvoId), checkNotNull(a.motivo)); Unit },
             ),
             // Chegada ou saída recusada com fora_da_janela pode já estar gravada (reenvio depois do prazo, resposta perdida).

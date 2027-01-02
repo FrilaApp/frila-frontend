@@ -27,9 +27,17 @@ object TextosTurnoNaoEncontrado {
     const val SEM_CONEXAO = "Sem conexão. Verifique sua internet e tente de novo."
 }
 
-/** O turno do aviso não está na cópia do aparelho e o servidor não respondeu: não dá para saber se ele existe. */
+/**
+ * Não dá para dizer se o turno do aviso existe: ele não está na cópia do aparelho e o servidor não respondeu, ou veio na
+ * resposta e o app não o leu ([mensagem]).
+ */
 @Composable
-fun TelaTurnoSemConexao(aoVoltar: () -> Unit, aoTentarNovamente: () -> Unit, modifier: Modifier = Modifier) {
+fun TelaTurnoSemConexao(
+    aoVoltar: () -> Unit,
+    aoTentarNovamente: () -> Unit,
+    modifier: Modifier = Modifier,
+    mensagem: String = TextosTurnoNaoEncontrado.SEM_CONEXAO,
+) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = FrilaTema.cores.fundo,
@@ -45,7 +53,7 @@ fun TelaTurnoSemConexao(aoVoltar: () -> Unit, aoTentarNovamente: () -> Unit, mod
                 texto = TextosTurnoNaoEncontrado.TITULO_BARRA,
                 modifier = Modifier.padding(horizontal = FrilaEspacamento.grupo),
             )
-            EstadoErro(titulo = TextosTurnoNaoEncontrado.SEM_CONEXAO, mensagem = null, aoTentarNovamente = aoTentarNovamente)
+            EstadoErro(titulo = mensagem, mensagem = null, aoTentarNovamente = aoTentarNovamente)
         }
     }
 }

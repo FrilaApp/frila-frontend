@@ -138,10 +138,12 @@ class RegistrosEmAndamento {
 
     @Synchronized private fun entrouLido(turno: TurnoDto, desde: Long) {
         if (desde != geracaoAtual) return
-        val chegada = turno.comprovanteDoServidor()?.let {
+        // Linha que o app não consegue ler não confirma nada.
+        val item = runCatching { turno.paraItem() }.getOrNull() ?: return
+        val chegada = item.comprovante?.let {
             ChegadaDoTurno.Registrada(it, codigoLiberadoEm = null, pedidoEm = it.registradoEm ?: Instant.EPOCH)
         }
-        val saida = turno.checkoutEm?.let { runCatching { instanteDoServidor(it) }.getOrNull() }?.let { SaidaDoTurno.Registrada(it) }
+        val saida = item.checkoutEm?.let { SaidaDoTurno.Registrada(it) }
         if (chegada == null && saida == null) return
         mudar(turno.id) {
             it.copy(

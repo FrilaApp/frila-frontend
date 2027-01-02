@@ -2,6 +2,7 @@ package br.com.frila.app
 
 import android.util.Log
 import br.com.frila.core.rede.FilaDeAcoes
+import br.com.frila.core.rede.ListaDeTurnosDaSessao
 import br.com.frila.core.rede.MarcasDaConta
 import br.com.frila.core.rede.RepositorioTurnos
 import br.com.frila.core.rede.RepositorioVagas
@@ -37,6 +38,9 @@ internal class CacheVagasDaSessao(
     private val repositorios = Collections.newSetFromMap(WeakHashMap<RepositorioVagas, Boolean>())
     private val repositoriosTurnos = Collections.newSetFromMap(WeakHashMap<RepositorioTurnos, Boolean>())
 
+    /** Os turnos que a sessão já leu da rede, comuns a todas as telas. */
+    private val turnosDaSessao = ListaDeTurnosDaSessao()
+
     /** A fila de ações sem rede (A6) é da conta que saiu: sai junto com o cache, em logout, troca e expiração. */
     val filaDeAcoes = FilaDeAcoes(raiz?.resolve("acoes/fila.json"))
 
@@ -55,7 +59,9 @@ internal class CacheVagasDaSessao(
         armazenamento: ArmazenamentoDeSessao,
         rede: suspend () -> List<TurnoDto>,
     ): RepositorioTurnos =
-        RepositorioTurnos(raiz?.let { arquivoCacheTurnos(it, armazenamento.obterSessao()) }, buscarNaRede = rede)
+        RepositorioTurnos(
+            raiz?.let { arquivoCacheTurnos(it, armazenamento.obterSessao()) }, sessao = turnosDaSessao, buscarNaRede = rede,
+        )
             .also { repositoriosTurnos.add(it) }
 
     @Synchronized fun limpar() {
@@ -68,6 +74,7 @@ internal class CacheVagasDaSessao(
             try { repositorio.invalidar() } catch (erro: IOException) { falha = erro }
         }
         repositorios.clear()
+        turnosDaSessao.limpar()
         repositoriosTurnos.forEach { repositorio ->
             try { repositorio.invalidar() } catch (erro: IOException) { falha = erro }
         }
