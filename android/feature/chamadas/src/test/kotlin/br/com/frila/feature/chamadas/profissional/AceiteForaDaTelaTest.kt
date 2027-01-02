@@ -97,4 +97,26 @@ class AceiteForaDaTelaTest {
         responder()
         withTimeout(5_000) { volta.estado.first { it.resultado?.turnoId == Fixtures.TURNO } }
     }
+
+    @Test
+    fun `o detalhe que chega depois da falha nao a apaga`() = runBlocking<Unit> {
+        val soltarDetalhe = CompletableDeferred<Unit>()
+        var leituras = 0
+        val rede = rede(HttpStatusCode.UnprocessableEntity to Fixtures.erro("inelegivel", "turno_sobreposto")).apply {
+            resposta("/rpc/detalhe_chamada") {
+                if (++leituras > 1) soltarDetalhe.await()
+                respond(Fixtures.detalheChamadaJson(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            }
+        }
+        aceitarESair(rede)
+        val volta = tela(rede)
+        val leitura = volta.carregar()
+
+        responder()
+        withTimeout(5_000) { volta.estado.first { it.erro != null } }
+        soltarDetalhe.complete(Unit)
+        withTimeout(5_000) { leitura.join() }
+
+        assertEquals(TextosChamadaProfissional.INELEGIVEL_TURNO_SOBREPOSTO, volta.estado.value.erro)
+    }
 }

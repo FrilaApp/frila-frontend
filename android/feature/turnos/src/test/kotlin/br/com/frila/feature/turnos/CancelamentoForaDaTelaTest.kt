@@ -34,6 +34,8 @@ class CancelamentoForaDaTelaTest {
     private val liberar = CompletableDeferred<Unit>()
     private val pedidos = CopyOnWriteArrayList<String>()
     private var recusar = false
+    private var respostaPerdida = false
+    private var canceladoNoServidor = false
 
     private val turnoJson = """
         {"id": "t1", "posicao_id": "p1",
@@ -47,10 +49,14 @@ class CancelamentoForaDaTelaTest {
     private val servico = ServicoTurnos(
         ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine { pedido ->
             val json = headersOf(HttpHeaders.ContentType, "application/json")
-            if (pedido.url.encodedPath.endsWith("meus_turnos")) return@MockEngine respond("[$turnoJson]", HttpStatusCode.OK, json)
+            if (pedido.url.encodedPath.endsWith("meus_turnos")) {
+                val lido = if (canceladoNoServidor) turnoJson.replace("\"confirmada\"", "\"cancelada\"") else turnoJson
+                return@MockEngine respond("[$lido]", HttpStatusCode.OK, json)
+            }
             pedidos += pedido.url.encodedPath.substringAfterLast('/')
             chegou.complete(Unit)
             liberar.await()
+            if (respostaPerdida) throw java.io.IOException("a resposta se perdeu")
             if (recusar) {
                 respond("""{"code":"campo_invalido","message":"x","details":"motivo"}""", HttpStatusCode.UnprocessableEntity, json)
             } else {
@@ -139,5 +145,50 @@ class CancelamentoForaDaTelaTest {
 
         assertNull(volta.estado.value.mensagemFeedback)
         assertNull(registro.de("cancelar-turno:t1"))
+    }
+
+    @Test
+    fun `o pedido de outra tela que acaba sem desfecho solta a folha`() = runBlocking<Unit> {
+        val tela = tela()
+        withTimeout(5_000) { tela.carregar().join() }
+        val turno = tela.estado.value.agendados.first()
+        val fim = CompletableDeferred<Unit>()
+        registro.enviar("cancelar-turno:t1", Any(), EstadoCancelamentoTurno(turno, contaComoFalta = false, enviando = true)) {
+            fim.await()
+            null
+        }
+        tela.abrirCancelamento(turno)
+        assertEquals(true, tela.estado.value.cancelamento?.enviando)
+
+        fim.complete(Unit)
+
+        withTimeout(5_000) { tela.estado.first { it.cancelamento?.enviando == false } }
+    }
+
+    @Test
+    fun `turno que ja consta cancelado nao guarda o aviso de que nao cancelou`() = runBlocking<Unit> {
+        respostaPerdida = true
+        mandarESair()
+        canceladoNoServidor = true
+        responder()
+
+        val volta = tela()
+        withTimeout(5_000) { volta.carregar().join() }
+
+        assertTrue(volta.estado.value.recusasDeCancelar.isEmpty())
+        assertNull(registro.de("cancelar-turno:t1"))
+    }
+
+    @Test
+    fun `quem ja voltou a lista rele quando o pedido de outra tela falha`() = runBlocking<Unit> {
+        respostaPerdida = true
+        mandarESair()
+        val volta = tela()
+        withTimeout(5_000) { volta.carregar().join() }
+
+        canceladoNoServidor = true
+        liberar.complete(Unit)
+
+        withTimeout(5_000) { volta.estado.first { it.agendados.isEmpty() && it.recusasDeCancelar.isEmpty() } }
     }
 }

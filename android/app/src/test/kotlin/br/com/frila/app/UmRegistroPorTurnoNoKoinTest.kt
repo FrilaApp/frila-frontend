@@ -25,6 +25,15 @@ import br.com.frila.feature.turnos.StatusCheckout
 import br.com.frila.feature.turnos.ValidacaoDoCodigoViewModel
 import br.com.frila.feature.turnos.contratante.AcompanhamentoContratanteViewModel
 import br.com.frila.feature.turnos.contratante.ContextoDoTurnoContratante
+import br.com.frila.core.rede.Envio
+import br.com.frila.core.rede.EnviosDaSessao
+import br.com.frila.core.rede.FuncaoDto
+import br.com.frila.core.rede.InclusosDto
+import br.com.frila.core.rede.PerfilPublicoDto
+import br.com.frila.core.rede.ReputacaoDto
+import br.com.frila.core.rede.VagaAbertaDto
+import br.com.frila.feature.chamadas.profissional.ChamadaRecebidaViewModel
+import br.com.frila.feature.vagas.detalhe.DetalheVagaViewModel
 import br.com.frila.feature.vagas.publicacao.EstabelecimentoDaVaga
 import br.com.frila.feature.vagas.publicacao.PublicarVagaViewModel
 import io.ktor.client.engine.mock.MockEngine
@@ -120,6 +129,36 @@ class UmRegistroPorTurnoNoKoinTest : KoinTest {
         assertSame(registros, campo(presenca, "registros"))
         assertSame(registros, campo(codigo, "registros"))
         fechar(presenca, codigo)
+    }
+
+    @Test
+    fun `as telas que mandam usam o registro de pedidos da sessao, e sair da conta o esvazia`() {
+        comOGrafo(servidorVazio)
+        val envios = get<EnviosDaSessao>()
+        val vaga = VagaAbertaDto(
+            id = "v1",
+            funcao = FuncaoDto(id = "f1", nome = "garçom", categoria = "Salão"),
+            estabelecimento = PerfilPublicoDto(
+                id = "e1", tipo = "estabelecimento", nome = "Casa sintética",
+                reputacao = ReputacaoDto(positivas = 1, total = 1, turnosConsiderados = 1, turnosRealizados = 1),
+            ),
+            inicioEm = "2031-11-01T21:00:00Z", fimEm = "2031-11-02T03:00:00Z", local = "Endereço sintético",
+            regiaoAdministrativa = "Região sintética", distanciaKm = 1.0, valorCentavos = 16_000, posicoesAbertas = 1,
+            inclusos = InclusosDto(incluiRefeicao = false, incluiTransporte = false, exigeMaterialProprio = false),
+            modo = "selecao",
+        )
+        val telas = listOf<Any>(
+            get<DetalheVagaViewModel> { parametersOf(vaga) },
+            get<ChamadaRecebidaViewModel> { parametersOf("c1") },
+            get<MeusTurnosViewModel>(),
+        )
+
+        telas.forEach { assertSame(envios, campo(it, "registro"), "${it.javaClass.simpleName} usa o registro da sessão") }
+        envios.enviar("item", Any()) { Envio(Envio.Situacao.FALHOU) }
+        assertTrue(envios.de("item") != null)
+        get<CacheVagasDaSessao>().limpar()
+        assertTrue(envios.de("item") == null)
+        fechar(*telas.toTypedArray())
     }
 
     @Test

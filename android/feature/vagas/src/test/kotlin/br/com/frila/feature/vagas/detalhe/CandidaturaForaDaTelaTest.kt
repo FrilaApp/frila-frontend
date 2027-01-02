@@ -19,13 +19,16 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 /** A candidatura termina mesmo com a tela fechada, e quem volta à vaga vê o andamento, a falha ou o aceite. */
@@ -35,7 +38,10 @@ class CandidaturaForaDaTelaTest {
     private val chegou = CompletableDeferred<Unit>()
     private val liberar = CompletableDeferred<Unit>()
     private val pedidos = CopyOnWriteArrayList<String>()
-    private var recusar = false
+    private var resposta = HttpStatusCode.OK to
+        """{"estado":"pendente","candidatura_id":"c1","posicao_id":null,"turno_id":null,"contato":null}"""
+    private var respostaPerdida = false
+    private var leituraResponde = false
 
     private val vaga = VagaAbertaDto(
         id = "11111111-1111-1111-1111-111111111111",
@@ -61,26 +67,32 @@ class CandidaturaForaDaTelaTest {
 
     private val servico = ServicoVagas(
         ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine { pedido ->
-            // O detalhe da vaga não interessa aqui: a leitura fica sem resposta.
-            if (!pedido.url.encodedPath.endsWith("candidatar")) awaitCancellation()
+            val json = headersOf(HttpHeaders.ContentType, "application/json")
+            // O detalhe da vaga não interessa aqui: a leitura fica sem resposta, a não ser que o teste espere o fim dela.
+            if (!pedido.url.encodedPath.endsWith("candidatar")) {
+                if (!leituraResponde) awaitCancellation()
+                return@MockEngine respond("""{"code":"nao_encontrado","message":"x"}""", HttpStatusCode.NotFound, json)
+            }
             pedidos += "candidatar"
             chegou.complete(Unit)
             liberar.await()
-            val json = headersOf(HttpHeaders.ContentType, "application/json")
-            if (recusar) {
-                respond("""{"code":"inelegivel","message":"x","details":"turno_sobreposto"}""", HttpStatusCode.UnprocessableEntity, json)
-            } else {
-                respond("""{"estado":"pendente","candidatura_id":"c1","posicao_id":null,"turno_id":null,"contato":null}""", HttpStatusCode.OK, json)
-            }
+            if (respostaPerdida) throw java.io.IOException("a resposta se perdeu")
+            respond(resposta.second, resposta.first, json)
         }),
     )
 
-    private fun tela(escopo: CoroutineScope = CoroutineScope(Dispatchers.Unconfined)) =
-        DetalheVagaViewModel(vaga, servico, escopo = escopo, envios = registro)
+    private fun tela(
+        escopo: CoroutineScope = CoroutineScope(Dispatchers.Unconfined),
+        turno: (suspend (String) -> String?)? = null,
+        pendente: (suspend (String) -> String?)? = null,
+    ) = DetalheVagaViewModel(
+        vaga, servico, escopo = escopo, envios = registro,
+        buscarTurnoConfirmado = turno, buscarCandidaturaPendente = pendente,
+    )
 
-    private suspend fun candidatarESair() {
+    private suspend fun candidatarESair(turno: (suspend (String) -> String?)? = null) {
         val escopoDaTela = CoroutineScope(Job() + Dispatchers.Unconfined)
-        tela(escopoDaTela).candidatar()
+        tela(escopoDaTela, turno).candidatar()
         withTimeout(5_000) { chegou.await() }
         escopoDaTela.cancel()
     }
@@ -102,8 +114,9 @@ class CandidaturaForaDaTelaTest {
     }
 
     @Test
-    fun `a falha aparece para quem volta a vaga`() = runBlocking<Unit> {
-        recusar = true
+    fun `a falha aparece para quem volta a vaga so como mensagem`() = runBlocking<Unit> {
+        resposta = HttpStatusCode.UnprocessableEntity to
+            """{"code":"inelegivel","message":"x","details":"turno_sobreposto"}"""
         candidatarESair()
 
         responder()
@@ -111,7 +124,7 @@ class CandidaturaForaDaTelaTest {
 
         assertEquals(StatusCandidatura.ERRO, volta.estado.value.statusCandidatura)
         assertNotNull(volta.estado.value.mensagem)
-        assertEquals(true, volta.estado.value.ehConflitoHorario)
+        assertEquals(false, volta.estado.value.ehConflitoHorario, "quem volta não é levado a outra tela")
     }
 
     @Test
@@ -125,5 +138,56 @@ class CandidaturaForaDaTelaTest {
         assertEquals(listOf("candidatar"), pedidos.toList())
         responder()
         withTimeout(5_000) { volta.estado.first { it.statusCandidatura == StatusCandidatura.PENDENTE } }
+    }
+
+    @Test
+    fun `sem pedido no ar, a tela aberta nao deixa nada esperando`() = runBlocking<Unit> {
+        leituraResponde = true
+        val trabalho = SupervisorJob()
+
+        tela(CoroutineScope(trabalho + Dispatchers.Unconfined))
+
+        withTimeout(5_000) { trabalho.children.toList().joinAll() }
+    }
+
+    @Test
+    fun `o pedido que acaba sem desfecho solta quem voltou do Enviando`() = runBlocking<Unit> {
+        resposta = HttpStatusCode.Conflict to """{"code":"posicao_ja_preenchida","message":"x"}"""
+        // Depois da recusa, a conferência do turno fica sem rede: o pedido não deixa nada no registro.
+        val turno: suspend (String) -> String? = { if (pedidos.isEmpty()) null else throw java.io.IOException("sem rede") }
+        candidatarESair(turno)
+        val volta = tela(turno = turno)
+        assertEquals(StatusCandidatura.ENVIANDO, volta.estado.value.statusCandidatura)
+
+        liberar.complete(Unit)
+
+        withTimeout(5_000) { volta.estado.first { it.statusCandidatura == StatusCandidatura.NENHUMA } }
+    }
+
+    @Test
+    fun `resposta perdida, quem volta ve a candidatura pendente que o servidor tem`() = runBlocking<Unit> {
+        respostaPerdida = true
+        candidatarESair()
+        responder()
+
+        val volta = tela(pendente = { "c1" })
+
+        withTimeout(5_000) { volta.estado.first { it.statusCandidatura == StatusCandidatura.PENDENTE } }
+        assertEquals("c1", volta.estado.value.candidaturaPendenteId)
+        assertNull(volta.estado.value.mensagem)
+        assertNull(registro.de(chave))
+    }
+
+    @Test
+    fun `resposta perdida com a tela ja de volta, ela rele e mostra a pendente`() = runBlocking<Unit> {
+        respostaPerdida = true
+        candidatarESair()
+        val volta = tela(pendente = { "c1" })
+        assertEquals(StatusCandidatura.ENVIANDO, volta.estado.value.statusCandidatura)
+
+        liberar.complete(Unit)
+
+        withTimeout(5_000) { volta.estado.first { it.statusCandidatura == StatusCandidatura.PENDENTE } }
+        assertEquals("c1", volta.estado.value.candidaturaPendenteId)
     }
 }

@@ -3,7 +3,10 @@ package br.com.frila.core.rede
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -59,5 +62,16 @@ class EnviosDaSessaoTest {
 
         assertNull(registro.de("item"))
         assertEquals(1, mandados)
+    }
+
+    @Test
+    fun `quem acompanha ve a saida sem desfecho, e o acompanhamento termina`() = runBlocking<Unit> {
+        val resposta = CompletableDeferred<Envio?>()
+        assertNotNull(enviar(resposta))
+        val visto = async(Dispatchers.Unconfined) { withTimeout(5_000) { registro.acompanhar("item").toList() } }
+
+        resposta.complete(null)
+
+        assertEquals(listOf(Envio.Situacao.EM_ANDAMENTO, null), visto.await().map { it?.situacao })
     }
 }
