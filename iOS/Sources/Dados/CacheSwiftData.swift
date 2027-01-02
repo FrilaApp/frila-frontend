@@ -188,7 +188,8 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
         } catch {
             modelContext.rollback()
             // O registro já carregado pode conservar o valor mudado depois do desfazer.
-            reposicoes.forEach { $0() }
+            // Da última mudança para a primeira: o mesmo registro pode ter mudado mais de uma vez.
+            reposicoes.reversed().forEach { $0() }
             throw error
         }
     }

@@ -1,4 +1,5 @@
 import Foundation
+import FrilaApresentacao
 @testable import FrilaDados
 import FrilaDominio
 import SwiftData
@@ -189,6 +190,69 @@ struct SwiftDataTests {
         try await reaberto.salvar(funcoes: [nova])
         #expect(try await reaberto.funcoes() == [nova])
         #expect(try await reaberto.pendentes().isEmpty)
+    }
+
+    @Test("Cache: o registro mudado duas vezes numa gravação que falha volta ao valor guardado")
+    func falhaComRegistroMudadoDuasVezes() async throws {
+        let banco = try BancoCompartilhado()
+        let original = Funcao(id: UUID(), nome: "Garçom", categoria: "salao")
+        try await banco.armazenamento.salvar(funcoes: [original])
+        await banco.armazenamento.falharAoGravar(FalhaDeGravacao())
+
+        await #expect(throws: FalhaDeGravacao.self) {
+            try await banco.armazenamento.salvar(funcoes: [
+                Funcao(id: original.id, nome: "Barman", categoria: "bar"), Funcao(id: original.id, nome: "Copeiro", categoria: "cozinha"),
+            ])
+        }
+        // A gravação seguinte leva o que ficou no contexto: tem de ser o valor guardado.
+        await banco.armazenamento.falharAoGravar(nil)
+        try await banco.armazenamento.salvar(funcoes: [])
+
+        #expect(try await banco.armazenamento.funcoes() == [original])
+        #expect(try await banco.outro.funcoes() == [original])
+    }
+
+    @Test("Turnos: a gravação que falha conserva o que estava guardado")
+    func falhaAoGravarTurnos() async throws {
+        let banco = try BancoCompartilhado()
+        let agora = Date(timeIntervalSince1970: 1_800_000_000)
+        let original = try turnoDeExemplo(fim: agora.addingTimeInterval(3_600))
+        let trocado = try turnoDeExemplo(id: original.id, fim: agora.addingTimeInterval(7_200))
+        let novo = try turnoDeExemplo(fim: agora.addingTimeInterval(7_200))
+        try await banco.armazenamento.salvar(turnos: [original], em: agora)
+        await banco.armazenamento.falharAoGravar(FalhaDeGravacao())
+
+        await #expect(throws: FalhaDeGravacao.self) {
+            try await banco.armazenamento.salvar(turnos: [trocado, novo], em: agora.addingTimeInterval(60))
+        }
+
+        #expect(try await banco.armazenamento.turnosValidos(em: agora) == [original])
+        // A gravação seguinte leva o que ficou no contexto: os campos têm de ser os guardados.
+        await banco.armazenamento.falharAoGravar(nil)
+        try await banco.armazenamento.salvar(funcoes: [])
+        let registros = try ModelContext(banco.container).fetch(FetchDescriptor<TurnoPersistido>())
+        #expect(registros.map(\.id) == [original.id])
+        #expect(registros.first?.fim == original.vaga.periodo.fim)
+        #expect(registros.first?.contatoVisivelAte == original.contatoVisivelAte)
+        #expect(registros.first?.salvoEm == agora)
+        #expect(try await banco.outro.turnosValidos(em: agora) == [original])
+    }
+
+    @Test("Entrar logo depois de sair, sem conseguir gravar, devolve a conta e não lê o que havia")
+    func entradaLogoDepoisDaSaida() async throws {
+        let banco = try BancoCompartilhado()
+        try await banco.armazenamento.salvar(sessao: SessaoUsuario(usuarioID: UUID(), perfil: .profissional))
+        try await banco.armazenamento.salvar(funcoes: [Funcao(id: UUID(), nome: "Garçom", categoria: "salao")])
+        await banco.armazenamento.falharAoGravar(FalhaDeGravacao())
+        try await banco.armazenamento.limpar()
+        let api = ApiClienteEmMemoria()
+        let conta = try await api.minhaConta()
+
+        let identificada = try await IdentidadeDaAvaliacao.obter(api: api, cache: banco.armazenamento, permitirCache: false)
+
+        #expect(identificada == conta.id)
+        #expect(try await banco.armazenamento.sessao() == nil)
+        #expect(try await banco.armazenamento.funcoes().isEmpty)
     }
 
     @Test("Fila mantém instante do toque e chave idempotente")
