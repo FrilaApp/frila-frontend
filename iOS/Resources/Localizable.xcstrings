@@ -1,6 +1,138 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Pedido registrado. Falta enviar o e-mail com o relato." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pedido registrado. Falta enviar o e-mail com o relato."
+          }
+        }
+      }
+    },
+    "Enviar o e-mail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar o e-mail"
+          }
+        }
+      }
+    },
+    "Seus serviços mudaram em outro aparelho. Nada foi salvo." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seus serviços mudaram em outro aparelho. Nada foi salvo."
+          }
+        }
+      }
+    },
+    "Suas regiões mudaram em outro aparelho. Nada foi salvo." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suas regiões mudaram em outro aparelho. Nada foi salvo."
+          }
+        }
+      }
+    },
+    "Suas regiões mudaram em outro aparelho. Elas não foram salvas." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suas regiões mudaram em outro aparelho. Elas não foram salvas."
+          }
+        }
+      }
+    },
+    "Usar o que está salvo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar o que está salvo"
+          }
+        }
+      }
+    },
+    "Manter o que está na tela" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manter o que está na tela"
+          }
+        }
+      }
+    },
+    "Há diferenças em detalhes que não aparecem aqui." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Há diferenças em detalhes que não aparecem aqui."
+          }
+        }
+      }
+    },
+    "nenhum serviço" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nenhum serviço"
+          }
+        }
+      }
+    },
+    "nenhuma região" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nenhuma região"
+          }
+        }
+      }
+    },
+    "todo o DF" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "todo o DF"
+          }
+        }
+      }
+    },
+    "Salvo agora: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salvo agora: %@"
+          }
+        }
+      }
+    },
     "até %@ do centro da região" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1008,6 +1140,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "O bloqueio continua valendo. Não deu para desbloquear agora. Tente de novo em instantes."
+          }
+        }
+      }
+    },
+    "Não deu para conferir se quem aceitou continua no turno.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não deu para conferir se quem aceitou continua no turno."
           }
         }
       }

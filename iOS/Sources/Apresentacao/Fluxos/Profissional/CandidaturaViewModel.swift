@@ -30,6 +30,14 @@ public enum ResultadoDaCandidatura: Equatable, Sendable {
     /// Outra candidatura já está sendo enviada pelo roteador (#239).
     case outraEmAndamento
 
+    /// Confirmada ou pendente: a pessoa a encontra em Meus turnos ou em Candidaturas.
+    var apareceNasListas: Bool {
+        switch self {
+        case .confirmada, .pendente: true
+        default: false
+        }
+    }
+
     /// Só recusas recuperáveis ficam no detalhe. Todo resultado definitivo precisa de uma tela
     /// própria, mesmo que a pessoa tenha saído do detalhe enquanto a chamada terminava.
     var abreTelaPropria: Bool {
@@ -81,6 +89,8 @@ public final class CandidaturaViewModel {
     /// A conferência da candidatura pendente está em voo: até ela voltar, o botão espera.
     public private(set) var conferindo = false
     private let enviar: @Sendable (UUID) async throws -> ResultadoCandidatura
+    /// Diz a sessão de quem toca. `nil` só quando quem monta a tela injeta a própria chamada.
+    private let leitor: (any LeitorDaSessao)?
     private let minhasPendentes: (@Sendable () async throws -> [Candidatura])?
     private let meusTurnos: (@Sendable () async throws -> [Turno])?
     private let relerVaga: (@Sendable (UUID) async throws -> Vaga)?
@@ -96,7 +106,8 @@ public final class CandidaturaViewModel {
             relerVaga: { id in
                 try await CacheDeLeituras.compartilhado.detalheDepoisDeMudar(id: id) { try await api.detalheDaVaga(id: id) }
             },
-            telemetria: telemetria ?? RegistradorDeTelemetria(api: api)
+            telemetria: telemetria ?? RegistradorDeTelemetria(api: api),
+            leitor: api
         )
     }
 
@@ -106,8 +117,10 @@ public final class CandidaturaViewModel {
         minhasPendentes: (@Sendable () async throws -> [Candidatura])? = nil,
         meusTurnos: (@Sendable () async throws -> [Turno])? = nil,
         relerVaga: (@Sendable (UUID) async throws -> Vaga)? = nil,
-        telemetria: RegistradorDeTelemetria? = nil
+        telemetria: RegistradorDeTelemetria? = nil,
+        leitor: (any LeitorDaSessao)? = nil
     ) {
+        self.leitor = leitor
         self.vaga = vaga
         self.enviar = candidatar
         self.minhasPendentes = minhasPendentes
@@ -159,7 +172,7 @@ public final class CandidaturaViewModel {
         estado = .enviando
         let resultado: ResultadoDaCandidatura
         do {
-            let resposta = try await enviar(vaga.id)
+            let resposta = try await SessaoDaAcao.$esperada.withValue(leitor?.sessaoDaAcao().sessao) { try await enviar(vaga.id) }
             if (resposta.estado == .confirmada || resposta.estado == .pendente), !jaEmitiuEnvio {
                 jaEmitiuEnvio = true
                 await telemetria?.registrar(.candidaturaEnviada, vagaID: vaga.id)

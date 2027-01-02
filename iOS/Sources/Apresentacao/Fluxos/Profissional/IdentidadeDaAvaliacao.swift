@@ -54,7 +54,8 @@ public enum IdentidadeDaAvaliacao {
         DestinoGuardado.limpar()
         URLCache.shared.removeAllCachedResponses()
 
-        // Se a limpeza do cache falhou, impede a persistência da nova sessão para evitar vazamento permanente.
+        // Porta que devolve a falha da limpeza: a nova sessão não é guardada. `ArmazenamentoSwiftData` não a
+        // devolve e conclui a limpeza antes do próximo uso.
         if let erroDeLimpeza {
             throw erroDeLimpeza
         }

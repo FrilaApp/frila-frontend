@@ -184,8 +184,9 @@ final class CapturasR1UITests: XCTestCase {
         nome.tap()
         nome.typeText("Carlos Silva")
         let nascimento = app.textFields["cadastro-nascimento"]
-        rolarAte(nascimento, app)
-        nascimento.tap()
+        // Na letra máxima o `rolarAte` só sobe: o campo podia passar do topo da tela e ficar sem foco na hora de digitar.
+        fecharTecladoPeloOk(app)
+        tocarNoVisivel(nascimento, em: app, acimaDe: app.keyboards.firstMatch)
         nascimento.digitarEEsperar("15/05/1995", esperado: "15/05/1995")
         fecharTecladoPeloOk(app)
         capturar("r1-cadastro-dados", ax5)

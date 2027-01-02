@@ -268,6 +268,17 @@ public struct ServicoNoPerfil: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
+/// Os serviços do perfil com a `versao_dos_servicos` deles (0.2.164).
+public struct ServicosComVersao: Hashable, Sendable {
+    public let servicos: [ServicoNoPerfil]
+    public let versao: String?
+
+    public init(servicos: [ServicoNoPerfil], versao: String?) {
+        self.servicos = servicos
+        self.versao = versao
+    }
+}
+
 public struct Reputacao: Codable, Hashable, Sendable {
     public let positivas: Int
     public let total: Int
@@ -450,8 +461,11 @@ public struct ApresentacaoDoProfissional: Codable, Hashable, Sendable {
 public struct RegioesAtendidas: Codable, Hashable, Sendable {
     public var regioes: [Int]
     public var atendeTodoDF: Bool
+    /// A `versao_das_regioes` da leitura que a pessoa viu; sem ela, o servidor grava sem conferir.
+    public var versaoVista: String?
 
-    public init(regioes: [Int] = [], atendeTodoDF: Bool = false) {
+    public init(regioes: [Int] = [], atendeTodoDF: Bool = false, versaoVista: String? = nil) {
+        self.versaoVista = versaoVista
         self.regioes = regioes
         self.atendeTodoDF = atendeTodoDF
     }
@@ -470,6 +484,10 @@ public struct PerfilProfissionalDetalhado: Codable, Hashable, Identifiable, Send
     /// As preferências de chamada salvas no servidor (0.2.56; `aceita_chamadas` e as pendências
     /// desde a 0.2.88). Nulo quando o servidor não as mandou: valem os padrões.
     public let preferenciaChamadas: PreferenciaChamadas?
+    /// As versões dos serviços e das regiões (0.2.164): textos opacos, que o app guarda e devolve. Nulas no
+    /// servidor que não as manda.
+    public let versaoDosServicos: String?
+    public let versaoDasRegioes: String?
 
     public init(
         perfil: PerfilProfissional,
@@ -480,8 +498,12 @@ public struct PerfilProfissionalDetalhado: Codable, Hashable, Identifiable, Send
         idiomas: [Idioma] = [],
         regioes: [RegiaoAdministrativa] = [],
         atendeTodoDF: Bool = false,
-        preferenciaChamadas: PreferenciaChamadas? = nil
+        preferenciaChamadas: PreferenciaChamadas? = nil,
+        versaoDosServicos: String? = nil,
+        versaoDasRegioes: String? = nil
     ) {
+        self.versaoDosServicos = versaoDosServicos
+        self.versaoDasRegioes = versaoDasRegioes
         self.perfil = perfil
         self.apresentacao = apresentacao
         self.ondeTrabalhei = ondeTrabalhei

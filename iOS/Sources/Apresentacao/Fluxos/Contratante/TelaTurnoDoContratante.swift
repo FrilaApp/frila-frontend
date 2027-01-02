@@ -373,6 +373,7 @@ struct TelaTurnoDoContratante: View {
 
         AvisosDoAcompanhamento(viewModel: viewModel, vagaID: turno.vaga.id, posicaoID: turno.posicao.id,
                                mostrarFalha: !confirmarPresencaNoRodape(turno))
+        avisosDosEnvios(turno)
 
         grupoDeChegada(turno)
 
@@ -634,6 +635,26 @@ struct TelaTurnoDoContratante: View {
 
     // MARK: - Ações de risco e de suporte (#21, #39)
 
+    @ViewBuilder
+    private func avisosDosEnvios(_ turno: TurnoAcompanhado) -> some View {
+        if viewModel.faltaOEmailDaAjuda(turno) {
+            AvisoDeEnvioQueFalhou(titulo: TextosDoSuporte.titulo, falha: TextosDoSuporte.faltaEnviarOEmail,
+                                  identificador: "email-da-ajuda", botao: "Enviar o e-mail") {
+                suporteModel = viewModel.criarAjuda(de: turno, api: api)
+            }
+        }
+        if let falha = viewModel.falhaDaAjuda(turno) {
+            AvisoDeEnvioQueFalhou(titulo: TextosDoSuporte.titulo, falha: falha, identificador: "ajuda") {
+                viewModel.dispensarFalhaDaAjuda(turno)
+            }
+        }
+        if let falha = viewModel.falhaDaAvaliacao(turno) {
+            AvisoDeEnvioQueFalhou(titulo: TextosDoProfissional.Avaliacao.titulo, falha: falha, identificador: "avaliacao") {
+                viewModel.dispensarFalhaDaAvaliacao(turno)
+            }
+        }
+    }
+
     /// No fim da tela, discretas e uma por linha (DESIGN.md, "Ações de risco ou suporte ficam no fim").
     private func acoesDeRiscoESuporte(_ turno: TurnoAcompanhado) -> some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -645,10 +666,7 @@ struct TelaTurnoDoContratante: View {
                 .accessibilityIdentifier("cancelar-posicao-\(turno.posicao.id)")
             }
             Button {
-                suporteModel = SuporteTurnoViewModel(
-                    dados: ContextoSuporteTurno(turnoAcompanhado: turno),
-                    api: api
-                )
+                suporteModel = viewModel.criarAjuda(de: turno, api: api)
             } label: {
                 Text(verbatim: TextosDoSuporte.botaoAjudaTurno)
             }
@@ -737,9 +755,10 @@ struct AvisosDoAcompanhamento: View {
     var body: some View {
         let resultado = viewModel.resultadoParaAviso(vaga: vagaID, posicao: posicaoID)
         let falha = mostrarFalha ? viewModel.falha : nil
+        let cancelamentos = viewModel.cancelamentosComFalha(vaga: vagaID, posicao: posicaoID)
         // A leitura falhou com um painel já na tela: o que aparece pode estar velho.
         let desatualizado = viewModel.falhouAoCarregar && viewModel.painel != nil
-        if resultado != nil || falha != nil || desatualizado {
+        if resultado != nil || falha != nil || !cancelamentos.isEmpty || desatualizado {
             VStack(alignment: .leading, spacing: FrilaEspaco.item) {
                 if let resultado {
                     AvisoFrila(verbatim: TextosDoAcompanhamento.resultado(resultado, origem: viewModel.origemDoResultado), tom: .informativo)
@@ -748,6 +767,19 @@ struct AvisosDoAcompanhamento: View {
                 if let falha {
                     AvisoFrila(verbatim: TextosDoAcompanhamento.falha(falha, desatualizado: viewModel.falhouAoCarregar), tom: .erro)
                         .accessibilityIdentifier("falha-do-acompanhamento")
+                }
+                ForEach(cancelamentos) { pedido in
+                    // Os textos de erro não dizem do que se trata: o rótulo diz que foi o cancelamento.
+                    if case let .falha(mensagem) = pedido.estado {
+                        BlocoComRotuloDeGrupo(TextosDoCancelamento.titulo(lado: pedido.lado, alvo: pedido.alvo)) {
+                            VStack(alignment: .leading, spacing: FrilaEspaco.item) {
+                                AvisoFrila(verbatim: mensagem, tom: .alerta)
+                                    .accessibilityIdentifier("falha-do-cancelamento")
+                                BotaoSecundario("Fechar") { viewModel.dispensarCancelamento(pedido.alvo.id) }
+                                    .accessibilityIdentifier("fechar-falha-do-cancelamento")
+                            }
+                        }
+                    }
                 }
                 if desatualizado {
                     AvisoFrila(verbatim: TextosDoAcompanhamento.desatualizado, tom: .alerta)

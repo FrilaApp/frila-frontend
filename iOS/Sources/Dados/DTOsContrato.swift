@@ -520,6 +520,26 @@ enum ContratoAPI {
 
     struct ServicosDoPerfil: Decodable {
         let servicos: [ServicoNoPerfilDTO]
+        let versaoDosServicos: String?
+
+        enum CodingKeys: String, CodingKey {
+            case servicos
+            case versaoDosServicos = "versao_dos_servicos"
+        }
+
+        func dominio() -> ServicosComVersao {
+            ServicosComVersao(servicos: servicos.map { $0.dominio() }, versao: versaoDosServicos)
+        }
+    }
+
+    struct DefinirServicosDTO: Encodable {
+        let servicos: [ServicoOferecidoDTO]
+        let versaoVista: String?
+
+        enum CodingKeys: String, CodingKey {
+            case servicos
+            case versaoVista = "versao_vista"
+        }
     }
 
     struct ReputacaoDTO: Codable {
@@ -668,13 +688,16 @@ enum ContratoAPI {
     struct RegioesAtendidasDTO: Encodable {
         let regioes: [Int]
         let atendeTodoDF: Bool
+        let versaoVista: String?
 
         enum CodingKeys: String, CodingKey {
             case regioes
             case atendeTodoDF = "atende_todo_df"
+            case versaoVista = "versao_vista"
         }
 
-        init(regioes: [Int], atendeTodoDF: Bool) {
+        init(regioes: [Int], atendeTodoDF: Bool, versaoVista: String? = nil) {
+            self.versaoVista = versaoVista
             self.regioes = regioes
             self.atendeTodoDF = atendeTodoDF
         }
@@ -696,8 +719,12 @@ enum ContratoAPI {
         let regioes: [RegiaoAdministrativaDTO]?
         let atendeTodoDF: Bool?
         let preferenciaChamadas: PreferenciaChamadasDTO?
+        let versaoDosServicos: String?
+        let versaoDasRegioes: String?
 
         enum CodingKeys: String, CodingKey {
+            case versaoDosServicos = "versao_dos_servicos"
+            case versaoDasRegioes = "versao_das_regioes"
             case id
             case usuarioID = "usuario_id"
             case funcoes
@@ -733,7 +760,9 @@ enum ContratoAPI {
                 idiomas: idiomas ?? [],
                 regioes: regioes?.map { $0.dominio() } ?? [],
                 atendeTodoDF: atendeTodoDF ?? false,
-                preferenciaChamadas: preferenciaChamadas?.dominio()
+                preferenciaChamadas: preferenciaChamadas?.dominio(),
+                versaoDosServicos: versaoDosServicos,
+                versaoDasRegioes: versaoDasRegioes
             )
         }
     }

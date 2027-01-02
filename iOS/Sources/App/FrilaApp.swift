@@ -892,6 +892,8 @@ private struct EntradaDoApp: View {
     /// Com `-FRILA_PUSH_NOTIFICACAO_EM <segundos>`, o payload vai numa notificação local: quem a
     /// mostra e entrega o toque é o sistema, pelo `AppDelegate`, com o app aberto, em segundo plano
     /// ou fechado, como no push de verdade. Precisa da permissão do sistema (`-FRILA_PERMISSAO_PUSH sistema`).
+    /// Com `-FRILA_PUSH_TOQUE_COM <caminho>`, o toque é entregue quando o teste cria o arquivo, sem gesto na tela: um gesto
+    /// do XCTest com um alerta do app aberto o fecharia antes.
     private func aplicarPushDosArgumentos() {
         let argumentos = ProcessInfo.processInfo.arguments
         guard api is ApiClienteEmMemoria, !rotaInicialAplicada,
@@ -907,6 +909,18 @@ private struct EntradaDoApp: View {
         if let chamada = argumentos.firstIndex(of: "-FRILA_PUSH_CHAMADA_ID"), argumentos.indices.contains(chamada + 1) {
             payload["chamada_id"] = argumentos[chamada + 1]
         }
+        if let gatilho = argumentos.firstIndex(of: "-FRILA_PUSH_TOQUE_COM"), argumentos.indices.contains(gatilho + 1) {
+            rotaInicialAplicada = true
+            let (arquivo, aviso, push, listas) = (argumentos[gatilho + 1], payload, roteadorDePush, atualizacao)
+            Task { @MainActor in
+                for _ in 0..<1_200 where !FileManager.default.fileExists(atPath: arquivo) {
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+                guard FileManager.default.fileExists(atPath: arquivo) else { return }
+                if case .abrir = push.tocar(payload: aviso, entregueEm: .now) { listas.avisoChegou() }
+            }
+            return
+        }
         if let espera = argumentos.firstIndex(of: "-FRILA_PUSH_NOTIFICACAO_EM"), argumentos.indices.contains(espera + 1),
            let segundos = TimeInterval(argumentos[espera + 1]), segundos > 0 {
             // Sem a permissão o sistema recusa a notificação: espera a pessoa conceder.
@@ -916,11 +930,15 @@ private struct EntradaDoApp: View {
             conteudo.title = "Frila"
             conteudo.body = "Aviso simulado: \(argumentos[tipo + 1])"
             conteudo.userInfo = payload
-            UNUserNotificationCenter.current().add(UNNotificationRequest(
+            let pedido = UNNotificationRequest(
                 identifier: UUID().uuidString, content: conteudo,
                 trigger: UNTimeIntervalNotificationTrigger(timeInterval: segundos, repeats: false)
-            ))
-            pushSimuladoAgendado = true
+            )
+            // O sinal do teste só sai com o agendamento confirmado: quem o vê encerra o app.
+            UNUserNotificationCenter.current().add(pedido) { @Sendable erro in
+                guard erro == nil else { return }
+                Task { @MainActor in pushSimuladoAgendado = true }
+            }
             return
         }
         rotaInicialAplicada = true

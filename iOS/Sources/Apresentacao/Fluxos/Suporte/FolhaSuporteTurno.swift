@@ -86,6 +86,8 @@ public struct FolhaSuporteTurno: View {
             }
         }
         .frilaKeyboardDismissScope()
+        .onAppear { viewModel.folhaApareceu() }
+        .onDisappear { viewModel.folhaSumiu() }
     }
 
     /// O prazo vem em apoio, com o relógio ao lado, sem cartão: é informação, não aviso de problema.

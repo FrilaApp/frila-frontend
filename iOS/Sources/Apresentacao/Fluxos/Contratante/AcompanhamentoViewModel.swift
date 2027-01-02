@@ -69,6 +69,8 @@ public final class AcompanhamentoViewModel {
     /// A origem da vaga de onde saiu `resultado`: o aviso da vaga direta não promete nova oferta.
     public private(set) var origemDoResultado: OrigemVaga?
     public private(set) var falha: FalhaDoAcompanhamento?
+    /// Quantos avisos já tinham aberto telas quando a tela atual foi montada (ver `telaAberta`).
+    private var avisosVistos = 0
     /// Posições com confirmação ou reabertura em voo: um segundo toque não repete a chamada.
     public private(set) var emAndamento: Set<UUID> = []
     /// O turno cuja reabertura espera a confirmação de quem tocou em "Reabrir vaga".
@@ -157,7 +159,10 @@ public final class AcompanhamentoViewModel {
     // MARK: Leitura
 
     /// Guarda o resultado da última ação junto com o alvo dela, para o aviso só aparecer onde faz sentido.
-    private func registrar(_ novo: ResultadoDoAcompanhamento, vaga vagaID: UUID, posicao posicaoID: UUID?) {
+    /// A mensagem só vale na tela que fez o pedido (`tela`, ver `telaAberta`): a resposta que chega depois de um aviso abrir
+    /// outra não escreve por cima. O dado do painel entra sempre, porque é a verdade sobre o turno ou a vaga.
+    private func registrar(_ novo: ResultadoDoAcompanhamento, vaga vagaID: UUID, posicao posicaoID: UUID?, naTela tela: Int) {
+        guard tela == avisosVistos else { return }
         resultado = novo
         alvoDoResultado = (vagaID, posicaoID)
         origemDoResultado = vaga(id: vagaID)?.vaga.origem
@@ -322,6 +327,15 @@ public final class AcompanhamentoViewModel {
         turnos.first { $0.id == turno.id }
     }
 
+    /// A tela de uma vaga ou de um turno foi montada, com `avisos` abertos até aqui. Se houve aviso desde a última tela,
+    /// a pergunta de reabrir e a falha guardadas aqui eram de outra: saem, e a falha de um pedido feito lá não aparece depois.
+    public func telaAberta(depoisDe avisos: Int) {
+        guard avisos != avisosVistos else { return }
+        avisosVistos = avisos
+        falha = nil
+        reaberturaEmConfirmacao = nil
+    }
+
     /// Um toque: o turno sai dos pendentes e a presença fica verificada assim que o servidor responde.
     /// Só envia se o check-in ainda está pendente no painel de agora.
     public func confirmarPresenca(_ turno: TurnoAcompanhado) async {
@@ -329,19 +343,20 @@ public final class AcompanhamentoViewModel {
               !emAndamento.contains(turno.id) else { return }
         emAndamento.insert(turno.id)
         defer { emAndamento.remove(turno.id) }
+        let tela = avisosVistos
         resultado = nil
         falha = nil
         do {
             let registro = try await confirmar(turnoID)
             geracao += 1
             aplicar(verificacao: registro.verificacao, aoTurno: turnoID)
-            registrar(.presencaConfirmada, vaga: turno.vaga.id, posicao: turno.posicao.id)
+            registrar(.presencaConfirmada, vaga: turno.vaga.id, posicao: turno.posicao.id, naTela: tela)
             await aoMudar()
         } catch let erro as ErroDaApi where erro.codigo == .checkinJaConfirmado || erro.codigo == .checkinPendente {
             // O painel estava velho: o check-in já nasceu verificado, ou deixou de existir.
-            await relerDepoisDaRecusa(de: turno, falha: .situacaoMudou)
+            await relerDepoisDaRecusa(de: turno, falha: .situacaoMudou, naTela: tela)
         } catch {
-            falha = .api(error as? ErroDaApi ?? ErroDaApi(codigo: .desconhecido))
+            if tela == avisosVistos { falha = .api(error as? ErroDaApi ?? ErroDaApi(codigo: .desconhecido)) }
         }
     }
 
@@ -369,22 +384,24 @@ public final class AcompanhamentoViewModel {
 
     private func reabrirConfirmado(_ turno: TurnoAcompanhado) async {
         defer { emAndamento.remove(turno.id) }
+        let tela = avisosVistos
         resultado = nil
         falha = nil
         do {
             let cancelamento = try await reabrir(turno.posicao.id)
             geracao += 1
             aplicar(cancelamento)
-            registrar(cancelamento.reaberta ? .vagaReaberta : .faltaSemReabertura, vaga: turno.vaga.id, posicao: turno.posicao.id)
+            registrar(cancelamento.reaberta ? .vagaReaberta : .faltaSemReabertura, vaga: turno.vaga.id, posicao: turno.posicao.id,
+                      naTela: tela)
             // A leitura nova só confirma o que a tela já mostra; se falhar, o estado aplicado vale.
             await lerPainel(registrandoFalha: false)
             await aoMudar()
         } catch let erro as ErroDaApi where erro.codigo == .reaberturaAntesDaTolerancia {
-            await relerDepoisDaRecusa(de: turno, falha: .antesDaTolerancia)
+            await relerDepoisDaRecusa(de: turno, falha: .antesDaTolerancia, naTela: tela)
         } catch let erro as ErroDaApi where erro.codigo == .posicaoNaoCancelavel {
-            await relerDepoisDaRecusa(de: turno, falha: .situacaoMudou)
+            await relerDepoisDaRecusa(de: turno, falha: .situacaoMudou, naTela: tela)
         } catch {
-            falha = .api(error as? ErroDaApi ?? ErroDaApi(codigo: .desconhecido))
+            if tela == avisosVistos { falha = .api(error as? ErroDaApi ?? ErroDaApi(codigo: .desconhecido)) }
         }
     }
 
@@ -410,13 +427,19 @@ public final class AcompanhamentoViewModel {
         guard let turno = atual(turno), podeCancelar(turno) else { return nil }
         let chamada = cancelarPosicao
         let posicaoID = turno.posicao.id
-        return CancelamentoViewModel(
+        telaDoPedido[posicaoID] = avisosVistos
+        if let guardado = pedidoGuardado(posicaoID) { return guardado }
+        let novo = CancelamentoViewModel(
             lado: .contratante, alvo: .posicao(id: posicaoID, turnoID: turno.posicao.turnoID), periodo: turno.vaga.periodo,
             relogio: RelogioDaFuncao(funcao: agora), fila: fila,
             leitor: api, executar: { .posicao(try await chamada(posicaoID, $0)) },
-            aoConcluir: { [weak self] desfecho in self?.aplicar(desfecho, alvoID: posicaoID, vagaID: turno.vaga.id) },
+            aoConcluir: { [weak self] in
+                self?.aplicar($0, alvoID: posicaoID, vagaID: turno.vaga.id, naTela: self?.telaDoPedido[posicaoID])
+            },
             origem: turno.vaga.origem
         )
+        cancelamentos[posicaoID] = novo
+        return novo
     }
 
     /// A folha de cancelamento da vaga inteira.
@@ -424,30 +447,61 @@ public final class AcompanhamentoViewModel {
         guard let vaga = self.vaga(id: vaga.vaga.id), podeCancelarVaga(vaga) else { return nil }
         let chamada = cancelarVaga
         let vagaID = vaga.vaga.id
-        return CancelamentoViewModel(
+        telaDoPedido[vagaID] = avisosVistos
+        if let guardado = pedidoGuardado(vagaID) { return guardado }
+        let novo = CancelamentoViewModel(
             lado: .contratante, alvo: .vaga(id: vagaID), periodo: vaga.vaga.periodo, relogio: RelogioDaFuncao(funcao: agora), fila: fila,
             leitor: api, executar: { .vaga(try await chamada(vagaID, $0)) },
-            aoConcluir: { [weak self] desfecho in self?.aplicar(desfecho, alvoID: vagaID, vagaID: vagaID) }
+            aoConcluir: { [weak self] in
+                self?.aplicar($0, alvoID: vagaID, vagaID: vagaID, naTela: self?.telaDoPedido[vagaID])
+            }
         )
+        cancelamentos[vagaID] = novo
+        return novo
     }
+
+    /// O cancelamento pedido para cada posição ou vaga, e a tela que o pediu por último (ver `telaAberta`).
+    private var cancelamentos: [UUID: CancelamentoViewModel] = [:]
+    private var telaDoPedido: [UUID: Int] = [:]
+
+    /// O pedido em andamento, com falha ou aceito. "Na fila" nunca: quem sabe é a fila.
+    private func pedidoGuardado(_ alvoID: UUID) -> CancelamentoViewModel? {
+        switch cancelamentos[alvoID]?.estado {
+        case .pronto?, .concluido(.naFila)?, nil: nil
+        default: cancelamentos[alvoID]
+        }
+    }
+
+    /// As falhas a dizer na tela: a do turno mostra a dele e a da vaga; a da vaga, todas as dela. Cada uma fica
+    /// enquanto dá para cancelar, até a pessoa fechar: a limpeza de `telaAberta` é só do que não tem alvo.
+    func cancelamentosComFalha(vaga vagaID: UUID?, posicao posicaoID: UUID?) -> [CancelamentoViewModel] {
+        guard let vagaID, let vaga = vaga(id: vagaID) else { return [] }
+        let posicoes = turnos.filter { $0.vaga.id == vagaID && (posicaoID == nil || $0.id == posicaoID) && podeCancelar($0) }.map(\.id)
+        return (posicoes + (podeCancelarVaga(vaga) ? [vagaID] : [])).compactMap(pedidoGuardado).filter {
+            if case .falha = $0.estado { true } else { false }
+        }
+    }
+
+    func dispensarCancelamento(_ alvoID: UUID) { cancelamentos[alvoID] = nil }
 
     /// O que a folha devolveu entra no painel da tela na hora; a releitura só confirma. Sem rede, a
     /// posição ou a vaga fica marcada para a tela não oferecer cancelar de novo.
-    public func aplicar(_ desfecho: DesfechoDoCancelamento, alvoID: UUID, vagaID: UUID) {
-        falha = nil
+    public func aplicar(_ desfecho: DesfechoDoCancelamento, alvoID: UUID, vagaID: UUID, naTela: Int? = nil) {
+        let tela = naTela ?? avisosVistos
+        if tela == avisosVistos { falha = nil }
         switch desfecho {
         case let .posicao(cancelamento):
             geracao += 1
             aplicar(cancelamento)
-            registrar(.posicaoCancelada(reaberta: cancelamento.reaberta), vaga: vagaID, posicao: alvoID)
+            registrar(.posicaoCancelada(reaberta: cancelamento.reaberta), vaga: vagaID, posicao: alvoID, naTela: tela)
         case .vaga:
             geracao += 1
             aplicarCancelamentoDaVaga(vagaID)
-            registrar(.vagaCancelada, vaga: vagaID, posicao: nil)
+            registrar(.vagaCancelada, vaga: vagaID, posicao: nil, naTela: tela)
         case .naFila:
             cancelamentosNaFila.insert(alvoID)
             // `alvoID` é a vaga, quando o cancelamento é da vaga inteira, ou a posição.
-            registrar(.cancelamentoNaFila, vaga: vagaID, posicao: alvoID == vagaID ? nil : alvoID)
+            registrar(.cancelamentoNaFila, vaga: vagaID, posicao: alvoID == vagaID ? nil : alvoID, naTela: tela)
             return
         }
         releituraAposCancelamento = Task {
@@ -563,6 +617,32 @@ public final class AcompanhamentoViewModel {
         return novo
     }
 
+    // MARK: Ajuda e avaliação
+
+    private var ajudas: [UUID: SuporteTurnoViewModel] = [:]
+
+    /// A mesma por turno enquanto há o que mostrar: o envio, a falha ou o protocolo.
+    func criarAjuda(de turno: TurnoAcompanhado, api: (any ApiCliente)?) -> SuporteTurnoViewModel {
+        if let envio = ajudas[turno.id], envio.guardaEnvio { return envio }
+        let nova = SuporteTurnoViewModel(dados: ContextoSuporteTurno(turnoAcompanhado: turno), api: api)
+        ajudas[turno.id] = nova
+        return nova
+    }
+
+    func falhaDaAjuda(_ turno: TurnoAcompanhado) -> String? { ajudas[turno.id]?.falhaDoEnvio }
+    func dispensarFalhaDaAjuda(_ turno: TurnoAcompanhado) { ajudas[turno.id]?.dispensarFalha() }
+    func faltaOEmailDaAjuda(_ turno: TurnoAcompanhado) -> Bool { ajudas[turno.id]?.faltaEnviarOEmail == true }
+
+    private func avaliacaoEmCurso(_ turno: TurnoAcompanhado) -> AvaliacaoTurnoViewModel? {
+        turno.posicao.turnoID.flatMap { avaliacoesViewModels[$0] }
+    }
+
+    func falhaDaAvaliacao(_ turno: TurnoAcompanhado) -> String? {
+        jaAvaliado(turno) ? nil : avaliacaoEmCurso(turno)?.falhaDoEnvio
+    }
+
+    func dispensarFalhaDaAvaliacao(_ turno: TurnoAcompanhado) { avaliacaoEmCurso(turno)?.dispensarFalha() }
+
     // MARK: Estado local
 
     /// Sobe a cada resposta do servidor a uma ação, aceita ou recusada: as leituras que saíram antes
@@ -574,10 +654,10 @@ public final class AcompanhamentoViewModel {
 
     /// O servidor recusou porque o painel da tela estava velho. Só a releitura conserta a tela; se
     /// ela falhar, `falhouAoCarregar` avisa que o que aparece está desatualizado.
-    private func relerDepoisDaRecusa(de turno: TurnoAcompanhado, falha: FalhaDoAcompanhamento) async {
+    private func relerDepoisDaRecusa(de turno: TurnoAcompanhado, falha: FalhaDoAcompanhamento, naTela tela: Int) async {
         geracao += 1
         recusadas.insert(turno.id)
-        self.falha = falha
+        if tela == avisosVistos { self.falha = falha }
         await lerPainel(registrandoFalha: true)
     }
 

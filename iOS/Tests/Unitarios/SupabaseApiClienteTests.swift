@@ -105,17 +105,10 @@ struct SupabaseApiClienteTests {
 
     @Test("409 posicao_ja_preenchida da RPC chega à tela como caso tipado")
     func conflitoDaRPCChegaATela() async throws {
-        let configuracao = URLSessionConfiguration.ephemeral
-        configuracao.protocolClasses = [ConflitoNaCandidatura.self]
-        let cliente = SupabaseApiCliente(
-            url: try #require(URL(string: "https://frila-teste.supabase.co")),
-            chavePublicavel: "sb_publishable_teste",
-            telemetria: TelemetryNula(),
-            sessaoHTTP: URLSession(configuration: configuracao)
-        )
+        let cliente = try await SessaoSintetica.cliente(ConflitoNaCandidatura.self)
 
         let erro = await #expect(throws: ErroDaApi.self) {
-            _ = try await cliente.candidatar(vagaID: UUID())
+            _ = try await cliente.naSessaoAberta { try await cliente.candidatar(vagaID: UUID()) }
         }
         #expect(erro?.codigo == .posicaoJaPreenchida)
         #expect(erro?.detalhes == "ultima_posicao")

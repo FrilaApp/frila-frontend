@@ -137,7 +137,7 @@ public struct ValidacaoClienteAPI: View {
             guard let vaga = vagas.first else {
                 throw ErroDaApi(codigo: .respostaInvalida)
             }
-            _ = try await api.candidatar(vagaID: vaga.id)
+            _ = try await SessaoDaAcao.$esperada.withValue(api.sessaoDaAcao().sessao) { try await api.candidatar(vagaID: vaga.id) }
             return "A simulação não encontrou o conflito esperado."
         }
     }

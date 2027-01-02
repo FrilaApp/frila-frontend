@@ -581,6 +581,7 @@ struct CandidaturaHTTPTests {
     func conflitoTipado(codigo: String, esperado: ResultadoDaCandidatura) async throws {
         let roteiro = Roteiro()
         let cliente = try clienteDeTeste(roteiro)
+        roteiro.tokenDoVerify = SessaoSintetica.token()
         try await cliente.verificarCodigo(email: "c1@example.com", codigo: "123456")
         roteiro.rpc = .http(409, envelope(codigo))
         let duble = ApiClienteEmMemoria()

@@ -1,8 +1,24 @@
 import Foundation
-import FrilaDados
+import FrilaApresentacao
+@testable import FrilaDados
 import FrilaDominio
 import SwiftData
 import Testing
+
+private struct FalhaDeGravacao: Error {}
+
+/// Dois armazenamentos sobre o mesmo banco: o que gravou e outro, que só vê o que de fato ficou gravado.
+private struct BancoCompartilhado {
+    let container: ModelContainer
+    let armazenamento: ArmazenamentoSwiftData
+
+    init() throws {
+        container = try PersistenciaFrila.criarContainer(emMemoria: true)
+        armazenamento = ArmazenamentoSwiftData(modelContainer: container)
+    }
+
+    var outro: ArmazenamentoSwiftData { ArmazenamentoSwiftData(modelContainer: container) }
+}
 
 @Suite("Cache e fila SwiftData")
 struct SwiftDataTests {
@@ -27,6 +43,216 @@ struct SwiftDataTests {
         #expect(try await reaberta.pendentes() == [acao])
         try await reaberta.remover(id: acao.id)
         #expect(try await reaberta.pendentes().isEmpty)
+    }
+
+    @Test("O que não deu para gravar não fica na fila nem é gravado depois")
+    func falhaAoGravarNaoDeixaSobra() async throws {
+        let container = try PersistenciaFrila.criarContainer(emMemoria: true)
+        let armazenamento = ArmazenamentoSwiftData(modelContainer: container)
+        let acao = AcaoPendente(tipo: .checkin, turnoID: UUID(), instanteDoToque: Date(timeIntervalSince1970: 1_700_000_000),
+                                chave: UUID())
+        await armazenamento.falharAoGravar(FalhaDeGravacao())
+
+        await #expect(throws: FalhaDeGravacao.self) { try await armazenamento.enfileirar(acao) }
+        #expect(try await armazenamento.pendentes().isEmpty)
+
+        // Outra gravação no mesmo contexto não leva junto o que falhou.
+        try await armazenamento.salvar(funcoes: [])
+        let outraLeitura = ArmazenamentoSwiftData(modelContainer: container)
+        #expect(try await outraLeitura.pendentes().isEmpty)
+    }
+
+    @Test("Regravar um item que falha o deixa como estava")
+    func falhaAoRegravarMantemOItem() async throws {
+        let banco = try BancoCompartilhado()
+        let acao = AcaoPendente(tipo: .checkin, turnoID: UUID(), instanteDoToque: Date(timeIntervalSince1970: 1_700_000_000),
+                                chave: UUID())
+        try await banco.armazenamento.enfileirar(acao)
+        await banco.armazenamento.falharAoGravar(FalhaDeGravacao())
+
+        await #expect(throws: FalhaDeGravacao.self) { try await banco.armazenamento.enfileirar(acao.com(contaID: UUID())) }
+
+        #expect(try await banco.armazenamento.pendentes() == [acao])
+        #expect(try await banco.outro.pendentes() == [acao])
+    }
+
+    @Test("Cache: a gravação que falha no meio não deixa nada mudado")
+    func falhaAoGravarFuncoes() async throws {
+        let banco = try BancoCompartilhado()
+        let original = Funcao(id: UUID(), nome: "Garçom", categoria: "salao")
+        try await banco.armazenamento.salvar(funcoes: [original])
+        await banco.armazenamento.falharAoGravar(FalhaDeGravacao())
+
+        await #expect(throws: FalhaDeGravacao.self) {
+            try await banco.armazenamento.salvar(funcoes: [
+                Funcao(id: original.id, nome: "Barman", categoria: "bar"), Funcao(id: UUID(), nome: "Copeiro", categoria: "cozinha"),
+            ])
+        }
+
+        #expect(try await banco.armazenamento.funcoes() == [original])
+        #expect(try await banco.outro.funcoes() == [original])
+    }
+
+    @Test("Contato: a troca que falha conserva o que estava guardado")
+    func falhaAoGravarContato() async throws {
+        let banco = try BancoCompartilhado()
+        let turnoID = UUID()
+        let agora = Date(timeIntervalSince1970: 1_800_000_000)
+        let url = try #require(URL(string: "https://wa.me/5561999990000"))
+        let original = Contato(nome: "Marina", telefone: "+5561999990000", whatsappURL: url, visivelAte: agora.addingTimeInterval(3_600))
+        try await banco.armazenamento.salvar(contato: original, doTurno: turnoID)
+        await banco.armazenamento.falharAoGravar(FalhaDeGravacao())
+
+        await #expect(throws: FalhaDeGravacao.self) {
+            try await banco.armazenamento.salvar(
+                contato: Contato(nome: "Outra", telefone: "+5561999990001", whatsappURL: url, visivelAte: original.visivelAte),
+                doTurno: turnoID
+            )
+        }
+
+        #expect(try await banco.armazenamento.contato(doTurno: turnoID, em: agora) == original)
+        #expect(try await banco.outro.contato(doTurno: turnoID, em: agora) == original)
+    }
+
+    @Test("Telemetria: o evento que falha não entra, e o antigo não sai pelo limite")
+    func falhaAoGuardarEvento() async throws {
+        let banco = try BancoCompartilhado()
+        let agora = Date(timeIntervalSince1970: 1_800_000_000)
+        try await banco.armazenamento.salvar(sessao: SessaoUsuario(usuarioID: UUID(), perfil: .profissional))
+        let antigo = RegistroDeEvento(evento: .appAberto, ocorridoEm: agora)
+        try await banco.armazenamento.guardar(antigo, em: agora, limite: 1)
+        await banco.armazenamento.falharAoGravar(FalhaDeGravacao())
+
+        await #expect(throws: FalhaDeGravacao.self) {
+            try await banco.armazenamento.guardar(
+                RegistroDeEvento(evento: .appAberto, ocorridoEm: agora.addingTimeInterval(60)), em: agora.addingTimeInterval(60), limite: 1
+            )
+        }
+
+        #expect(try await banco.armazenamento.eventosPendentes().map(\.registro) == [antigo])
+        #expect(try await banco.outro.eventosPendentes().map(\.registro) == [antigo])
+    }
+
+    @Test("Remoção que falha deixa o item na fila")
+    func falhaAoRemover() async throws {
+        let banco = try BancoCompartilhado()
+        let acao = AcaoPendente(tipo: .checkin, turnoID: UUID(), instanteDoToque: Date(timeIntervalSince1970: 1_700_000_000),
+                                chave: UUID())
+        try await banco.armazenamento.enfileirar(acao)
+        await banco.armazenamento.falharAoGravar(FalhaDeGravacao())
+
+        await #expect(throws: FalhaDeGravacao.self) { try await banco.armazenamento.remover(id: acao.id) }
+
+        #expect(try await banco.armazenamento.pendentes() == [acao])
+        #expect(try await banco.outro.pendentes() == [acao])
+    }
+
+    @Test("A limpeza que não terminou é concluída antes do próximo uso, também com o banco reaberto")
+    func limpezaPorConcluir() async throws {
+        let diretorio = FileManager.default.temporaryDirectory.appending(path: "frila-limpeza-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: diretorio, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: diretorio) }
+        let esquema = Schema(versionedSchema: EsquemaFrilaV4.self)
+        // O nome do arquivo é o que distingue a marca de um banco da de outro.
+        let configuracao = ModelConfiguration("LimpezaTeste", schema: esquema,
+                                              url: diretorio.appending(path: "Limpeza-\(UUID().uuidString).store"))
+        func abrir() throws -> ArmazenamentoSwiftData {
+            ArmazenamentoSwiftData(modelContainer: try ModelContainer(for: esquema, configurations: [configuracao]))
+        }
+        var armazenamento: ArmazenamentoSwiftData? = try abrir()
+        let acao = AcaoPendente(tipo: .checkin, turnoID: UUID(), instanteDoToque: Date(timeIntervalSince1970: 1_700_000_000),
+                                chave: UUID())
+        try await armazenamento!.salvar(sessao: SessaoUsuario(usuarioID: UUID(), perfil: .profissional))
+        try await armazenamento!.salvar(funcoes: [Funcao(id: UUID(), nome: "Garçom", categoria: "salao")])
+        try await armazenamento!.enfileirar(acao)
+        await armazenamento!.falharAoGravar(FalhaDeGravacao())
+
+        try await armazenamento!.limpar()
+
+        #expect(try await armazenamento!.sessao() == nil)
+        #expect(try await armazenamento!.pendentes().isEmpty)
+        #expect(try await armazenamento!.funcoes().isEmpty)
+        #expect(await !armazenamento!.possuiDadosLocais())
+        await #expect(throws: FalhaDeGravacao.self) { try await armazenamento!.enfileirar(acao) }
+
+        // Reaberto e ainda sem gravar: continua como sem dados.
+        armazenamento = nil
+        let reaberto = try abrir()
+        await reaberto.falharAoGravar(FalhaDeGravacao())
+        #expect(try await reaberto.sessao() == nil)
+        #expect(try await reaberto.pendentes().isEmpty)
+        #expect(try await reaberto.funcoes().isEmpty)
+
+        // Dá certo na vez seguinte: o que havia saiu, e o que entra depois fica.
+        await reaberto.falharAoGravar(nil)
+        #expect(try await reaberto.sessao() == nil)
+        let nova = Funcao(id: UUID(), nome: "Barman", categoria: "bar")
+        try await reaberto.salvar(funcoes: [nova])
+        #expect(try await reaberto.funcoes() == [nova])
+        #expect(try await reaberto.pendentes().isEmpty)
+    }
+
+    @Test("Cache: o registro mudado duas vezes numa gravação que falha volta ao valor guardado")
+    func falhaComRegistroMudadoDuasVezes() async throws {
+        let banco = try BancoCompartilhado()
+        let original = Funcao(id: UUID(), nome: "Garçom", categoria: "salao")
+        try await banco.armazenamento.salvar(funcoes: [original])
+        await banco.armazenamento.falharAoGravar(FalhaDeGravacao())
+
+        await #expect(throws: FalhaDeGravacao.self) {
+            try await banco.armazenamento.salvar(funcoes: [
+                Funcao(id: original.id, nome: "Barman", categoria: "bar"), Funcao(id: original.id, nome: "Copeiro", categoria: "cozinha"),
+            ])
+        }
+        // A gravação seguinte leva o que ficou no contexto: tem de ser o valor guardado.
+        await banco.armazenamento.falharAoGravar(nil)
+        try await banco.armazenamento.salvar(funcoes: [])
+
+        #expect(try await banco.armazenamento.funcoes() == [original])
+        #expect(try await banco.outro.funcoes() == [original])
+    }
+
+    @Test("Turnos: a gravação que falha conserva o que estava guardado")
+    func falhaAoGravarTurnos() async throws {
+        let banco = try BancoCompartilhado()
+        let agora = Date(timeIntervalSince1970: 1_800_000_000)
+        let original = try turnoDeExemplo(fim: agora.addingTimeInterval(3_600))
+        let trocado = try turnoDeExemplo(id: original.id, fim: agora.addingTimeInterval(7_200))
+        let novo = try turnoDeExemplo(fim: agora.addingTimeInterval(7_200))
+        try await banco.armazenamento.salvar(turnos: [original], em: agora)
+        await banco.armazenamento.falharAoGravar(FalhaDeGravacao())
+
+        await #expect(throws: FalhaDeGravacao.self) {
+            try await banco.armazenamento.salvar(turnos: [trocado, novo], em: agora.addingTimeInterval(60))
+        }
+
+        #expect(try await banco.armazenamento.turnosValidos(em: agora) == [original])
+        // A gravação seguinte leva o que ficou no contexto: os campos têm de ser os guardados.
+        await banco.armazenamento.falharAoGravar(nil)
+        try await banco.armazenamento.salvar(funcoes: [])
+        let registros = try ModelContext(banco.container).fetch(FetchDescriptor<TurnoPersistido>())
+        #expect(registros.map(\.id) == [original.id])
+        #expect(registros.first?.fim == original.vaga.periodo.fim)
+        #expect(registros.first?.contatoVisivelAte == original.contatoVisivelAte)
+        #expect(registros.first?.salvoEm == agora)
+        #expect(try await banco.outro.turnosValidos(em: agora) == [original])
+    }
+
+    @Test("Entrar logo depois de sair, sem conseguir gravar, devolve a conta e não lê o que havia")
+    func entradaLogoDepoisDaSaida() async throws {
+        let banco = try BancoCompartilhado()
+        try await banco.armazenamento.salvar(sessao: SessaoUsuario(usuarioID: UUID(), perfil: .profissional))
+        try await banco.armazenamento.salvar(funcoes: [Funcao(id: UUID(), nome: "Garçom", categoria: "salao")])
+        await banco.armazenamento.falharAoGravar(FalhaDeGravacao())
+        try await banco.armazenamento.limpar()
+        let api = ApiClienteEmMemoria()
+        let conta = try await api.minhaConta()
+
+        let identificada = try await IdentidadeDaAvaliacao.obter(api: api, cache: banco.armazenamento, permitirCache: false)
+
+        #expect(identificada == conta.id)
+        #expect(try await banco.armazenamento.sessao() == nil)
+        #expect(try await banco.armazenamento.funcoes().isEmpty)
     }
 
     @Test("Fila mantém instante do toque e chave idempotente")

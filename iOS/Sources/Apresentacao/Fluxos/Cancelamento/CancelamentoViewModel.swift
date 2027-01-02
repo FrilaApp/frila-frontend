@@ -226,15 +226,26 @@ public final class CancelamentoViewModel: Identifiable {
         estado = .enviando
         do {
             let desfecho = try await SessaoDaAcao.$esperada.withValue(sessao) { try await executar(motivoCompleto) }
+            guard aSessaoSegue(sessao) else { return }
             estado = .concluido(desfecho)
             aoConcluir(desfecho)
         } catch let erro as ErroDaApi where erro.codigo == .semRede {
             await guardarNaFila(motivoCompleto, sessao: sessao)
         } catch let erro as ErroDaApi {
+            guard aSessaoSegue(sessao) else { return }
             estado = .falha(TextosDoCancelamento.falha(erro))
         } catch {
+            guard aSessaoSegue(sessao) else { return }
             estado = .falha(TextosDoCancelamento.falhaGenerica)
         }
+    }
+
+    /// A resposta vale só para a sessão que pediu.
+    private func aSessaoSegue(_ sessao: SessaoDaAcao?) -> Bool {
+        let leitura = leitor?.sessaoDaAcao()
+        guard let leitura, leitura != .ilegivel, leitura.sessao != sessao else { return true }
+        estado = .pronto
+        return false
     }
 
     /// Sem rede, a ação entra na fila (contrato 0.2.17) e a tela diz que o cancelamento será

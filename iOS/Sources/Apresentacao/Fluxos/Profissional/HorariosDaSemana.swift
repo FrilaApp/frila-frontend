@@ -499,7 +499,7 @@ struct SecaoDeHorarios: View {
                 viewModel.adicionarJanela(diaDaSemana: dia, inicio: e.inicio, fim: e.fim)
             case let .existente(janela):
                 let nova = JanelaDeDisponibilidade(diaDaSemana: janela.diaDaSemana, inicio: e.inicio, fim: e.fim)
-                viewModel.substituirJanela(janela, por: nova)
+                viewModel.concluirHorario(janela, como: nova)
             }
             edicao = nil
         }

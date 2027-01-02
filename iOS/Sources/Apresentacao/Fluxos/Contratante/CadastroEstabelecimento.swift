@@ -129,10 +129,15 @@ public final class CadastroEstabelecimentoViewModel {
 
     public func atualizarDocumento(_ texto: String) { documento = Self.normalizarDocumento(texto) }
 
+    /// O rótulo que vem junto no texto colado. Só conta com espaço, dois-pontos ou ponto depois: sem separador,
+    /// as mesmas letras podem ser o começo de um CNPJ com letras. A máscara nunca põe "CPF" ou "CNPJ" juntos.
+    private static let rotuloDoDocumento = #"^\s*(?i:cpf|cnpj)(?=[\s:.])"#
+
     /// Até 14 caracteres. Letra (maiúscula) só nas 12 primeiras posições, que é o CNPJ com letras; as 2 últimas são número.
     static func normalizarDocumento(_ texto: String) -> String {
         var valor = ""
-        for caractere in texto where caractere.isASCII && valor.count < 14 {
+        let semRotulo = texto.replacingOccurrences(of: rotuloDoDocumento, with: "", options: .regularExpression)
+        for caractere in semRotulo where caractere.isASCII && valor.count < 14 {
             if caractere.isNumber || (caractere.isLetter && valor.count < 12) { valor += caractere.uppercased() }
         }
         return valor

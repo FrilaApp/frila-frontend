@@ -478,6 +478,7 @@ def conferir_dtos(
         "SuspensaoDTO",              # Struct aninhado em SituacaoDaContaDTO
         "RecursosDoAppDTO",          # Struct aninhado em ConfiguracaoDoAppDTO (aditivo 0.2.60 para feature flag)
         "RegioesAtendidasDTO",       # Parâmetros de /rpc/definir_regioes_atendidas
+        "DefinirServicosDTO",        # Parâmetros de /rpc/definir_servicos (0.2.164)
         "PaginaChamadasDTO",         # Resposta paginada de /rpc/minhas_chamadas (0.2.56)
         "AceiteDeTermosDTO",         # Resposta de /rpc/aceitar_termos (objeto inline, 0.2.90)
         "ConviteMembroDTO",          # Resposta de /rpc/convidar_membro (objeto inline, 0.2.73)

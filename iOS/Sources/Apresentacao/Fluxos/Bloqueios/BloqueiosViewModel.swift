@@ -82,8 +82,8 @@ public final class BloqueiosViewModel {
         desbloqueado = nil
         defer { desbloqueandoID = nil }
         do {
-            _ = try await api.desbloquear(item.alvo)
-        } catch let erro as ErroDaApi where erro.nadaFoiEnviado {
+            _ = try await SessaoDaAcao.$esperada.withValue(api.sessaoDaAcao().sessao) { try await api.desbloquear(item.alvo) }
+        } catch where error is SessaoDaAcaoRecusada || (error as? ErroDaApi)?.nadaFoiEnviado == true {
             // Nada saiu desta vez, mas um pedido anterior pode ter chegado.
             mensagemErro = duvidaDesde == nil ? TextosBloqueios.bloqueioContinua : TextosBloqueios.desbloqueioNaoConfirmado
             return
@@ -156,7 +156,9 @@ public final class BloqueiosViewModel {
         mensagemErro = nil
         defer { bloqueandoDeNovo = false }
         do {
-            _ = try await api.bloquear(item.alvo, regraDoBloqueio: comAFrase ? RegraDoBloqueio.versao : nil)
+            _ = try await SessaoDaAcao.$esperada.withValue(api.sessaoDaAcao().sessao) {
+                try await api.bloquear(item.alvo, regraDoBloqueio: comAFrase ? RegraDoBloqueio.versao : nil)
+            }
         } catch let erro as ErroDaApi where erro.codigo == .semRede {
             mensagemErro = TextosDaSeguranca.semRede
             return

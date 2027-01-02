@@ -35,7 +35,7 @@ public struct TelaPerfilProfissional: View {
             return estado != "carga-erro"
         }
         #endif
-        return !viewModel.carregando && viewModel.podeEditar && (viewModel.mensagemDeErro == nil || !viewModel.funcoesDisponiveis.isEmpty)
+        return !viewModel.primeiraLeituraEmCurso && viewModel.podeEditar && (viewModel.mensagemDeErro == nil || !viewModel.funcoesDisponiveis.isEmpty)
     }
 
     public var body: some View {
@@ -128,7 +128,7 @@ public struct TelaPerfilProfissional: View {
 
     @ViewBuilder
     private var conteudoProducao: some View {
-        if viewModel.carregando || (!viewModel.podeEditar && viewModel.mensagemDeErro == nil) {
+        if viewModel.primeiraLeituraEmCurso || (!viewModel.podeEditar && viewModel.mensagemDeErro == nil) {
             EstadoCarregando()
                 .padding(.top, FrilaEspaco.secao)
         } else if !viewModel.podeEditar || (viewModel.mensagemDeErro != nil && viewModel.funcoesDisponiveis.isEmpty) {

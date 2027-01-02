@@ -221,15 +221,21 @@ public final class SegurancaViewModel {
         enviando = true
         erroDenuncia = nil
         defer { enviando = false }
-        do { concluir(try await api.denunciar(tentativa), de: tentativa) }
+        let sessao = api.sessaoDaAcao().sessao
+        do { concluir(try await enviar(tentativa, na: sessao), de: tentativa) }
         // Quando a vaga é o próprio conteúdo, não há denúncia sem ela.
         catch let erro as ErroDaApi where tentativa.vagaID != nil && tentativa.conteudo != .textoVaga && erro.detalhes == "vaga_id" {
             // A denúncia vale mais que o vínculo: recusada só a vaga, a mesma denúncia vai sem ela.
             let semVaga = tentativa.semVaga
             self.tentativa = semVaga
-            do { concluir(try await api.denunciar(semVaga), de: semVaga) }
+            do { concluir(try await enviar(semVaga, na: sessao), de: semVaga) }
             catch { erroDenuncia = mensagem(error) }
         } catch { erroDenuncia = mensagem(error) }
+    }
+
+    /// Na sessão de quem pediu.
+    private func enviar(_ denuncia: Denuncia, na sessao: SessaoDaAcao?) async throws -> Protocolo {
+        try await SessaoDaAcao.$esperada.withValue(sessao) { try await api.denunciar(denuncia) }
     }
 
     private func concluir(_ recebido: Protocolo, de denuncia: Denuncia) {
@@ -252,7 +258,9 @@ public final class SegurancaViewModel {
         erroBloqueio = nil
         defer { bloqueando = false }
         do {
-            _ = try await api.bloquear(alvo, regraDoBloqueio: comAFrase ? RegraDoBloqueio.versao : nil)
+            _ = try await SessaoDaAcao.$esperada.withValue(api.sessaoDaAcao().sessao) {
+                try await api.bloquear(alvo, regraDoBloqueio: comAFrase ? RegraDoBloqueio.versao : nil)
+            }
             bloqueios.registrar(alvo)
             // B-022: o servidor tira o par bloqueado da equipe de confiança; desbloquear não devolve.
             cacheEquipe.limpar()
@@ -268,7 +276,7 @@ public final class SegurancaViewModel {
         erroBloqueio = nil
         defer { desbloqueando = false }
         do {
-            _ = try await api.desbloquear(alvo)
+            _ = try await SessaoDaAcao.$esperada.withValue(api.sessaoDaAcao().sessao) { try await api.desbloquear(alvo) }
             bloqueios.remover(alvo)
             // B-022: desbloquear não devolve o par à equipe de confiança
         } catch { erroBloqueio = mensagem(error) }

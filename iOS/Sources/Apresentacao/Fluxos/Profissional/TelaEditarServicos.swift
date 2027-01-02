@@ -32,6 +32,10 @@ public struct TelaEditarServicos: View {
                         .font(FrilaTipo.apoio)
                         .foregroundStyle(FrilaCor.textoSecundario)
                         .fixedSize(horizontal: false, vertical: true)
+                    if let salvo = modelo.conflito {
+                        AvisoDeConflito(mensagem: TextosDoConflito.servicosMudaram, salvo: salvo,
+                                        usar: modelo.usarOSalvo, manter: modelo.manterOQueEstaNaTela)
+                    }
                     if modelo.carregando { EstadoCarregando() }
                     ForEach($modelo.rascunhos) { $rascunho in
                         EditorDeServico(rascunho: $rascunho, especialidades: modelo.especialidades[rascunho.id] ?? [],
@@ -49,6 +53,9 @@ public struct TelaEditarServicos: View {
                 .padding(.bottom, FrilaEspaco.grupo)
                 .frame(maxWidth: FrilaMetrica.larguraMaximaDeLeitura)
                 .frame(maxWidth: .infinity)
+            }
+            .onChange(of: modelo.conflito) { _, conflito in
+                if conflito != nil { leitor.scrollTo(AvisoDeConflito.ancora, anchor: .top) }
             }
             .onChange(of: modelo.recusasDeTexto) { _, _ in
                 guard let id = modelo.rascunhosRecusados.first, let campo = modelo.erro?.detalhes else { return }
@@ -89,7 +96,7 @@ public struct TelaEditarServicos: View {
     @ViewBuilder private var rodape: some View {
         // Texto recusado não se resolve tentando de novo: a orientação fica só junto do campo.
         if let erro = modelo.erro, modelo.carregou, !modelo.textoRecusado {
-            MensagemJuntoAoBotao(verbatim: MensagemDoErroAPI.texto(erro))
+            MensagemJuntoAoBotao(verbatim: erro.codigo == .perfilMudou ? TextosDoConflito.servicosMudaram : MensagemDoErroAPI.texto(erro))
         }
         // V18: o sucesso é uma mensagem junto ao botão, e não um texto cinza solto.
         if modelo.sucesso {
@@ -101,7 +108,7 @@ public struct TelaEditarServicos: View {
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             Task { await modelo.salvar() }
         }
-        .disabled(!modelo.carregou || modelo.carregando)
+        .disabled(!modelo.carregou || modelo.carregando || modelo.conflito != nil)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityIdentifier("salvar-servicos")
     }
@@ -144,19 +151,18 @@ private struct EditorDeServico: View {
                 .frame(minHeight: FrilaMetrica.alvo)
             if rascunho.habilitado {
                 if let dica = rascunho.funcao.dicaPerfil { Text(verbatim: dica).font(FrilaTipo.apoio).foregroundStyle(FrilaCor.textoSecundario) }
-                Picker(selection: $rascunho.dados.unidade) {
+                Picker(selection: $rascunho.unidade) {
                     ForEach(UnidadePreco.allCases, id: \.self) { Text(verbatim: TextosDosServicos.unidade($0)).tag($0) }
                 } label: { Text("Unidade de preço", bundle: bundleApresentacao) }
                     .labelsHidden()
                     .accessibilityIdentifier("unidade-servico")
                     .seletorDeServico("Unidade de preço")
-                    .onChange(of: rascunho.dados.unidade) { _, _ in rascunho.trocarUnidade() }
                 if rascunho.dados.unidade == .aCombinar {
                     Text("A combinar: o total será confirmado na chamada.", bundle: bundleApresentacao).font(FrilaTipo.apoio)
                 } else {
                     TextField(text: $rascunho.valor, prompt: Text("0,00", bundle: bundleApresentacao)) { Text("Valor em reais", bundle: bundleApresentacao) }.keyboardType(.decimalPad).focused(focoNumerico, equals: .valor(rascunho.id)).accessibilityIdentifier("valor-servico").campoDeServico("Valor em reais")
                     if [.hora, .diaria, .pacote].contains(rascunho.dados.unidade) {
-                        TextField(text: $rascunho.valorMaximo, prompt: Text("0,00", bundle: bundleApresentacao)) { Text("Valor máximo em reais (opcional)", bundle: bundleApresentacao) }.keyboardType(.decimalPad).focused(focoNumerico, equals: .valorMaximo(rascunho.id)).campoDeServico("Valor máximo em reais (opcional)")
+                        TextField(text: $rascunho.valorMaximo, prompt: Text("0,00", bundle: bundleApresentacao)) { Text("Valor máximo em reais (opcional)", bundle: bundleApresentacao) }.keyboardType(.decimalPad).focused(focoNumerico, equals: .valorMaximo(rascunho.id)).accessibilityIdentifier("valor-maximo-servico").campoDeServico("Valor máximo em reais (opcional)")
                     }
                     Text("De R$ 10 a R$ 10.000 por unidade.", bundle: bundleApresentacao).font(FrilaTipo.apoio).foregroundStyle(FrilaCor.textoSecundario)
                 }
@@ -203,7 +209,7 @@ private struct EditorDeServico: View {
         case .diaria:
             TextField(value: $rascunho.dados.horasIncluidas, format: .number, prompt: Text(verbatim: "")) { Text("Horas incluídas (4 a 12)", bundle: bundleApresentacao) }.keyboardType(.numberPad).focused(focoNumerico, equals: .horasIncluidas(rascunho.id)).accessibilityIdentifier("horas-servico").campoDeServico("Horas incluídas (4 a 12)")
         case .hora:
-            TextField(value: $rascunho.dados.minimoHoras, format: .number, prompt: Text(verbatim: "")) { Text("Mínimo de horas (opcional, 1 a 12)", bundle: bundleApresentacao) }.keyboardType(.numberPad).focused(focoNumerico, equals: .minimoHoras(rascunho.id)).campoDeServico("Mínimo de horas (opcional, 1 a 12)")
+            TextField(value: $rascunho.dados.minimoHoras, format: .number, prompt: Text(verbatim: "")) { Text("Mínimo de horas (opcional, 1 a 12)", bundle: bundleApresentacao) }.keyboardType(.numberPad).focused(focoNumerico, equals: .minimoHoras(rascunho.id)).accessibilityIdentifier("minimo-horas-servico").campoDeServico("Mínimo de horas (opcional, 1 a 12)")
         case .evento:
             TextField(value: $rascunho.dados.duracaoTipicaH, format: .number, prompt: Text(verbatim: "")) { Text("Duração em horas (opcional, 1 a 24)", bundle: bundleApresentacao) }.keyboardType(.numberPad).focused(focoNumerico, equals: .duracaoTipica(rascunho.id)).campoDeServico("Duração em horas (opcional, 1 a 24)")
             TextField(value: $rascunho.dados.atePessoas, format: .number, prompt: Text(verbatim: "")) { Text("Até quantas pessoas (opcional, 1 a 2.000)", bundle: bundleApresentacao) }.keyboardType(.numberPad).focused(focoNumerico, equals: .atePessoas(rascunho.id)).campoDeServico("Até quantas pessoas (opcional, 1 a 2.000)")

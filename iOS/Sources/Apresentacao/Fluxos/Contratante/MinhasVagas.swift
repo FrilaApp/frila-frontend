@@ -478,8 +478,10 @@ public struct TelaMinhasVagas: View {
                 switch rota {
                 case let .vaga(vagaID):
                     DestinoDaVagaDoContratante(viewModel: viewModel, acompanhamento: acompanhamento, vagaID: vagaID, api: api, fila: fila, sair: sair)
+                        .telaDaRota(vagaID, acompanhamento)
                 case let .turno(turnoID):
                     TelaTurnoDoContratante(viewModel: acompanhamento, turnoID: turnoID, api: api, sair: sair)
+                        .telaDaRota(turnoID, acompanhamento)
                 case let .acompanharChamadas(vagaID):
                     TelaAcompanharChamadas(viewModel: AcompanharChamadasViewModel(
                         vagaID: vagaID, vaga: acompanhamento.vaga(id: vagaID), estabelecimentoID: viewModel.estabelecimentoID, api: api
@@ -737,13 +739,15 @@ private struct CartaoEstadoVaga: View {
     let vaga: VagaNoPainel
     /// A vaga só por chamada tem uma chamada aberta (`AcompanharChamadasViewModel`).
     var esperandoResposta = false
+    /// Há chamada aceita e não deu para ler quem está no turno: o aviso, logo abaixo, é quem fala disso.
+    var semLeitura = false
 
     var body: some View {
         let (titulo, corpo) = textosEstado
         VStack(alignment: .leading, spacing: FrilaEspaco.item) {
             if let selo {
                 SeloDeStatus(verbatim: titulo, estilo: selo.estilo, icone: selo.icone)
-            } else {
+            } else if !titulo.isEmpty {
                 Text(verbatim: titulo)
                     .font(FrilaTipo.nome)
                     .foregroundStyle(FrilaCor.texto)
@@ -764,7 +768,9 @@ private struct CartaoEstadoVaga: View {
         .cartaoFrila()
     }
 
-    private var textosEstado: (String, String?) { TextosMinhasVagas.estadoDoDetalhe(vaga, esperandoResposta: esperandoResposta) }
+    private var textosEstado: (String, String?) {
+        TextosMinhasVagas.estadoDoDetalhe(vaga, esperandoResposta: esperandoResposta, semLeitura: semLeitura)
+    }
 
     private var selo: (estilo: SeloDeStatus.Estilo, icone: String?)? {
         if vaga.estado == .cancelada || vaga.estado == .encerrada { return (.encerrado, nil) }
@@ -786,7 +792,8 @@ extension TextosMinhasVagas {
     }
 
     /// Título e corpo do cartão de estado no detalhe da vaga.
-    static func estadoDoDetalhe(_ vaga: VagaNoPainel, esperandoResposta: Bool = false) -> (String, String?) {
+    static func estadoDoDetalhe(_ vaga: VagaNoPainel, esperandoResposta: Bool = false,
+                                 semLeitura: Bool = false) -> (String, String?) {
         let total = vaga.posicoesNaContagem.count
         let confirmadas = vaga.posicoes.filter { $0.estado == .confirmada || $0.estado == .cumprida }.count
 
@@ -797,6 +804,8 @@ extension TextosMinhasVagas {
         if vaga.soPorChamada {
             let titulo = if esperandoResposta {
                 TextosChamadaDireta.statusAberta
+            } else if semLeitura {
+                "" // Sem a leitura, o cartão não diz que saiu nem que não há ninguém.
             } else if [.profissional, .outro].contains(vaga.causaDaUltimaSaida) {
                 // `outro` é a saída que não foi da casa nem de atraso, como a conta excluída.
                 TextosChamadaDireta.quemAceitouSaiu
@@ -968,7 +977,8 @@ private struct TelaDetalheVagaContratante: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                CartaoEstadoVaga(vaga: vaga, esperandoResposta: chamadas?.temChamadaAberta == true)
+                CartaoEstadoVaga(vaga: vaga, esperandoResposta: chamadas?.temChamadaAberta == true,
+                                 semLeitura: vagaDasChamadas != nil && chamadas?.confirmacaoNaoConferida == true)
                 if vagaDasChamadas != nil, let chamadas {
                     SaidasDaVagaPorChamada(viewModel: chamadas, api: api) { novaVagaID in
                         // A vaga aberta para todos é nova: relê o painel antes, ou o destino não a acha.

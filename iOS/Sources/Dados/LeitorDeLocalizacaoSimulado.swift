@@ -54,6 +54,16 @@ public actor LeitorDeLocalizacaoSimulado: LeitorDeLocalizacao {
     public func lerUmaVez(tempoLimite: Duration, precisaoSuficienteMetros: Double) async throws(ErroDeLocalizacao) -> LeituraDeLocalizacao {
         leituras += 1
         ultimoTempoLimite = tempoLimite
+        #if DEBUG
+        // `-FRILA_LOCALIZACAO_RETIDA`: a leitura espera o teste soltar, para a tela ser trocada com ela em curso.
+        if ProcessInfo.processInfo.arguments.contains("-FRILA_LOCALIZACAO_RETIDA"),
+           let registro = ProvaDeTela.argumento("-FRILA_REGISTRO_DE_PEDIDOS") {
+            let semID = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+            ProvaDeTela.anotar("lerLocalizacao", semID, em: registro)
+            do { try await ProvaDeTela.aguardarLiberacao() } catch { throw ErroDeLocalizacao.tempoEsgotado }
+            ProvaDeTela.anotar("lerLocalizacao-respondido", semID, em: registro)
+        }
+        #endif
         return try resultado.get()
     }
 }

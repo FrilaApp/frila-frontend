@@ -69,8 +69,8 @@ struct SessaoDoClienteTests {
         _ = try await api.fazerCheckin(turnoID: Self.turnoID, distanciaMetros: 10, registradoEm: .now)
     }
 
-    /// Os sete pedidos que exigem a sessão esperada, pela rota de cada um.
-    private static func osSete(_ api: SupabaseApiCliente) throws -> [String: @Sendable () async throws -> Void] {
+    /// Os pedidos que exigem a sessão esperada, pela rota de cada um.
+    private static func osDaLista(_ api: SupabaseApiCliente) throws -> [String: @Sendable () async throws -> Void] {
         let periodo = try Periodo(inicio: .now, fim: .now.addingTimeInterval(3_600))
         let publicacao = PublicacaoVaga(
             estabelecimentoID: UUID(), funcaoID: UUID(), periodo: periodo, local: "CLS 405", regiaoAdministrativa: "Plano Piloto",
@@ -78,6 +78,9 @@ struct SessaoDoClienteTests {
             inclusos: Inclusos(refeicao: false, transporte: false, exigeMaterialProprio: false),
             responsavelLocal: "Marina", modo: .urgencia, chave: UUID()
         )
+        let alvo = Alvo(tipo: .estabelecimento, id: UUID())
+        let ponto = try Coordenada(latitude: -15.8267, longitude: -47.9218)
+        let perfil = DadosPerfilProfissional(funcoes: [UUID()], pontoBase: ponto, disponibilidades: [])
         let chamadas: [String: @Sendable () async throws -> Void] = [
             "fazer_checkin": { _ = try await api.fazerCheckin(turnoID: UUID(), distanciaMetros: nil, registradoEm: .now) },
             "fazer_checkout": { _ = try await api.fazerCheckout(turnoID: UUID(), distanciaMetros: nil, registradoEm: .now) },
@@ -86,15 +89,23 @@ struct SessaoDoClienteTests {
             "republicar_vaga": { _ = try await api.republicarVaga(id: UUID(), periodo: periodo, chave: UUID()) },
             "cancelar_posicao": { _ = try await api.cancelarPosicao(id: UUID(), motivo: "Imprevisto pessoal") },
             "cancelar_vaga": { _ = try await api.cancelarVaga(id: UUID(), motivo: "Imprevisto pessoal") },
+            "candidatar": { _ = try await api.candidatar(vagaID: UUID()) },
+            "bloquear": { _ = try await api.bloquear(alvo) },
+            "desbloquear": { _ = try await api.desbloquear(alvo) },
+            "criar_perfil_profissional": { _ = try await api.criarPerfilProfissional(perfil) },
+            "atualizar_perfil_profissional": { _ = try await api.atualizarPerfilProfissional(AlteracaoPerfilProfissional(funcoes: [UUID()])) },
+            "atualizar_apresentacao_profissional": { _ = try await api.atualizarApresentacaoProfissional(ApresentacaoDoProfissional(apresentacao: "Texto sintético")) },
+            "definir_regioes_atendidas": { _ = try await api.definirRegioesAtendidas(RegioesAtendidas(regioes: [2], atendeTodoDF: false)) },
+            "definir_servicos": { _ = try await api.definirServicos([], versaoVista: nil) },
         ]
         return chamadas
     }
 
-    @Test("Os sete registros são recusados sem sessão esperada, e nada sai")
+    @Test("Sem sessão esperada, cada pedido da lista é recusado e nada sai")
     func recusaSemSessaoEsperada() async throws {
         let api = try await SessaoSintetica.cliente(ServidorQueAnota.self)
         ServidorQueAnota.limpar()
-        let chamadas = try Self.osSete(api)
+        let chamadas = try Self.osDaLista(api)
         #expect(Set(chamadas.keys) == SupabaseApiCliente.rpcsDaSessaoEsperada)
 
         for (rota, chamada) in chamadas {
@@ -114,12 +125,12 @@ struct SessaoDoClienteTests {
         #expect(ServidorQueAnota.pedidos.map(\.autorizacao) == ["Bearer \(SessaoSintetica.token())"])
     }
 
-    @Test("Cada um dos sete registros leva a credencial da sessão esperada")
-    func credencialNosSete() async throws {
+    @Test("Cada pedido da lista leva a credencial da sessão esperada")
+    func credencialNaLista() async throws {
         let api = try await SessaoSintetica.cliente(ServidorQueAnota.self)
         ServidorQueAnota.limpar()
 
-        for chamada in try Self.osSete(api).values {
+        for chamada in try Self.osDaLista(api).values {
             // A resposta é a mesma para todas as rotas: o que interessa é o pedido.
             try? await api.naSessaoAberta { try await chamada() }
         }
@@ -169,7 +180,7 @@ struct SessaoDoClienteTests {
         try await SessaoSintetica.entrar(em: armazenamento, url: Self.url, geracao: "sessao-2")
         ServidorQueAnota.limpar()
 
-        for (rota, chamada) in try Self.osSete(api) {
+        for (rota, chamada) in try Self.osDaLista(api) {
             await #expect(throws: SessaoDaAcaoRecusada.self, "\(rota)") {
                 try await SessaoDaAcao.$esperada.withValue(anterior) { try await chamada() }
             }

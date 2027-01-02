@@ -52,6 +52,8 @@ public struct TelaMeuTurno: View {
                 cabecalho
                 cartaoTurno
                 avisosDaFila
+                avisoDaFalhaDoCancelamento
+                avisosDosEnvios
                 if let desfecho = viewModel.desfechoDoCancelamento {
                     AvisoFrila(verbatim: TextosDoCancelamento.desfecho(.posicao(desfecho), lado: .profissional, origem: viewModel.turno.vaga.origem), tom: .informativo)
                         .accessibilityIdentifier("desfecho-do-cancelamento-no-turno")
@@ -147,10 +149,7 @@ public struct TelaMeuTurno: View {
 
     private var botaoSuporte: some View {
         Button {
-            suporteModel = SuporteTurnoViewModel(
-                dados: ContextoSuporteTurno(turno: viewModel.turno),
-                api: viewModel.api
-            )
+            suporteModel = viewModel.criarAjuda()
         } label: {
             Text(verbatim: TextosDoSuporte.botaoAjudaTurno)
         }
@@ -279,6 +278,41 @@ public struct TelaMeuTurno: View {
                     .accessibilityIdentifier("aviso-acao-recusada-\(recusa.tipo.rawValue)")
                 BotaoSecundario("Fechar") { Task { await viewModel.fecharAvisoDaFila(id: recusa.id) } }
                     .accessibilityIdentifier("fechar-aviso-acao-recusada-\(recusa.tipo.rawValue)")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var avisosDosEnvios: some View {
+        if viewModel.faltaOEmailDaAjuda {
+            AvisoDeEnvioQueFalhou(titulo: TextosDoSuporte.titulo, falha: TextosDoSuporte.faltaEnviarOEmail,
+                                  identificador: "email-da-ajuda", botao: "Enviar o e-mail") {
+                suporteModel = viewModel.criarAjuda()
+            }
+        }
+        if let falha = viewModel.falhaDaAjuda {
+            AvisoDeEnvioQueFalhou(titulo: TextosDoSuporte.titulo, falha: falha, identificador: "ajuda") {
+                viewModel.envioDeAjuda?.dispensarFalha()
+            }
+        }
+        if let falha = viewModel.falhaDaAvaliacao {
+            AvisoDeEnvioQueFalhou(titulo: TextosDoProfissional.Avaliacao.titulo, falha: falha, identificador: "avaliacao") {
+                viewModel.avaliacaoViewModel?.dispensarFalha()
+            }
+        }
+    }
+
+    /// Os textos de erro não dizem do que se trata: o rótulo diz que foi o cancelamento.
+    @ViewBuilder
+    private var avisoDaFalhaDoCancelamento: some View {
+        if let falha = viewModel.falhaDoCancelamento {
+            BlocoComRotuloDeGrupo(TextosDoCancelamento.tituloTurno) {
+                VStack(alignment: .leading, spacing: FrilaEspaco.item) {
+                    AvisoFrila(verbatim: falha, tom: .alerta)
+                        .accessibilityIdentifier("falha-do-cancelamento-no-turno")
+                    BotaoSecundario("Fechar") { viewModel.dispensarFalhaDoCancelamento() }
+                        .accessibilityIdentifier("fechar-falha-do-cancelamento")
+                }
             }
         }
     }

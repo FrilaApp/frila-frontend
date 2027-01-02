@@ -48,8 +48,12 @@ public final class PerfilProfissionalViewModel {
     /// O perfil como o servidor o tinha na última leitura ou gravação que deu certo. Na edição, sem ele não há
     /// formulário (salvar gravaria o vazio por cima), e só o que difere dele vai.
     private var perfilNoServidor: PerfilProfissional?
+    /// Conta os envios: uma leitura que cruzou com um deles pode ser de antes dele, e não mexe nos campos.
+    @ObservationIgnored private var envios = 0
     /// O formulário e o "Salvar": na criação, sempre; na edição, só depois de ler o perfil.
     public var podeEditar: Bool { modo == .criacao || perfilNoServidor != nil }
+    /// Só a primeira leitura tira o formulário: numa releitura, trocá-lo por "carregando" fecharia o horário em edição.
+    public var primeiraLeituraEmCurso: Bool { carregando && (funcoesDisponiveis.isEmpty || !podeEditar) }
 
     private let api: any ApiCliente
     public var apiCliente: any ApiCliente { api }
@@ -73,6 +77,8 @@ public final class PerfilProfissionalViewModel {
         carregando = true
         defer { carregando = false }
         mensagemDeErro = nil
+        let (salvandoAoPedir, enviosAoPedir) = (salvando, envios)
+        var cruzouComEnvio: Bool { salvandoAoPedir || envios != enviosAoPedir }
 
         let api = api
         do {
@@ -83,11 +89,10 @@ public final class PerfilProfissionalViewModel {
             if modo == .edicao {
                 do {
                     let perfil = try await PrazoDaAbertura.esperar(.seconds(15)) { try await api.meuPerfilProfissional() }
-                    aplicarPerfil(perfil)
+                    if !cruzouComEnvio { aplicarPerfil(perfil) }
                 } catch let erro as ErroDaApi where erro.codigo == .naoEncontrado {
                     // Ainda não há perfil: não há o que apagar, e a tela cria. Só o 404 do perfil diz isso.
-                    perfilNoServidor = nil
-                    modo = .criacao
+                    if !cruzouComEnvio { (perfilNoServidor, modo) = (nil, .criacao) }
                 }
             }
         } catch let erro as ErroDaApi {
@@ -191,6 +196,14 @@ public final class PerfilProfissionalViewModel {
             }
         }
         mensagemDeErro = nil
+    }
+
+    /// O "Concluir" do editor sobre um horário que já existia.
+    public func concluirHorario(_ antiga: JanelaDeDisponibilidade, como nova: JanelaDeDisponibilidade) {
+        // Trocado ou tirado por fora com o editor aberto: o que a pessoa concluiu entra como horário novo, à vista.
+        if !substituirJanela(antiga, por: nova), nova != antiga {
+            adicionarJanela(diaDaSemana: nova.diaDaSemana, inicio: nova.inicio, fim: nova.fim)
+        }
     }
 
     /// Troca uma janela por outra, sem remover a antiga antes de saber que a nova é válida: se a nova
@@ -302,9 +315,11 @@ public final class PerfilProfissionalViewModel {
         if temJanelaPendente, !adicionarJanelaDoFormulario() { return false }
 
         salvando = true
+        envios += 1
         defer { salvando = false }
         mensagemDeErro = nil
         let enviado = Enviado(funcoes: funcoesSelecionadas, ponto: self.pontoBase, grade: disponibilidades, endereco: enderecoTexto)
+        let sessao = api.sessaoDaAcao().sessao
 
         do {
             switch modo {
@@ -316,11 +331,11 @@ public final class PerfilProfissionalViewModel {
                 )
                 let perfil: PerfilProfissional
                 do {
-                    perfil = try await api.criarPerfilProfissional(dados)
+                    perfil = try await SessaoDaAcao.$esperada.withValue(sessao) { try await api.criarPerfilProfissional(dados) }
                 } catch let erro as ErroDaApi where erro.codigo == .perfilJaExiste {
                     // O envio anterior gravou e só a resposta se perdeu. O contrato responde 409 em
                     // vez de sobrescrever, e o perfil que vale é o gravado.
-                    perfil = try await api.meuPerfilProfissional()
+                    perfil = try await SessaoDaAcao.$esperada.withValue(sessao) { try await api.meuPerfilProfissional() }
                 }
                 self.perfilSalvo = perfil
                 adotar(perfil, depoisDe: enviado)
@@ -337,7 +352,9 @@ public final class PerfilProfissionalViewModel {
                     disponibilidades: Set(lido.disponibilidades) == Set(disponibilidades) ? nil : disponibilidades
                 )
                 let mudou = alteracao != AlteracaoPerfilProfissional()
-                let perfil = mudou ? try await api.atualizarPerfilProfissional(alteracao) : lido
+                let perfil = mudou
+                    ? try await SessaoDaAcao.$esperada.withValue(sessao) { try await api.atualizarPerfilProfissional(alteracao) }
+                    : lido
                 self.perfilSalvo = perfil
                 adotar(perfil, depoisDe: enviado)
                 self.sucesso = true
@@ -376,14 +393,20 @@ public final class PerfilProfissionalViewModel {
         }
     }
 
+    /// Campo a campo, como em `adotar`: o que a pessoa mexeu desde a última leitura fica, e o resto acompanha o servidor.
+    /// O endereço digitado não é tocado.
     private func aplicarPerfil(_ perfil: PerfilProfissional) {
+        let lido = perfilNoServidor
         perfilNoServidor = perfil
-        self.funcoesSelecionadas = Set(perfil.funcoes.map(\.id))
-        self.pontoBase = perfil.pontoBase
-        self.areaDoPontoBase = nil
-        self.paisDoPontoBase = nil
-        self.disponibilidades = perfil.disponibilidades
-        self.enderecoTexto = ""
-        self.descricaoPontoBase = TextosDoProfissional.Perfil.pontoBaseSalvo
+        if funcoesSelecionadas == Set(lido?.funcoes.map(\.id) ?? []) { funcoesSelecionadas = Set(perfil.funcoes.map(\.id)) }
+        if Set(disponibilidades) == Set(lido?.disponibilidades ?? []) { disponibilidades = perfil.disponibilidades }
+        if pontoBase == lido?.pontoBase, perfil.pontoBase != pontoBase {
+            // O nome do ponto que sai não fica no campo; o digitado e ainda não procurado é outro texto, e fica.
+            if enderecoTexto == descricaoPontoBase { enderecoTexto = "" }
+            pontoBase = perfil.pontoBase
+            areaDoPontoBase = nil
+            paisDoPontoBase = nil
+            descricaoPontoBase = TextosDoProfissional.Perfil.pontoBaseSalvo
+        }
     }
 }

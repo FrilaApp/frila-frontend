@@ -144,10 +144,10 @@ struct ContratoDoClienteSupabaseTests {
 
     @Test("bloquear leva regra_do_bloqueio só quando a frase apareceu; sem ela, o campo não vai")
     func bloqueioComEsemAFrase() async throws {
-        let cliente = try cliente()
+        let cliente = try await clienteNaContaA()
         BackendDeContrato.preparar(["/rest/v1/rpc/bloquear": .init(corpo: Self.bloqueioFeito)])
-        _ = try await cliente.bloquear(Self.alvoDoBloqueio)
-        _ = try await cliente.bloquear(Self.alvoDoBloqueio, regraDoBloqueio: RegraDoBloqueio.versao)
+        _ = try await cliente.naSessaoAberta { try await cliente.bloquear(Self.alvoDoBloqueio) }
+        _ = try await cliente.naSessaoAberta { try await cliente.bloquear(Self.alvoDoBloqueio, regraDoBloqueio: RegraDoBloqueio.versao) }
         #expect(corposDoBloqueio.map { $0["regra_do_bloqueio"] as? String } == [nil, "2026-12-27"])
         #expect(corposDoBloqueio.first?.allKeys.count == 2)
     }
@@ -155,11 +155,11 @@ struct ContratoDoClienteSupabaseTests {
     @Test("Servidor sem o parâmetro (PGRST202): o bloqueio é repetido uma vez sem ele; outra recusa não repete",
           arguments: [("PGRST202", 2), ("PGRST100", 1)])
     func bloqueioEmServidorSemOParametro(codigo: String, pedidos: Int) async throws {
-        let cliente = try cliente()
+        let cliente = try await clienteNaContaA()
         let recusa = Data(#"{"code":"\#(codigo)","message":"x","details":null,"hint":null}"#.utf8)
         BackendDeContrato.preparar(["/rest/v1/rpc/bloquear": .init(status: 404, corpo: recusa)])
         await #expect(throws: ErroDaApi.self) {
-            _ = try await cliente.bloquear(Self.alvoDoBloqueio, regraDoBloqueio: RegraDoBloqueio.versao)
+            _ = try await cliente.naSessaoAberta { try await cliente.bloquear(Self.alvoDoBloqueio, regraDoBloqueio: RegraDoBloqueio.versao) }
         }
         #expect(corposDoBloqueio.count == pedidos)
         if pedidos == 2 { #expect(corposDoBloqueio.last?["regra_do_bloqueio"] == nil) }
@@ -354,15 +354,17 @@ struct ContratoDoClienteSupabaseTests {
 
     @Test("criar_perfil_profissional manda funções, ponto_base e janelas no formato do contrato")
     func criarPerfilProfissional() async throws {
+        let api = try await clienteNaContaA()
         try rpc("criar_perfil_profissional", "perfil-profissional")
-        let perfil = try await cliente().criarPerfilProfissional(DadosPerfilProfissional(
+        let dados = DadosPerfilProfissional(
             funcoes: [UUID(uuidString: "20000000-0000-0000-0000-000000000001")!],
             pontoBase: try Coordenada(latitude: -15.8267, longitude: -47.9218),
             disponibilidades: [
                 JanelaDeDisponibilidade(diaDaSemana: 5, inicio: try HoraDoDia(hora: 18, minuto: 0), fim: try HoraDoDia(hora: 2, minuto: 0)),
                 JanelaDeDisponibilidade(diaDaSemana: 6, inicio: try HoraDoDia(hora: 18, minuto: 0), fim: try HoraDoDia(hora: 2, minuto: 0)),
             ]
-        ))
+        )
+        let perfil = try await api.naSessaoAberta { try await api.criarPerfilProfissional(dados) }
 
         #expect(try corpoEnviado(para: "/rest/v1/rpc/criar_perfil_profissional") == (try ContratoTests.fixture("requisicao-criar-perfil-profissional")))
         #expect(!perfil.funcoes.isEmpty)
@@ -370,11 +372,13 @@ struct ContratoDoClienteSupabaseTests {
 
     @Test("atualizar_perfil_profissional só com funções não manda ponto_base nem disponibilidades")
     func atualizarPerfilSoComFuncoes() async throws {
+        let api = try await clienteNaContaA()
         try rpc("atualizar_perfil_profissional", "perfil-profissional")
-        _ = try await cliente().atualizarPerfilProfissional(AlteracaoPerfilProfissional(funcoes: [
+        let alteracao = AlteracaoPerfilProfissional(funcoes: [
             UUID(uuidString: "20000000-0000-0000-0000-000000000001")!,
             UUID(uuidString: "20000000-0000-0000-0000-000000000002")!,
-        ]))
+        ])
+        _ = try await api.naSessaoAberta { try await api.atualizarPerfilProfissional(alteracao) }
 
         #expect(try corpoEnviado(para: "/rest/v1/rpc/atualizar_perfil_profissional") == (try ContratoTests.fixture("requisicao-atualizar-perfil-profissional")))
     }
@@ -1132,7 +1136,8 @@ struct RedeRuimEValorNovoTests {
     func nadaFoiEnviado(codigo: URLError.Code, semEnvio: Bool) async throws {
         RedeRuim.codigo = codigo
         let alvo = Alvo(tipo: .estabelecimento, id: UUID())
-        let erro = await #expect(throws: ErroDaApi.self) { _ = try await cliente(RedeRuim.self).desbloquear(alvo) }
+        let api = try await SessaoSintetica.cliente(RedeRuim.self)
+        let erro = await #expect(throws: ErroDaApi.self) { _ = try await api.naSessaoAberta { try await api.desbloquear(alvo) } }
         #expect(erro?.nadaFoiEnviado == semEnvio)
     }
 

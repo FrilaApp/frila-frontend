@@ -97,9 +97,11 @@ struct MedicaoDeDesempenhoTests {
         configuracao.timeoutIntervalForRequest = 5
         let sessao = URLSession(configuration: configuracao, delegate: MedidorDeRede(registro: registro), delegateQueue: nil)
         defer { sessao.invalidateAndCancel() }
+        let armazenamento = ArmazenamentoDeSessaoEmMemoria()
+        try await SessaoSintetica.entrar(em: armazenamento, url: url)
         let cliente = SupabaseApiCliente(
             url: url, chavePublicavel: "sb_publishable_teste", telemetria: TelemetryNula(),
-            sessaoHTTP: sessao, armazenamentoDaSessao: ArmazenamentoDeSessaoEmMemoria()
+            sessaoHTTP: sessao, armazenamentoDaSessao: armazenamento
         )
         #expect(configuracao.urlCache?.currentMemoryUsage == 0)
         #expect(registro.resumo().bytesTotais == 0)
@@ -109,7 +111,7 @@ struct MedicaoDeDesempenhoTests {
         for _ in 0..<3 {
             #expect(try await cliente.detalheDaVaga(id: vaga.id).id == vaga.id)
         }
-        guard try await cliente.candidatar(vagaID: vaga.id).estado == .confirmada else {
+        guard try await cliente.naSessaoAberta({ try await cliente.candidatar(vagaID: vaga.id) }).estado == .confirmada else {
             Issue.record("A fixture deve confirmar a candidatura")
             return
         }
@@ -164,9 +166,11 @@ struct MedicaoDeDesempenhoTests {
         configuracao.timeoutIntervalForRequest = 5
         let sessao = URLSession(configuration: configuracao, delegate: MedidorDeRede(registro: registro), delegateQueue: nil)
         defer { sessao.invalidateAndCancel() }
+        let armazenamento = ArmazenamentoDeSessaoEmMemoria()
+        try await SessaoSintetica.entrar(em: armazenamento, url: url)
         let cliente = SupabaseApiCliente(
             url: url, chavePublicavel: "sb_publishable_teste", telemetria: TelemetryNula(),
-            sessaoHTTP: sessao, armazenamentoDaSessao: ArmazenamentoDeSessaoEmMemoria()
+            sessaoHTTP: sessao, armazenamentoDaSessao: armazenamento
         )
         #expect(configuracao.urlCache?.currentMemoryUsage == 0)
         #expect(registro.resumo().bytesTotais == 0)
@@ -177,7 +181,7 @@ struct MedicaoDeDesempenhoTests {
             _ = try await cliente.detalheDaVaga(id: vaga.id)
         }
         let vagaAlvo = try #require(vagas.last)
-        guard try await cliente.candidatar(vagaID: vagaAlvo.id).estado == .confirmada else {
+        guard try await cliente.naSessaoAberta({ try await cliente.candidatar(vagaID: vagaAlvo.id) }).estado == .confirmada else {
             Issue.record("A fixture deve confirmar a candidatura")
             return
         }
@@ -366,16 +370,20 @@ struct MedicaoDeDesempenhoTests {
         defer { servidor.parar() }
         let url = try await servidor.iniciar()
 
+        let armazenamento = ArmazenamentoDeSessaoEmMemoria()
+        try await SessaoSintetica.entrar(em: armazenamento, url: url)
         let cliente = SupabaseApiCliente(
             url: url,
             chavePublicavel: "sb_publishable_teste",
             telemetria: TelemetryNula(),
             sessaoHTTP: URLSession(configuration: .ephemeral),
-            armazenamentoDaSessao: ArmazenamentoDeSessaoEmMemoria()
+            armazenamentoDaSessao: armazenamento
         )
 
         do {
-            _ = try await cliente.candidatar(vagaID: UUID(uuidString: "6ba7b810-9dad-11d1-80b4-00c04fd430c8")!)
+            _ = try await cliente.naSessaoAberta {
+                try await cliente.candidatar(vagaID: UUID(uuidString: "6ba7b810-9dad-11d1-80b4-00c04fd430c8")!)
+            }
             Issue.record("A mutação não deveria retentar e sim lançar erro de rede")
         } catch let erro as ErroDaApi {
             #expect(erro.codigo == .semRede)

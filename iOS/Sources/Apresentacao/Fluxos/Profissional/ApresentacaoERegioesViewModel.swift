@@ -76,9 +76,76 @@ public final class ApresentacaoERegioesViewModel {
     /// O que o servidor tinha na última leitura ou gravação que deu certo; só o que difere disto vai. Nulo sem perfil.
     private var apresentacaoNoServidor: ApresentacaoDoProfissional?
     private var regioesNoServidor: RegioesAtendidas?
+    /// A versão das regiões que a pessoa viu e as regiões a que ela se refere: as duas só mudam juntas.
+    @ObservationIgnored private var regioesVistas = RegioesAtendidas()
+    @ObservationIgnored private var versaoDasRegioes: String?
+    /// A leitura feita depois do conflito, guardada até a pessoa escolher.
+    @ObservationIgnored private var salvoNoConflito: PerfilProfissionalDetalhado?
+    /// Campos de um envio da apresentação que ficou sem resposta: até outra leitura, não se sabe o que o servidor tem.
+    @ObservationIgnored private var camposIncertos: Set<CampoDaApresentacaoDoProfissional> = []
+    /// Conta os envios: uma leitura que cruzou com um deles pode ser de antes dele, e não mexe nos campos.
+    @ObservationIgnored private var envios = 0
+
+    /// As regiões mudaram em outro aparelho e não foram gravadas.
+    public private(set) var conflito: ConflitoDeRegioes?
 
     public init(api: any ApiCliente) {
         self.api = api
+    }
+
+    /// As regiões da tela passam a ser as salvas.
+    public func usarOSalvo() {
+        adotarOSalvo(naTela: true)
+        conflito = nil
+    }
+
+    /// Fecha o aviso e guarda a versão nova; quem grava é o "Salvar".
+    public func manterOQueEstaNaTela() {
+        adotarOSalvo(naTela: false)
+        conflito = nil
+    }
+
+    private func adotarOSalvo(naTela: Bool) {
+        guard let salvo = salvoNoConflito else { return }
+        salvoNoConflito = nil
+        let regioes = Self.regioes(de: salvo)
+        (regioesNoServidor, regioesVistas, versaoDasRegioes) = (regioes, regioes, salvo.versaoDasRegioes)
+        guard naTela else { return }
+        atendeTodoDF = salvo.atendeTodoDF
+        regioesSelecionadas = Set(salvo.regioes.map(\.id))
+        erroRegioes = nil
+    }
+
+    /// As regiões não foram gravadas: lê o que está salvo sem trocar o que a pessoa mexeu. Sem essa leitura, fica a frase.
+    private func avisarConflito(_ mensagem: String) async {
+        let api = api
+        guard let perfil = try? await PrazoDaAbertura.esperar(.seconds(15), { try await api.meuPerfilDetalhado() }) else {
+            erroGeral = mensagem
+            return
+        }
+        salvoNoConflito = perfil
+        let mexeu = !regioesSemMudanca(em: regioesNaTela, desde: regioesNoServidor ?? RegioesAtendidas())
+        let nomes = perfil.atendeTodoDF ? TextosDoConflito.todoODF : perfil.regioes.map(\.nome).joined(separator: ", ")
+        conflito = ConflitoDeRegioes(
+            mensagem: mensagem, salvo: TextosDoConflito.salvoAgora(nomes.isEmpty ? TextosDoConflito.nenhumaRegiao : nomes),
+            escolher: mexeu
+        )
+        // Quem não mexeu nas regiões não tem o que manter: a tela passa a mostrar o salvo, e fica só o aviso.
+        if !mexeu { adotarOSalvo(naTela: true) }
+        aplicarPerfil(perfil)
+    }
+
+    /// Sem uma recusa que explique, o envio pode ter valido.
+    private static func respostaPerdida(_ erro: any Error) -> Bool {
+        // O que não chegou a sair não deixa dúvida.
+        if erro is SessaoDaAcaoRecusada || (erro as? ErroDaApi)?.nadaFoiEnviado == true { return false }
+        return switch (erro as? ErroDaApi)?.codigo {
+        case .campoInvalido?, .campoObrigatorio?, .semPermissao?, .perfilIncompativel?, .contaSuspensa?, .naoEncontrado?,
+             .naoAutenticado?:
+            false
+        default:
+            true
+        }
     }
 
     public func carregar() async {
@@ -86,6 +153,7 @@ public final class ApresentacaoERegioesViewModel {
         carregando = true
         defer { carregando = false }
         limparErros()
+        let (salvandoAoPedir, enviosAoPedir) = (salvando, envios)
 
         let api = api
         do {
@@ -95,7 +163,7 @@ public final class ApresentacaoERegioesViewModel {
                 return try await (regioes, perfil)
             }
             self.regioesDisponiveis = regioes
-            aplicarPerfil(perfil)
+            if !salvandoAoPedir, envios == enviosAoPedir { aplicarPerfil(perfil) }
         } catch let erro as ErroDaApi where erro.codigo == .naoEncontrado {
             // Ainda não há perfil: não há o que apagar, e o formulário em branco vale. Sem o catálogo de regiões, não.
             do {
@@ -121,16 +189,31 @@ public final class ApresentacaoERegioesViewModel {
         }
     }
 
+    /// Campo a campo: o que a pessoa mexeu desde a última leitura fica, e o resto acompanha o servidor. Antes da primeira,
+    /// a referência é o formulário em branco. "Todo o DF" e as regiões marcadas são uma escolha só.
     public func aplicarPerfil(_ perfil: PerfilProfissionalDetalhado) {
-        sobreMim = perfil.apresentacao ?? ""
-        ondeTrabalhei = perfil.ondeTrabalhei ?? ""
-        experienciaFaixa = perfil.experienciaFaixa
-        cursos = perfil.cursos
-        idiomasSelecionados = Set(perfil.idiomas)
-        atendeTodoDF = perfil.atendeTodoDF
-        regioesSelecionadas = Set(perfil.regioes.map(\.id))
+        let intactos = camposSemMudanca(em: apresentacaoNaTela, desde: apresentacaoNoServidor ?? ApresentacaoDoProfissional(cursos: [], idiomas: []))
+        let regioesIntactas = regioesSemMudanca(em: regioesNaTela, desde: regioesNoServidor ?? RegioesAtendidas())
+        camposIncertos = []
+        if intactos.contains(.apresentacao) { sobreMim = perfil.apresentacao ?? "" }
+        if intactos.contains(.ondeTrabalhei) { ondeTrabalhei = perfil.ondeTrabalhei ?? "" }
+        if intactos.contains(.experienciaFaixa) { experienciaFaixa = perfil.experienciaFaixa }
+        if intactos.contains(.cursos) { cursos = perfil.cursos }
+        if intactos.contains(.idiomas) { idiomasSelecionados = Set(perfil.idiomas) }
         apresentacaoNoServidor = Self.apresentacao(de: perfil)
-        regioesNoServidor = Self.regioes(de: perfil)
+        // Com a escolha aberta, as regiões só mudam por ela.
+        if conflito?.escolher != true {
+            if regioesIntactas {
+                atendeTodoDF = perfil.atendeTodoDF
+                regioesSelecionadas = Set(perfil.regioes.map(\.id))
+            }
+            let lidas = Self.regioes(de: perfil)
+            // A versão só avança quando a tela não esconde uma mudança feita nas regiões desde a que ela tinha.
+            if regioesSemMudanca(em: regioesNaTela, desde: lidas) || regioesSemMudanca(em: regioesVistas, desde: lidas) {
+                (regioesVistas, versaoDasRegioes) = (lidas, perfil.versaoDasRegioes)
+            }
+            regioesNoServidor = lidas
+        }
         leituraFeita = true
     }
 
@@ -153,6 +236,21 @@ public final class ApresentacaoERegioesViewModel {
 
     private static func regioes(de perfil: PerfilProfissionalDetalhado) -> RegioesAtendidas {
         RegioesAtendidas(regioes: perfil.regioes.map(\.id), atendeTodoDF: perfil.atendeTodoDF)
+    }
+
+    /// Os campos como valem: aparados, e sem região marcada quando é todo o DF.
+    private var apresentacaoNaTela: ApresentacaoDoProfissional {
+        ApresentacaoDoProfissional(
+            apresentacao: Self.aparado(sobreMim),
+            ondeTrabalhei: Self.aparado(ondeTrabalhei),
+            experienciaFaixa: experienciaFaixa,
+            cursos: cursos,
+            idiomas: Array(idiomasSelecionados)
+        )
+    }
+
+    private var regioesNaTela: RegioesAtendidas {
+        RegioesAtendidas(regioes: atendeTodoDF ? [] : Array(regioesSelecionadas), atendeTodoDF: atendeTodoDF)
     }
 
     /// O que a tela tinha quando a gravação saiu, para saber o que a pessoa mexeu enquanto ela corria.
@@ -239,7 +337,7 @@ public final class ApresentacaoERegioesViewModel {
 
     @discardableResult
     public func salvar() async -> Bool {
-        guard leituraFeita, !salvando else { return false }
+        guard leituraFeita, !salvando, conflito?.escolher != true else { return false }
         limparErros()
 
         if sobreMim.tamanhoNoServidor > Self.limiteSobreMim {
@@ -271,43 +369,58 @@ public final class ApresentacaoERegioesViewModel {
         }
 
         salvando = true
+        envios += 1
+        conflito = nil
         defer { salvando = false }
 
         let enviado = NaTela(
             sobreMim: sobreMim, ondeTrabalhei: ondeTrabalhei, experienciaFaixa: experienciaFaixa, cursos: cursos,
             idiomas: idiomasSelecionados, atendeTodoDF: atendeTodoDF, regioes: regioesSelecionadas
         )
-        let payloadApresentacao = ApresentacaoDoProfissional(
-            apresentacao: Self.aparado(sobreMim),
-            ondeTrabalhei: Self.aparado(ondeTrabalhei),
-            experienciaFaixa: experienciaFaixa,
-            cursos: cursos,
-            idiomas: Array(idiomasSelecionados)
-        )
+        let payloadApresentacao = apresentacaoNaTela
+        var payloadRegioes = regioesNaTela
+        payloadRegioes.versaoVista = versaoDasRegioes
+        var apresentacaoEnviada = false
 
-        let payloadRegioes = RegioesAtendidas(
-            regioes: atendeTodoDF ? [] : Array(regioesSelecionadas),
-            atendeTodoDF: atendeTodoDF
-        )
+        // Os dois pedidos saem na sessão de quem tocou em salvar.
+        let sessao = api.sessaoDaAcao().sessao
 
         do {
             // Só vai o que mudou desde a leitura: o resto pode ter sido escrito em outro aparelho.
-            var apresentacaoQueVai = payloadApresentacao
-            apresentacaoQueVai.manter = camposSemMudanca(em: payloadApresentacao)
-            let mandaRegioes = !regioesSemMudanca(em: payloadRegioes)
+            var campos = payloadApresentacao
+            campos.manter = (apresentacaoNoServidor.map { camposSemMudanca(em: payloadApresentacao, desde: $0) } ?? [])
+                .subtracting(camposIncertos)
+            let apresentacaoQueVai = campos
+            let mandaRegioes = regioesNoServidor.map { !regioesSemMudanca(em: payloadRegioes, desde: $0) } ?? true
             if apresentacaoQueVai.manter.count < CampoDaApresentacaoDoProfissional.allCases.count {
-                let perfil = try await api.atualizarApresentacaoProfissional(apresentacaoQueVai)
-                adotarApresentacao(perfil, depoisDe: enviado)
-                // Região que ainda vai ser mandada não é trocada pela resposta: seria perder o que a pessoa escolheu.
-                if !mandaRegioes { adotarRegioes(perfil, depoisDe: enviado) }
+                do {
+                    let perfil = try await SessaoDaAcao.$esperada.withValue(sessao) {
+                        try await api.atualizarApresentacaoProfissional(apresentacaoQueVai)
+                    }
+                    // As regiões desta resposta não entram: viriam sem a versão do que a pessoa viu.
+                    adotarApresentacao(perfil, depoisDe: enviado)
+                } catch {
+                    if Self.respostaPerdida(error) {
+                        camposIncertos.formUnion(Set(CampoDaApresentacaoDoProfissional.allCases).subtracting(apresentacaoQueVai.manter))
+                    }
+                    throw error
+                }
+                camposIncertos = []
+                apresentacaoEnviada = true
             }
             if mandaRegioes {
-                let perfil = try await api.definirRegioesAtendidas(payloadRegioes)
+                let perfil = try await SessaoDaAcao.$esperada.withValue(sessao) {
+                    try await api.definirRegioesAtendidas(payloadRegioes)
+                }
                 adotarRegioes(perfil, depoisDe: enviado)
+                (regioesVistas, versaoDasRegioes) = (Self.regioes(de: perfil), perfil.versaoDasRegioes)
                 adotarApresentacao(perfil, depoisDe: enviado)
             }
             sucesso = true
             return true
+        } catch let erro as ErroDaApi where erro.codigo == .perfilMudou {
+            await avisarConflito(apresentacaoEnviada ? TextosDoConflito.regioesMudaramSemSalvar : TextosDoConflito.regioesMudaramNadaSalvo)
+            return false
         } catch let erro as ErroDaApi {
             tratarErroDaApi(erro)
             return false
@@ -317,8 +430,7 @@ public final class ApresentacaoERegioesViewModel {
         }
     }
 
-    private func camposSemMudanca(em novo: ApresentacaoDoProfissional) -> Set<CampoDaApresentacaoDoProfissional> {
-        guard let lido = apresentacaoNoServidor else { return [] }
+    private func camposSemMudanca(em novo: ApresentacaoDoProfissional, desde lido: ApresentacaoDoProfissional) -> Set<CampoDaApresentacaoDoProfissional> {
         var iguais: Set<CampoDaApresentacaoDoProfissional> = []
         if novo.apresentacao == lido.apresentacao { iguais.insert(.apresentacao) }
         if novo.ondeTrabalhei == lido.ondeTrabalhei { iguais.insert(.ondeTrabalhei) }
@@ -328,8 +440,8 @@ public final class ApresentacaoERegioesViewModel {
         return iguais
     }
 
-    private func regioesSemMudanca(em novas: RegioesAtendidas) -> Bool {
-        guard let lidas = regioesNoServidor, lidas.atendeTodoDF == novas.atendeTodoDF else { return false }
+    private func regioesSemMudanca(em novas: RegioesAtendidas, desde lidas: RegioesAtendidas) -> Bool {
+        guard lidas.atendeTodoDF == novas.atendeTodoDF else { return false }
         return novas.atendeTodoDF || Set(novas.regioes) == Set(lidas.regioes)
     }
 

@@ -79,6 +79,37 @@ struct CadastroEstabelecimentoTests {
         #expect(vm.erro != .campo(.documento, .invalido))
     }
 
+    @Test("Pega: o rótulo colado junto do documento entrar no número", arguments: [
+        ("CPF: 123.456.789-01", "12345678901"),
+        ("CPF 12345678901", "12345678901"),
+        ("cpf.12345678901", "12345678901"),
+        ("CPF\u{00A0}123.456.789-01", "12345678901"),
+        ("CNPJ 12.345.678/0001-99", "12345678000199"),
+        ("  Cnpj: 12.ABC.345/01DE-35", "12ABC34501DE35")
+    ])
+    func rotuloColado(colado: String, esperado: String) {
+        let vm = CadastroEstabelecimentoViewModel { _ in throw ErroDaApi(codigo: .desconhecido) }
+        // O mesmo caminho do campo: a máscara sobre o texto colado, e o resultado no cadastro.
+        vm.documentoFormatado = CadastroEstabelecimentoViewModel.formatarDocumento(colado)
+        #expect(vm.documento == esperado)
+    }
+
+    @Test("Guarda: sem separador depois, as letras são o começo de um CNPJ com letras", arguments: ["CPF12", "CNPJ12", "cpfab1"])
+    func semSeparadorNadaSai(texto: String) {
+        let vm = CadastroEstabelecimentoViewModel { _ in throw ErroDaApi(codigo: .desconhecido) }
+        vm.atualizarDocumento(texto)
+        #expect(vm.documento == texto.uppercased())
+    }
+
+    @Test("Guarda: digitar um caractere por vez não perde o começo", arguments: ["CPF12", "CNPJ12"])
+    func digitacaoDeCnpjComLetras(digitado: String) {
+        var campo = ""
+        for caractere in digitado {
+            campo = CadastroEstabelecimentoViewModel.formatarDocumento(campo + String(caractere))
+        }
+        #expect(CadastroEstabelecimentoViewModel.normalizarDocumento(campo) == digitado)
+    }
+
     @Test("Validação de documento recusa tamanhos diferentes de 11 e 14 dígitos")
     func validacaoDocumento() async {
         for docInvalido in ["", "1", "1234567890", "123456789012", "1234567890123"] {

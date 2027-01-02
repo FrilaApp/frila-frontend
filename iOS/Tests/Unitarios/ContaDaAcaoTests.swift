@@ -367,6 +367,29 @@ struct ContaDaAcaoTests {
         #expect(try await fila.pendentes().isEmpty)
     }
 
+    @Test("A chegada pertence à sessão que a pediu", arguments: [false, true])
+    @MainActor
+    func chegadaDaSessaoQuePediu(mudaNoEnvio: Bool) async throws {
+        let fila = try armazenamento()
+        let base = ApiClienteEmMemoria(cenario: .turnoConfirmadoPerto)
+        // Muda antes do envio, e nada sai; ou com o pedido no ar, que volta sem rede, e nada é guardado.
+        let api = ApiDaConta(base: base) {
+            guard mudaNoEnvio else { return }
+            await base.sair(tokenFCM: nil)
+            throw ErroDaApi(codigo: .semRede)
+        }
+        let modelo = try await presenca(api: api, fila: fila) {
+            if !mudaNoEnvio { await base.sair(tokenFCM: nil) }
+        }
+
+        await modelo.iniciar(.checkin)
+
+        #expect(api.registros.count == (mudaNoEnvio ? 1 : 0))
+        #expect(modelo.mensagemDeErro == (mudaNoEnvio ? TextosDoProfissional.Presenca.falhaAoGuardar
+                                                      : TextosDoProfissional.Presenca.falhaAoEnviar))
+        #expect(try await fila.pendentes().isEmpty)
+    }
+
     @Test("Sem sessão no toque, a chegada falha sem mandar nem guardar")
     @MainActor
     func chegadaSemSessao() async throws {
