@@ -42,6 +42,7 @@ import br.com.frila.core.rede.ServicoTelemetria
 import br.com.frila.core.rede.SessaoDaExclusaoMudou
 import br.com.frila.core.rede.SituacaoDaConta
 import br.com.frila.core.rede.contaDaSessaoParaTelemetria
+import br.com.frila.core.rede.EnviosDaSessao
 import br.com.frila.core.rede.sessaoDaAcao
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.cancel
@@ -193,6 +194,8 @@ val moduloSeguranca = module {
                 runCatching { getOrNull<BloqueiosDaSessao>()?.limpar() }
                 // Os registros de presença em andamento, e os aceitos, são da conta que saiu.
                 runCatching { getOrNull<br.com.frila.feature.turnos.RegistrosEmAndamento>()?.limpar() }
+                // Os pedidos em andamento, com falha ou aceitos também: a resposta que chegar depois não entra.
+                runCatching { getOrNull<EnviosDaSessao>()?.limpar() }
             },
         )
     }
@@ -203,6 +206,8 @@ val moduloSeguranca = module {
      */
     single { BloqueiosDaSessao() }
     single { br.com.frila.feature.turnos.RegistrosEmAndamento() }
+    // Na thread principal, como o escopo das telas; o logout cancela os filhos do escopo da sessão.
+    single { EnviosDaSessao(get<CoroutineScope>(named(ESCOPO_DA_SESSAO))) { Dispatchers.Main.immediate } }
     single<ArmazenamentoDeSessao> {
         val origem = getOrNull<Context>()?.let(::ArmazenamentoDeSessaoKeystore)
             ?: ArmazenamentoDeSessaoEmMemoria()
@@ -549,6 +554,8 @@ internal fun moduloFeaturesCom(
             buscarCandidaturaPendente = { vagaId ->
                 get<ServicoVagas>().minhasCandidaturas(estado = "pendente").firstOrNull { it.vaga.id == vagaId }?.id
             },
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
+            envios = getOrNull(),
         )
     }
     /**
@@ -564,7 +571,7 @@ internal fun moduloFeaturesCom(
     viewModel {
         val armazenamento = get<ArmazenamentoDeSessao>()
         MeusTurnosViewModel(get(), filaDeAcoes = get(), quemRecebeDasVagas = get(),
-            repositorioTurnos = get(),
+            repositorioTurnos = get(), envios = getOrNull(),
             contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) }, sessaoDaAcao = { sessaoDaAcao(armazenamento.obterSessao()) },
             registrarEvento = get<RegistradorDeTelemetria>()::disparar,
             // Não há evento de telemetria para isto (o conjunto é fechado pelo contrato): só o log, com o id do turno e nada mais.
@@ -1166,6 +1173,8 @@ internal fun moduloFeaturesCom(
             chamadaId = chamadaId,
             detalhar = chamadas::detalheChamada,
             responder = chamadas::responderChamada,
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
+            envios = getOrNull(),
         )
     }
     viewModel { ChamadasRecebidasViewModel(listar = get<ServicoChamadaDireta>()::minhasChamadas) }

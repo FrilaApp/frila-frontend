@@ -4,8 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.rede.ChamadaDetalheDto
+import br.com.frila.core.rede.Envio
+import br.com.frila.core.rede.EnviosDaSessao
 import br.com.frila.core.rede.ErroDaApi
+import br.com.frila.core.rede.PedidoDaSessao
 import br.com.frila.core.rede.ResultadoChamadaDto
+import br.com.frila.core.rede.SessaoDaAcao
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -62,6 +66,10 @@ class ChamadaRecebidaViewModel(
     private val responder: suspend (chamadaId: String, resposta: String, motivoRecusa: String?) -> ResultadoChamadaDto,
     private val agora: () -> Instant = { Instant.now() },
     escopo: CoroutineScope? = null,
+    /** A sessão de quem toca; o app sempre a informa. Nula, a tela não exige sessão. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
+    /** Os pedidos da sessão, que não morrem com a tela. Sem ele, o pedido vive no escopo desta tela. */
+    envios: EnviosDaSessao? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -71,6 +79,53 @@ class ChamadaRecebidaViewModel(
 
     private var carregandoAgora = false
 
+    private val registro = envios ?: EnviosDaSessao(escopoDeTrabalho)
+    private val chave = "responder-chamada:$chamadaId"
+    /** A falha de um pedido que saiu de uma tela anterior: a leitura desta não a apaga. */
+    private var falhaAoVoltar = registro.de(chave)?.takeIf { it.situacao == Envio.Situacao.FALHOU }?.dado as? EstadoChamadaRecebida
+
+    init {
+        if (registro.de(chave) != null) acompanharPedido()
+    }
+
+    /**
+     * O pedido de resposta desta chamada, enquanto está no ar, saia de que tela sair; acabado, a tela não olha mais. Do pedido de outra
+     * tela chegam o andamento, a mensagem e o aceite, e o fim dele relê o servidor.
+     */
+    private fun acompanharPedido() {
+        val deOutraNoAr = registro.de(chave)?.let { it.dono !== this && it.situacao == Envio.Situacao.EM_ANDAMENTO } == true
+        escopoDeTrabalho.launch {
+            registro.acompanhar(chave).collect { envio ->
+                if (envio != null && envio.dono !== this@ChamadaRecebidaViewModel) mostrar(envio)
+                if (deOutraNoAr && (envio == null || envio.situacao == Envio.Situacao.FALHOU)) {
+                    _estado.update { it.copy(respondendo = false) }
+                    carregar()
+                }
+                // Mostrado o aceite, ele sai do registro: daí em diante vale o que for lido.
+                if (envio?.situacao == Envio.Situacao.ACEITO) registro.esquecer(chave)
+            }
+        }
+    }
+
+    private fun mostrar(envio: Envio) = _estado.update { tela ->
+        val fim = envio.dado as? EstadoChamadaRecebida
+        if (fim == null) {
+            tela.copy(respondendo = envio.situacao == Envio.Situacao.EM_ANDAMENTO, erro = null)
+        } else {
+            if (envio.situacao == Envio.Situacao.FALHOU) falhaAoVoltar = fim
+            // O que o servidor já disse a esta tela, e que não é mais "aberta", vence o que o envio guardou.
+            val jaRespondida = tela.detalhe?.takeIf { it.estado != "aberta" }
+            tela.copy(
+                respondendo = false,
+                mostrarRecusa = tela.mostrarRecusa && fim.mostrarRecusa,
+                resultado = fim.resultado ?: tela.resultado,
+                detalhe = jaRespondida ?: fim.detalhe ?: tela.detalhe,
+                erro = fim.erro.takeIf { jaRespondida == null },
+                mensagemDeConcorrencia = fim.mensagemDeConcorrencia ?: tela.mensagemDeConcorrencia,
+            )
+        }
+    }
+
     /** Também serve de "tentar novamente". Duas cargas ao mesmo tempo viram uma. */
     fun carregar(): Job {
         if (carregandoAgora) return escopoDeTrabalho.launch { }
@@ -79,7 +134,11 @@ class ChamadaRecebidaViewModel(
         return escopoDeTrabalho.launch {
             try {
                 val detalhe = detalhar(chamadaId)
-                _estado.update { it.copy(carregando = false, detalhe = detalhe, mensagemDeConcorrencia = concorrenciaDe(detalhe)) }
+                if (detalhe.estado != "aberta") registro.esquecer(chave)
+                val falha = falhaAoVoltar?.takeIf { detalhe.estado == "aberta" }
+                _estado.update {
+                    it.copy(carregando = false, detalhe = detalhe, mensagemDeConcorrencia = concorrenciaDe(detalhe), erro = falha?.erro)
+                }
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: ErroDaApi) {
@@ -125,10 +184,15 @@ class ChamadaRecebidaViewModel(
             return escopoDeTrabalho.launch { }
         }
         if (!atual.podeResponder) return escopoDeTrabalho.launch { }
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(erro = PedidoDaSessao.SEM_SESSAO) }
+            return escopoDeTrabalho.launch { }
+        }
+        falhaAoVoltar = null
         _estado.update { it.copy(respondendo = true, erro = null) }
-        return escopoDeTrabalho.launch {
+        val mandado = registro.enviar(chave, this) {
             try {
-                val resultado = responder(chamadaId, resposta, motivo)
+                val resultado = pedido.enviar { responder(chamadaId, resposta, motivo) }
                 _estado.update { tela ->
                     tela.copy(
                         respondendo = false,
@@ -141,10 +205,15 @@ class ChamadaRecebidaViewModel(
                 throw erro
             } catch (erro: ErroDaApi) {
                 depoisDoErro(erro, fecharRecusa = true)
-            } catch (_: Exception) {
-                depoisDoErro(null, fecharRecusa = false)
+            } catch (erro: Exception) {
+                val aviso = pedido.avisoDeSessao(erro)
+                if (aviso == null) depoisDoErro(null, fecharRecusa = false) else _estado.update { it.copy(respondendo = false, erro = aviso) }
             }
+            val fim = _estado.value
+            Envio(if (fim.chamadaAceita || fim.resultado != null) Envio.Situacao.ACEITO else Envio.Situacao.FALHOU, fim)
         }
+        acompanharPedido()
+        return mandado ?: escopoDeTrabalho.launch { }
     }
 
     /**
