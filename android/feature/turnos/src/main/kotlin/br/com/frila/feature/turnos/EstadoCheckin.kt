@@ -107,4 +107,4 @@ data class EstadoCheckin(
 internal fun horaDaSaida(turno: ItemTurno, estado: EstadoCheckin?): Instant? =
     turno.checkoutEm ?: estado?.takeIf { it.checkout == StatusCheckout.FEITO }?.checkoutEm
 
-data class AvisoDaNovaChegada(val texto: String, val ehErro: Boolean)
+data class AvisoDaNovaChegada(val texto: String, val ehErro: Boolean, val deLocalizacao: Boolean = false)

@@ -23,6 +23,9 @@ private val MARCAS_DE_TEXTO = setOf(MARCA, MARCA_DA_MODERACAO, MARCA_DO_PRAZO)
 /** O dado foi removido por exclusão de conta ou pelo fim do prazo de guarda: não há o que abrir no mapa nem copiar. */
 fun foiRemovido(texto: String?): Boolean = texto?.trim().let { it == MARCA || it == MARCA_DO_PRAZO }
 
+/** Turno sem endereço. */
+fun enderecoNaoAparece(local: String?): Boolean = false
+
 /** Tira a marca dos textos livres (traje, observações): `null` quando o dado foi removido ou não veio. */
 fun semMarca(texto: String?): String? = texto?.takeUnless(::foiRemovido)
 

@@ -797,6 +797,8 @@ object TextosCheckin {
     // Os textos da web (`textos/profissional.ts`): ajudaDaNovaChegada e chegarDeNovo.
     const val NOVA_CHEGADA_AJUDA =
         "Tocou longe do local ou já faz tempo? Quando estiver no local, registre a chegada de novo para a casa conseguir gerar o código."
+    const val NOVA_CHEGADA_AJUDA_SEM_ENDERECO =
+        "Registre a chegada de novo para a casa conseguir gerar o código. A casa também pode confirmar a sua presença."
     const val BOTAO_NOVA_CHEGADA = "Registrar a chegada de novo"
     const val NOVA_CHEGADA_REGISTRADA = "Chegada registrada. Agora digite o código que a casa mostra."
     const val NOVA_CHEGADA_SEM_CODIGO =

@@ -73,6 +73,8 @@ class MeusTurnosViewModel(
     private val repositorioTurnos: RepositorioTurnos? = null,
     /** Os pedidos da sessão, que não morrem com a tela. Sem ele, o pedido vive no escopo desta tela. */
     envios: EnviosDaSessao? = null,
+    /** O que a sessão leu de cada turno. */
+    private val registros: RegistrosEmAndamento? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope

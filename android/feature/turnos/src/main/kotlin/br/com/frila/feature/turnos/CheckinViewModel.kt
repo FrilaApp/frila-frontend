@@ -116,7 +116,7 @@ class CheckinViewModel(
      * também viram diálogo (nunca a API direto): o profissional decide entre resolver a pendência,
      * tentar de novo ou seguir no modo manual pela ação [prosseguirCheckinManual].
      */
-    fun fazerCheckin(): Job {
+    fun fazerCheckin(doCartao: LocalDoTurno? = null): Job {
         val quem = quemPede() ?: return recusarSemSessao(AcaoDePresenca.CHEGADA)
         if (!comecarRegistro()) return escopoDeTrabalho.launch { }
         registrarEvento(EventoDeTelemetria.CHECKIN_TENTADO, null, turnoId)
@@ -187,7 +187,7 @@ class CheckinViewModel(
      * saída sem localização ([prosseguirCheckoutSemLocalizacao]), sem mexer no estado do check-in.
      * Um toque com outro em voo, ou depois de feito, não envia nada.
      */
-    fun fazerCheckout(): Job {
+    fun fazerCheckout(doCartao: LocalDoTurno? = null): Job {
         val quem = quemPede() ?: return recusarSemSessao(AcaoDePresenca.SAIDA)
         if (!comecarCheckout()) return escopoDeTrabalho.launch { }
         reconhecerRecusas(TipoAcaoPendente.CHECKOUT)
@@ -354,7 +354,7 @@ class CheckinViewModel(
      * Resposta do pedido de permissão do sistema. Concedida, o check-in segue pelo GPS; recusada, aparece
      * o diálogo que leva às Configurações (e o próximo toque já vai direto a ele).
      */
-    fun respostaDaPermissao(concedida: Boolean): Job {
+    fun respostaDaPermissao(concedida: Boolean, doCartao: LocalDoTurno? = null): Job {
         permissaoJaPedida = true
         _estado.update { it.copy(pedirPermissao = false) }
         if (permissaoParaANovaChegada) {
@@ -397,7 +397,7 @@ class CheckinViewModel(
      * nova; por isso só sai uma leitura no raio do código. Sem posição ou de longe nada é enviado, e a chegada que já valia
      * continua valendo. Também não vai para a fila: chegaria depois, quando a pessoa pode nem estar mais no local.
      */
-    fun registrarChegadaDeNovo(): Job {
+    fun registrarChegadaDeNovo(doCartao: LocalDoTurno? = null): Job {
         val quem = quemPede() ?: run {
             avisarNovaChegada(PedidoDaSessao.SEM_SESSAO)
             return escopoDeTrabalho.launch { }

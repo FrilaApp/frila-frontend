@@ -78,7 +78,7 @@ sealed interface ResultadoDaValidacao {
 class ValidacaoDoCodigoViewModel(
     private val turnoId: String,
     private val validar: suspend (turnoId: String, codigo: String, distanciaMetros: Int?) -> Result<ResultadoRegistroDto>,
-    private val medirDistancia: suspend () -> Int? = { null },
+    private val medirDistancia: suspend (lugar: LocalDoTurno?) -> Int? = { null },
     private val aoPresencaVerificada: (() -> Unit)? = null,
     escopo: CoroutineScope? = null,
     /** Um envio de código por turno, valendo para todos os cartões dele; `null` = cartão sozinho. */
@@ -108,7 +108,7 @@ class ValidacaoDoCodigoViewModel(
         return quem != null && quem !== dono
     }
 
-    fun validar(codigo: String): Job {
+    fun validar(codigo: String, doCartao: LocalDoTurno? = null): Job {
         if (_estado.value == ResultadoDaValidacao.Enviando) return escopoDeTrabalho.launch { }
         if (!RegraDePresenca.formatoDoCodigoValido(codigo)) {
             _estado.value = ResultadoDaValidacao.FormatoInvalido
@@ -135,7 +135,7 @@ class ValidacaoDoCodigoViewModel(
         if (!iniciou) return escopoDeTrabalho.launch { }
         return escopoDeTrabalho.launch {
             val distancia = try {
-                medirDistancia()
+                medirDistancia(null)
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: Exception) {

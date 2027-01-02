@@ -3,6 +3,7 @@ package br.com.frila.feature.turnos
 import br.com.frila.core.dominio.modelo.ComprovanteCheckin
 import br.com.frila.core.dominio.modelo.Coordenada
 import br.com.frila.core.dominio.modelo.MotivoCancelamento
+import br.com.frila.core.dominio.regra.enderecoNaoAparece
 import java.time.Instant
 
 /** Status da tela de meus turnos. */
@@ -19,6 +20,11 @@ data class CancelamentoDoTurno(
     val causa: String,
     val falta: Boolean,
 )
+
+/** O local de um turno numa leitura: o endereço e o ponto da vaga. */
+data class LocalDoTurno(val local: String?, val ponto: Coordenada?) {
+    val semEndereco: Boolean get() = enderecoNaoAparece(local)
+}
 
 /** Item de turno já formatado para o cartão da lista. */
 data class ItemTurno(
@@ -60,6 +66,14 @@ data class ItemTurno(
     /** 0KN99zCH (F8): quem cancelou e se contou falta quando `estado == "cancelada"`; `null` nos demais estados. */
     val cancelamento: CancelamentoDoTurno? = null,
 ) {
+    /** Turno sem endereço. */
+    val semEndereco: Boolean
+        get() = enderecoNaoAparece(local)
+
+    /** O local que este turno traz. */
+    val localDoTurno: LocalDoTurno
+        get() = LocalDoTurno(local, pontoDaVaga)
+
     /**
      * O que o cartão do turno agendado mostra depois de "Quem recebe:": o responsável do local ou, sem ele (ainda não lido, 404, em branco),
      * o nome da casa, como o iOS (`MeuTurnoViewModel.quemRecebeExibicao`). O histórico não mostra a linha.
