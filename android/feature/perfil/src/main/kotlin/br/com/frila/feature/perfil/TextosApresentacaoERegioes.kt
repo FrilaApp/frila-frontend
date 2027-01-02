@@ -24,6 +24,11 @@ object TextosApresentacaoERegioes {
         "A seleção de regiões define onde você quer atender, mas não altera o ponto base do seu cadastro nem o raio de 15 km do despacho de vagas normais."
     const val SALVAR = "Salvar"
     const val SALVANDO = "Salvando…"
+
+    const val REGIOES_MUDARAM_NADA_SALVO = "Suas regiões mudaram em outro aparelho. Nada foi salvo."
+    const val REGIOES_MUDARAM_SEM_SALVAR = "Suas regiões mudaram em outro aparelho. Elas não foram salvas."
+    const val USAR_O_SALVO = "Usar o que está salvo"
+    const val MANTER_O_DA_TELA = "Manter o que está na tela"
     const val CARREGANDO = "Carregando…"
     const val SUCESSO = "Apresentação atualizada com sucesso."
     const val VOLTAR = "Voltar"

@@ -4,6 +4,7 @@ import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.JsonElement
 
 // DTOs do perfil do profissional (L1-0a). Ficam fora do `Dtos.kt` para não disputar a fila D. Campos opcionais de corpo usam
@@ -60,6 +61,7 @@ data class ApresentacaoDoProfissionalDto(
 data class DefinirRegioesAtendidasDto(
     @SerialName("regioes") val regioes: List<Int>,
     @SerialName("atende_todo_df") val atendeTodoDf: Boolean,
+    @Transient @SerialName("versao_vista") val versaoVista: String? = null,
 )
 
 /** Item de estabelecimento em `equipes_de_confianca` de `CriteriosDeNotificacao` (RF27). */

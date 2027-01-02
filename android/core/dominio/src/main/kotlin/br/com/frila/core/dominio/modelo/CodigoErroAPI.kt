@@ -88,6 +88,7 @@ enum class CodigoErroAPI {
     @SerialName("ja_republicada") JA_REPUBLICADA,
     @SerialName("cursor_invalido") CURSOR_INVALIDO,
     @SerialName("funcao_nao_marcada") FUNCAO_NAO_MARCADA,
+    @SerialName("perfil_mudou") PERFIL_MUDOU,
     @SerialName("sem_rede") SEM_REDE,
     @SerialName("resposta_invalida") RESPOSTA_INVALIDA,
     @SerialName("desconhecido") DESCONHECIDO,

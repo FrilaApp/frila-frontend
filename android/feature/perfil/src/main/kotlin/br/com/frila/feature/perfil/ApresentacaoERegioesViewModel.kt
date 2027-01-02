@@ -48,7 +48,10 @@ data class EstadoApresentacaoERegioes(
     val atendeTodoDf: Boolean = false,
     val regioesSelecionadas: Set<Int> = emptySet(),
     val regioesDisponiveis: List<RegiaoAdministrativaDto> = emptyList(),
+    val conflito: ConflitoDeRegioes? = null,
 )
+
+data class ConflitoDeRegioes(val mensagem: String, val salvoAgora: String)
 
 /**
  * "Sobre mim", experiência, onde já trabalhou, cursos, idiomas e regiões atendidas (RN26/RN38/RN39/RN44; contrato 0.2.52 e
@@ -213,6 +216,10 @@ class ApresentacaoERegioesViewModel(
             )
         }
     }
+
+    fun usarOSalvo() = Unit
+
+    fun manterOQueEstaNaTela() = Unit
 
     fun salvar(): Job {
         val atual = _estado.value

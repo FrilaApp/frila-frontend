@@ -56,8 +56,11 @@ class ServicoChamadaDireta(private val provedorDeCliente: () -> ClienteSupabase)
      * campo fora da unidade, `valor_max_centavos` menor que `valor_centavos`), `403` (`recurso_desligado`,
      * `conta_suspensa`).
      */
-    suspend fun definirServicos(servicos: List<ServicoOferecidoDto>): PerfilProfissionalDetalhadoDto =
-        rpc("definir_servicos", DefinirServicosDto(servicos = servicos))
+    suspend fun definirServicos(
+        servicos: List<ServicoOferecidoDto>,
+        versaoVista: String? = null,
+    ): PerfilProfissionalDetalhadoDto =
+        rpc("definir_servicos", DefinirServicosDto(servicos = servicos, versaoVista = versaoVista))
 
     /**
      * `definir_preferencia_chamadas`: campo enviado substitui, omitido fica como está. Ligar `aceita_chamadas`

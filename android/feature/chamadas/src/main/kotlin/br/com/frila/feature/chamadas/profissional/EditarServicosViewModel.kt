@@ -162,6 +162,7 @@ data class EstadoEditarServicos(
     val funcaoComErro: String? = null,
     /** O campo do contrato recusado (`details`), para a tela destacar. */
     val campoComErro: String? = null,
+    val conflito: String? = null,
 )
 
 /**
@@ -176,7 +177,7 @@ data class EstadoEditarServicos(
 class EditarServicosViewModel(
     private val carregarPerfil: suspend () -> PerfilProfissionalDetalhadoDto,
     private val listarEspecialidades: suspend (funcaoId: String) -> List<EspecialidadeDto>,
-    private val definir: suspend (List<ServicoOferecidoDto>) -> PerfilProfissionalDetalhadoDto,
+    private val definir: suspend (List<ServicoOferecidoDto>, versaoVista: String?) -> PerfilProfissionalDetalhadoDto,
     escopo: CoroutineScope? = null,
 ) : ViewModel() {
 
@@ -220,6 +221,10 @@ class EditarServicosViewModel(
         }
     }
 
+    fun usarOSalvo() = Unit
+
+    fun manterOQueEstaNaTela() = Unit
+
     /** Muda o rascunho da função e apaga o aviso de "salvo", que deixou de ser verdade. */
     fun editar(funcaoId: String, mudanca: (ServicoEmEdicao) -> ServicoEmEdicao) {
         _estado.update { tela ->
@@ -257,7 +262,7 @@ class EditarServicosViewModel(
         _estado.update { it.copy(salvando = true, sucesso = false, erro = null, funcaoComErro = null, campoComErro = null) }
         return escopoDeTrabalho.launch {
             try {
-                definir(ofertas)
+                definir(ofertas, null)
                 _estado.update { it.copy(salvando = false, sucesso = true) }
             } catch (erro: CancellationException) {
                 throw erro

@@ -5,6 +5,7 @@ import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.JsonElement
 
 /**
@@ -962,6 +963,7 @@ data class ServicoOferecidoDto(
 @Serializable
 data class DefinirServicosDto(
     @SerialName("servicos") val servicos: List<ServicoOferecidoDto>,
+    @Transient @SerialName("versao_vista") val versaoVista: String? = null,
 )
 
 /**
@@ -1018,6 +1020,8 @@ data class PerfilProfissionalDetalhadoDto(
     @SerialName("regioes") val regioes: List<RegiaoAdministrativaDto> = emptyList(),
     @SerialName("atende_todo_df") val atendeTodoDf: Boolean = false,
     @SerialName("preferencia_chamadas") val preferenciaChamadas: PreferenciaChamadasDto? = null,
+    @Transient @SerialName("versao_dos_servicos") val versaoDosServicos: String? = null,
+    @Transient @SerialName("versao_das_regioes") val versaoDasRegioes: String? = null,
 )
 
 /** Parâmetro de `perfil_publico` (o id do profissional ou do estabelecimento). Vai em POST, como `candidatos_da_vaga`. */

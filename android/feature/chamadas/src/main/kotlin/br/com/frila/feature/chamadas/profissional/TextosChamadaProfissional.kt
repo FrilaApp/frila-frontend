@@ -50,6 +50,11 @@ object TextosChamadaProfissional {
 
     fun resumoDaDiaria(valor: String, horas: Int): String = "$valor por diária de $horas h"
 
+    const val SERVICOS_MUDARAM = "Seus serviços mudaram em outro aparelho. Nada foi salvo."
+    const val USAR_O_SALVO = "Usar o que está salvo"
+    const val MANTER_O_DA_TELA = "Manter o que está na tela"
+    const val OUTROS_DETALHES = "Há diferenças em detalhes que não aparecem aqui."
+
     fun unidade(unidade: String): String = when (unidade) {
         "hora" -> "Hora"
         "diaria" -> "Diária"

@@ -462,6 +462,8 @@ class ApresentacaoERegioesViewModelTest {
             r.respostaApresentacao = Result.failure(erro(CodigoErroAPI.CAMPO_INVALIDO, "campo_invalido", detalhes))
             val vm = r.viewModel()
             vm.carregar().join()
+            // Só há pedido da apresentação quando ela mudou.
+            vm.alterarSobreMim("Texto novo")
 
             vm.salvar().join()
 
@@ -497,6 +499,7 @@ class ApresentacaoERegioesViewModelTest {
             r.respostaApresentacao = Result.failure(falha)
             val vm = r.viewModel()
             vm.carregar().join()
+            vm.alterarSobreMim("Texto novo")
 
             vm.salvar().join()
 
@@ -527,6 +530,7 @@ class ApresentacaoERegioesViewModelTest {
         r.antesDeSalvar = { liberar.await() }
         val vm = r.viewModel()
         vm.carregar().join()
+        vm.alterarSobreMim("Texto novo")
 
         val primeiro = vm.salvar()
         withTimeout(5_000) { while (!vm.estado.value.salvando || r.apresentacoes.isEmpty()) yield() }
