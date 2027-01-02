@@ -667,8 +667,10 @@ final class AutenticacaoUITests: XCTestCase {
     /// O domingo abre com "Escolher horário": a seta leva do início ao fim e o visto conclui (a roleta abre em 18:00 e o fim sugerido é seis horas depois).
     private func adicionarHorarioDeTeste(_ app: XCUIApplication) {
         let escolher = app.buttons["escolher-horario"]
-        rolarAte(escolher, app: app)
-        escolher.tap()
+        XCTAssertTrue(escolher.waitForExistence(timeout: Espera.aparecer))
+        // Numa tela pequena a linha nasce atrás do botão de salvar, preso embaixo, e passa por tocável: o toque salvava o
+        // perfil em vez de abrir o horário.
+        tocarNoVisivel(escolher, em: app, acimaDe: app.buttons["botao-salvar-perfil"], respiroDoRodape: 16, inteiro: true)
         tocar(app.buttons["horario-avancar"])
         tocar(app.buttons["horario-avancar"])
         XCTAssertTrue(app.buttons["remover-janela-0-18:00"].waitForExistence(timeout: 5), "O horário deveria ter sido confirmado no visto.")
