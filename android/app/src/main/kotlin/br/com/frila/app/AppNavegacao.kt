@@ -522,9 +522,12 @@ fun AppNavegacao(
         override fun definirConsentimento(concedido: Boolean) {}
     },
 ) {
-    val destinoInicial = remember(armazenamentoDeSessao, avaliadorDeDestino, biometriaHabilitada) {
-        rotaInicial(armazenamentoDeSessao, biometriaHabilitada).let { if (it == Rotas.FEED && avaliadorDeDestino != null) Rotas.ABERTURA else it }
-    }
+    // A rota com que o app abre: sem sessão, a entrada; com a trava, o desbloqueio; com o papel a decidir, a abertura.
+    fun rotaDeAbertura(comTrava: Boolean): String =
+        rotaInicial(armazenamentoDeSessao, comTrava).let { if (it == Rotas.FEED && avaliadorDeDestino != null) Rotas.ABERTURA else it }
+    val destinoInicial = remember(armazenamentoDeSessao, avaliadorDeDestino, biometriaHabilitada) { rotaDeAbertura(biometriaHabilitada) }
+    // Uma tela protegida só se desenha com a trava aberta: quem sai dela por falta do item não a pede de novo.
+    val rotaSemNadaEmbaixo: () -> String = { rotaDeAbertura(comTrava = false) }
     // RN15: gate em memória independente de rotaInicial — pega deep link (frila://vagas/...,
     // frila://meus_turnos, frila://suporte) que chega direto numa rota autenticada sem passar
     // pela decisão de abertura (MEDIDO, Shisui PR #591). Ver GuardaBiometrico.
@@ -1093,7 +1096,7 @@ fun AppNavegacao(
             ) { entrada ->
                 RotaProtegida(guardaBiometrico) {
                     val vagaId = entrada.arguments?.getString("vagaId").orEmpty()
-                    if (voltouSemIdentificador(vagaId, navController)) return@RotaProtegida
+                    if (voltouSemIdentificador(vagaId, navController, rotaSemNadaEmbaixo)) return@RotaProtegida
                     // Só o feed conhece a lista de vagas; de qualquer outro lugar (candidaturas, link, aviso) a vaga é lida do servidor.
                     val feedAnterior = navController.previousBackStackEntry?.takeIf { it.destination.route == Rotas.FEED }?.let {
                         koinViewModel<FeedVagasViewModel>(viewModelStoreOwner = it)
@@ -1378,7 +1381,7 @@ fun AppNavegacao(
             ) { entrada ->
                 RotaProtegida(guardaBiometrico) {
                     val turnoId = entrada.arguments?.getString("turnoId").orEmpty()
-                    if (voltouSemIdentificador(turnoId, navController)) return@RotaProtegida
+                    if (voltouSemIdentificador(turnoId, navController, rotaSemNadaEmbaixo)) return@RotaProtegida
                     val viewModel: MeusTurnosViewModel = koinViewModel()
                     ComATelaAVista(viewModel)
                     val estado by viewModel.estado.collectAsStateWithLifecycle()
@@ -1568,7 +1571,7 @@ fun AppNavegacao(
             ) { entrada ->
                 RotaProtegida(guardaBiometrico) {
                     val turnoId = entrada.arguments?.getString("turnoId").orEmpty()
-                    if (voltouSemIdentificador(turnoId, navController)) return@RotaProtegida
+                    if (voltouSemIdentificador(turnoId, navController, rotaSemNadaEmbaixo)) return@RotaProtegida
                     val viewModel: OcorrenciaTurnoViewModel = koinViewModel(parameters = { parametersOf(turnoId) })
                     val contexto = LocalContext.current
                     TelaOcorrencia(
@@ -2059,7 +2062,7 @@ fun AppNavegacao(
             }
 
             rotasDaChamadaDiretaCasa(navController, guardaBiometrico, buscaProfissionaisHabilitada, servicoMembros, abrirForaDoApp)
-            rotasDaChamadaDiretaProfissional(navController, guardaBiometrico, buscaProfissionaisHabilitada)
+            rotasDaChamadaDiretaProfissional(navController, guardaBiometrico, rotaSemNadaEmbaixo, buscaProfissionaisHabilitada)
 
             composable(Rotas.CADASTRO_ESTABELECIMENTO) {
                 RotaProtegida(guardaBiometrico) {
