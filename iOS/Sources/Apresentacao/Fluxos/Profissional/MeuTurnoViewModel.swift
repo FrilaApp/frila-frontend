@@ -319,21 +319,31 @@ public final class MeuTurnoViewModel {
         guard podeCancelar else { return nil }
         // Em envio ou com falha é o mesmo pedido: não sai outro, e o que foi escrito continua.
         if let envio = envioDeCancelamento, envio.estado != .pronto { return envio }
+        let novo = montarCancelamento(de: turno)
+        envioDeCancelamento = novo
+        envios?.guardar(novo, turnoID: turno.id)
+        return novo
+    }
+
+    /// O pedido de um turno que a folha do bloqueio desta tela lista: o do registro, ou um novo montado como o daqui.
+    func cancelamentoDeOutroTurno(_ turno: Turno) -> CancelamentoViewModel {
+        envios?.cancelamento(turnoID: turno.id) { montarCancelamento(de: turno) } ?? montarCancelamento(de: turno)
+    }
+
+    private func montarCancelamento(de turno: Turno) -> CancelamentoViewModel {
         let turnoID = turno.id
         let atualizarLista = aoCancelar
-        let novo = CancelamentoViewModel(
+        return CancelamentoViewModel(
             lado: .profissional, posicaoID: turno.posicaoID, turnoID: turnoID, periodo: turno.vaga.periodo,
             api: api, relogio: relogio, fila: filaDeAcoes,
             aoConcluir: { [weak self, weak envios] desfecho in
                 // A lista é relida haja tela ou não; só a pintura depende de a tela existir.
                 if case .posicao = desfecho { atualizarLista?() }
-                (envios?.tela(turnoID: turnoID) ?? self)?.aplicar(desfecho)
+                // Pinta a tela daquele turno; sem ela, esta só serve se for a dele.
+                (envios?.tela(turnoID: turnoID) ?? (self?.turno.id == turnoID ? self : nil))?.aplicar(desfecho)
             },
             origem: turno.vaga.origem
         )
-        envioDeCancelamento = novo
-        envios?.guardar(novo, turnoID: turnoID)
-        return novo
     }
 
     func aplicar(_ desfecho: DesfechoDoCancelamento) {

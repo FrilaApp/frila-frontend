@@ -7,14 +7,15 @@ struct CancelamentoDaTela {
     /// `nil`: o turno não é desta tela.
     let pode: @MainActor (Turno) -> Bool?
     let folha: @MainActor (Turno) -> CancelamentoViewModel?
-    var registro: EnviosDosTurnos? = nil
+    /// O pedido de um turno que não é o da tela, quando ela sabe montar; sem isso, a folha monta o seu.
+    var deOutroTurno: (@MainActor (Turno) -> CancelamentoViewModel)? = nil
 
     /// A tela do turno do profissional.
     @MainActor static func doProfissional(_ tela: MeuTurnoViewModel) -> CancelamentoDaTela {
         CancelamentoDaTela(
             pode: { $0.id == tela.turno.id ? tela.podeCancelar : nil },
             folha: { _ in tela.criarCancelamentoViewModel() },
-            registro: tela.envios
+            deOutroTurno: { tela.cancelamentoDeOutroTurno($0) }
         )
     }
 
@@ -157,14 +158,9 @@ struct FolhaDeBloqueio: View {
 
     private func abrirCancelamento(de turno: Turno) {
         let daTela = cancelamentoDaTela?.pode(turno) != nil
-        guard let folha = daTela ? cancelamentoDaTela?.folha(turno) : folhaDeOutraTela(turno) else { return }
+        guard let folha = daTela ? cancelamentoDaTela?.folha(turno) : cancelamentoDaTela?.deOutroTurno?(turno) ?? folhaDe(turno) else { return }
         aberto = (turno.id, folha)
         cancelamento = folha
-    }
-
-    /// O turno de outra tela: o pedido em andamento ou com falha é o mesmo, e o novo entra no registro.
-    private func folhaDeOutraTela(_ turno: Turno) -> CancelamentoViewModel {
-        cancelamentoDaTela?.registro?.cancelamento(turnoID: turno.id) { folhaDe(turno) } ?? folhaDe(turno)
     }
 
     private func folhaDe(_ turno: Turno) -> CancelamentoViewModel {

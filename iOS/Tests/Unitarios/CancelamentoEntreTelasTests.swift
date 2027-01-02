@@ -65,6 +65,23 @@ private final class ApiSemRedeDepoisRecusa: ApiClienteEncaminhador, @unchecked S
     }
 }
 
+/// Recusa o cancelamento com `erro`; sem ele, o dublê responde.
+private final class ApiComErroTrocavel: ApiClienteEncaminhador, @unchecked Sendable {
+    private let trava = NSLock()
+    private var _erro: CodigoErroAPI?
+    var erro: CodigoErroAPI? {
+        get { trava.withLock { _erro } }
+        set { trava.withLock { _erro = newValue } }
+    }
+
+    init() { super.init(base: ApiClienteEmMemoria(cenario: .turnoConfirmadoLonge, relogio: RelogioParado())) }
+
+    override func cancelarPosicao(id: UUID, motivo: String) async throws -> ResultadoCancelamento {
+        if let erro { throw ErroDaApi(codigo: erro) }
+        return try await super.cancelarPosicao(id: id, motivo: motivo)
+    }
+}
+
 actor FilaComRecusaDeCancelamento: FilaDeAcoes {
     private var itens: [AcaoPendente] = []
     private var recusas: [AcaoRecusada] = []
@@ -105,6 +122,12 @@ struct CancelamentoEntreTelasTests {
     private func turno(_ turno: Turno, com estado: EstadoPosicao) -> Turno {
         Turno(id: turno.id, posicaoID: turno.posicaoID, vaga: turno.vaga, contraparte: turno.contraparte,
               verificacao: turno.verificacao, valorAcordado: turno.valorAcordado, podeAvaliar: turno.podeAvaliar, estado: estado)
+    }
+
+    /// Um segundo turno da mesma casa: a tela de onde a folha do bloqueio lista o primeiro.
+    private func vizinho(_ turno: Turno) -> Turno {
+        Turno(id: UUID(), posicaoID: UUID(), vaga: turno.vaga, contraparte: turno.contraparte,
+              verificacao: turno.verificacao, valorAcordado: turno.valorAcordado, podeAvaliar: turno.podeAvaliar, estado: turno.estado)
     }
 
     private func confirmar(_ folha: CancelamentoViewModel) -> Task<Void, Never> {
@@ -177,11 +200,11 @@ struct CancelamentoEntreTelasTests {
         let api = ApiQueSeguraOCancelamento(erro: ErroDaApi(codigo: .posicaoNaoCancelavel))
         let turno = try await turnoDe(api)
         let tela = abrirTela(turno, api)
-        #expect(CancelamentoDaTela.doProfissional(tela).registro === envios)
         let folha = try #require(tela.criarCancelamentoViewModel())
         let envio = confirmar(folha)
         #expect(await api.aguardarPedido())
         #expect(envios.cancelamento(turnoID: turno.id) === folha)
+        #expect(CancelamentoDaTela.doProfissional(tela).deOutroTurno?(turno) === folha)
         await api.portao.abrir()
         await envio.value
         #expect(envios.cancelamento(turnoID: turno.id) === folha)
@@ -217,6 +240,59 @@ struct CancelamentoEntreTelasTests {
         #expect(relida.cancelado)
         #expect(relida.desfechoDoCancelamento == nil)
         #expect(envios.cancelamento(turnoID: antes.id) == nil)
+    }
+
+    @Test("Falha pela folha do bloqueio de outro turno: abrir aquele turno e tentar de novo cancela e relê a lista")
+    func folhaDoBloqueioDeOutroTurno() async throws {
+        let api = ApiComErroTrocavel()
+        api.erro = .posicaoNaoCancelavel
+        let listado = try await turnoDe(api)
+        var releituras = 0
+        let desta = abrirTela(vizinho(listado), api) { releituras += 1 }
+        let folha = try #require(CancelamentoDaTela.doProfissional(desta).deOutroTurno?(listado))
+        await confirmar(folha).value
+
+        let daquele = abrirTela(listado, api)
+        #expect(daquele.falhaDoCancelamento == TextosDoCancelamento.posicaoNaoCancelavel)
+        api.erro = nil
+        let deNovo = try #require(daquele.criarCancelamentoViewModel())
+        #expect(deNovo === folha)
+        await confirmar(deNovo).value
+
+        #expect(daquele.cancelado)
+        #expect(!desta.cancelado)
+        #expect(releituras == 1)
+    }
+
+    @Test("Êxito pela folha do bloqueio, sem a tela daquele turno: esta não muda, e aquele abre cancelado")
+    func exitoPelaFolhaNaoPintaEstaTela() async throws {
+        let api = ApiComErroTrocavel()
+        let listado = try await turnoDe(api)
+        var releituras = 0
+        let desta = abrirTela(vizinho(listado), api) { releituras += 1 }
+        await confirmar(try #require(CancelamentoDaTela.doProfissional(desta).deOutroTurno?(listado))).value
+
+        #expect(!desta.cancelado)
+        #expect(desta.desfechoDoCancelamento == nil)
+        #expect(releituras == 1)
+        #expect(abrirTela(listado, api).cancelado)
+    }
+
+    @Test("Sem rede pela folha do bloqueio, o pedido entra na fila, como pela tela do turno")
+    func folhaDoBloqueioSemRede() async throws {
+        let api = ApiSemRedeDepoisRecusa()
+        let fila = FilaComRecusaDeCancelamento()
+        let listado = try await turnoDe(api)
+        let desta = abrirTela(vizinho(listado), api, fila: fila)
+        let folha = try #require(CancelamentoDaTela.doProfissional(desta).deOutroTurno?(listado))
+        await confirmar(folha).value
+
+        #expect(folha.estado == .concluido(.naFila))
+        #expect(try await fila.pendentes().map(\.alvoID) == [listado.posicaoID])
+        #expect(!desta.cancelamentoNaFila)
+        let daquele = abrirTela(listado, api, fila: fila)
+        await daquele.carregar()
+        #expect(daquele.cancelamentoNaFila)
     }
 
     @Test("A lista é relida quando o cancelamento dá certo, mesmo sem nenhuma tela do turno")
