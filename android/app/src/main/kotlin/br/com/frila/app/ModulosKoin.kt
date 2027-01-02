@@ -889,6 +889,7 @@ internal fun moduloFeaturesCom(
             chamar = chamadas::chamarProfissional,
             regiaoId = regiaoId,
             vagaAnterior = vagaAnterior,
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     viewModel { parametros ->
@@ -906,6 +907,7 @@ internal fun moduloFeaturesCom(
             buscaEncerrada = buscaEncerrada,
             estabelecimentoId = estabelecimentoId,
             buscarVagaNoPainel = { casaId -> relerVagaNoPainel(vagas, casaId, vagaId) },
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     viewModel { (vaga: br.com.frila.core.rede.VagaNoPainelDto, estabelecimentoId: String) ->
@@ -916,6 +918,7 @@ internal fun moduloFeaturesCom(
             estabelecimentoId = estabelecimentoId,
             buscarEquipe = confianca::equipeDeConfianca,
             chamarProfissional = chamadas::chamarProfissional,
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     /** O envio pendente da busca de cada casa, acima da tela; o logout o esvazia pelo [CacheVagasDaSessao], como a guarda da escala. */
