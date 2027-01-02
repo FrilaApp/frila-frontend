@@ -125,7 +125,16 @@ public final class SuporteTurnoViewModel: Identifiable {
     public var mostrandoCompositorNativo: Bool = false
 
     /// Chave de idempotência (SU-RN02, F1). Permanece a mesma em tentativas do mesmo chamado.
-    public let chaveIdempotente: UUID
+    public private(set) var chaveIdempotente: UUID
+    @ObservationIgnored private var motivoRegistrado: MotivoSuporteTurno?
+    /// A chave de cada motivo já enviado.
+    @ObservationIgnored private var chaves: [MotivoSuporteTurno: UUID] = [:]
+    @ObservationIgnored private var folhaFechada = false
+    private var avisoFechado = false
+    /// A folha saiu de cena mostrando o protocolo: o pedido seguinte é outro chamado.
+    private var aceiteVisto = false
+    /// Aceito sem a folha à vista: o relato ainda não saiu, porque vai pelo e-mail.
+    private(set) var faltaEnviarOEmail = false
     /// Protocolo devolvido pela RPC abrir_suporte (contrato 0.2.40).
     public private(set) var protocolo: Protocolo?
     /// Indica se a RPC está sendo executada.
@@ -157,6 +166,17 @@ public final class SuporteTurnoViewModel: Identifiable {
         self.verificadorPodeEnviarEmail = verificadorPodeEnviarEmail
         self.verificadorPodeAbrirURL = verificadorPodeAbrirURL
         self.copiador = copiador
+    }
+
+    /// Há o que mostrar ao reabrir: o envio em curso, a falha ou o protocolo ainda não visto. Só na memória.
+    var guardaEnvio: Bool { enviando || mensagemDeErro != nil || (protocolo != nil && !aceiteVisto) }
+    var falhaDoEnvio: String? { enviando || protocolo != nil || avisoFechado ? nil : mensagemDeErro }
+    /// Fecha só o aviso: o relato e a chave ficam.
+    func dispensarFalha() { avisoFechado = true }
+    func folhaApareceu() { folhaFechada = false }
+    func folhaSumiu() {
+        (folhaFechada, mostrandoCompositorNativo) = (true, false)
+        if protocolo != nil { (aceiteVisto, faltaEnviarOEmail) = (true, false) }
     }
 
     public var ehRiscoSeguranca: Bool {
@@ -264,19 +284,26 @@ public final class SuporteTurnoViewModel: Identifiable {
 
     /// Abre o suporte chamando a RPC abrir_suporte e, em seguida, dispara o cliente de e-mail (SU-RF03).
     public func registrarEEnviar(abridorURL: ((URL) -> Void)? = nil) async {
-        mensagemDeErro = nil
+        guard !enviando else { return }
+        (mensagemDeErro, avisoFechado) = (nil, false)
         falhaAoAbrirEmail = false
+        // Outro motivo depois de aceito é outro chamado.
+        if protocolo != nil, motivo != motivoRegistrado { protocolo = nil }
 
         if let api, protocolo == nil {
             enviando = true
             defer { enviando = false }
+            // Cada motivo tem a sua chave. Sem resposta, o mesmo motivo repete a dele, e o servidor não abre um segundo
+            // chamado; outro motivo não pode cair no registro do anterior.
+            chaveIdempotente = chaves[motivo] ?? (chaves.isEmpty ? chaveIdempotente : UUID())
+            chaves[motivo] = chaveIdempotente
+            let (turnoID, enviado, chave) = (dados.turnoID, motivo, chaveIdempotente)
             do {
-                let prot = try await api.abrirSuporte(
-                    turnoID: dados.turnoID,
-                    categoria: motivo.categoriaSuporte,
-                    chave: chaveIdempotente
-                )
-                self.protocolo = prot
+                // O pedido é da sessão de quem tocou.
+                let prot = try await SessaoDaAcao.$esperada.withValue(api.sessaoDaAcao().sessao) {
+                    try await api.abrirSuporte(turnoID: turnoID, categoria: enviado.categoriaSuporte, chave: chave)
+                }
+                (protocolo, motivoRegistrado, aceiteVisto) = (prot, enviado, false)
             } catch let erro as ErroDaApi {
                 if erro.codigo == .semPermissao && erro.detalhes == "conta_suspensa" {
                     mensagemDeErro = TextosDoSuporte.contaSuspensa
@@ -288,6 +315,11 @@ public final class SuporteTurnoViewModel: Identifiable {
                 return
             } catch {
                 mensagemDeErro = TextosDoSuporte.erroAoRegistrarChamado
+                return
+            }
+            // Sem a folha à vista, o e-mail não abre sozinho: o turno diz que falta.
+            if folhaFechada {
+                faltaEnviarOEmail = true
                 return
             }
         }

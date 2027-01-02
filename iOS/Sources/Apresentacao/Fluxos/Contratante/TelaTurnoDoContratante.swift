@@ -373,6 +373,7 @@ struct TelaTurnoDoContratante: View {
 
         AvisosDoAcompanhamento(viewModel: viewModel, vagaID: turno.vaga.id, posicaoID: turno.posicao.id,
                                mostrarFalha: !confirmarPresencaNoRodape(turno))
+        avisosDosEnvios(turno)
 
         grupoDeChegada(turno)
 
@@ -634,6 +635,26 @@ struct TelaTurnoDoContratante: View {
 
     // MARK: - Ações de risco e de suporte (#21, #39)
 
+    @ViewBuilder
+    private func avisosDosEnvios(_ turno: TurnoAcompanhado) -> some View {
+        if viewModel.faltaOEmailDaAjuda(turno) {
+            AvisoDeEnvioQueFalhou(titulo: TextosDoSuporte.titulo, falha: TextosDoSuporte.faltaEnviarOEmail,
+                                  identificador: "email-da-ajuda", botao: "Enviar o e-mail") {
+                suporteModel = viewModel.criarAjuda(de: turno, api: api)
+            }
+        }
+        if let falha = viewModel.falhaDaAjuda(turno) {
+            AvisoDeEnvioQueFalhou(titulo: TextosDoSuporte.titulo, falha: falha, identificador: "ajuda") {
+                viewModel.dispensarFalhaDaAjuda(turno)
+            }
+        }
+        if let falha = viewModel.falhaDaAvaliacao(turno) {
+            AvisoDeEnvioQueFalhou(titulo: TextosDoProfissional.Avaliacao.titulo, falha: falha, identificador: "avaliacao") {
+                viewModel.dispensarFalhaDaAvaliacao(turno)
+            }
+        }
+    }
+
     /// No fim da tela, discretas e uma por linha (DESIGN.md, "Ações de risco ou suporte ficam no fim").
     private func acoesDeRiscoESuporte(_ turno: TurnoAcompanhado) -> some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -645,10 +666,7 @@ struct TelaTurnoDoContratante: View {
                 .accessibilityIdentifier("cancelar-posicao-\(turno.posicao.id)")
             }
             Button {
-                suporteModel = SuporteTurnoViewModel(
-                    dados: ContextoSuporteTurno(turnoAcompanhado: turno),
-                    api: api
-                )
+                suporteModel = viewModel.criarAjuda(de: turno, api: api)
             } label: {
                 Text(verbatim: TextosDoSuporte.botaoAjudaTurno)
             }

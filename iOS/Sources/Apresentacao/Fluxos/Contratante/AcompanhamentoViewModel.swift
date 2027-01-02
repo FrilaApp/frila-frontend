@@ -617,6 +617,32 @@ public final class AcompanhamentoViewModel {
         return novo
     }
 
+    // MARK: Ajuda e avaliação
+
+    private var ajudas: [UUID: SuporteTurnoViewModel] = [:]
+
+    /// A mesma por turno enquanto há o que mostrar: o envio, a falha ou o protocolo.
+    func criarAjuda(de turno: TurnoAcompanhado, api: (any ApiCliente)?) -> SuporteTurnoViewModel {
+        if let envio = ajudas[turno.id], envio.guardaEnvio { return envio }
+        let nova = SuporteTurnoViewModel(dados: ContextoSuporteTurno(turnoAcompanhado: turno), api: api)
+        ajudas[turno.id] = nova
+        return nova
+    }
+
+    func falhaDaAjuda(_ turno: TurnoAcompanhado) -> String? { ajudas[turno.id]?.falhaDoEnvio }
+    func dispensarFalhaDaAjuda(_ turno: TurnoAcompanhado) { ajudas[turno.id]?.dispensarFalha() }
+    func faltaOEmailDaAjuda(_ turno: TurnoAcompanhado) -> Bool { ajudas[turno.id]?.faltaEnviarOEmail == true }
+
+    private func avaliacaoEmCurso(_ turno: TurnoAcompanhado) -> AvaliacaoTurnoViewModel? {
+        turno.posicao.turnoID.flatMap { avaliacoesViewModels[$0] }
+    }
+
+    func falhaDaAvaliacao(_ turno: TurnoAcompanhado) -> String? {
+        jaAvaliado(turno) ? nil : avaliacaoEmCurso(turno)?.falhaDoEnvio
+    }
+
+    func dispensarFalhaDaAvaliacao(_ turno: TurnoAcompanhado) { avaliacaoEmCurso(turno)?.dispensarFalha() }
+
     // MARK: Estado local
 
     /// Sobe a cada resposta do servidor a uma ação, aceita ou recusada: as leituras que saíram antes

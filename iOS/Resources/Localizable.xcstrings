@@ -1,6 +1,28 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Pedido registrado. Falta enviar o e-mail com o relato." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pedido registrado. Falta enviar o e-mail com o relato."
+          }
+        }
+      }
+    },
+    "Enviar o e-mail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar o e-mail"
+          }
+        }
+      }
+    },
     "Seus serviços mudaram em outro aparelho. Nada foi salvo." : {
       "extractionState" : "manual",
       "localizations" : {

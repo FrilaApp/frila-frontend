@@ -48,5 +48,6 @@ public enum TextosDoSuporte {
     public static let erroAoRegistrarChamado = String(localized: "Não foi possível registrar o chamado. Tente novamente.", bundle: bundleApresentacao)
     public static let protocoloRegistrado = String(localized: "Protocolo #%@ gerado. Prazo de resposta até %@.", bundle: bundleApresentacao)
     public static let fechar = String(localized: "Fechar", bundle: bundleApresentacao)
+    public static let faltaEnviarOEmail = String(localized: "Pedido registrado. Falta enviar o e-mail com o relato.", bundle: bundleApresentacao)
     public static let emailSuporteRotulo = String(localized: "Destinatário oficial: %@", bundle: bundleApresentacao)
 }

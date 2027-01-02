@@ -32,7 +32,7 @@ public final class MeuTurnoViewModel {
     /// Um só view model da avaliação por turno. O destino do `NavigationLink` é reavaliado a cada
     /// redesenho desta tela (detalhe que chega, fila que muda), e um view model novo a cada redesenho
     /// perdia a resposta escolhida e desabilitava o "Enviar" enquanto a pessoa ainda estava na tela.
-    private var avaliacaoViewModel: AvaliacaoTurnoViewModel?
+    var avaliacaoViewModel: AvaliacaoTurnoViewModel?
     /// UserDefaults não participa de Observation: a releitura invalida os derivados da reserva.
     private var revisaoDaReserva = 0
     /// O relógio não participa de Observation: quem espera o fim previsto muda este número para a
@@ -86,6 +86,21 @@ public final class MeuTurnoViewModel {
         return podeAvisarACaminho ? erro : TextosDoProfissional.Turnos.erroACaminhoForaDaJanela
     }
     public var podeTentarAvisarDeNovo: Bool { podeAvisarACaminho && envioDeACaminho.podeTentarDeNovo }
+
+    /// A ajuda deste turno, a mesma em qualquer tela dele enquanto há o que mostrar (`EnviosDosTurnos`).
+    var envioDeAjuda: SuporteTurnoViewModel?
+
+    func criarAjuda() -> SuporteTurnoViewModel {
+        if let envio = envioDeAjuda, envio.guardaEnvio { return envio }
+        let nova = SuporteTurnoViewModel(dados: ContextoSuporteTurno(turno: turno), api: api)
+        envioDeAjuda = nova
+        envios?.guardar(nova)
+        return nova
+    }
+
+    var falhaDaAjuda: String? { envioDeAjuda?.falhaDoEnvio }
+    var faltaOEmailDaAjuda: Bool { envioDeAjuda?.faltaEnviarOEmail == true }
+    var falhaDaAvaliacao: String? { jaAvaliado ? nil : avaliacaoViewModel?.falhaDoEnvio }
 
     /// O cancelamento deste turno, o mesmo em qualquer tela dele (`EnviosDosTurnos`).
     var envioDeCancelamento: CancelamentoViewModel?
@@ -294,7 +309,13 @@ public final class MeuTurnoViewModel {
 
     public func criarAvaliacaoViewModel() -> AvaliacaoTurnoViewModel? {
         guard permiteAcoesDoTurno, let contaID else { return nil }
+        if let envio = envios?.avaliacao(turnoID: turno.id) {
+            if avaliacaoViewModel !== envio { avaliacaoViewModel = envio }
+            return envio
+        }
         if let avaliacaoViewModel { return avaliacaoViewModel }
+        let turnoID = turno.id
+        let atualizarLista = aoAvaliar
         let novo = AvaliacaoTurnoViewModel(
             turnoID: turno.id,
             contaID: contaID,
@@ -303,12 +324,15 @@ public final class MeuTurnoViewModel {
             fila: filaDeAcoes,
             armazenamento: armazenamentoAvaliacoes,
             relogio: relogio,
-            aoAvaliar: { [weak self] avaliacao in
-                self?.avaliacaoEnviada = avaliacao
-                self?.aoAvaliar?()
+            aoAvaliar: { [weak self, weak envios] avaliacao in
+                (envios?.tela(turnoID: turnoID) ?? self)?.avaliacaoEnviada = avaliacao
+                atualizarLista?()
             },
-            aoEnfileirar: { [weak self] resposta in self?.respostaPendente = resposta }
+            aoEnfileirar: { [weak self, weak envios] resposta in
+                (envios?.tela(turnoID: turnoID) ?? self)?.respostaPendente = resposta
+            }
         )
+        novo.aoComecarOEnvio = { [weak envios, weak novo] in if let novo { envios?.guardar(novo) } }
         avaliacaoViewModel = novo
         return novo
     }
