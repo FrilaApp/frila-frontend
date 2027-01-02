@@ -152,6 +152,8 @@ data class EstadoMeusTurnos(
     val atualizando: Boolean = false,
     /** T-008: verdadeiro quando os turnos exibidos vieram do cache local (sem rede). */
     val emCache: Boolean = false,
+    /** Turnos que vieram na última leitura e não viraram item, com a aba onde cada um faltaria. */
+    val naoLidos: Map<String, AbaDeTurnos> = emptyMap(),
     val mensagemErro: String? = null,
     val cancelamento: EstadoCancelamentoTurno? = null,
     val mensagemFeedback: String? = null,

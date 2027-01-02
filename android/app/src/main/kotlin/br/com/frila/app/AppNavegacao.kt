@@ -176,6 +176,7 @@ import br.com.frila.feature.turnos.MeusTurnosViewModel
 import br.com.frila.feature.turnos.OcorrenciaTurnoViewModel
 import br.com.frila.feature.turnos.QuemRecebeDasVagas
 import br.com.frila.feature.turnos.StatusMeusTurnos
+import br.com.frila.feature.turnos.TextosMeusTurnos
 import br.com.frila.feature.turnos.TelaAvaliacao
 import br.com.frila.feature.turnos.TelaMeusTurnos
 import br.com.frila.feature.turnos.TelaOcorrencia
@@ -1429,8 +1430,15 @@ fun AppNavegacao(
                                         aoConsumirFocoInicial = consumirFocoInicial,
                                     )
                                 }
-                            } else if (estado.emCache) {
-                                // Só a resposta do servidor autoriza dizer "não encontramos".
+                            } else if (turnoId in estado.naoLidos) {
+                                // Veio na resposta e não deu para ler: existe, e tentar de novo pode abrir.
+                                TelaTurnoSemConexao(
+                                    aoVoltar = { navController.popBackStack() },
+                                    aoTentarNovamente = { viewModel.carregar() },
+                                    mensagem = TextosMeusTurnos.FALHA_AO_CARREGAR,
+                                )
+                            } else if (estado.emCache || estado.mensagemErro != null) {
+                                // Só a resposta do servidor, e agora, autoriza dizer "não encontramos".
                                 TelaTurnoSemConexao(aoVoltar = { navController.popBackStack() }, aoTentarNovamente = { viewModel.carregar() })
                             } else {
                                 TelaTurnoNaoEncontrado(
@@ -1443,7 +1451,9 @@ fun AppNavegacao(
                                 )
                             }
                         }
-                        StatusMeusTurnos.VAZIO -> {
+                        StatusMeusTurnos.VAZIO -> if (estado.mensagemErro != null) {
+                            TelaTurnoSemConexao(aoVoltar = { navController.popBackStack() }, aoTentarNovamente = { viewModel.carregar() })
+                        } else {
                             TelaTurnoNaoEncontrado(
                                 aoVoltar = { navController.popBackStack() },
                                 aoVerMeusTurnos = {
