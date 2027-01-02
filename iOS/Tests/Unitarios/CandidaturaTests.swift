@@ -220,6 +220,82 @@ struct CandidaturaViewModelTests {
         #expect(vagaDoResultado.id == vaga.id)
     }
 
+    /// A candidatura fica em voo enquanto o aviso abre a tela dele.
+    private func candidatarComAviso(
+        _ destino: (UUID) -> DestinoDoProfissional,
+        recusa: CodigoErroAPI? = nil,
+        depoisDoAviso: (RoteadorDoProfissional, UUID) -> Void = { _, _ in }
+    ) async throws -> (roteador: RoteadorDoProfissional, viewModel: CandidaturaViewModel) {
+        let api = ApiClienteEmMemoria()
+        let vaga = try await vagaDoDuble(api)
+        let (liberar, sinal) = AsyncStream<Void>.makeStream()
+        let (chegou, avisarChegada) = AsyncStream<Void>.makeStream()
+        let viewModel = CandidaturaViewModel(vaga: vaga, candidatar: { id in
+            avisarChegada.yield()
+            for await _ in liberar { break }
+            if let recusa { throw ErroDaApi(codigo: recusa) }
+            return try await api.candidatar(vagaID: id)
+        })
+        let roteador = RoteadorDoProfissional()
+        roteador.abrirVaga(id: vaga.id)
+
+        let envio = Task { await roteador.candidatar(viewModel: viewModel) }
+        for await _ in chegou { break }
+        roteador.abrir(destino(vaga.id))
+        depoisDoAviso(roteador, vaga.id)
+        sinal.yield()
+        await envio.value
+        return (roteador, viewModel)
+    }
+
+    @Test("O resultado que chega depois de um aviso não cobre a tela que o aviso abriu",
+          arguments: [DestinoDoProfissional.vaga(UUID()), .turno(UUID()), .meusTurnos])
+    func resultadoNaoCobreATelaDoAviso(destino: DestinoDoProfissional) async throws {
+        let soOAviso = RoteadorDoProfissional()
+        soOAviso.abrir(destino)
+
+        let (roteador, viewModel) = try await candidatarComAviso { _ in destino }
+
+        #expect(roteador.caminho == soOAviso.caminho)
+        #expect(roteador.aba == soOAviso.aba)
+        #expect(viewModel.estado != .enviando, "a candidatura terminou")
+    }
+
+    @Test("O aviso da própria vaga não esconde o resultado da candidatura a ela")
+    func avisoDaPropriaVagaMantemOResultado() async throws {
+        let (roteador, viewModel) = try await candidatarComAviso { .vaga($0) }
+
+        guard case let .resultado(vaga: vaga, resultado: .confirmada, comDadosDaConfirmacao: _) = roteador.caminho.last else {
+            Issue.record("esperado o resultado confirmado: \(roteador.caminho)"); return
+        }
+        #expect(vaga.id == viewModel.vaga.id)
+    }
+
+    @Test("A candidatura que não valeu abre o resultado mesmo com um aviso no meio",
+          arguments: [CodigoErroAPI.posicaoJaPreenchida, .vagaEncerrada, .inelegivel])
+    func recusaComAvisoNoMeioAbreOResultado(codigo: CodigoErroAPI) async throws {
+        let (roteador, viewModel) = try await candidatarComAviso({ _ in .vaga(UUID()) }, recusa: codigo)
+
+        guard case let .resultado(vaga: vaga, resultado: resultado, comDadosDaConfirmacao: _) = roteador.caminho.last else {
+            Issue.record("esperado o resultado da recusa: \(roteador.caminho)"); return
+        }
+        #expect(vaga.id == viewModel.vaga.id)
+        #expect(viewModel.estado == .concluida(resultado))
+    }
+
+    @Test("A própria vaga reaberta pela lista depois de um aviso recebe o resultado")
+    func propriaVagaReabertaPelaListaRecebeOResultado() async throws {
+        let (roteador, viewModel) = try await candidatarComAviso({ _ in .vaga(UUID()) }) { roteador, vagaID in
+            roteador.voltarParaLista()
+            roteador.caminho.append(.detalhe(vagaID: vagaID))
+        }
+
+        guard case let .resultado(vaga: vaga, resultado: .confirmada, comDadosDaConfirmacao: _) = roteador.caminho.last else {
+            Issue.record("esperado o resultado confirmado: \(roteador.caminho)"); return
+        }
+        #expect(vaga.id == viewModel.vaga.id)
+    }
+
     @Test("Candidatura com falha libera candidaturaEmAndamento no roteador via defer")
     func candidaturaFalhaLiberaRoteadorViaDefer() async throws {
         let api = ApiClienteEmMemoria()
