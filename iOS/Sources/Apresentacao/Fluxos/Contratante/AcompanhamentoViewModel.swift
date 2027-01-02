@@ -427,14 +427,19 @@ public final class AcompanhamentoViewModel {
         guard let turno = atual(turno), podeCancelar(turno) else { return nil }
         let chamada = cancelarPosicao
         let posicaoID = turno.posicao.id
-        let tela = avisosVistos
-        return CancelamentoViewModel(
+        telaDoPedido[posicaoID] = avisosVistos
+        if let guardado = pedidoGuardado(posicaoID) { return guardado }
+        let novo = CancelamentoViewModel(
             lado: .contratante, alvo: .posicao(id: posicaoID, turnoID: turno.posicao.turnoID), periodo: turno.vaga.periodo,
             relogio: RelogioDaFuncao(funcao: agora), fila: fila,
             leitor: api, executar: { .posicao(try await chamada(posicaoID, $0)) },
-            aoConcluir: { [weak self] desfecho in self?.aplicar(desfecho, alvoID: posicaoID, vagaID: turno.vaga.id, naTela: tela) },
+            aoConcluir: { [weak self] in
+                self?.aplicar($0, alvoID: posicaoID, vagaID: turno.vaga.id, naTela: self?.telaDoPedido[posicaoID])
+            },
             origem: turno.vaga.origem
         )
+        cancelamentos[posicaoID] = novo
+        return novo
     }
 
     /// A folha de cancelamento da vaga inteira.
@@ -442,16 +447,42 @@ public final class AcompanhamentoViewModel {
         guard let vaga = self.vaga(id: vaga.vaga.id), podeCancelarVaga(vaga) else { return nil }
         let chamada = cancelarVaga
         let vagaID = vaga.vaga.id
-        let tela = avisosVistos
-        return CancelamentoViewModel(
+        telaDoPedido[vagaID] = avisosVistos
+        if let guardado = pedidoGuardado(vagaID) { return guardado }
+        let novo = CancelamentoViewModel(
             lado: .contratante, alvo: .vaga(id: vagaID), periodo: vaga.vaga.periodo, relogio: RelogioDaFuncao(funcao: agora), fila: fila,
             leitor: api, executar: { .vaga(try await chamada(vagaID, $0)) },
-            aoConcluir: { [weak self] desfecho in self?.aplicar(desfecho, alvoID: vagaID, vagaID: vagaID, naTela: tela) }
+            aoConcluir: { [weak self] in
+                self?.aplicar($0, alvoID: vagaID, vagaID: vagaID, naTela: self?.telaDoPedido[vagaID])
+            }
         )
+        cancelamentos[vagaID] = novo
+        return novo
     }
 
-    func cancelamentosComFalha(vaga vagaID: UUID?, posicao posicaoID: UUID?) -> [CancelamentoViewModel] { [] }
-    func dispensarCancelamento(_ alvoID: UUID) {}
+    /// O cancelamento pedido para cada posição ou vaga, e a tela que o pediu por último (ver `telaAberta`).
+    private var cancelamentos: [UUID: CancelamentoViewModel] = [:]
+    private var telaDoPedido: [UUID: Int] = [:]
+
+    /// O pedido em andamento, com falha ou aceito. "Na fila" nunca: quem sabe é a fila.
+    private func pedidoGuardado(_ alvoID: UUID) -> CancelamentoViewModel? {
+        switch cancelamentos[alvoID]?.estado {
+        case .pronto?, .concluido(.naFila)?, nil: nil
+        default: cancelamentos[alvoID]
+        }
+    }
+
+    /// As falhas a dizer na tela: a do turno mostra a dele e a da vaga; a da vaga, todas as dela. Cada uma fica
+    /// enquanto dá para cancelar, até a pessoa fechar: a limpeza de `telaAberta` é só do que não tem alvo.
+    func cancelamentosComFalha(vaga vagaID: UUID?, posicao posicaoID: UUID?) -> [CancelamentoViewModel] {
+        guard let vagaID, let vaga = vaga(id: vagaID) else { return [] }
+        let posicoes = turnos.filter { $0.vaga.id == vagaID && (posicaoID == nil || $0.id == posicaoID) && podeCancelar($0) }.map(\.id)
+        return (posicoes + (podeCancelarVaga(vaga) ? [vagaID] : [])).compactMap(pedidoGuardado).filter {
+            if case .falha = $0.estado { true } else { false }
+        }
+    }
+
+    func dispensarCancelamento(_ alvoID: UUID) { cancelamentos[alvoID] = nil }
 
     /// O que a folha devolveu entra no painel da tela na hora; a releitura só confirma. Sem rede, a
     /// posição ou a vaga fica marcada para a tela não oferecer cancelar de novo.
