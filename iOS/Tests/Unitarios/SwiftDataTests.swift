@@ -146,6 +146,51 @@ struct SwiftDataTests {
         #expect(try await banco.outro.pendentes() == [acao])
     }
 
+    @Test("A limpeza que não terminou é concluída antes do próximo uso, também com o banco reaberto")
+    func limpezaPorConcluir() async throws {
+        let diretorio = FileManager.default.temporaryDirectory.appending(path: "frila-limpeza-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: diretorio, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: diretorio) }
+        let esquema = Schema(versionedSchema: EsquemaFrilaV4.self)
+        // O nome do arquivo é o que distingue a marca de um banco da de outro.
+        let configuracao = ModelConfiguration("LimpezaTeste", schema: esquema,
+                                              url: diretorio.appending(path: "Limpeza-\(UUID().uuidString).store"))
+        func abrir() throws -> ArmazenamentoSwiftData {
+            ArmazenamentoSwiftData(modelContainer: try ModelContainer(for: esquema, configurations: [configuracao]))
+        }
+        var armazenamento: ArmazenamentoSwiftData? = try abrir()
+        let acao = AcaoPendente(tipo: .checkin, turnoID: UUID(), instanteDoToque: Date(timeIntervalSince1970: 1_700_000_000),
+                                chave: UUID())
+        try await armazenamento!.salvar(sessao: SessaoUsuario(usuarioID: UUID(), perfil: .profissional))
+        try await armazenamento!.salvar(funcoes: [Funcao(id: UUID(), nome: "Garçom", categoria: "salao")])
+        try await armazenamento!.enfileirar(acao)
+        await armazenamento!.falharAoGravar(FalhaDeGravacao())
+
+        try await armazenamento!.limpar()
+
+        #expect(try await armazenamento!.sessao() == nil)
+        #expect(try await armazenamento!.pendentes().isEmpty)
+        #expect(try await armazenamento!.funcoes().isEmpty)
+        #expect(await !armazenamento!.possuiDadosLocais())
+        await #expect(throws: FalhaDeGravacao.self) { try await armazenamento!.enfileirar(acao) }
+
+        // Reaberto e ainda sem gravar: continua como sem dados.
+        armazenamento = nil
+        let reaberto = try abrir()
+        await reaberto.falharAoGravar(FalhaDeGravacao())
+        #expect(try await reaberto.sessao() == nil)
+        #expect(try await reaberto.pendentes().isEmpty)
+        #expect(try await reaberto.funcoes().isEmpty)
+
+        // Dá certo na vez seguinte: o que havia saiu, e o que entra depois fica.
+        await reaberto.falharAoGravar(nil)
+        #expect(try await reaberto.sessao() == nil)
+        let nova = Funcao(id: UUID(), nome: "Barman", categoria: "bar")
+        try await reaberto.salvar(funcoes: [nova])
+        #expect(try await reaberto.funcoes() == [nova])
+        #expect(try await reaberto.pendentes().isEmpty)
+    }
+
     @Test("Fila mantém instante do toque e chave idempotente")
     func fila() async throws {
         let armazenamento = ArmazenamentoSwiftData(modelContainer: try PersistenciaFrila.criarContainer(emMemoria: true))

@@ -206,7 +206,58 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
         try modelContext.fetch(descritor).forEach(modelContext.delete)
     }
 
+    // MARK: Limpeza que não terminou
+
+    /// Num banco só em memória nada sobrevive ao processo, e a marca fica no ator.
+    private var devidaNaMemoria = false
+
+    /// Há uma limpeza por concluir. A marca fica fora do banco, para valer mesmo que ele não grave e depois de o app
+    /// reabrir, e é só um verdadeiro ou falso.
+    private var limpezaDevida: Bool {
+        get { chaveDaLimpeza.map { UserDefaults.standard.bool(forKey: $0) } ?? devidaNaMemoria }
+        set {
+            guard let chaveDaLimpeza else {
+                devidaNaMemoria = newValue
+                return
+            }
+            UserDefaults.standard.set(newValue, forKey: chaveDaLimpeza)
+        }
+    }
+
+    private var chaveDaLimpeza: String? {
+        guard let banco = modelContainer.configurations.first, !banco.isStoredInMemoryOnly else { return nil }
+        return "frila.limpezaDevida.\(banco.url.lastPathComponent)"
+    }
+
+    /// A limpeza que não terminou é concluída antes do próximo uso. Quem grava chama esta: sem ela, nada entra.
+    private func concluirLimpeza() throws {
+        guard limpezaDevida else { return }
+        try gravando {
+            try apagar(FetchDescriptor<TurnoPersistido>())
+            try apagar(FetchDescriptor<FuncaoPersistida>())
+            try apagar(FetchDescriptor<SessaoPersistida>())
+            try apagar(FetchDescriptor<AcaoPendentePersistida>())
+            try apagar(FetchDescriptor<AcaoRecusadaPersistida>())
+            try apagar(FetchDescriptor<ContatoDoTurnoPersistido>())
+            try apagar(FetchDescriptor<EventoDeTelemetriaPersistido>())
+        }
+        limpezaDevida = false
+    }
+
+    /// Quem lê chama esta: enquanto a limpeza não der, é como não haver dados.
+    @discardableResult
+    private func limpezaEmDia() -> Bool {
+        do {
+            try concluirLimpeza()
+            return true
+        } catch {
+            Self.log.error("[cache] limpeza por concluir tipo=\(String(reflecting: type(of: error)), privacy: .public)")
+            return false
+        }
+    }
+
     public func salvar(sessao: SessaoUsuario) throws {
+        try concluirLimpeza()
         let dados = try JSONEncoder().encode(sessao)
         let chave = "sessao-atual"
         let descritor = FetchDescriptor<SessaoPersistida>(predicate: #Predicate { $0.chave == chave })
@@ -220,12 +271,14 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
     }
 
     public func sessao() throws -> SessaoUsuario? {
+        guard limpezaEmDia() else { return nil }
         guard let registro = try modelContext.fetch(FetchDescriptor<SessaoPersistida>()).first else { return nil }
         let sessoes: [SessaoUsuario] = try legiveis([registro], JSONDecoder(), origem: "sessao")
         return sessoes.first
     }
 
     public func salvar(turnos: [Turno], em instante: Date) throws {
+        try concluirLimpeza()
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         try gravando {
@@ -268,6 +321,7 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
     }
 
     public func turnosValidos(em instante: Date) throws -> [Turno] {
+        guard limpezaEmDia() else { return [] }
         let limite = instante.addingTimeInterval(-24 * 60 * 60)
         let todos = try modelContext.fetch(FetchDescriptor<TurnoPersistido>())
         let vencidos = todos.filter { $0.fim <= limite }
@@ -288,6 +342,7 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
     }
 
     public func salvar(contato: Contato, doTurno turnoID: UUID) throws {
+        try concluirLimpeza()
         // Conserva também as frações de segundo do prazo recebido do servidor.
         let dados = try JSONEncoder().encode(contato)
         let descritor = FetchDescriptor<ContatoDoTurnoPersistido>(predicate: #Predicate { $0.turnoID == turnoID })
@@ -301,6 +356,7 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
     }
 
     public func contato(doTurno turnoID: UUID, em instante: Date) throws -> Contato? {
+        guard limpezaEmDia() else { return nil }
         let descritor = FetchDescriptor<ContatoDoTurnoPersistido>(predicate: #Predicate { $0.turnoID == turnoID })
         guard let registro = try modelContext.fetch(descritor).first else { return nil }
         let contatos: [Contato] = try legiveis([registro], JSONDecoder(), origem: "contato")
@@ -313,10 +369,12 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
     }
 
     public func removerContato(doTurno turnoID: UUID) throws {
+        try concluirLimpeza()
         try gravando { try apagar(FetchDescriptor<ContatoDoTurnoPersistido>(predicate: #Predicate { $0.turnoID == turnoID })) }
     }
 
     public func salvar(funcoes: [Funcao]) throws {
+        try concluirLimpeza()
         let encoder = JSONEncoder()
         try gravando {
             for funcao in funcoes {
@@ -332,7 +390,8 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
     }
 
     public func funcoes() throws -> [Funcao] {
-        try legiveis(try modelContext.fetch(FetchDescriptor<FuncaoPersistida>()), JSONDecoder(), origem: "funcoes")
+        guard limpezaEmDia() else { return [] }
+        return try legiveis(try modelContext.fetch(FetchDescriptor<FuncaoPersistida>()), JSONDecoder(), origem: "funcoes")
     }
 
     /// A conferência da sessão e a gravação são uma operação só do ator.
@@ -356,6 +415,7 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
     }
 
     public func enfileirar(_ acao: AcaoPendente) throws {
+        try concluirLimpeza()
         let idRecusado = acao.id
         // Um aviso já gravado é terminal para este envio, mesmo se uma tela antiga guardar a ação.
         if try modelContext.fetch(FetchDescriptor<AcaoRecusadaPersistida>(predicate: #Predicate { $0.id == idRecusado })).first != nil { return }
@@ -394,6 +454,7 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
     }
 
     public func pendentes() throws -> [AcaoPendente] {
+        guard limpezaEmDia() else { return [] }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let descritor = FetchDescriptor<AcaoPendentePersistida>(sortBy: [SortDescriptor(\.instanteDoToque)])
@@ -405,6 +466,7 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
     }
 
     public func recusar(_ acao: AcaoPendente, codigo: CodigoErroAPI, motivo: MotivoDaRecusa?) throws {
+        try concluirLimpeza()
         let id = acao.id
         // Se a sessão foi encerrada durante o envio, a limpeza já retirou a ação: não recria o aviso.
         guard try modelContext.fetch(FetchDescriptor<AcaoPendentePersistida>(predicate: #Predicate { $0.id == id })).first != nil else { return }
@@ -426,10 +488,12 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
     }
 
     private func lerRecusas() throws -> [AcaoRecusada] {
-        try legiveis(try modelContext.fetch(FetchDescriptor<AcaoRecusadaPersistida>()), JSONDecoder(), origem: "recusadas")
+        guard limpezaEmDia() else { return [] }
+        return try legiveis(try modelContext.fetch(FetchDescriptor<AcaoRecusadaPersistida>()), JSONDecoder(), origem: "recusadas")
     }
 
     public func reconhecerRecusa(id: UUID) async throws {
+        try concluirLimpeza()
         let registros = try modelContext.fetch(FetchDescriptor<AcaoRecusadaPersistida>(predicate: #Predicate { $0.id == id }))
         try reconhecer(registros)
     }
@@ -450,6 +514,7 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
     }
 
     private func resolver(_ acao: AcaoPendente) throws {
+        try concluirLimpeza()
         let autor = try acao.contaID ?? sessao()?.usuarioID
         let aceita = autor.map { acao.com(contaID: $0) } ?? acao
         let decoder = JSONDecoder()
@@ -460,10 +525,12 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
     }
 
     public func remover(id: UUID) throws {
+        try concluirLimpeza()
         try gravando { try apagar(FetchDescriptor<AcaoPendentePersistida>(predicate: #Predicate { $0.id == id })) }
     }
 
     public func guardar(_ registro: RegistroDeEvento, em instante: Date, limite: Int) throws {
+        try concluirLimpeza()
         // O dono é a conta da sessão local; sem ela o evento não é guardado (não há a quem atribuir).
         guard let contaID = try sessao()?.usuarioID else { return }
         let pendente = EventoDeTelemetriaPendente(contaID: contaID, registro: registro, guardadoEm: instante)
@@ -477,11 +544,13 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
     }
 
     public func eventosPendentes() throws -> [EventoDeTelemetriaPendente] {
+        guard limpezaEmDia() else { return [] }
         let descritor = FetchDescriptor<EventoDeTelemetriaPersistido>(sortBy: [SortDescriptor(\.guardadoEm)])
         return try legiveis(try modelContext.fetch(descritor), JSONDecoder(), origem: "telemetria")
     }
 
     public func remover(ids: [UUID]) throws {
+        try concluirLimpeza()
         try gravando { try apagar(FetchDescriptor<EventoDeTelemetriaPersistido>(predicate: #Predicate { ids.contains($0.id) })) }
     }
 
@@ -519,17 +588,13 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
     public func limpar() throws {
         // Antes de apagar: mesmo que a remoção falhe, o que estava em voo deixa de poder gravar.
         epocaAtual &+= 1
-        try modelContext.delete(model: TurnoPersistido.self)
-        try modelContext.delete(model: FuncaoPersistida.self)
-        try modelContext.delete(model: SessaoPersistida.self)
-        try modelContext.delete(model: AcaoPendentePersistida.self)
-        try modelContext.delete(model: AcaoRecusadaPersistida.self)
-        try modelContext.delete(model: ContatoDoTurnoPersistido.self)
-        try modelContext.delete(model: EventoDeTelemetriaPersistido.self)
-        try modelContext.save()
+        limpezaDevida = true
+        // A limpeza que não terminar agora é concluída antes do próximo uso.
+        limpezaEmDia()
     }
 
     public func possuiDadosLocais() -> Bool {
+        guard limpezaEmDia() else { return false }
         let turnos = (try? modelContext.fetchCount(FetchDescriptor<TurnoPersistido>())) ?? 0
         let contatos = (try? modelContext.fetchCount(FetchDescriptor<ContatoDoTurnoPersistido>())) ?? 0
         let pendentes = (try? modelContext.fetchCount(FetchDescriptor<AcaoPendentePersistida>())) ?? 0
