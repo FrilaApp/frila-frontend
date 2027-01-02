@@ -369,6 +369,22 @@ struct ConflitoDeEdicaoTests {
         #expect(try await guardado(cena.primeira) == 15_000)
     }
 
+    @Test("Guarda: escolher outra unidade limpa os campos da anterior, e escolher a mesma não limpa")
+    func unidadeEscolhida() {
+        let funcao = Funcao(id: UUID(), nome: "Garçom", categoria: "Salão")
+        var linha = ServicoEmEdicao(funcao: funcao, existente: ServicoOferecido(
+            funcaoID: funcao.id, unidade: .hora, valorCentavos: 3500, valorMaxCentavos: 4500, minimoHoras: 4))
+
+        linha.unidade = .hora
+        #expect(linha.valorMaximo == "45,00")
+        #expect(linha.dados.minimoHoras == 4)
+
+        linha.unidade = .diaria
+        #expect(linha.valorMaximo.isEmpty)
+        #expect(linha.dados.minimoHoras == nil)
+        #expect(linha.dados.horasIncluidas == 8)
+    }
+
     // MARK: Horário aberto no editor
 
     private func janela(_ dia: Int, _ inicio: String, _ fim: String) throws -> JanelaDeDisponibilidade {

@@ -151,13 +151,12 @@ private struct EditorDeServico: View {
                 .frame(minHeight: FrilaMetrica.alvo)
             if rascunho.habilitado {
                 if let dica = rascunho.funcao.dicaPerfil { Text(verbatim: dica).font(FrilaTipo.apoio).foregroundStyle(FrilaCor.textoSecundario) }
-                Picker(selection: $rascunho.dados.unidade) {
+                Picker(selection: $rascunho.unidade) {
                     ForEach(UnidadePreco.allCases, id: \.self) { Text(verbatim: TextosDosServicos.unidade($0)).tag($0) }
                 } label: { Text("Unidade de preço", bundle: bundleApresentacao) }
                     .labelsHidden()
                     .accessibilityIdentifier("unidade-servico")
                     .seletorDeServico("Unidade de preço")
-                    .onChange(of: rascunho.dados.unidade) { _, _ in rascunho.trocarUnidade() }
                 if rascunho.dados.unidade == .aCombinar {
                     Text("A combinar: o total será confirmado na chamada.", bundle: bundleApresentacao).font(FrilaTipo.apoio)
                 } else {

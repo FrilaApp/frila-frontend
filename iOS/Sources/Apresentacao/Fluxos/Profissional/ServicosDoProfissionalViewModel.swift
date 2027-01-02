@@ -41,6 +41,17 @@ public struct ServicoEmEdicao: Identifiable, Equatable {
         return oferta
     }
 
+    /// A unidade escolhida pela pessoa: trocar limpa os campos da anterior. A linha que chega pronta de uma leitura
+    /// não passa por aqui, e fica como veio.
+    var unidade: UnidadePreco {
+        get { dados.unidade }
+        set {
+            guard newValue != dados.unidade else { return }
+            dados.unidade = newValue
+            trocarUnidade()
+        }
+    }
+
     mutating func trocarUnidade() {
         dados.valorMaxCentavos = nil; valorMaximo = ""
         dados.horasIncluidas = dados.unidade == .diaria ? 8 : nil
