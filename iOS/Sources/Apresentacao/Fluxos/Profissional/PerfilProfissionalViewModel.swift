@@ -48,6 +48,8 @@ public final class PerfilProfissionalViewModel {
     /// O perfil como o servidor o tinha na última leitura ou gravação que deu certo. Na edição, sem ele não há
     /// formulário (salvar gravaria o vazio por cima), e só o que difere dele vai.
     private var perfilNoServidor: PerfilProfissional?
+    /// Conta os envios: uma leitura que cruzou com um deles pode ser de antes dele, e não mexe nos campos.
+    @ObservationIgnored private var envios = 0
     /// O formulário e o "Salvar": na criação, sempre; na edição, só depois de ler o perfil.
     public var podeEditar: Bool { modo == .criacao || perfilNoServidor != nil }
 
@@ -73,6 +75,8 @@ public final class PerfilProfissionalViewModel {
         carregando = true
         defer { carregando = false }
         mensagemDeErro = nil
+        let (salvandoAoPedir, enviosAoPedir) = (salvando, envios)
+        var cruzouComEnvio: Bool { salvandoAoPedir || envios != enviosAoPedir }
 
         let api = api
         do {
@@ -83,11 +87,10 @@ public final class PerfilProfissionalViewModel {
             if modo == .edicao {
                 do {
                     let perfil = try await PrazoDaAbertura.esperar(.seconds(15)) { try await api.meuPerfilProfissional() }
-                    aplicarPerfil(perfil)
+                    if !cruzouComEnvio { aplicarPerfil(perfil) }
                 } catch let erro as ErroDaApi where erro.codigo == .naoEncontrado {
                     // Ainda não há perfil: não há o que apagar, e a tela cria. Só o 404 do perfil diz isso.
-                    perfilNoServidor = nil
-                    modo = .criacao
+                    if !cruzouComEnvio { (perfilNoServidor, modo) = (nil, .criacao) }
                 }
             }
         } catch let erro as ErroDaApi {
@@ -302,6 +305,7 @@ public final class PerfilProfissionalViewModel {
         if temJanelaPendente, !adicionarJanelaDoFormulario() { return false }
 
         salvando = true
+        envios += 1
         defer { salvando = false }
         mensagemDeErro = nil
         let enviado = Enviado(funcoes: funcoesSelecionadas, ponto: self.pontoBase, grade: disponibilidades, endereco: enderecoTexto)
@@ -376,14 +380,18 @@ public final class PerfilProfissionalViewModel {
         }
     }
 
+    /// Campo a campo, como em `adotar`: o que a pessoa mexeu desde a última leitura fica, e o resto acompanha o servidor.
+    /// O endereço digitado não é tocado.
     private func aplicarPerfil(_ perfil: PerfilProfissional) {
+        let lido = perfilNoServidor
         perfilNoServidor = perfil
-        self.funcoesSelecionadas = Set(perfil.funcoes.map(\.id))
-        self.pontoBase = perfil.pontoBase
-        self.areaDoPontoBase = nil
-        self.paisDoPontoBase = nil
-        self.disponibilidades = perfil.disponibilidades
-        self.enderecoTexto = ""
-        self.descricaoPontoBase = TextosDoProfissional.Perfil.pontoBaseSalvo
+        if funcoesSelecionadas == Set(lido?.funcoes.map(\.id) ?? []) { funcoesSelecionadas = Set(perfil.funcoes.map(\.id)) }
+        if Set(disponibilidades) == Set(lido?.disponibilidades ?? []) { disponibilidades = perfil.disponibilidades }
+        if pontoBase == lido?.pontoBase, perfil.pontoBase != pontoBase {
+            pontoBase = perfil.pontoBase
+            areaDoPontoBase = nil
+            paisDoPontoBase = nil
+            descricaoPontoBase = TextosDoProfissional.Perfil.pontoBaseSalvo
+        }
     }
 }

@@ -76,6 +76,8 @@ public final class ApresentacaoERegioesViewModel {
     /// O que o servidor tinha na última leitura ou gravação que deu certo; só o que difere disto vai. Nulo sem perfil.
     private var apresentacaoNoServidor: ApresentacaoDoProfissional?
     private var regioesNoServidor: RegioesAtendidas?
+    /// Conta os envios: uma leitura que cruzou com um deles pode ser de antes dele, e não mexe nos campos.
+    @ObservationIgnored private var envios = 0
 
     public init(api: any ApiCliente) {
         self.api = api
@@ -86,6 +88,7 @@ public final class ApresentacaoERegioesViewModel {
         carregando = true
         defer { carregando = false }
         limparErros()
+        let (salvandoAoPedir, enviosAoPedir) = (salvando, envios)
 
         let api = api
         do {
@@ -95,7 +98,7 @@ public final class ApresentacaoERegioesViewModel {
                 return try await (regioes, perfil)
             }
             self.regioesDisponiveis = regioes
-            aplicarPerfil(perfil)
+            if !salvandoAoPedir, envios == enviosAoPedir { aplicarPerfil(perfil) }
         } catch let erro as ErroDaApi where erro.codigo == .naoEncontrado {
             // Ainda não há perfil: não há o que apagar, e o formulário em branco vale. Sem o catálogo de regiões, não.
             do {
@@ -121,14 +124,20 @@ public final class ApresentacaoERegioesViewModel {
         }
     }
 
+    /// Campo a campo: o que a pessoa mexeu desde a última leitura fica, e o resto acompanha o servidor. Antes da primeira,
+    /// a referência é o formulário em branco. "Todo o DF" e as regiões marcadas são uma escolha só.
     public func aplicarPerfil(_ perfil: PerfilProfissionalDetalhado) {
-        sobreMim = perfil.apresentacao ?? ""
-        ondeTrabalhei = perfil.ondeTrabalhei ?? ""
-        experienciaFaixa = perfil.experienciaFaixa
-        cursos = perfil.cursos
-        idiomasSelecionados = Set(perfil.idiomas)
-        atendeTodoDF = perfil.atendeTodoDF
-        regioesSelecionadas = Set(perfil.regioes.map(\.id))
+        let intactos = camposSemMudanca(em: apresentacaoNaTela, desde: apresentacaoNoServidor ?? ApresentacaoDoProfissional(cursos: [], idiomas: []))
+        let regioesIntactas = regioesSemMudanca(em: regioesNaTela, desde: regioesNoServidor ?? RegioesAtendidas())
+        if intactos.contains(.apresentacao) { sobreMim = perfil.apresentacao ?? "" }
+        if intactos.contains(.ondeTrabalhei) { ondeTrabalhei = perfil.ondeTrabalhei ?? "" }
+        if intactos.contains(.experienciaFaixa) { experienciaFaixa = perfil.experienciaFaixa }
+        if intactos.contains(.cursos) { cursos = perfil.cursos }
+        if intactos.contains(.idiomas) { idiomasSelecionados = Set(perfil.idiomas) }
+        if regioesIntactas {
+            atendeTodoDF = perfil.atendeTodoDF
+            regioesSelecionadas = Set(perfil.regioes.map(\.id))
+        }
         apresentacaoNoServidor = Self.apresentacao(de: perfil)
         regioesNoServidor = Self.regioes(de: perfil)
         leituraFeita = true
@@ -153,6 +162,21 @@ public final class ApresentacaoERegioesViewModel {
 
     private static func regioes(de perfil: PerfilProfissionalDetalhado) -> RegioesAtendidas {
         RegioesAtendidas(regioes: perfil.regioes.map(\.id), atendeTodoDF: perfil.atendeTodoDF)
+    }
+
+    /// Os campos como valem: aparados, e sem região marcada quando é todo o DF.
+    private var apresentacaoNaTela: ApresentacaoDoProfissional {
+        ApresentacaoDoProfissional(
+            apresentacao: Self.aparado(sobreMim),
+            ondeTrabalhei: Self.aparado(ondeTrabalhei),
+            experienciaFaixa: experienciaFaixa,
+            cursos: cursos,
+            idiomas: Array(idiomasSelecionados)
+        )
+    }
+
+    private var regioesNaTela: RegioesAtendidas {
+        RegioesAtendidas(regioes: atendeTodoDF ? [] : Array(regioesSelecionadas), atendeTodoDF: atendeTodoDF)
     }
 
     /// O que a tela tinha quando a gravação saiu, para saber o que a pessoa mexeu enquanto ela corria.
@@ -271,30 +295,21 @@ public final class ApresentacaoERegioesViewModel {
         }
 
         salvando = true
+        envios += 1
         defer { salvando = false }
 
         let enviado = NaTela(
             sobreMim: sobreMim, ondeTrabalhei: ondeTrabalhei, experienciaFaixa: experienciaFaixa, cursos: cursos,
             idiomas: idiomasSelecionados, atendeTodoDF: atendeTodoDF, regioes: regioesSelecionadas
         )
-        let payloadApresentacao = ApresentacaoDoProfissional(
-            apresentacao: Self.aparado(sobreMim),
-            ondeTrabalhei: Self.aparado(ondeTrabalhei),
-            experienciaFaixa: experienciaFaixa,
-            cursos: cursos,
-            idiomas: Array(idiomasSelecionados)
-        )
-
-        let payloadRegioes = RegioesAtendidas(
-            regioes: atendeTodoDF ? [] : Array(regioesSelecionadas),
-            atendeTodoDF: atendeTodoDF
-        )
+        let payloadApresentacao = apresentacaoNaTela
+        let payloadRegioes = regioesNaTela
 
         do {
             // Só vai o que mudou desde a leitura: o resto pode ter sido escrito em outro aparelho.
             var apresentacaoQueVai = payloadApresentacao
-            apresentacaoQueVai.manter = camposSemMudanca(em: payloadApresentacao)
-            let mandaRegioes = !regioesSemMudanca(em: payloadRegioes)
+            apresentacaoQueVai.manter = apresentacaoNoServidor.map { camposSemMudanca(em: payloadApresentacao, desde: $0) } ?? []
+            let mandaRegioes = regioesNoServidor.map { !regioesSemMudanca(em: payloadRegioes, desde: $0) } ?? true
             if apresentacaoQueVai.manter.count < CampoDaApresentacaoDoProfissional.allCases.count {
                 let perfil = try await api.atualizarApresentacaoProfissional(apresentacaoQueVai)
                 adotarApresentacao(perfil, depoisDe: enviado)
@@ -317,8 +332,7 @@ public final class ApresentacaoERegioesViewModel {
         }
     }
 
-    private func camposSemMudanca(em novo: ApresentacaoDoProfissional) -> Set<CampoDaApresentacaoDoProfissional> {
-        guard let lido = apresentacaoNoServidor else { return [] }
+    private func camposSemMudanca(em novo: ApresentacaoDoProfissional, desde lido: ApresentacaoDoProfissional) -> Set<CampoDaApresentacaoDoProfissional> {
         var iguais: Set<CampoDaApresentacaoDoProfissional> = []
         if novo.apresentacao == lido.apresentacao { iguais.insert(.apresentacao) }
         if novo.ondeTrabalhei == lido.ondeTrabalhei { iguais.insert(.ondeTrabalhei) }
@@ -328,8 +342,8 @@ public final class ApresentacaoERegioesViewModel {
         return iguais
     }
 
-    private func regioesSemMudanca(em novas: RegioesAtendidas) -> Bool {
-        guard let lidas = regioesNoServidor, lidas.atendeTodoDF == novas.atendeTodoDF else { return false }
+    private func regioesSemMudanca(em novas: RegioesAtendidas, desde lidas: RegioesAtendidas) -> Bool {
+        guard lidas.atendeTodoDF == novas.atendeTodoDF else { return false }
         return novas.atendeTodoDF || Set(novas.regioes) == Set(lidas.regioes)
     }
 
