@@ -30,6 +30,14 @@ public enum ResultadoDaCandidatura: Equatable, Sendable {
     /// Outra candidatura já está sendo enviada pelo roteador (#239).
     case outraEmAndamento
 
+    /// Confirmada ou pendente: a pessoa a encontra em Meus turnos ou em Candidaturas.
+    var apareceNasListas: Bool {
+        switch self {
+        case .confirmada, .pendente: true
+        default: false
+        }
+    }
+
     /// Só recusas recuperáveis ficam no detalhe. Todo resultado definitivo precisa de uma tela
     /// própria, mesmo que a pessoa tenha saído do detalhe enquanto a chamada terminava.
     var abreTelaPropria: Bool {

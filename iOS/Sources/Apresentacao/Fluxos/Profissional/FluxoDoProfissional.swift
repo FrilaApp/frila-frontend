@@ -104,10 +104,16 @@ public final class RoteadorDoProfissional {
                 candidaturaEmAndamento = nil
             }
         }
+        let avisosNoToque = avisosAbertos
         await viewModel.candidatar()
         guard candidaturaEmAndamento === viewModel,
               case let .concluida(resultado) = viewModel.estado,
               resultado.abreTelaPropria else { return }
+        // O que deu certo aparece nas listas, e a tela de um aviso aberto durante o envio fica na frente, salvo se a
+        // pessoa está na própria vaga. O que não valeu não aparece nelas: o resultado abre.
+        let vagaID = viewModel.vaga.id
+        let naPropriaVaga = caminho.last == .detalhe(vagaID: vagaID) || caminho.last == .vagaDoAviso(vagaID: vagaID)
+        guard !resultado.apareceNasListas || avisosAbertos == avisosNoToque || naPropriaVaga else { return }
         caminho = [.resultado(vaga: viewModel.vaga, resultado: resultado,
                               comDadosDaConfirmacao: viewModel.dadosDaConfirmacaoLidos)]
     }
@@ -330,8 +336,11 @@ public struct FluxoDoProfissional<Barra: View>: View {
 
 extension FluxoDoProfissional {
     private func candidatar(_ viewModel: CandidaturaViewModel) async {
+        let avisosNoToque = roteador.avisosAbertos
         await roteador.candidatar(viewModel: viewModel)
         if viewModel.estado == .concluida(.vagaEncerrada) { feed.retirarEncerrada(id: viewModel.vaga.id) }
+        // As listas relidas quando o aviso abriu ainda não tinham a resposta.
+        if roteador.avisosAbertos != avisosNoToque { atualizarListas() }
     }
 
     private func descobrirContaDeDemonstracao() async {
@@ -395,7 +404,8 @@ extension FluxoDoProfissional {
         await candidatar(viewModel)
         guard case let .concluida(resultado) = viewModel.estado, resultado.abreTelaPropria else { return }
         caminhoCandidaturas = []
-        roteador.aba = .vagas
+        // A aba só muda se o resultado abriu: a tela de um aviso pode ter ficado na frente.
+        if case .resultado? = roteador.caminho.last { roteador.aba = .vagas }
     }
 }
 
