@@ -1,5 +1,8 @@
 package br.com.frila.feature.vagas.publicacao
 
+import br.com.frila.core.rede.PedidoDaSessao
+import br.com.frila.core.rede.SessaoDaAcao
+import br.com.frila.core.rede.SessaoMudou
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
@@ -44,6 +47,7 @@ enum class ErroGlobalPublicacao(val mensagem: String) {
     SEM_REDE(TextosPublicarVaga.ERRO_SEM_REDE),
     ANTI_CONTATO(TextosPublicarVaga.ERRO_ANTI_CONTATO),
     RECUSADA_NA_FILA(TextosPublicarVaga.RECUSADA_NA_FILA),
+    SEM_SESSAO(PedidoDaSessao.SEM_SESSAO),
     GENERICO(TextosPublicarVaga.ERRO_GENERICO),
 }
 
@@ -169,6 +173,8 @@ class PublicarVagaViewModel(
     escopo: CoroutineScope? = null,
     private val filaDeAcoes: FilaDeAcoes? = null,
     private val contaAtual: () -> String? = { null },
+    /** A sessão de quem toca, lida da credencial; o app sempre a informa. Nula, a tela não exige sessão. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
     private val registrarEvento: (EventoDeTelemetria, String?, String?) -> Unit = { _, _, _ -> },
     /** `ServicoVagas.valoresParaComparar`, já sabendo se o recurso `valor_sugerido` está ligado; sem ele não há tabela. */
     lerValoresParaComparar: suspend () -> List<ValorParaCompararDto> = { emptyList() },
@@ -215,16 +221,18 @@ class PublicarVagaViewModel(
         }
     }
 
-    private fun guardarNaFila(corpo: NovaVagaDto, toque: Instant, conta: String?): Boolean {
+    private fun guardarNaFila(corpo: NovaVagaDto, toque: Instant, conta: String?, pedido: PedidoDaSessao): Boolean {
         val fila = filaDeAcoes ?: return false
-        if (conta == null || contaAtual() != conta) return false
+        val geracao = pedido.geracaoDaFila ?: return false
+        if (conta == null || contaAtual() != conta || !pedido.aindaVale()) return false
         return try {
             synchronized(fila) {
                 val existente = fila.pendentes().any {
                     it.tipo == TipoAcaoPendente.PUBLICACAO_VAGA && it.contaId == conta && it.publicacao?.estabelecimentoId == estabelecimento.id
                 }
                 if (!existente) {
-                    fila.enfileirar(AcaoPendente(TipoAcaoPendente.PUBLICACAO_VAGA, conta, toque.toString(), chave = corpo.chave, publicacao = corpo))
+                    val acao = AcaoPendente(TipoAcaoPendente.PUBLICACAO_VAGA, conta, toque.toString(), chave = corpo.chave, publicacao = corpo)
+                    if (!fila.enfileirar(acao, geracao)) return false
                     registrarEvento(EventoDeTelemetria.ACAO_ENFILEIRADA_OFFLINE, null, null)
                 }
                 reconciliarComAFila()
@@ -378,26 +386,48 @@ class PublicarVagaViewModel(
             }
             montarCorpo(validado)
         }
+        // Colhido no toque, antes de qualquer espera: o pedido sai sabendo de quem é.
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, filaDeAcoes) ?: run {
+            _estado.update { it.copy(erro = ErroGlobalPublicacao.SEM_SESSAO) }
+            return escopoDeTrabalho.launch { }
+        }
         val toque = relogio()
-        val conta = contaAtual()
-        val geracao = filaDeAcoes?.geracao()
+        val conta = pedido.conta ?: contaAtual()
+        val geracao = pedido.geracaoDaFila
+        // A resposta vale na sessão e na fila do toque; fora delas, a tela relê.
+        fun outraSessao() = !pedido.aindaVale() || (filaDeAcoes != null && (contaAtual() != conta || filaDeAcoes.geracao() != geracao))
+        fun largar() {
+            _estado.update { it.copy(enviando = false) }
+            reconciliarComAFila()
+        }
+        // A falha é por causa da sessão: a tela diz. A primeira tentativa que não saiu não fica pendente, e segue editável.
+        fun disseQueNaoValeu(erro: Exception): Boolean {
+            pedido.avisoDeSessao(erro) ?: return false
+            val nadaSaiu = erro is SessaoMudou && atual.pendente == null
+            _estado.update {
+                it.copy(enviando = false, erro = ErroGlobalPublicacao.SEM_SESSAO, pendente = it.pendente.takeUnless { nadaSaiu })
+            }
+            return true
+        }
         filaDeAcoes?.let { fila -> runCatching { fila.recusadas().filter {
             it.tipo == TipoAcaoPendente.PUBLICACAO_VAGA && it.contaId == conta && it.estabelecimentoId == estabelecimento.id
         }.forEach { fila.reconhecerRecusa(it.id) } }.onFailure { if (it !is IOException) throw it } }
         _estado.update { it.copy(enviando = true, errosDeCampo = emptyMap(), erro = null, pendente = corpo) }
         return escopoDeTrabalho.launch {
             try {
-                val publicada = enviarVaga(corpo)
-                if (filaDeAcoes != null && (contaAtual() != conta || filaDeAcoes.geracao() != geracao)) { reconciliarComAFila(); return@launch }
+                val publicada = pedido.enviar { enviarVaga(corpo) }
+                if (outraSessao()) return@launch largar()
                 _estado.update { it.copy(enviando = false, publicada = publicada, pendente = null) }
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: ErroDaApi) {
-                if (filaDeAcoes != null && (contaAtual() != conta || filaDeAcoes.geracao() != geracao)) { reconciliarComAFila(); return@launch }
-                if (erro.codigo == CodigoErroAPI.SEM_REDE && guardarNaFila(corpo, toque, conta)) return@launch
+                if (disseQueNaoValeu(erro)) return@launch
+                if (outraSessao()) return@launch largar()
+                if (erro.codigo == CodigoErroAPI.SEM_REDE && guardarNaFila(corpo, toque, conta, pedido)) return@launch
                 _estado.update { aplicarRecusa(it.copy(enviando = false), erro) }
-            } catch (_: Exception) {
-                if (filaDeAcoes != null && (contaAtual() != conta || filaDeAcoes.geracao() != geracao)) { reconciliarComAFila(); return@launch }
+            } catch (erro: Exception) {
+                if (disseQueNaoValeu(erro)) return@launch
+                if (outraSessao()) return@launch largar()
                 // Corpo não-JSON de gateway ou campo ausente escapam do ErroDaApi; sem isto o botão
                 // ficaria em "Publicando…" para sempre. O resultado é incerto: o corpo (e a chave) ficam
                 // pendentes para um reenvio idempotente. A mensagem nunca carrega o corpo cru.

@@ -535,7 +535,8 @@ class ChamadaAceitaSemConferirTest {
     /** Como o app navega no toque de um aviso, com a tela que estiver aberta. */
     private fun tocarAvisoDe(vagaId: String) {
         val rota = rotaDoAviso(AvisoDoToque("chamada_recusada", vagaId = vagaId), PapelDaRaiz.Contratante(casaEmUso, Rotas.minhasVagas(casaEmUso)))!!
-        rule.runOnIdle { nav.navigate(rota) { launchSingleTop = true } }
+        // Como o app abre o toque num aviso.
+        rule.runOnIdle { nav.abrirRota(rota) }
         rule.waitForIdle()
     }
 

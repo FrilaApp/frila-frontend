@@ -1,5 +1,7 @@
 package br.com.frila.feature.turnos
 
+import br.com.frila.core.rede.PedidoDaSessao
+import br.com.frila.core.rede.SessaoDaAcao
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
@@ -42,6 +44,7 @@ internal const val CANCELAMENTO_RECUSADO = "O cancelamento não foi aceito. Atua
 
 private val ESTADOS_AGENDADOS = setOf("confirmada")
 private val ESTADOS_HISTORICO = setOf("cumprida", "cancelada")
+private const val SEM_CONEXAO = "Sem conexão. Verifique sua internet e tente de novo."
 
 /**
  * Meus turnos (RF13/RF14/RF15/RNF06): separa Agendados de Histórico pelo campo `estado` do
@@ -57,6 +60,8 @@ class MeusTurnosViewModel(
     escopo: CoroutineScope? = null,
     private val filaDeAcoes: FilaDeAcoes? = null,
     private val contaAtual: () -> String? = { null },
+    /** A sessão de quem toca, lida da credencial; o app sempre a informa. Nula, a tela não exige sessão. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
     private val registrarEvento: (EventoDeTelemetria, String?, String?) -> Unit = { _, _, _ -> },
     /** Uma linha que não virou item (início ilegível, campo ausente) fica de fora da tela; recebe o id do turno, só para o log. */
     private val registrarLinhaDescartada: (turnoId: String) -> Unit = {},
@@ -72,11 +77,50 @@ class MeusTurnosViewModel(
     val estado: StateFlow<EstadoMeusTurnos> = _estado.asStateFlow()
 
     private var contaObservada = contaAtual()
+
+    @Volatile private var telaAVista = true
+
+    fun aTelaAbriu() {
+        telaAVista = true
+    }
+
+    /** Coberta por outra tela, uma recusa nova não relê a lista: a tela relê quando volta. */
+    fun aTelaSaiu() {
+        telaAVista = false
+    }
+
     init {
         repositorioTurnos?.observarInvalidacao {
-            _estado.update { EstadoMeusTurnos(status = StatusMeusTurnos.VAZIO) }
+            // Carregando, e não vazio: a tela que ainda estiver aberta não anuncia que não há turno.
+            _estado.update { EstadoMeusTurnos() }
         }
-        filaDeAcoes?.let { fila -> escopoDeTrabalho.launch { fila.versao.collect { reconciliarComAFila() } } }
+        filaDeAcoes?.let { fila ->
+            escopoDeTrabalho.launch {
+                fila.versao.collect {
+                    reconciliarComAFila()
+                    mostrarOQueASessaoSabe()
+                }
+            }
+        }
+    }
+
+    /** Um envio guardado que o servidor aceitou muda a lista da sessão sem leitura nenhuma: a tela à vista mostra o que ela sabe. */
+    private suspend fun mostrarOQueASessaoSabe() {
+        if (!comListaNaTela()) return
+        val turnos = repositorioTurnos?.jaSabidos() ?: return
+        // A linha ruim já foi registrada pela leitura que a trouxe: a fila muda muitas vezes com a mesma lista.
+        val semRegistrar: (String) -> Unit = {}
+        val agendados = agendadosDe(turnos, semRegistrar)
+        val historicoCompleto = itensDe(turnos, ESTADOS_HISTORICO, semRegistrar)
+        _estado.update {
+            if (!it.comListaNaTela()) return@update it
+            it.copy(
+                status = if (turnos.isEmpty()) StatusMeusTurnos.VAZIO else StatusMeusTurnos.SUCESSO,
+                naoLidos = naoLidos(turnos, agendados + historicoCompleto),
+                agendados = agendados,
+                historicoCompleto = historicoCompleto,
+            )
+        }
     }
 
     private fun reconciliarComAFila() {
@@ -112,7 +156,7 @@ class MeusTurnosViewModel(
             }
         }
         // O turno mudou no servidor enquanto o pedido esperava a internet: relê, como na recusa direta, para o cartão mostrar a chegada.
-        if (recusaNova) atualizarSemPiscar()
+        if (recusaNova && telaAVista) atualizarSemPiscar()
     }
 
     private fun textoDaRecusa(recusa: AcaoRecusada): String =
@@ -130,15 +174,19 @@ class MeusTurnosViewModel(
         }
     }
 
-    private fun guardarNaFila(c: EstadoCancelamentoTurno, motivo: String, toque: Instant, conta: String?): Boolean {
+    private fun guardarNaFila(
+        c: EstadoCancelamentoTurno, motivo: String, toque: Instant, conta: String?, pedido: PedidoDaSessao,
+    ): Boolean {
         val fila = filaDeAcoes ?: return false
-        if (conta == null || contaAtual() != conta) return false
+        val geracao = pedido.geracaoDaFila ?: return false
+        if (conta == null || contaAtual() != conta || !pedido.aindaVale()) return false
         return try {
             synchronized(fila) {
                 val existe = fila.pendentes().any { it.tipo == TipoAcaoPendente.CANCELAMENTO_POSICAO && it.alvoId == c.turno.posicaoId && it.contaId == conta }
                 if (!existe) {
-                    fila.enfileirar(AcaoPendente(TipoAcaoPendente.CANCELAMENTO_POSICAO, conta, toque.toString(),
-                        turnoId = c.turno.turnoId, alvoId = c.turno.posicaoId, motivo = motivo))
+                    val acao = AcaoPendente(TipoAcaoPendente.CANCELAMENTO_POSICAO, conta, toque.toString(),
+                        turnoId = c.turno.turnoId, alvoId = c.turno.posicaoId, motivo = motivo)
+                    if (!fila.enfileirar(acao, geracao)) return false
                     registrarEvento(EventoDeTelemetria.ACAO_ENFILEIRADA_OFFLINE, null, c.turno.turnoId)
                 }
                 _estado.update { it.copy(cancelamento = it.cancelamento?.copy(naFila = true, enviando = false, mensagemErro = CANCELAMENTO_NA_FILA)) }
@@ -162,13 +210,15 @@ class MeusTurnosViewModel(
                 _estado.update {
                     it.copy(
                         status = if (turnos.isEmpty()) StatusMeusTurnos.VAZIO else StatusMeusTurnos.SUCESSO,
+                        naoLidos = naoLidos(turnos, agendados + historicoCompleto),
                         agendados = agendados,
                         historicoCompleto = historicoCompleto,
                         paginaHistorico = 1,
                         emCache = resultado.emCache,
+                        mensagemErro = SEM_CONEXAO.takeIf { resultado.semRede },
                     )
                 }
-                if (!resultado.emCache) {
+                if (resultado.lidaAgora()) {
                     completarQuemRecebe(agendados) // depois de a lista aparecer: o detalhe não atrasa a tela
                 }
             } catch (erro: ErroDaApi) {
@@ -181,7 +231,7 @@ class MeusTurnosViewModel(
                 _estado.update {
                     it.copy(
                         status = StatusMeusTurnos.ERRO,
-                        mensagemErro = "Não foi possível carregar seus turnos. Tente de novo em instantes.",
+                        mensagemErro = TextosMeusTurnos.FALHA_AO_CARREGAR,
                     )
                 }
             }
@@ -190,23 +240,32 @@ class MeusTurnosViewModel(
 
     fun tentarNovamente(): Job = carregar()
 
+    /** Toda mudança que o servidor aceitou vale para a lista da sessão, e não só para o que esta tela mostra. */
+    private suspend fun aceitarNaSessao(daGeracao: Long?, turnoId: String, mudar: (TurnoDto) -> TurnoDto) {
+        if (daGeracao != null) repositorioTurnos?.aceitar(daGeracao, turnoId, mudar)
+    }
+
     /**
      * Os itens dos turnos nos [estados]. Uma linha que não mapeia (início ilegível, campo ausente) é descartada e registrada, e as outras
      * seguem: antes um único turno ruim lançava e derrubava a tela inteira em ERRO. Mesmo critério de `MinhasCandidaturasViewModel`.
      */
-    private fun itensDe(turnos: List<TurnoDto>, estados: Set<String>): List<ItemTurno> =
+    private fun itensDe(
+        turnos: List<TurnoDto>,
+        estados: Set<String>,
+        registrar: (turnoId: String) -> Unit = registrarLinhaDescartada,
+    ): List<ItemTurno> =
         turnos.filter { it.estado in estados }.mapNotNull { dto ->
             runCatching { dto.paraItem() }.getOrElse { erro ->
                 if (erro is CancellationException) throw erro
-                registrarLinhaDescartada(dto.id)
+                registrar(dto.id)
                 null
             }
         }
 
     /** Os agendados, já com o responsável que o cache da sessão conhece (sem rede): a releitura não faz o nome piscar nem voltar à casa. */
-    private fun agendadosDe(turnos: List<TurnoDto>): List<ItemTurno> {
+    private fun agendadosDe(turnos: List<TurnoDto>, registrar: (turnoId: String) -> Unit = registrarLinhaDescartada): List<ItemTurno> {
         val cache = quemRecebeDasVagas
-        return itensDe(turnos, ESTADOS_AGENDADOS).map { item ->
+        return itensDe(turnos, ESTADOS_AGENDADOS, registrar).map { item ->
             val lido = cache?.noCache(item.vagaId)
             item.copy(quemRecebe = item.quemRecebe ?: lido?.valor, observacoes = item.observacoes ?: lido?.observacoes)
         }
@@ -226,6 +285,16 @@ class MeusTurnosViewModel(
         _estado.update { e ->
             e.copy(agendados = e.agendados.map { item -> lidos[item.vagaId]?.let { item.copy(quemRecebe = it?.valor, observacoes = it?.observacoes) } ?: item })
         }
+    }
+
+    /** Lida da rede agora, e não a lista que a sessão já tinha nem a cópia do aparelho. */
+    private fun ResultadoTurnos.lidaAgora() = !emCache && !semRede
+
+    /** Os turnos da resposta que não viraram item (linha ilegível ou estado que o app não conhece), com a aba onde faltariam. */
+    private fun naoLidos(turnos: List<TurnoDto>, itens: List<ItemTurno>): Map<String, AbaDeTurnos> {
+        val lidos = itens.mapTo(HashSet()) { it.turnoId }
+        return turnos.filterNot { it.id in lidos }
+            .associate { it.id to if (it.estado in ESTADOS_HISTORICO) AbaDeTurnos.HISTORICO else AbaDeTurnos.AGENDADOS }
     }
 
     private fun comListaNaTela(): Boolean = _estado.value.comListaNaTela()
@@ -249,12 +318,15 @@ class MeusTurnosViewModel(
                 if (!it.comListaNaTela()) return@update it
                 it.copy(
                     status = if (turnos.isEmpty()) StatusMeusTurnos.VAZIO else StatusMeusTurnos.SUCESSO,
+                    naoLidos = naoLidos(turnos, agendados + historicoCompleto),
+                    // Sem rede a releitura que a pessoa não pediu não tira nem põe aviso.
+                    mensagemErro = if (resultado.semRede) it.mensagemErro else null,
                     agendados = agendados,
                     historicoCompleto = historicoCompleto,
                     emCache = resultado.emCache,
                 )
             }
-            if (!resultado.emCache) {
+            if (resultado.lidaAgora()) {
                 completarQuemRecebe(agendados)
             }
         } catch (erro: CancellationException) {
@@ -297,14 +369,15 @@ class MeusTurnosViewModel(
                 _estado.update {
                     it.copy(
                         status = if (turnos.isEmpty()) StatusMeusTurnos.VAZIO else StatusMeusTurnos.SUCESSO,
+                        naoLidos = naoLidos(turnos, agendados + historicoCompleto),
                         agendados = agendados,
                         historicoCompleto = historicoCompleto,
                         paginaHistorico = 1,
                         emCache = resultado.emCache,
-                        mensagemErro = null,
+                        mensagemErro = SEM_CONEXAO.takeIf { resultado.semRede },
                     )
                 }
-                if (!resultado.emCache) {
+                if (resultado.lidaAgora()) {
                     completarQuemRecebe(agendados)
                 }
             } catch (erro: ErroDaApi) {
@@ -365,14 +438,27 @@ class MeusTurnosViewModel(
         val cancelamento = _estado.value.cancelamento ?: return null
         val motivo = cancelamento.motivoCompleto
         if (!cancelamento.podeConfirmar || motivo == null) return null
+        // Colhido no toque, antes de qualquer espera: o pedido sai sabendo de quem é.
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, filaDeAcoes) ?: run {
+            _estado.update { it.copy(cancelamento = cancelamento.copy(mensagemErro = PedidoDaSessao.SEM_SESSAO)) }
+            return null
+        }
         val toque = relogio.instant()
-        val conta = contaAtual()
+        val conta = pedido.conta ?: contaAtual()
         reconhecerRecusas(cancelamento.turno.turnoId, conta)
         _estado.update { it.copy(cancelamento = cancelamento.copy(enviando = true, mensagemErro = null)) }
 
+        val sessaoDoPedido = repositorioTurnos?.geracaoDaSessao()
         return escopoDeTrabalho.launch {
             try {
-                val resultado = servicoTurnos.cancelarPosicao(cancelamento.turno.posicaoId, motivo)
+                val resultado = pedido.enviar { servicoTurnos.cancelarPosicao(cancelamento.turno.posicaoId, motivo) }
+                // O aceite do servidor entra primeiro na lista, que confere a própria geração.
+                aceitarNaSessao(sessaoDoPedido, cancelamento.turno.turnoId) { it.copy(estado = "cancelada") }
+                // A resposta vale na sessão do toque.
+                if (!pedido.aindaVale()) {
+                    _estado.update { it.copy(cancelamento = null) }
+                    return@launch
+                }
                 val cancelado = cancelamento.turno.copy(estado = "cancelada")
                 _estado.update { atual ->
                     atual.copy(
@@ -387,26 +473,28 @@ class MeusTurnosViewModel(
                     )
                 }
             } catch (erro: ErroDaApi) {
-                if (erro.codigo == CodigoErroAPI.SEM_REDE && guardarNaFila(cancelamento, motivo, toque, conta)) return@launch
+                if (erro.codigo == CodigoErroAPI.SEM_REDE && guardarNaFila(cancelamento, motivo, toque, conta, pedido)) return@launch
+                val aviso = pedido.avisoDeSessao(erro)
                 _estado.update { atual ->
                     atual.copy(
                         cancelamento = atual.cancelamento?.copy(
                             enviando = false,
-                            mensagemErro = mensagemDeErroCancelamento(erro),
-                            semVolta = erro.detalhes == "presenca_confirmada",
+                            mensagemErro = aviso ?: mensagemDeErroCancelamento(erro),
+                            semVolta = aviso == null && erro.detalhes == "presenca_confirmada",
                         ),
                     )
                 }
                 // O turno mudou no servidor: relê para o cartão atrás do aviso não oferecer o cancelamento de novo.
-                if (erro.codigo == CodigoErroAPI.POSICAO_NAO_CANCELAVEL) atualizarSemPiscar().join()
+                if (aviso == null && erro.codigo == CodigoErroAPI.POSICAO_NAO_CANCELAVEL) atualizarSemPiscar().join()
             } catch (erro: CancellationException) {
                 throw erro
-            } catch (_: Exception) {
+            } catch (erro: Exception) {
+                val aviso = pedido.avisoDeSessao(erro)
                 _estado.update { atual ->
                     atual.copy(
                         cancelamento = atual.cancelamento?.copy(
                             enviando = false,
-                            mensagemErro = "Não foi possível cancelar o turno. Tente novamente.",
+                            mensagemErro = aviso ?: "Não foi possível cancelar o turno. Tente novamente.",
                         ),
                     )
                 }
@@ -424,9 +512,11 @@ class MeusTurnosViewModel(
         if (atual.avisandoACaminho != null || !podeAvisarACaminho(turno, relogio.instant())) return null
         _estado.update { it.copy(avisandoACaminho = turno.turnoId, erroACaminho = null) }
 
+        val sessaoDoPedido = repositorioTurnos?.geracaoDaSessao()
         return escopoDeTrabalho.launch {
             try {
                 val resultado = servicoTurnos.avisarACaminho(turno.turnoId)
+                aceitarNaSessao(sessaoDoPedido, turno.turnoId) { it.copy(aCaminhoEm = resultado.aCaminhoEm) }
                 val quando = instanteDoServidor(resultado.aCaminhoEm)
                 _estado.update { tela ->
                     tela.copy(
@@ -450,8 +540,8 @@ class MeusTurnosViewModel(
     }
 
     private fun mensagemDeErro(erro: ErroDaApi): String = when (erro.codigo.name) {
-        "SEM_REDE" -> "Sem conexão. Verifique sua internet e tente de novo."
-        else -> "Não foi possível carregar seus turnos. Tente de novo em instantes."
+        "SEM_REDE" -> SEM_CONEXAO
+        else -> TextosMeusTurnos.FALHA_AO_CARREGAR
     }
 
     /** `avisar_a_caminho`: `422 a_caminho_fora_da_janela`, `403` (conta suspensa vem em `details`) e sem rede têm texto próprio. */

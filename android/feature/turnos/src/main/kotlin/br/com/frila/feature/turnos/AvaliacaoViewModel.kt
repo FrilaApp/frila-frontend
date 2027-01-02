@@ -1,5 +1,7 @@
 package br.com.frila.feature.turnos
 
+import br.com.frila.core.rede.PedidoDaSessao
+import br.com.frila.core.rede.SessaoDaAcao
 import br.com.frila.core.rede.EventoDeTelemetria
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -35,6 +37,8 @@ class AvaliacaoViewModel(
     private val registrarEvento: (EventoDeTelemetria, String?, String?) -> Unit = { _, _, _ -> },
     private val filaDeAcoes: FilaDeAcoes? = null,
     private val contaAtual: () -> String? = { null },
+    /** A sessão de quem toca, lida da credencial; o app sempre a informa. Nula, a tela não exige sessão. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
     private val instanteAtual: () -> Instant = Instant::now,
 ) : ViewModel() {
 
@@ -133,16 +137,17 @@ class AvaliacaoViewModel(
         }
     }
 
-    private fun guardarNaFila(turnoId: String, resposta: Boolean, toque: Instant, conta: String?): Boolean {
+    private fun guardarNaFila(turnoId: String, resposta: Boolean, toque: Instant, conta: String?, pedido: PedidoDaSessao): Boolean {
         val fila = filaDeAcoes ?: return false
-        if (conta == null || contaAtual() != conta) return false
+        val geracao = pedido.geracaoDaFila ?: return false
+        if (conta == null || contaAtual() != conta || !pedido.aindaVale()) return false
         return try {
             synchronized(fila) {
                 val existente = fila.pendentes().firstOrNull {
                     it.tipo == TipoAcaoPendente.AVALIACAO && it.turnoId == turnoId && it.contaId == conta
                 }
                 val acao = existente ?: AcaoPendente(TipoAcaoPendente.AVALIACAO, conta, toque.toString(),
-                    turnoId = turnoId, resposta = resposta).also { fila.enfileirar(it) }
+                    turnoId = turnoId, resposta = resposta).also { if (!fila.enfileirar(it, geracao)) return false }
                 _estado.update { it.copy(status = StatusAvaliacao.NA_FILA, respostaRegistrada = acao.resposta, mensagemErro = null) }
                 if (existente == null) registrarEvento(EventoDeTelemetria.ACAO_ENFILEIRADA_OFFLINE, null, turnoId)
             }
@@ -155,8 +160,13 @@ class AvaliacaoViewModel(
         reconciliarComAFila(turnoId)
         if (_estado.value.status in setOf(StatusAvaliacao.NA_FILA, StatusAvaliacao.SUCESSO, StatusAvaliacao.JA_AVALIADO)) return escopoDeTrabalho.launch { }
         envio?.takeIf { it.isActive }?.let { return it }
+        // Colhido no toque, antes de qualquer espera: o pedido sai sabendo de quem é.
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, filaDeAcoes) ?: run {
+            _estado.update { it.copy(status = StatusAvaliacao.ERRO, mensagemErro = PedidoDaSessao.SEM_SESSAO) }
+            return escopoDeTrabalho.launch { }
+        }
         val toque = instanteAtual()
-        val conta = contaAtual()
+        val conta = pedido.conta ?: contaAtual()
         filaDeAcoes?.let { fila ->
             runCatching { fila.recusadas().filter {
                 it.tipo == TipoAcaoPendente.AVALIACAO && it.turnoId == turnoId && it.contaId == conta
@@ -165,13 +175,22 @@ class AvaliacaoViewModel(
         _estado.update { it.copy(status = StatusAvaliacao.ENVIANDO, mensagemErro = null) }
         return escopoDeTrabalho.launch {
             try {
-                val avaliacao = servicoTurnos.avaliarTurno(turnoId = turnoId, resposta = resposta)
+                val avaliacao = pedido.enviar { servicoTurnos.avaliarTurno(turnoId = turnoId, resposta = resposta) }
+                // A resposta vale na sessão do toque.
+                if (!pedido.aindaVale()) {
+                    _estado.value = EstadoAvaliacao()
+                    return@launch
+                }
                 registrarEvento(EventoDeTelemetria.AVALIACAO_ENVIADA, null, turnoId)
                 _estado.update {
                     it.copy(status = StatusAvaliacao.SUCESSO, respostaRegistrada = avaliacao.resposta)
                 }
             } catch (erro: ErroDaApi) {
-                if (erro.codigo == CodigoErroAPI.SEM_REDE && guardarNaFila(turnoId, resposta, toque, conta)) return@launch
+                pedido.avisoDeSessao(erro)?.let { aviso ->
+                    _estado.update { it.copy(status = StatusAvaliacao.ERRO, mensagemErro = aviso) }
+                    return@launch
+                }
+                if (erro.codigo == CodigoErroAPI.SEM_REDE && guardarNaFila(turnoId, resposta, toque, conta, pedido)) return@launch
                 if (erro.codigo == CodigoErroAPI.AVALIACAO_JA_REGISTRADA) {
                     encerrarComoJaAvaliado(turnoId)
                     return@launch
@@ -179,12 +198,13 @@ class AvaliacaoViewModel(
                 _estado.update { it.copy(status = StatusAvaliacao.ERRO, mensagemErro = mensagemDeErro(erro)) }
             } catch (erro: CancellationException) {
                 throw erro
-            } catch (_: Exception) {
+            } catch (erro: Exception) {
                 // Resposta que não decodifica não é ErroDaApi: sem isto a tela ficava em "enviando".
+                val aviso = pedido.avisoDeSessao(erro)
                 _estado.update {
                     it.copy(
                         status = StatusAvaliacao.ERRO,
-                        mensagemErro = "Não foi possível registrar sua avaliação. Tente de novo.",
+                        mensagemErro = aviso ?: "Não foi possível registrar sua avaliação. Tente de novo.",
                     )
                 }
             }

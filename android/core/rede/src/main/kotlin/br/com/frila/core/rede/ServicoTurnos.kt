@@ -35,8 +35,12 @@ sealed interface ResultadoExportacaoTurnos {
 }
 
 /** Turnos do chamador como profissional (RF13/RF14/RF15/RN06/RN07/RN08/RN11/RN12/RN22/RNF06, UC05/UC06/UC13). */
-class ServicoTurnos(private val provedorDeCliente: () -> ClienteSupabase) {
-    constructor(cliente: ClienteSupabase) : this({ cliente })
+class ServicoTurnos(
+    /** Chamado antes de cada leitura dos turnos de quem chama ([listarMeusTurnos]); o que volta recebe a lista lida. */
+    private val aCadaLeitura: () -> (List<TurnoDto>) -> Unit = { {} },
+    private val provedorDeCliente: () -> ClienteSupabase,
+) {
+    constructor(cliente: ClienteSupabase, aCadaLeitura: () -> (List<TurnoDto>) -> Unit = { {} }) : this(aCadaLeitura, { cliente })
 
     private val _versaoPresenca = kotlinx.coroutines.flow.MutableStateFlow(0)
     val versaoPresenca: kotlinx.coroutines.flow.StateFlow<Int> = _versaoPresenca
@@ -51,8 +55,9 @@ class ServicoTurnos(private val provedorDeCliente: () -> ClienteSupabase) {
      * RN12) — não é filtrado aqui, quem decide o que mostrar é a camada de apresentação.
      */
     suspend fun listarMeusTurnos(): List<TurnoDto> {
+        val entregar = aCadaLeitura()
         val resposta = cliente.http.get(cliente.urlRpc("meus_turnos"))
-        return cliente.corpoOuErro(resposta)
+        return cliente.corpoOuErro<List<TurnoDto>>(resposta).also(entregar)
     }
 
     /**

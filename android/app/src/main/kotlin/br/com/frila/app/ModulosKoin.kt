@@ -42,6 +42,7 @@ import br.com.frila.core.rede.ServicoTelemetria
 import br.com.frila.core.rede.SessaoDaExclusaoMudou
 import br.com.frila.core.rede.SituacaoDaConta
 import br.com.frila.core.rede.contaDaSessaoParaTelemetria
+import br.com.frila.core.rede.sessaoDaAcao
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.cancel
 import br.com.frila.core.rede.ClienteSupabase
@@ -190,6 +191,8 @@ val moduloSeguranca = module {
                 runCatching { getOrNull<QuemRecebeDasVagas>()?.limpar() }
                 // Quem a pessoa bloqueou nesta sessão (I1PonzKJ) é da conta que saiu: a próxima começa sem nenhum.
                 runCatching { getOrNull<BloqueiosDaSessao>()?.limpar() }
+                // Os registros de presença em andamento, e os aceitos, são da conta que saiu.
+                runCatching { getOrNull<br.com.frila.feature.turnos.RegistrosEmAndamento>()?.limpar() }
             },
         )
     }
@@ -199,6 +202,7 @@ val moduloSeguranca = module {
      * por `limparGuardas`.
      */
     single { BloqueiosDaSessao() }
+    single { br.com.frila.feature.turnos.RegistrosEmAndamento() }
     single<ArmazenamentoDeSessao> {
         val origem = getOrNull<Context>()?.let(::ArmazenamentoDeSessaoKeystore)
             ?: ArmazenamentoDeSessaoEmMemoria()
@@ -326,7 +330,12 @@ val moduloRede = module {
         }
     }
     single { ServicoDispositivo { get<GestorClienteKtor>().clienteAtual } }
-    single { ServicoTurnos { get<GestorClienteKtor>().clienteAtual } }
+    single {
+        // Toda leitura dos turnos conta à sessão o que o servidor disse, com ou sem cartão aberto.
+        ServicoTurnos({ getOrNull<br.com.frila.feature.turnos.RegistrosEmAndamento>()?.leitura() ?: {} }) {
+            get<GestorClienteKtor>().clienteAtual
+        }
+    }
     factory {
         val servico = get<ServicoTurnos>()
         val armazenamento = get<ArmazenamentoDeSessao>()
@@ -345,12 +354,23 @@ val moduloRede = module {
         val vagas = get<ServicoVagas>()
         val conta = get<ServicoConta>()
         val marcas = get<MarcasDaConta>()
+        val registros = getOrNull<br.com.frila.feature.turnos.RegistrosEmAndamento>()
         SincronizadorDeAcoes(
             fila = get(),
             contaAtual = { conta.minhaConta().id },
             envios = mapOf(
-                TipoAcaoPendente.CHECKIN to { a -> enviarCheckinDaFila(turnos, marcas, a) },
-                TipoAcaoPendente.CHECKOUT to { a -> turnos.fazerCheckout(checkNotNull(a.turnoId), a.distanciaMetros, a.instanteDoToque); Unit },
+                // A chegada e a saída aceitas entram no registro da sessão antes de a ação sair da fila. Vale na sessão em que o
+                // envio começou.
+                TipoAcaoPendente.CHECKIN to { a ->
+                    val desde = registros?.geracao()
+                    val resultado = enviarCheckinDaFila(turnos, marcas, a)
+                    registros?.aceitaPelaFila(a, resultado, marcas.codigoLiberadoEm(resultado.turnoId), desde)
+                },
+                TipoAcaoPendente.CHECKOUT to { a ->
+                    val desde = registros?.geracao()
+                    turnos.fazerCheckout(checkNotNull(a.turnoId), a.distanciaMetros, a.instanteDoToque)
+                    registros?.aceitaPelaFila(a, desde = desde)
+                },
                 TipoAcaoPendente.AVALIACAO to { a -> turnos.avaliarTurno(checkNotNull(a.turnoId), checkNotNull(a.resposta)); Unit },
                 TipoAcaoPendente.PUBLICACAO_VAGA to { a -> vagas.publicarVaga(checkNotNull(a.publicacao)); Unit },
                 TipoAcaoPendente.REPUBLICACAO_VAGA to { a ->
@@ -358,7 +378,16 @@ val moduloRede = module {
                     vagas.republicarVaga(r.vagaId, instanteDoServidor(r.inicioEm), instanteDoServidor(r.fimEm), a.chave)
                     Unit
                 },
-                TipoAcaoPendente.CANCELAMENTO_POSICAO to { a -> turnos.cancelarPosicao(checkNotNull(a.alvoId), checkNotNull(a.motivo)); Unit },
+                // O cancelamento guardado, quando aceito, também vale para a lista da sessão.
+                TipoAcaoPendente.CANCELAMENTO_POSICAO to { a ->
+                    val copia = runCatching { get<br.com.frila.core.rede.RepositorioTurnos>() }.getOrNull()
+                    val daGeracao = copia?.geracaoDaSessao()
+                    turnos.cancelarPosicao(checkNotNull(a.alvoId), checkNotNull(a.motivo))
+                    val turnoId = a.turnoId
+                    if (copia != null && daGeracao != null && turnoId != null) {
+                        copia.aceitar(daGeracao, turnoId) { it.copy(estado = "cancelada") }
+                    }
+                },
                 TipoAcaoPendente.CANCELAMENTO_VAGA to { a -> vagas.cancelarVaga(checkNotNull(a.alvoId), checkNotNull(a.motivo)); Unit },
             ),
             // Chegada ou saída recusada com fora_da_janela pode já estar gravada (reenvio depois do prazo, resposta perdida).
@@ -520,7 +549,7 @@ internal fun moduloFeaturesCom(
         val armazenamento = get<ArmazenamentoDeSessao>()
         MeusTurnosViewModel(get(), filaDeAcoes = get(), quemRecebeDasVagas = get(),
             repositorioTurnos = get(),
-            contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) },
+            contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) }, sessaoDaAcao = { sessaoDaAcao(armazenamento.obterSessao()) },
             registrarEvento = get<RegistradorDeTelemetria>()::disparar,
             // Não há evento de telemetria para isto (o conjunto é fechado pelo contrato): só o log, com o id do turno e nada mais.
             registrarLinhaDescartada = { Log.w("FrilaTurnos", "Turno com dados ilegíveis ficou fora de Meus turnos: $it") })
@@ -533,9 +562,10 @@ internal fun moduloFeaturesCom(
             turnoId, coordenadaDaVaga, get(), get(),
             registrarEvento = get<RegistradorDeTelemetria>()::disparar,
             filaDeAcoes = get(),
-            contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) },
+            contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) }, sessaoDaAcao = { sessaoDaAcao(armazenamento.obterSessao()) },
             pedirReenvio = { escopoDaFila.launch { sincronizador.sincronizar() } },
             marcas = get(),
+            registros = get(),
         )
     }
     viewModel {
@@ -543,7 +573,7 @@ internal fun moduloFeaturesCom(
         AvaliacaoViewModel(
             get(), registrarEvento = get<RegistradorDeTelemetria>()::disparar,
             filaDeAcoes = get(),
-            contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) },
+            contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) }, sessaoDaAcao = { sessaoDaAcao(armazenamento.obterSessao()) },
         )
     }
     /** #789: o "Sair" e a exclusão do perfil passam pelo coordenador, que fecha o cliente Ktor da conta que saiu. */
@@ -681,7 +711,7 @@ internal fun moduloFeaturesCom(
                 if (consultarConfiguracaoDoApp(get<GestorClienteKtor>().clienteAtual).recursos.valorSugerido) vagas.valoresParaComparar() else emptyList()
             },
             filaDeAcoes = get(),
-            contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) },
+            contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) }, sessaoDaAcao = { sessaoDaAcao(armazenamento.obterSessao()) },
             registrarEvento = get<RegistradorDeTelemetria>()::disparar,
         )
     }
@@ -783,7 +813,7 @@ internal fun moduloFeaturesCom(
                     ?.let { LidoDoTurnoDaCasa(avaliacao = it.avaliacao?.resposta, saiu = it.checkoutEm != null) }
             },
             filaDeAcoes = get(),
-            contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) },
+            contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) }, sessaoDaAcao = { sessaoDaAcao(armazenamento.obterSessao()) },
             registrarEvento = get<RegistradorDeTelemetria>()::disparar,
             reler = { atual ->
                 val casa = atual.estabelecimentoId
@@ -990,11 +1020,14 @@ internal fun moduloFeaturesCom(
     viewModel { (turnoId: String, coordenadaDaVaga: Coordenada?, aoPresencaVerificada: (() -> Unit)?) ->
         val turnos = get<ServicoTurnos>()
         val localizacao = get<ProvedorDeLocalizacao>()
+        val armazenamento = get<ArmazenamentoDeSessao>()
         ValidacaoDoCodigoViewModel(
             turnoId = turnoId,
             validar = turnos::validarCodigoCheckin,
             medirDistancia = { MedidorDeDistancia(localizacao, coordenadaDaVaga).medir() },
             aoPresencaVerificada = aoPresencaVerificada,
+            registros = get(),
+            sessaoDaAcao = { sessaoDaAcao(armazenamento.obterSessao()) },
         )
     }
     /** Código de chegada, lado da casa (L1-5): `gerar_codigo_checkin`; `aoConfirmar` avisa a tela quando a presença foi verificada. */
@@ -1008,7 +1041,7 @@ internal fun moduloFeaturesCom(
     viewModel { (vagaId: String, inicioDaVaga: Instant?) ->
         val armazenamento = get<ArmazenamentoDeSessao>()
         CancelarVagaViewModel(vagaId = vagaId, inicioDaVaga = inicioDaVaga, cancelar = get<ServicoVagas>()::cancelarVaga,
-            filaDeAcoes = get(), contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) },
+            filaDeAcoes = get(), contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) }, sessaoDaAcao = { sessaoDaAcao(armazenamento.obterSessao()) },
             registrarEvento = get<RegistradorDeTelemetria>()::disparar)
     }
     viewModel { (vagaId: String, selecao: Boolean, duracaoOriginal: Duration) ->
@@ -1016,7 +1049,7 @@ internal fun moduloFeaturesCom(
         RepublicarVagaViewModel(vagaId = vagaId, selecao = selecao, duracaoOriginal = duracaoOriginal,
             republicar = get<ServicoVagas>()::republicarVaga,
             filaDeAcoes = get(),
-            contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) },
+            contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) }, sessaoDaAcao = { sessaoDaAcao(armazenamento.obterSessao()) },
             registrarEvento = get<RegistradorDeTelemetria>()::disparar)
     }
     viewModel { (vagaId: String, posicoesRestantes: Int, aoRepublicar: (String) -> Unit, aoMudarOPainel: () -> Unit) ->

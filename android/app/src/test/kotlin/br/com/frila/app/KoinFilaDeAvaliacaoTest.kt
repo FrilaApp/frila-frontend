@@ -5,6 +5,7 @@ import br.com.frila.core.rede.*
 import br.com.frila.core.seguranca.*
 import br.com.frila.feature.turnos.AvaliacaoViewModel
 import br.com.frila.feature.turnos.CheckinViewModel
+import br.com.frila.feature.turnos.RegistrosEmAndamento
 import io.mockk.coEvery
 import io.mockk.mockk
 import java.util.Base64
@@ -29,7 +30,7 @@ class KoinFilaDeAvaliacaoTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         val fila = FilaDeAcoes(null)
         val armazenamento = ArmazenamentoDeSessaoEmMemoria()
-        val corpo = Base64.getUrlEncoder().withoutPadding().encodeToString("""{"sub":"conta-sintetica"}""".toByteArray())
+        val corpo = Base64.getUrlEncoder().withoutPadding().encodeToString("""{"sub":"conta-sintetica","session_id":"sessao-sintetica"}""".toByteArray())
         armazenamento.salvarSessao(Sessao("cabecalho.$corpo.assinatura", "refresh-sintetico", "bearer", 3600))
         val servico = mockk<ServicoTurnos>()
         val erro = ErroDaApi(br.com.frila.core.dominio.modelo.CodigoErroAPI.SEM_REDE, "sem_rede", null, "sintético")
@@ -39,6 +40,7 @@ class KoinFilaDeAvaliacaoTest {
             single { servico }
             single { fila }
             single { MarcasDaConta(null) }
+            single { RegistrosEmAndamento() }
             single<ArmazenamentoDeSessao> { armazenamento }
             single { mockk<RegistradorDeTelemetria>(relaxed = true) }
             single { mockk<ProvedorDeLocalizacao>(relaxed = true) }

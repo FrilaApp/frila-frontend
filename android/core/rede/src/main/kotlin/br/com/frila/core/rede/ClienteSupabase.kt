@@ -52,6 +52,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
 
 /** Erro de API com o código fechado de domínio e os dados crus da resposta. */
 class ErroDaApi(
@@ -106,6 +107,12 @@ class ErroDaApi(
  * `SessaoDaExclusaoMudou` do iOS, `ExclusaoDeContaPorta.swift`).
  */
 class SessaoDaExclusaoMudou : Exception("a sessão do aparelho não é mais a da conta que confirmou a exclusão")
+
+/** O envio de uma ação confere a sessão. Este é o erro próprio dessa conferência, distinto de rede e do servidor. */
+class SessaoMudou : Exception("a sessão não confere")
+
+/** Marca o pedido de renovação da credencial, que serve à sessão e não à ação em curso. */
+private val RENOVACAO_DA_SESSAO = AttributeKey<Unit>("RenovacaoDaSessao")
 
 /**
  * A conta (o `sub` do token) a que um pedido está preso. Quem a põe no pedido garante que ele só sai com o token dessa conta:
@@ -241,6 +248,16 @@ class ClienteSupabase(
             install(
                 createClientPlugin("PedidoPresoAConta") {
                     client.sendPipeline.intercept(HttpSendPipeline.Before) {
+                        // De quem é a ação vai no contexto de quem a pediu (ver [comoAcaoDe] e [comoReenvioDe]).
+                        currentCoroutineContext()[ExigenciaDaAcao]?.let { exigida ->
+                            val doPedido = context.headers.getAll(HttpHeaders.Authorization).orEmpty()
+                                .map { it.removePrefix("Bearer ") }
+                            // Cliente sem armazenamento de sessão envia sem credencial.
+                            val semCredencialNenhuma = armazenamentoDeSessao == null && doPedido.isEmpty()
+                            if (RENOVACAO_DA_SESSAO !in context.attributes && !semCredencialNenhuma && !exigida.aceita(doPedido)) {
+                                throw SessaoMudou()
+                            }
+                        }
                         val esperada = context.attributes.getOrNull(CONTA_DO_PEDIDO) ?: return@intercept
                         val enviados = context.headers.getAll(HttpHeaders.Authorization).orEmpty()
                         if (enviados.isEmpty() || enviados.any { contaDoToken(it.removePrefix("Bearer ")) != esperada }) {
@@ -329,6 +346,7 @@ class ClienteSupabase(
         return try {
             val resposta = parametros.client.post(urlCompleta(CAMINHO_RENOVACAO)) {
                 with(parametros) { markAsRefreshTokenRequest() }
+                attributes.put(RENOVACAO_DA_SESSAO, Unit)
                 contentType(ContentType.Application.Json)
                 setBody(RenovarTokenDto(refreshToken = sessaoAtual.refreshToken))
             }

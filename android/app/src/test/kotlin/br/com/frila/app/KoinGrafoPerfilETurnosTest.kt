@@ -121,6 +121,10 @@ class KoinGrafoPerfilETurnosTest : KoinTest {
                     single<PreparadorDaFotoDePerfil> { PreparadorDaFotoDePerfil { byteArrayOf(1, 2, 3) } }
                 },
         )
+    }.also {
+        // As ações exigem saber de que sessão são.
+        it.koin.get<br.com.frila.core.seguranca.ArmazenamentoDeSessao>()
+            .salvarSessao(br.com.frila.core.seguranca.Sessao(TOKEN_SINTETICO, "renovacao", "bearer", 3600))
     }
 
     private val vaga = Coordenada(-15.7942, -47.8825)
@@ -229,3 +233,7 @@ class KoinGrafoPerfilETurnosTest : KoinTest {
         assertEquals(idDaMidia, ClienteSupabase.jsonFrila.parseToJsonElement(pedidos.last { it.second.endsWith("/pedir_nova_analise_midia") }.third!!).jsonObject["midia_id"]!!.jsonPrimitive.content)
     }
 }
+
+/** Credencial sintética, sem assinatura: só o `sub` e a sessão, que o app lê. */
+private val TOKEN_SINTETICO = "cabecalho." + java.util.Base64.getUrlEncoder().withoutPadding()
+    .encodeToString("""{"sub":"conta-sintetica","session_id":"sessao-sintetica"}""".toByteArray()) + ".assinatura"

@@ -306,13 +306,41 @@ fun TelaMeusTurnos(
                     )
                 }
 
+                val comItens = estado.itensDaAbaAtual.isNotEmpty()
+                if ((estado.status == StatusMeusTurnos.SUCESSO || estado.status == StatusMeusTurnos.VAZIO) && comItens) {
+                    // A leitura que não deu certo e o turno que veio e não pôde ser lido: a lista fica, e a pessoa sabe.
+                    val avisos = listOfNotNull(
+                        estado.mensagemErro,
+                        TextosMeusTurnos.NAO_CARREGADOS.takeIf { estado.abaSelecionada in estado.naoLidos.values },
+                    )
+                    avisos.forEach { aviso ->
+                        AvisoFrila(
+                            tom = TomAviso.ALERTA,
+                            mensagem = aviso,
+                            modifier = Modifier
+                                .padding(horizontal = FrilaEspacamento.grupo)
+                                .padding(bottom = FrilaEspacamento.item),
+                        )
+                    }
+                }
+
                 when (estado.status) {
                     StatusMeusTurnos.CARREGANDO -> SkeletonMeusTurnos()
                     StatusMeusTurnos.ERRO -> Erro(mensagem = estado.mensagemErro, aoTentarNovamente = viewModel::tentarNovamente)
-                    StatusMeusTurnos.VAZIO -> Vazio(historico = estado.abaSelecionada == AbaDeTurnos.HISTORICO)
+                    // "Não há turno" só com o servidor dizendo agora: depois de uma leitura que falhou, é falha.
+                    StatusMeusTurnos.VAZIO -> if (estado.mensagemErro != null) {
+                        Erro(mensagem = estado.mensagemErro, aoTentarNovamente = viewModel::tentarNovamente)
+                    } else {
+                        Vazio(historico = estado.abaSelecionada == AbaDeTurnos.HISTORICO)
+                    }
                     // A cópia do aparelho sem nada nesta aba não prova que não há turno: só o servidor diz isso.
-                    StatusMeusTurnos.SUCESSO -> if (estado.emCache && estado.itensDaAbaAtual.isEmpty()) {
-                        Erro(mensagem = TextosTurnoNaoEncontrado.SEM_CONEXAO, aoTentarNovamente = viewModel::tentarNovamente)
+                    StatusMeusTurnos.SUCESSO -> if (estado.itensDaAbaAtual.isEmpty() && estado.abaSelecionada in estado.naoLidos.values) {
+                        Erro(mensagem = TextosMeusTurnos.FALHA_AO_CARREGAR, aoTentarNovamente = viewModel::tentarNovamente)
+                    } else if ((estado.emCache || estado.mensagemErro != null) && estado.itensDaAbaAtual.isEmpty()) {
+                        Erro(
+                            mensagem = estado.mensagemErro ?: TextosTurnoNaoEncontrado.SEM_CONEXAO,
+                            aoTentarNovamente = viewModel::tentarNovamente,
+                        )
                     } else ListaDeTurnos(
                         itens = estado.itensDaAbaAtual,
                         listState = posicaoDaLista,
@@ -816,7 +844,9 @@ private fun SecaoDeCheckin(
 
     LaunchedEffect(estado.comprovante) {
         // Pendente não abre sozinho: a presença ainda não vale, e o diálogo cobriria o que falta fazer (o código, a nova chegada).
-        estado.comprovante?.takeIf { it.tipoVerificacao != TipoVerificacaoCheckin.MANUAL_PENDENTE }?.let { aoExibirComprovante(it) }
+        // O que veio de outro cartão também não: quem registrou já viu o comprovante lá.
+        estado.comprovante?.takeIf { it.tipoVerificacao != TipoVerificacaoCheckin.MANUAL_PENDENTE && !estado.comprovanteDeOutroCartao }
+            ?.let { aoExibirComprovante(it) }
     }
 
     val comprovanteAtivo = estado.comprovante ?: turno.comprovante
@@ -1046,6 +1076,11 @@ private fun Erro(mensagem: String?, aoTentarNovamente: () -> Unit) {
 }
 
 object TextosMeusTurnos {
+    const val FALHA_AO_CARREGAR = "Não foi possível carregar seus turnos. Tente de novo em instantes."
+
+    /** Parte dos turnos veio ilegível: os outros aparecem embaixo. */
+    const val NAO_CARREGADOS = "Não deu para carregar todos os turnos."
+
     /** `TextosDaSeguranca.voceBloqueouEstabelecimento` do iOS. */
     const val VOCE_BLOQUEOU_ESTABELECIMENTO = "Você bloqueou este estabelecimento"
 }
