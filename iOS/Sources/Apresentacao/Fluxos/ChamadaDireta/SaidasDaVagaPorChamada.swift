@@ -11,6 +11,13 @@ struct SaidasDaVagaPorChamada: View {
     var body: some View {
         if let erro = viewModel.erro { AvisoFrila(verbatim: erro, tom: .erro) }
         if let sucesso = viewModel.sucessoMensagem { AvisoFrila(verbatim: sucesso, tom: .informativo) }
+        // Sem o painel, as saídas ficam fechadas: aqui se diz por quê. Durante a leitura, nada.
+        if viewModel.confirmacaoNaoConferida, !viewModel.carregando {
+            AvisoFrila(verbatim: TextosChamadaDireta.naoDeuParaConferirQuemAceitou, tom: .alerta)
+                .accessibilityIdentifier("chamada-aceita-sem-conferir")
+            BotaoSecundario("Tentar novamente") { Task { await viewModel.tentarDeNovo() } }
+                .accessibilityIdentifier("conferir-chamada-de-novo")
+        }
         BotoesDaVagaPorChamada(viewModel: viewModel, api: api)
         if let novaVagaID = viewModel.vagaPublicadaNovaID {
             BotaoSecundario("Ver vaga aberta") { verVagaPublicada(novaVagaID) }

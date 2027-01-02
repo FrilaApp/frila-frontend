@@ -98,6 +98,7 @@ public enum TextosChamadaDireta {
     /// A vaga de chamada direta sem ninguém (D30): o fato, e que ninguém mais a vê. Aqui só se fala da saída de quem
     /// aceitou; a web diz "A pessoa saiu do turno." e dá a causa também quando foi a casa ou o atraso.
     public static let quemAceitouSaiu = String(localized: "Quem aceitou a chamada saiu do turno", bundle: bundleApresentacao)
+    public static let naoDeuParaConferirQuemAceitou = String(localized: "Não deu para conferir se quem aceitou continua no turno.", bundle: bundleApresentacao)
     public static let ninguemConfirmado = String(localized: "Ninguém confirmado", bundle: bundleApresentacao)
     public static let soQuemFoiChamadoVe = String(localized: "Os outros profissionais não veem esta vaga: ela só existe para quem você chama.", bundle: bundleApresentacao)
     public static let chamarOutraExplicacao = String(localized: "Escolha alguém da sua equipe de confiança. A chamada vai com o horário e o valor desta vaga.", bundle: bundleApresentacao)

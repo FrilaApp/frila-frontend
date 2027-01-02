@@ -24,6 +24,7 @@ public struct TelaAcompanharChamadas: View {
                     EstadoCarregando()
                 } else {
                     avisos
+                    novaLeitura
                     listaDeChamadas
                     publicarParaTodos
                     verVagaAberta
@@ -70,6 +71,14 @@ public struct TelaAcompanharChamadas: View {
                     AvisoFrila(verbatim: sucesso, tom: .informativo)
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var novaLeitura: some View {
+        if viewModel.confirmacaoNaoConferida {
+            BotaoSecundario("Tentar novamente") { Task { await viewModel.tentarDeNovo() } }
+                .accessibilityIdentifier("conferir-chamada-de-novo")
         }
     }
 
@@ -133,9 +142,13 @@ public struct TelaAcompanharChamadas: View {
     /// O cartão de uma chamada: o selo do estado em cima, quem é, a função, o motivo da recusa quando há, e "Cancelar
     /// chamada" como ação discreta no fim do cartão (só enquanto a chamada está aberta).
     private func cartaoDaChamada(_ chamada: ChamadaResumo) -> some View {
-        VStack(alignment: .leading, spacing: FrilaEspaco.item) {
-            SeloDeStatus(verbatim: viewModel.rotuloEstado(chamada.estado), estilo: estiloDoSelo(chamada.estado),
-                         icone: chamada.estado == .aceita ? "checkmark" : nil)
+        // "Aceita" só fica em destaque com o painel lido e a pessoa no turno: sem isso, o selo perde o amarelo e a marca.
+        let semConferir = chamada.estado == .aceita && viewModel.confirmacaoNaoConferida
+        let semDestaque = semConferir || (chamada.estado == .aceita && viewModel.posicaoSemNinguem)
+        return VStack(alignment: .leading, spacing: FrilaEspaco.item) {
+            SeloDeStatus(verbatim: viewModel.rotuloEstado(chamada.estado),
+                         estilo: semDestaque ? .contorno : estiloDoSelo(chamada.estado),
+                         icone: chamada.estado == .aceita && !semDestaque ? "checkmark" : nil)
             Text(verbatim: chamada.outraParte.nome)
                 .font(FrilaTipo.nome)
                 .foregroundStyle(FrilaCor.texto)
@@ -143,6 +156,10 @@ public struct TelaAcompanharChamadas: View {
             Text(verbatim: chamada.funcao.nome)
                 .font(FrilaTipo.corpo)
                 .foregroundStyle(FrilaCor.texto)
+            if semConferir {
+                AvisoFrila(verbatim: TextosChamadaDireta.naoDeuParaConferirQuemAceitou, tom: .alerta)
+                    .accessibilityIdentifier("chamada-aceita-sem-conferir")
+            }
             if chamada.estado == .aceita, viewModel.quemAceitouSaiu {
                 Text(verbatim: TextosChamadaDireta.quemAceitouSaiu)
                     .font(FrilaTipo.apoio)

@@ -15,7 +15,8 @@ public final class AcompanharChamadasViewModel {
     /// publicar. Calculada no `carregar()`, nunca no toque, para o botão nem aparecer.
     public private(set) var vagaEncerrada = false
 
-    /// A vaga como o painel a trouxe: diz se quem aceitou saiu. `nil` quando a tela abre só com o id (resumo do envio).
+    /// A vaga como o painel a trouxe: diz se quem aceitou saiu. Com chamada aceita, `carregar()` lê o painel, venha a
+    /// tela de onde vier: a vaga recebida pronta pode ser antiga.
     public private(set) var vaga: VagaNoPainel?
     let estabelecimentoID: UUID?
     private let api: any ApiCliente
@@ -23,6 +24,11 @@ public final class AcompanharChamadasViewModel {
     private let agora: @Sendable () -> Date
     private let novaChave: @Sendable () -> UUID
     private var encerradaPeloServidor = false
+    /// Só uma leitura do painel feita por esta tela, e pela leitura mais nova, confere quem está no turno.
+    private var painelConferido = false
+    /// Cresce a cada `carregar()`: a resposta de uma leitura anterior não troca a de uma mais nova.
+    private var leitura = 0
+    private let prazoDoPainel: Duration
     /// A chamada de quem saiu pode ter ficado fora da página lida: com a leitura feita, o painel basta para publicar.
     private var leuAsChamadas = false
     /// A chave de "publicar para todos" nasce uma vez: se a resposta se perde, tocar de novo reenvia a mesma chave e o
@@ -35,6 +41,7 @@ public final class AcompanharChamadasViewModel {
                 prazoDoPainel: Duration = PrazoDaAbertura.padrao) {
         self.vagaID = vagaID
         self.vaga = vaga
+        self.prazoDoPainel = prazoDoPainel
         self.estabelecimentoID = estabelecimentoID
         self.api = api
         self.agora = agora
@@ -47,12 +54,20 @@ public final class AcompanharChamadasViewModel {
 
     public var temChamadaAberta: Bool { chamadas.contains { $0.estado == .aberta } }
 
-    public var confirmacaoNaoConferida: Bool { false }
-    public var posicaoSemNinguem: Bool { false }
-    public func tentarDeNovo() async { await carregar() }
+    /// "Aceita" é a resposta que a chamada teve: sem o painel, a tela não diz que a pessoa continua no turno.
+    public var confirmacaoNaoConferida: Bool { temChamadaAceita && !painelConferido }
+
+    /// O painel mostra que a posição caiu e ninguém a ocupa, seja qual for a causa.
+    public var posicaoSemNinguem: Bool {
+        guard let vaga, vaga.causaDaUltimaSaida != nil else { return false }
+        return !vaga.posicoes.contains { $0.estado == .confirmada || $0.estado == .cumprida }
+    }
 
     /// Alguém ocupou a vaga e saiu: a posição reabriu sem ser oferecida a ninguém (RN12), e a chamada continua `aceita`.
-    public var posicaoReaberta: Bool { vaga?.soPorChamada == true && vaga?.causaDaUltimaSaida != nil }
+    /// O que o painel disse antes não vale como leitura de agora: sem conferir, as saídas ficam fechadas.
+    public var posicaoReaberta: Bool {
+        !confirmacaoNaoConferida && vaga?.soPorChamada == true && vaga?.causaDaUltimaSaida != nil
+    }
 
     var quemAceitouSaiu: Bool {
         posicaoReaberta && [.profissional, .outro].contains(vaga?.causaDaUltimaSaida)
@@ -65,7 +80,10 @@ public final class AcompanharChamadasViewModel {
             && vaga.vaga.periodo.inicio.timeIntervalSince(agora()) >= ChamadaDiretaViewModel.antecedenciaMinima
     }
 
-    func atualizar(vaga: VagaNoPainel) { self.vaga = vaga }
+    /// A vaga que o detalhe já tinha. Não troca a que esta tela conferiu: quem a atualiza é a próxima leitura.
+    func atualizar(vaga: VagaNoPainel) {
+        if !painelConferido { self.vaga = vaga }
+    }
 
     /// A chamada nova saiu por "Chamar outra pessoa": relê a lista para a vaga passar a esperar a resposta.
     func chamadaEnviada() async {
@@ -80,26 +98,61 @@ public final class AcompanharChamadasViewModel {
         return !temChamadaAberta
     }
 
-    public func carregar() async {
+    /// "Tentar novamente": com uma leitura em voo, o toque repetido não abre outra.
+    public func tentarDeNovo() async {
         guard !carregando else { return }
+        await carregar()
+    }
+
+    public func carregar() async {
+        leitura += 1
+        let esta = leitura
         carregando = true
         erro = nil
-        defer { carregando = false }
+        defer { if esta == leitura { carregando = false } }
 
         do {
             let todas = try await api.minhasChamadas(estado: nil, cursor: nil, limite: 20)
+            guard esta == leitura else { return }
             chamadas = todas.filter { $0.vagaID == vagaID }
             leuAsChamadas = true
+            if temChamadaAceita {
+                await lerVagaNoPainel(daLeitura: esta)
+                guard esta == leitura else { return }
+            } else {
+                painelConferido = false
+            }
             vagaEncerrada = encerradaPeloServidor || Self.vagaJaEncerrada(chamadas, limite: limiteParaPublicar, agora: agora())
         } catch let apiErro as ErroDaApi {
+            guard esta == leitura else { return }
             if apiErro.recursoDesligado {
                 erro = TextosChamadaDireta.desligado
             } else {
                 erro = TextosChamadaDireta.erro
             }
         } catch {
+            guard esta == leitura else { return }
             erro = TextosChamadaDireta.erro
         }
+        if erro != nil { painelConferido = false }
+    }
+
+    /// Sem resposta no prazo, ou sem a vaga nela, não há conferência; o que já se sabia continua.
+    private func lerVagaNoPainel(daLeitura esta: Int) async {
+        let instante = agora()
+        let umAno: TimeInterval = 365 * 86_400
+        var lida: VagaNoPainel?
+        if let casa = chamadas.first?.estabelecimentoID ?? estabelecimentoID,
+           let periodo = try? Periodo(inicio: instante.addingTimeInterval(-umAno), fim: instante.addingTimeInterval(umAno)) {
+            let api = api
+            let painel = try? await PrazoDaAbertura.esperar(prazoDoPainel) {
+                try await api.painelEstabelecimento(id: casa, periodo: periodo)
+            }
+            lida = painel?.vagas.first { $0.vaga.id == vagaID }
+        }
+        guard esta == leitura else { return }
+        painelConferido = lida != nil
+        if let lida { vaga = lida }
     }
 
     /// Publica-se até o início; a posição reaberta por atraso, até 1 h antes do fim (contrato 0.2.56).
