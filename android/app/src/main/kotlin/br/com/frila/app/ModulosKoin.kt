@@ -371,7 +371,23 @@ val moduloRede = module {
                     turnos.fazerCheckout(checkNotNull(a.turnoId), a.distanciaMetros, a.instanteDoToque)
                     registros?.aceitaPelaFila(a, desde = desde)
                 },
-                TipoAcaoPendente.AVALIACAO to { a -> turnos.avaliarTurno(checkNotNull(a.turnoId), checkNotNull(a.resposta)); Unit },
+                // A avaliação aceita, ou já registrada, também vale para a lista da sessão.
+                TipoAcaoPendente.AVALIACAO to { a ->
+                    val copia = runCatching { get<br.com.frila.core.rede.RepositorioTurnos>() }.getOrNull()
+                    val daGeracao = copia?.geracaoDaSessao()
+                    val turnoId = checkNotNull(a.turnoId)
+                    suspend fun marcar(avaliacao: br.com.frila.core.rede.AvaliacaoDto?) {
+                        if (copia == null || daGeracao == null) return
+                        copia.aceitar(daGeracao, turnoId) { it.copy(podeAvaliar = false, avaliacao = avaliacao ?: it.avaliacao) }
+                    }
+                    try {
+                        marcar(turnos.avaliarTurno(turnoId, checkNotNull(a.resposta)))
+                    } catch (erro: br.com.frila.core.rede.ErroDaApi) {
+                        // A resposta que ficou gravada chega na próxima leitura.
+                        if (erro.codigo == br.com.frila.core.dominio.modelo.CodigoErroAPI.AVALIACAO_JA_REGISTRADA) marcar(null)
+                        throw erro
+                    }
+                },
                 TipoAcaoPendente.PUBLICACAO_VAGA to { a -> vagas.publicarVaga(checkNotNull(a.publicacao)); Unit },
                 TipoAcaoPendente.REPUBLICACAO_VAGA to { a ->
                     val r = checkNotNull(a.republicacao)
@@ -571,7 +587,7 @@ internal fun moduloFeaturesCom(
     viewModel {
         val armazenamento = get<ArmazenamentoDeSessao>()
         AvaliacaoViewModel(
-            get(), registrarEvento = get<RegistradorDeTelemetria>()::disparar,
+            get(), repositorioTurnos = get(), registrarEvento = get<RegistradorDeTelemetria>()::disparar,
             filaDeAcoes = get(),
             contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) }, sessaoDaAcao = { sessaoDaAcao(armazenamento.obterSessao()) },
         )
