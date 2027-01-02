@@ -310,7 +310,10 @@ fun TelaMeusTurnos(
                     StatusMeusTurnos.CARREGANDO -> SkeletonMeusTurnos()
                     StatusMeusTurnos.ERRO -> Erro(mensagem = estado.mensagemErro, aoTentarNovamente = viewModel::tentarNovamente)
                     StatusMeusTurnos.VAZIO -> Vazio(historico = estado.abaSelecionada == AbaDeTurnos.HISTORICO)
-                    StatusMeusTurnos.SUCESSO -> ListaDeTurnos(
+                    // A cópia do aparelho sem nada nesta aba não prova que não há turno: só o servidor diz isso.
+                    StatusMeusTurnos.SUCESSO -> if (estado.emCache && estado.itensDaAbaAtual.isEmpty()) {
+                        Erro(mensagem = TextosTurnoNaoEncontrado.SEM_CONEXAO, aoTentarNovamente = viewModel::tentarNovamente)
+                    } else ListaDeTurnos(
                         itens = estado.itensDaAbaAtual,
                         listState = posicaoDaLista,
                         criarCheckinViewModel = criarCheckinViewModel,

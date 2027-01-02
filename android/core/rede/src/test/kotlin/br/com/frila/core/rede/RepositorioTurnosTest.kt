@@ -105,6 +105,16 @@ class RepositorioTurnosTest {
     }
 
     @Test
+    fun `copia vazia nao responde no lugar da rede`() = runTest {
+        RepositorioTurnos(arquivo, agora = { agoraBase }) { emptyList() }.listar()
+        val semRede = erro()
+
+        val subiu = runCatching { RepositorioTurnos(arquivo, agora = { agoraBase }) { throw semRede }.listar() }.exceptionOrNull()
+
+        assertEquals(semRede, subiu)
+    }
+
+    @Test
     fun `so SEM_REDE cai no cache e 401 ou 500 sobem`() = runTest {
         val lista = listOf(turno("t1", agoraBase.plusSeconds(3600)))
         RepositorioTurnos(arquivo, agora = { agoraBase }) { lista }.listar()

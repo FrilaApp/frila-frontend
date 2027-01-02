@@ -182,6 +182,7 @@ import br.com.frila.feature.turnos.TelaAvaliacao
 import br.com.frila.feature.turnos.TelaMeusTurnos
 import br.com.frila.feature.turnos.TelaOcorrencia
 import br.com.frila.feature.turnos.TelaTurnoNaoEncontrado
+import br.com.frila.feature.turnos.TelaTurnoSemConexao
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
@@ -1446,6 +1447,9 @@ fun AppNavegacao(
                                         aoConsumirFocoInicial = consumirFocoInicial,
                                     )
                                 }
+                            } else if (estado.emCache) {
+                                // Só a resposta do servidor autoriza dizer "não encontramos".
+                                TelaTurnoSemConexao(aoVoltar = { navController.popBackStack() }, aoTentarNovamente = { viewModel.carregar() })
                             } else {
                                 TelaTurnoNaoEncontrado(
                                     aoVoltar = { navController.popBackStack() },

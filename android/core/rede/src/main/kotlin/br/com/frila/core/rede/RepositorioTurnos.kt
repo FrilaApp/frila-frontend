@@ -27,6 +27,7 @@ fun TurnoDto.aindaValidoNoCacheEm(instante: Instant): Boolean =
 
 /**
  * Cache local de Meus Turnos (T-008 / RNF06): fallback só para `SEM_REDE`, por conta (arquivo definido por sessão),
+ * cópia vazia não responde no lugar da rede (não prova que não há turno, como no iOS),
  * expira 24 h após o fim do turno e é apagado ao sair ou trocar de conta. Não guarda contato nem nome de quem recebe.
  */
 class RepositorioTurnos(
@@ -76,7 +77,7 @@ class RepositorioTurnos(
             buscarNaRede()
         } catch (erro: ErroDaApi) {
             if (erro.codigo != CodigoErroAPI.SEM_REDE) throw erro
-            return@withLock obterCache() ?: throw erro
+            return@withLock obterCache()?.takeIf { it.turnos.isNotEmpty() } ?: throw erro
         }
         withContext(Dispatchers.IO) {
             synchronized(bloqueio) {
