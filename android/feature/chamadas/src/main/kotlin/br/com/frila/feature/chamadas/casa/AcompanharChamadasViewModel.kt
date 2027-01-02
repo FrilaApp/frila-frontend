@@ -7,6 +7,9 @@ import br.com.frila.core.rede.ChamadaDto
 import br.com.frila.core.rede.ChamadaResumoDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.PaginaDeChamadasDto
+import br.com.frila.core.rede.PedidoDaSessao
+import br.com.frila.core.rede.SessaoDaAcao
+import br.com.frila.core.rede.SessaoMudou
 import br.com.frila.core.rede.VagaNoPainelDto
 import br.com.frila.core.rede.VagaPublicadaDto
 import br.com.frila.feature.chamadas.profissional.FormatoChamada
@@ -191,6 +194,8 @@ class AcompanharChamadasViewModel(
     private val estabelecimentoId: String? = null,
     /** vWyU8iDS (F13): lê a vaga no painel da casa dela para detectar saída de quem aceitou e termos da vaga. */
     private val buscarVagaNoPainel: (suspend (estabelecimentoId: String) -> VagaNoPainelDto?)? = null,
+    /** Cada ação usa a sessão de quem a pediu. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -333,10 +338,14 @@ class AcompanharChamadasViewModel(
         if (atual.acaoEmVoo || atual.chamadas.none { it.id == chamadaId && it.estado == EstadoAcompanharChamadas.ESTADO_ABERTA }) {
             return escopoDeTrabalho.launch { }
         }
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(erro = PedidoDaSessao.SEM_SESSAO, sucesso = null) }
+            return escopoDeTrabalho.launch { }
+        }
         _estado.update { it.copy(acaoEmVoo = true, erro = null, sucesso = null) }
         return escopoDeTrabalho.launch {
             try {
-                withTimeout(prazoMs) { cancelarChamada(chamadaId) }
+                pedido.enviar { withTimeout(prazoMs) { cancelarChamada(chamadaId) } }
                 _estado.update { it.copy(acaoEmVoo = false, sucesso = TextosChamadaCasa.CHAMADA_CANCELADA_SUCESSO) }
             } catch (erro: TimeoutCancellationException) {
                 _estado.update { it.copy(acaoEmVoo = false, erro = TextosChamadaCasa.ERRO) }
@@ -349,6 +358,9 @@ class AcompanharChamadasViewModel(
                     TextosChamadaCasa.ERRO
                 }
                 _estado.update { it.copy(acaoEmVoo = false, erro = mensagem) }
+            } catch (_: SessaoMudou) {
+                _estado.update { it.copy(acaoEmVoo = false, erro = PedidoDaSessao.SEM_SESSAO) }
+                return@launch
             } catch (_: Exception) {
                 _estado.update { it.copy(acaoEmVoo = false, erro = TextosChamadaCasa.ERRO) }
             }
@@ -360,11 +372,15 @@ class AcompanharChamadasViewModel(
     /** "Publicar para todos": só quando [EstadoAcompanharChamadas.podePublicarParaTodos]. */
     fun publicarParaTodos(): Job {
         if (!_estado.value.podePublicarParaTodos) return escopoDeTrabalho.launch { }
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(erro = PedidoDaSessao.SEM_SESSAO, sucesso = null) }
+            return escopoDeTrabalho.launch { }
+        }
         val chave = chaveDaPublicacao ?: novaChave().also { chaveDaPublicacao = it }
         _estado.update { it.copy(acaoEmVoo = true, erro = null, sucesso = null) }
         return escopoDeTrabalho.launch {
             try {
-                val publicada = withTimeout(prazoMs) { publicarAPartirDaChamada(vagaId, chave, "urgencia") }
+                val publicada = pedido.enviar { withTimeout(prazoMs) { publicarAPartirDaChamada(vagaId, chave, "urgencia") } }
                 _estado.update {
                     it.copy(acaoEmVoo = false, vagaPublicadaId = publicada.vagaId, sucesso = TextosChamadaCasa.VAGA_PUBLICADA_SUCESSO)
                 }
@@ -394,6 +410,8 @@ class AcompanharChamadasViewModel(
                     }
                     _estado.update { it.copy(acaoEmVoo = false, erro = mensagem) }
                 }
+            } catch (_: SessaoMudou) {
+                _estado.update { it.copy(acaoEmVoo = false, erro = PedidoDaSessao.SEM_SESSAO) }
             } catch (_: Exception) {
                 _estado.update { it.copy(acaoEmVoo = false, erro = TextosChamadaCasa.ERRO) }
             }

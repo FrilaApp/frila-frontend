@@ -145,7 +145,7 @@ class KoinGuardaDaBuscaTest {
             """"inicio_em":"${trabalho.inicio}","fim_em":"${trabalho.fim}","valor_centavos":${servidor.valorDaVagaAberta},""" +
             """"outra_parte":{"id":"p-9","tipo":"profissional","nome":"Pessoa 9","reputacao":{"positivas":0,"total":0,"turnos_considerados":0,"turnos_realizados":0}}"""
 
-    private fun comAplicacao(servidor: Servidor, comSeguranca: Boolean = false, bloco: suspend (Koin) -> Unit) = runBlocking {
+    private fun comAplicacao(servidor: Servidor, bloco: suspend (Koin) -> Unit) = runBlocking {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         val gestor = GestorClienteKtor { clienteDe(servidor) }
         val rede = module {
@@ -155,8 +155,9 @@ class KoinGuardaDaBuscaTest {
             single { ServicoMembros { gestor.clienteAtual } }
             single { ServicoDeRegioes { gestor.clienteAtual } }
         }
-        val app = koinApplication { modules(*(if (comSeguranca) listOf(moduloSeguranca) else emptyList()).toTypedArray(), moduloFeatures, rede) }
+        val app = koinApplication { modules(moduloSeguranca, moduloFeatures, rede) }
         try {
+            entrar(app.koin)
             bloco(app.koin)
         } finally {
             // A visita que saiu com o pedido em voo ainda retoma em Main ao ser cancelada: fechar o cliente não espera essa retomada, só
@@ -166,6 +167,13 @@ class KoinGuardaDaBuscaTest {
             encerrarOsClientesDoTeste()
             Dispatchers.resetMain()
         }
+    }
+
+    private fun entrar(koin: Koin, conta: String = "conta-a") {
+        val corpo = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString("""{"sub":"$conta","session_id":"sessao-$conta"}""".toByteArray())
+        koin.get<ArmazenamentoDeSessao>()
+            .salvarSessao(br.com.frila.core.seguranca.Sessao("cabecalho.$corpo.assinatura-sintetica", "renovacao", "bearer", 3600))
     }
 
     /** O trabalho de cada view model criado pela [Pilha], para esperar o fim dele antes de repor o Main. */
@@ -373,7 +381,7 @@ class KoinGuardaDaBuscaTest {
     @Test
     fun `o logout esvazia a guarda pelo ponto unico de limpeza da sessao`() {
         val servidor = Servidor(garcom, semRede)
-        comAplicacao(servidor, comSeguranca = true) { koin ->
+        comAplicacao(servidor) { koin ->
             val pilha = Pilha(koin)
             buscarEChamar(pilha.visita(casa))
             pilha.sair()
@@ -391,7 +399,7 @@ class KoinGuardaDaBuscaTest {
     @Test
     fun `logout com a tela aberta e sair depois nao devolve a pendencia da conta que saiu`() {
         val servidor = Servidor(garcom, semRede)
-        comAplicacao(servidor, comSeguranca = true) { koin ->
+        comAplicacao(servidor) { koin ->
             val pilha = Pilha(koin)
             val primeira = pilha.visita(casa)
             buscarEChamar(primeira)
@@ -408,12 +416,13 @@ class KoinGuardaDaBuscaTest {
     @Test
     fun `a tela da conta que saiu, fechada depois, nao apaga a pendencia que a conta seguinte deixou na mesma casa`() {
         val servidor = Servidor(garcom, semRede)
-        comAplicacao(servidor, comSeguranca = true) { koin ->
+        comAplicacao(servidor) { koin ->
             val daContaA = Pilha(koin)
             daContaA.visita(casa) // a conta A abre a busca da casa e não chama ninguém: nada a guardar
 
             koin.get<ArmazenamentoDeSessao>().limparSessao() // A sai com a tela ainda na pilha
 
+            entrar(koin, "conta-b")
             val daContaB = Pilha(koin)
             buscarEChamar(daContaB.visita(casa)) // B, na mesma casa, chama e fica incerto
             daContaB.sair()

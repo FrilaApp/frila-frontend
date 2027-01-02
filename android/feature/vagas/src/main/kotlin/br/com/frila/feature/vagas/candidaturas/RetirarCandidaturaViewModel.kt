@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.rede.CandidaturaDto
 import br.com.frila.core.rede.ErroDaApi
+import br.com.frila.core.rede.PedidoDaSessao
+import br.com.frila.core.rede.SessaoDaAcao
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -45,6 +47,8 @@ class RetirarCandidaturaViewModel(
     private val aoRetirar: () -> Unit = {},
     escopo: CoroutineScope? = null,
     private val registrarEvento: (EventoDeTelemetria, String?, String?) -> Unit = { _, _, _ -> },
+    /** Cada ação usa a sessão de quem a pediu. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -55,10 +59,14 @@ class RetirarCandidaturaViewModel(
     /** O toque em "Retirar" na confirmação. `null` se já há um envio em voo ou se não há mais o que retirar. */
     fun retirar(): Job? {
         if (_estado.value.situacao != SituacaoDaRetirada.PENDENTE) return null
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.value = EstadoRetirarCandidatura(SituacaoDaRetirada.PENDENTE, PedidoDaSessao.SEM_SESSAO)
+            return escopoDeTrabalho.launch { }
+        }
         _estado.value = EstadoRetirarCandidatura(SituacaoDaRetirada.RETIRANDO)
         return escopoDeTrabalho.launch {
             try {
-                val candidatura = retirar(candidaturaId)
+                val candidatura = pedido.enviar { retirar(candidaturaId) }
                 if (candidatura.estado == ESTADO_RETIRADA) {
                     registrarEvento(EventoDeTelemetria.CANDIDATURA_RETIRADA, candidatura.vaga.id, candidatura.turnoId)
                     _estado.value = EstadoRetirarCandidatura(SituacaoDaRetirada.RETIRADA)
@@ -70,7 +78,7 @@ class RetirarCandidaturaViewModel(
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: Exception) {
-                _estado.value = falhaDe(erro)
+                _estado.value = pedido.avisoDeSessao(erro)?.let { EstadoRetirarCandidatura(SituacaoDaRetirada.PENDENTE, it) } ?: falhaDe(erro)
             }
         }
     }

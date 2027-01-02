@@ -9,6 +9,9 @@ import br.com.frila.core.rede.CoordenadaDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.FuncaoDto
 import br.com.frila.core.rede.MeuEstabelecimentoDto
+import br.com.frila.core.rede.PedidoDaSessao
+import br.com.frila.core.rede.SessaoDaAcao
+import br.com.frila.core.rede.SessaoMudou
 import java.text.Normalizer
 import java.time.Duration
 import java.time.Instant
@@ -132,6 +135,8 @@ class ChamadaDiretaViewModel(
     private val novaChave: () -> String = { UUID.randomUUID().toString() },
     private val prazoMs: Long = PRAZO_PADRAO_MS,
     escopo: CoroutineScope? = null,
+    /** Cada ação usa a sessão de quem a pediu. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -273,14 +278,19 @@ class ChamadaDiretaViewModel(
     fun enviar(confirmoRecorrencia: Boolean = false): Job {
         val atual = _estado.value.copy(agora = relogio())
         if (!atual.podeEnviar || (confirmoRecorrencia && !recorrenciaPendente)) return escopoDeTrabalho.launch { }
-        val pedido = (tentativa ?: montarPedido(atual)).let { original ->
+        val quem = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            atualizar { it.copy(erro = PedidoDaSessao.SEM_SESSAO, mostrarJ7 = false) }
+            return escopoDeTrabalho.launch { }
+        }
+        val anterior = tentativa
+        val pedido = (anterior ?: montarPedido(atual)).let { original ->
             if (confirmoRecorrencia) original.copy(confirmoRecorrencia = true) else original
         }
         tentativa = pedido
         atualizar { it.copy(enviando = true, travado = true, erro = null, mostrarJ7 = false) }
         return escopoDeTrabalho.launch {
             try {
-                val chamada = withTimeout(prazoMs) { chamar(pedido) }
+                val chamada = quem.enviar { withTimeout(prazoMs) { chamar(pedido) } }
                 recorrenciaPendente = false
                 atualizar { it.copy(enviando = false, resultado = chamada, mostrarJ7 = false) }
             } catch (erro: TimeoutCancellationException) {
@@ -302,6 +312,9 @@ class ChamadaDiretaViewModel(
                         atualizar { it.copy(enviando = false, travado = false, erro = mensagemDaFolha(erro)) }
                     }
                 }
+            } catch (_: SessaoMudou) {
+                tentativa = anterior
+                atualizar { it.copy(enviando = false, travado = anterior != null, erro = PedidoDaSessao.SEM_SESSAO) }
             } catch (_: Exception) {
                 atualizar { it.copy(enviando = false, erro = TextosChamadaCasa.ERRO) }
             }
