@@ -310,6 +310,7 @@ private struct EntradaDoApp: View {
     /// A atualização automática das listas: desce para as telas pelo ambiente.
     @State private var atualizacao: AtualizacaoAutomatica
     @State private var contaID: UUID?
+    @State private var sincronizadorDaFila: SincronizadorAcoes?
     @State private var avisoDeContaExcluida = AvisoDeContaExcluida()
     @State private var destinoAtual: DestinoDaConta?
     @State private var geracaoDaEntrada: Int = 0
@@ -375,6 +376,13 @@ private struct EntradaDoApp: View {
             // Quem entra depois não herda o aviso da conta excluída.
             .onChange(of: contaID) { _, conta in
                 if conta != nil { avisoDeContaExcluida.texto = nil }
+            }
+            // Com a sessão pronta, o que a fila guarda sai. Sem conta, a nova tentativa agendada é cancelada.
+            .onChange(of: contaID) { _, conta in
+                guard let sincronizadorDaFila else { return }
+                Task {
+                    if conta == nil { await sincronizadorDaFila.encerrar() } else { await sincronizadorDaFila.sincronizar() }
+                }
             }
             // Sem destino é sessão terminada: o que foi pedido nela não age na próxima.
             .onChange(of: destinoAtual == nil) { _, saiu in
@@ -634,6 +642,7 @@ private struct EntradaDoApp: View {
             guard let turnoID = acao.turnoID, let contaID = acao.contaID else { return }
             UserDefaultsArmazenamentoAvaliacoes().remover(para: turnoID, contaID: contaID)
         })
+        sincronizadorDaFila = sincronizador
         let telemetria = telemetria
         // Ao reconectar e na abertura com rede: primeiro as ações (que podem gerar eventos), depois a telemetria.
         let reenvio = ReenvioAoReconectar(monitor: monitorDaFila) { [api] in

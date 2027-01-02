@@ -1053,7 +1053,8 @@ private final class ApiClienteAvaliarMock: ApiClienteEncaminhador, @unchecked Se
 @MainActor
 @Suite("Avaliação do profissional pelo contratante (#22)")
 struct AvaliacaoDoContratanteTests {
-    private let contaID = UUID()
+    /// A conta da sessão do dublê.
+    private let contaID = UUID(uuidString: "10000000-0000-0000-0000-000000000001")!
     private let agora = agoraDoTeste
 
     @Test("podeAvaliar só é verdadeiro quando turno está confirmado, presença verificada e fim passou")

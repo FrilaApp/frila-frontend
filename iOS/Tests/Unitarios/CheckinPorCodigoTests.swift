@@ -807,7 +807,8 @@ struct CheckinPorCodigoNoClienteTests {
     @Test("fazer_checkin sem sinais manda o corpo de antes: as 3 chaves, sem sinais")
     func semSinais() async throws {
         BackendDoCheckinPorCodigo.preparar(["/rest/v1/rpc/fazer_checkin": registro(tipo: "geolocalizado", verificacao: "verificado")])
-        _ = try await cliente().fazerCheckin(turnoID: turno, distanciaMetros: 38, registradoEm: toque)
+        let api = try await SessaoSintetica.cliente(BackendDoCheckinPorCodigo.self)
+        _ = try await api.naSessaoAberta { try await api.fazerCheckin(turnoID: turno, distanciaMetros: 38, registradoEm: toque) }
         let corpo = try #require(BackendDoCheckinPorCodigo.corpo(de: "/rest/v1/rpc/fazer_checkin"))
         #expect(Set(corpo.keys) == ["turno_id", "distancia_m", "registrado_em"], "sem `sinais`: o corpo é o de hoje")
         #expect(corpo["distancia_m"] as? Int == 38)
@@ -816,10 +817,13 @@ struct CheckinPorCodigoNoClienteTests {
     @Test("fazer_checkin com sinais manda os três campos, e precisao_m nulo vai como null")
     func comSinais() async throws {
         BackendDoCheckinPorCodigo.preparar(["/rest/v1/rpc/fazer_checkin": registro()])
-        _ = try await cliente().fazerCheckin(
-            turnoID: turno, distanciaMetros: 50, registradoEm: toque,
-            sinais: SinaisDoCheckin(localizacaoSimulada: true, precisaoMetros: nil, saltoDePosicao: false)
-        )
+        let api = try await SessaoSintetica.cliente(BackendDoCheckinPorCodigo.self)
+        _ = try await api.naSessaoAberta {
+            try await api.fazerCheckin(
+                turnoID: turno, distanciaMetros: 50, registradoEm: toque,
+                sinais: SinaisDoCheckin(localizacaoSimulada: true, precisaoMetros: nil, saltoDePosicao: false)
+            )
+        }
         let corpo = try #require(BackendDoCheckinPorCodigo.corpo(de: "/rest/v1/rpc/fazer_checkin"))
         #expect(Set(corpo.keys) == ["turno_id", "distancia_m", "registrado_em", "sinais"])
         let sinais = try #require(corpo["sinais"] as? [String: Any])
@@ -835,10 +839,11 @@ struct CheckinPorCodigoNoClienteTests {
             "/rest/v1/rpc/fazer_checkin": registro(extra: #","codigo_exigido":true,"codigo_disponivel":true"#),
             "/rest/v1/rpc/fazer_checkout": registro(tipo: "geolocalizado", verificacao: "verificado")
         ])
-        let exigido = try await cliente().fazerCheckin(turnoID: turno, distanciaMetros: 50, registradoEm: toque, sinais: nil)
+        let api = try await SessaoSintetica.cliente(BackendDoCheckinPorCodigo.self)
+        let exigido = try await api.naSessaoAberta { try await api.fazerCheckin(turnoID: turno, distanciaMetros: 50, registradoEm: toque, sinais: nil) }
         #expect(exigido.codigoExigido && exigido.codigoDisponivel)
         #expect(exigido.verificacao == .pendente)
-        let sem = try await cliente().fazerCheckout(turnoID: turno, distanciaMetros: 5, registradoEm: toque)
+        let sem = try await api.naSessaoAberta { try await api.fazerCheckout(turnoID: turno, distanciaMetros: 5, registradoEm: toque) }
         #expect(!sem.codigoExigido && !sem.codigoDisponivel)
     }
 

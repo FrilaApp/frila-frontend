@@ -113,6 +113,33 @@ public struct AcaoPendente: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// O que fazer na fila depois de um toque ou de uma resposta.
+public enum EfeitoNaFila: Sendable {
+    /// Guarda a ação com a conta da sessão.
+    case guardar(AcaoPendente)
+    /// A ação foi aceita: encerra os avisos anteriores e a tira dos reenvios.
+    case concluir(AcaoPendente)
+    case remover(UUID)
+    case recusar(AcaoPendente, CodigoErroAPI, MotivoDaRecusa?)
+    /// Encerra os avisos anteriores de uma ação aceita que não estava guardada.
+    case resolverRecusas(AcaoPendente)
+
+    /// O efeito com a conta da sessão anotada. `nil` quando a ação é de outra conta.
+    public func na(_ sessao: SessaoDaAcao) -> EfeitoNaFila? {
+        let propria: (AcaoPendente) -> AcaoPendente? = { acao in
+            guard let conta = acao.contaID else { return acao.com(contaID: sessao.contaID) }
+            return conta == sessao.contaID ? acao : nil
+        }
+        switch self {
+        case let .guardar(acao): return propria(acao).map { Self.guardar($0) }
+        case let .concluir(acao): return propria(acao).map { Self.concluir($0) }
+        case let .resolverRecusas(acao): return propria(acao).map { Self.resolverRecusas($0) }
+        // A recusa vale para o registro como está guardado.
+        case .remover, .recusar: return self
+        }
+    }
+}
+
 public protocol CacheLocal: Sendable {
     func salvar(sessao: SessaoUsuario) async throws
     func sessao() async throws -> SessaoUsuario?
@@ -148,6 +175,8 @@ public extension CacheLocal {
 
 public protocol FilaDeAcoes: Sendable {
     func enfileirar(_ acao: AcaoPendente) async throws
+    /// Aplica o efeito só se `sessao` ainda for a aberta, na mesma operação que grava. `false`: nada foi gravado.
+    func aplicar(_ efeito: EfeitoNaFila, da sessao: SessaoDaAcao, lendo leitor: any LeitorDaSessao) async throws -> Bool
     func pendentes() async throws -> [AcaoPendente]
     func remover(id: UUID) async throws
     /// Guarda o aviso e tira a ação dos reenvios na mesma gravação.
@@ -165,6 +194,33 @@ public protocol FilaDeAcoes: Sendable {
 }
 
 public extension FilaDeAcoes {
+    // Dublês: a conferência e a gravação em passos separados bastam.
+    func aplicar(_ efeito: EfeitoNaFila, da sessao: SessaoDaAcao, lendo leitor: any LeitorDaSessao) async throws -> Bool {
+        guard leitor.sessaoDaAcao() == .aberta(sessao), let efeito = efeito.na(sessao) else { return false }
+        try await aplicarSemSessao(efeito)
+        return true
+    }
+    /// Para a tela: com leitor, vale só na sessão do toque, e sem ela nada é gravado. Sem leitor (quem injeta a própria
+    /// chamada não tem credencial a conferir), vale direto.
+    func aplicar(_ efeito: EfeitoNaFila, sessao: SessaoDaAcao?, leitor: (any LeitorDaSessao)?) async throws -> Bool {
+        if let leitor {
+            guard let sessao else { return false }
+            return try await aplicar(efeito, da: sessao, lendo: leitor)
+        }
+        try await aplicarSemSessao(efeito)
+        return true
+    }
+    private func aplicarSemSessao(_ efeito: EfeitoNaFila) async throws {
+        switch efeito {
+        case let .guardar(acao): try await enfileirar(acao)
+        case let .concluir(acao):
+            try await resolverRecusas(acao)
+            try await remover(id: acao.id)
+        case let .remover(id): try await remover(id: id)
+        case let .recusar(acao, codigo, motivo): try await recusar(acao, codigo: codigo, motivo: motivo)
+        case let .resolverRecusas(acao): try await resolverRecusas(acao)
+        }
+    }
     // Dublês que não guardam o motivo.
     func recusar(_ acao: AcaoPendente, codigo: CodigoErroAPI, motivo: MotivoDaRecusa?) async throws {
         try await recusar(acao, codigo: codigo)

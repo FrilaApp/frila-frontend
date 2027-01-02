@@ -469,7 +469,7 @@ public struct EstadoAutenticacao: Equatable, Sendable {
 }
 
 /// As operações do contrato que o app usa até a Sprint 2.
-public protocol ApiCliente: TurnoRepositorio, Sendable {
+public protocol ApiCliente: TurnoRepositorio, LeitorDaSessao, Sendable {
     // Entrada
     func solicitarCodigo(email: String) async throws
     func solicitarCodigoDeRecuperacao(email: String) async throws

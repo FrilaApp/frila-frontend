@@ -79,6 +79,8 @@ public final class RepublicarVagaViewModel {
 
     private let republicarAPI: @Sendable (UUID, Periodo, UUID) async throws -> VagaPublicada
     private let fila: (any FilaDeAcoes)?
+    /// A credencial que o pedido usa. `nil` só quando quem monta a folha injeta a própria chamada.
+    private let leitor: (any LeitorDaSessao)?
     private let agora: @Sendable () -> Date
     private let aoConcluir: (@Sendable (VagaPublicada) async -> Void)?
 
@@ -91,6 +93,7 @@ public final class RepublicarVagaViewModel {
     ) {
         self.vagaOriginal = vagaOriginal
         self.fila = fila
+        self.leitor = api
         self.tentativaRestaurada = fila == nil
         self.agora = agora
         self.aoConcluir = aoConcluir
@@ -108,9 +111,11 @@ public final class RepublicarVagaViewModel {
         vagaOriginal: VagaNoPainel,
         fila: (any FilaDeAcoes)? = nil,
         agora: @escaping @Sendable () -> Date = Date.init,
+        leitor: (any LeitorDaSessao)? = nil,
         republicar: @escaping @Sendable (UUID, Periodo, UUID) async throws -> VagaPublicada,
         aoConcluir: (@Sendable (VagaPublicada) async -> Void)? = nil
     ) {
+        self.leitor = leitor
         self.vagaOriginal = vagaOriginal
         self.fila = fila
         self.tentativaRestaurada = fila == nil
@@ -197,6 +202,8 @@ public final class RepublicarVagaViewModel {
 
     public func republicar() async {
         guard !enviando, resultado == nil else { return }
+        // A sessão do toque: a republicação pertence a ela.
+        let sessao = leitor?.sessaoDaAcao().sessao
         if !tentativaRestaurada { await restaurarTentativaPendente() }
         guard tentativaRestaurada else { return }
 
@@ -226,22 +233,32 @@ public final class RepublicarVagaViewModel {
         mensagemErro = nil
         defer { enviando = false }
 
+        if leitor != nil, sessao == nil {
+            republicacaoPendente = nil
+            acaoPendente = nil
+            mensagemErro = TextosRepublicarVaga.erroGenerico
+            return
+        }
         if let fila {
             do {
-                try await fila.enfileirar(acao)
+                guard try await fila.aplicar(.guardar(acao), sessao: sessao, leitor: leitor) else {
+                    republicacaoPendente = nil
+                    acaoPendente = nil
+                    mensagemErro = TextosRepublicarVaga.erroGenerico
+                    return
+                }
             } catch {
                 // Falha ao registrar na fila não impede o envio direto
             }
         }
 
         do {
-            let vagaPublicada = try await republicarAPI(rep.vagaID, rep.periodo, acao.chave)
-            camposBloqueados = false
-            try? await fila?.resolverRecusas(acao)
-            recusaDaFila = nil
-            if let fila {
-                try? await fila.remover(id: acao.id)
+            let vagaPublicada = try await SessaoDaAcao.$esperada.withValue(sessao) {
+                try await republicarAPI(rep.vagaID, rep.periodo, acao.chave)
             }
+            camposBloqueados = false
+            recusaDaFila = nil
+            _ = try? await fila?.aplicar(.concluir(acao), sessao: sessao, leitor: leitor)
             republicacaoPendente = nil
             acaoPendente = nil
             await aoConcluir?(vagaPublicada)
@@ -256,9 +273,7 @@ public final class RepublicarVagaViewModel {
                 tratarErro(erro)
                 if erro.codigo.recusaDefinitivaDePublicacao || erro.codigo == .vagaOculta {
                     camposBloqueados = false
-                    if let fila {
-                        try? await fila.remover(id: acao.id)
-                    }
+                    _ = try? await fila?.aplicar(.remover(acao.id), sessao: sessao, leitor: leitor)
                     republicacaoPendente = nil
                     acaoPendente = nil
                 } else {

@@ -219,6 +219,8 @@ public final class PublicarVagaViewModel {
     private let carregar: @Sendable () async throws -> [Funcao]
     private let publicarAPI: @Sendable (PublicacaoVaga) async throws -> VagaPublicada
     private let fila: any FilaDeAcoes
+    /// A credencial que o pedido usa. `nil` só quando quem monta a tela injeta a própria chamada.
+    private let leitor: (any LeitorDaSessao)?
     private var acaoPendente: AcaoPendente?
     private let agora: @Sendable () -> Date
 
@@ -231,6 +233,7 @@ public final class PublicarVagaViewModel {
         fim = inicioPadrao.addingTimeInterval(3 * 60 * 60)
         local = estabelecimento.endereco
         self.fila = fila
+        leitor = api
         self.agora = agora
         restaurandoPublicacao = true
         carregar = { try await api.funcoes() }
@@ -242,8 +245,10 @@ public final class PublicarVagaViewModel {
         funcoes: [Funcao] = [],
         fila: any FilaDeAcoes,
         agora: @escaping @Sendable () -> Date = Date.init,
+        leitor: (any LeitorDaSessao)? = nil,
         publicar: @escaping @Sendable (PublicacaoVaga) async throws -> VagaPublicada
     ) {
+        self.leitor = leitor
         self.estabelecimento = estabelecimento
         self.funcoes = funcoes
         funcaoID = nil
@@ -479,8 +484,15 @@ public final class PublicarVagaViewModel {
         enviando = true
         mensagemErro = nil
         defer { enviando = false }
+        // A sessão do toque: a publicação pertence a ela; sem ela nem é guardada nem sai.
+        let sessao = leitor?.sessaoDaAcao().sessao
         do {
-            try await fila.enfileirar(acaoPendente)
+            guard try await fila.aplicar(.guardar(acaoPendente), sessao: sessao, leitor: leitor) else {
+                publicacaoPendente = nil
+                self.acaoPendente = nil
+                mensagemErro = TextosPublicarVaga.falhaFila
+                return
+            }
         } catch {
             publicacaoPendente = nil
             self.acaoPendente = nil
@@ -488,10 +500,9 @@ public final class PublicarVagaViewModel {
             return
         }
         do {
-            resultado = try await publicarAPI(publicacao)
-            try? await fila.resolverRecusas(acaoPendente)
+            resultado = try await SessaoDaAcao.$esperada.withValue(sessao) { try await publicarAPI(publicacao) }
             recusaDaFila = nil
-            try? await fila.remover(id: acaoPendente.id)
+            _ = try? await fila.aplicar(.concluir(acaoPendente), sessao: sessao, leitor: leitor)
             publicacaoPendente = nil
             self.acaoPendente = nil
         } catch let erro as ErroDaApi {
@@ -502,7 +513,7 @@ public final class PublicarVagaViewModel {
             } else {
                 tratar(erro)
                 if erro.codigo.recusaDefinitivaDePublicacao {
-                    try? await fila.remover(id: acaoPendente.id)
+                    _ = try? await fila.aplicar(.remover(acaoPendente.id), sessao: sessao, leitor: leitor)
                     publicacaoPendente = nil
                     self.acaoPendente = nil
                 }

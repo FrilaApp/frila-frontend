@@ -82,6 +82,9 @@ struct PublicarVagaTests {
     func avisoDePublicacaoRecusada() async throws {
         let fila = ArmazenamentoSwiftData(modelContainer: try PersistenciaFrila.criarContainer(emMemoria: true))
         let fixed = agora
+        let api = ApiPublicacaoRecusada()
+        // Com sessão aberta, a publicação guardada leva a conta dela.
+        try await fila.salvar(sessao: try await api.minhaConta().sessao)
         let model = PublicarVagaViewModel(estabelecimento: try estabelecimento(), funcoes: [funcao], fila: fila, agora: { fixed }) { _ in
             throw ErroDaApi(codigo: .semRede)
         }
@@ -89,7 +92,6 @@ struct PublicarVagaTests {
         await model.publicar()
         let acao = try #require(try await fila.pendentes().first)
         #expect(model.camposBloqueados)
-        let api = ApiPublicacaoRecusada()
         let sincronizador = SincronizadorAcoes(fila: fila, api: api)
         await sincronizador.sincronizar()
         await sincronizador.sincronizar()
@@ -358,7 +360,8 @@ struct PublicarVagaTests {
             inclusos: Inclusos(refeicao: false, transporte: false, exigeMaterialProprio: false),
             responsavelLocal: "Renata no balcão", modo: .urgencia, alertaAntecedenciaMinutos: 180, chave: UUID()
         )
-        let acao = AcaoPendente(tipo: .publicacaoVaga, instanteDoToque: agora, chave: publicacao.chave, publicacao: publicacao)
+        let conta = try await api.minhaConta().id
+        let acao = AcaoPendente(tipo: .publicacaoVaga, contaID: conta, instanteDoToque: agora, chave: publicacao.chave, publicacao: publicacao)
         await fila.enfileirar(acao)
 
         await SincronizadorAcoes(fila: fila, api: api).sincronizar()
@@ -380,7 +383,8 @@ struct PublicarVagaTests {
             inclusos: Inclusos(refeicao: false, transporte: false, exigeMaterialProprio: false),
             responsavelLocal: "Renata no balcão", modo: .urgencia, alertaAntecedenciaMinutos: 180, chave: UUID()
         )
-        await fila.enfileirar(AcaoPendente(tipo: .publicacaoVaga, instanteDoToque: fixed, chave: publicacao.chave, publicacao: publicacao))
+        let conta = try await api.minhaConta().id
+        await fila.enfileirar(AcaoPendente(tipo: .publicacaoVaga, contaID: conta, instanteDoToque: fixed, chave: publicacao.chave, publicacao: publicacao))
         let sincronizador = SincronizadorAcoes(fila: fila, api: api)
         let estados = AsyncStream<Bool> { continuacao in
             continuacao.yield(true)

@@ -328,14 +328,16 @@ struct SupabaseDaSprint2Tests {
 
     @Test("cancelar_posicao manda a posição e o motivo (#20)")
     func cancelarPosicao() async throws {
-        let resultado = try await cliente(BackendDaSprint2.self).cancelarPosicao(id: IDs.posicao, motivo: Esperado.motivoDaPosicao)
+        let api = try await SessaoSintetica.cliente(BackendDaSprint2.self)
+        let resultado = try await api.naSessaoAberta { try await api.cancelarPosicao(id: IDs.posicao, motivo: Esperado.motivoDaPosicao) }
         #expect(resultado == Esperado.cancelamento)
         #expect(try BackendDaSprint2.recebido(em: "cancelar_posicao") == ContratoTests.fixture("requisicao-cancelar-posicao"))
     }
 
     @Test("cancelar_vaga manda a vaga e o motivo, e lê quantas posições caíram (#20)")
     func cancelarVaga() async throws {
-        let resultado = try await cliente(BackendDaSprint2.self).cancelarVaga(id: IDs.vaga, motivo: Esperado.motivoDaVaga)
+        let api = try await SessaoSintetica.cliente(BackendDaSprint2.self)
+        let resultado = try await api.naSessaoAberta { try await api.cancelarVaga(id: IDs.vaga, motivo: Esperado.motivoDaVaga) }
         #expect(resultado == Esperado.vagaCancelada)
         #expect(try BackendDaSprint2.recebido(em: "cancelar_vaga") == ContratoTests.fixture("requisicao-cancelar-vaga"))
     }
@@ -390,12 +392,13 @@ struct SupabaseDaSprint2Tests {
     ])
     func recusas(rota: String, esperado: CodigoErroAPI) async throws {
         let api = try cliente(RecusasDaSprint2.self)
+        let comSessao = try await SessaoSintetica.cliente(RecusasDaSprint2.self)
         let erro = await #expect(throws: ErroDaApi.self) {
             switch rota {
             case "confirmar_checkin_manual": _ = try await api.confirmarCheckinManual(turnoID: IDs.turno)
             case "reabrir_por_atraso": _ = try await api.reabrirPorAtraso(posicaoID: IDs.posicao)
-            case "cancelar_posicao": _ = try await api.cancelarPosicao(id: IDs.posicao, motivo: Esperado.motivoDaPosicao)
-            case "cancelar_vaga": _ = try await api.cancelarVaga(id: IDs.vaga, motivo: Esperado.motivoDaVaga)
+            case "cancelar_posicao": _ = try await comSessao.naSessaoAberta { try await comSessao.cancelarPosicao(id: IDs.posicao, motivo: Esperado.motivoDaPosicao) }
+            case "cancelar_vaga": _ = try await comSessao.naSessaoAberta { try await comSessao.cancelarVaga(id: IDs.vaga, motivo: Esperado.motivoDaVaga) }
             case "denunciar": _ = try await api.denunciar(Esperado.denuncia)
             case "bloquear": _ = try await api.bloquear(Esperado.alvo)
             case "situacao_da_conta": _ = try await api.situacaoDaConta()

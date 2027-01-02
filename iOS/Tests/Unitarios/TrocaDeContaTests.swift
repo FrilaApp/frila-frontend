@@ -386,6 +386,10 @@ private final class ApiClienteMonitoravel: ApiClienteEncaminhador, @unchecked Se
         trava.withLock { contaAtual }
     }
 
+    override func sessaoDaAcao() -> LeituraDaSessao {
+        trava.withLock { .aberta(SessaoDaAcao(contaID: contaAtual.id, geracao: contaAtual.email)) }
+    }
+
     override func situacaoDaConta() async throws -> SituacaoDaConta {
         SituacaoDaConta(estado: .ativa, suspensao: nil)
     }

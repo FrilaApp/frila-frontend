@@ -80,7 +80,8 @@ private func turnoVerificado(fim: Date) throws -> Turno {
 @Suite("Avaliação do turno: bordas do envio e da fila offline")
 struct AvaliacaoBordasTests {
     private let agora = Date(timeIntervalSince1970: 1_791_000_000)
-    private let contaID = UUID()
+    /// A conta da sessão do dublê.
+    private let contaID = UUID(uuidString: "10000000-0000-0000-0000-000000000001")!
 
     private func modelo(api: ApiDeAvaliacao, fila: (any FilaDeAcoes)? = nil, armazenamento: ArmazenamentoEmMemoria = ArmazenamentoEmMemoria()) throws -> (AvaliacaoTurnoViewModel, Turno) {
         let turno = try turnoVerificado(fim: agora.addingTimeInterval(-3_600))

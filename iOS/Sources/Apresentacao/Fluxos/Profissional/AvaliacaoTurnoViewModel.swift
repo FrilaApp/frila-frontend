@@ -291,6 +291,8 @@ public final class AvaliacaoTurnoViewModel {
         guard !salvando else { return false }
         salvando = true
         defer { salvando = false }
+        // A sessão do toque: a resposta pertence a ela.
+        let leitura = api.sessaoDaAcao()
         await carregar()
         guard !jaAvaliado else { return false }
         guard let resposta else {
@@ -309,8 +311,16 @@ public final class AvaliacaoTurnoViewModel {
         mensagemDeErro = nil
         mensagemDeSucesso = nil
 
+        // A tela é de uma conta: sem uma sessão dela, a resposta não é mandada nem guardada.
+        guard case let .aberta(sessao) = leitura, sessao.contaID == contaID else {
+            mensagemDeErro = TextosDoProfissional.Avaliacao.erroGenerico
+            return false
+        }
+
         do {
-            let avaliacao = try await api.avaliar(turnoID: turnoID, resposta: resposta)
+            let avaliacao = try await SessaoDaAcao.$esperada.withValue(sessao) {
+                try await api.avaliar(turnoID: turnoID, resposta: resposta)
+            }
             acaoOfflineID = nil
             respostaAtual = avaliacao.resposta
             aoAvaliar?(avaliacao)
@@ -323,15 +333,15 @@ public final class AvaliacaoTurnoViewModel {
                 await telemetria?.registrar(.avaliacaoEnviada, turnoID: turnoID)
             }
             recusaDaFila = nil
-            try? await fila?.resolverRecusas(AcaoPendente(
+            _ = try? await fila?.aplicar(.resolverRecusas(AcaoPendente(
                 tipo: .avaliacao, turnoID: turnoID, contaID: contaID,
                 instanteDoToque: relogio.agora, chave: UUID()
-            ))
+            )), da: sessao, lendo: api)
             return true
         } catch let erro as ErroDaApi where erro.codigo == .semRede {
-            return await enfileirarOfflineSePossivel(resposta: resposta, erroOriginal: erro)
+            return await enfileirarOfflineSePossivel(resposta: resposta, erroOriginal: erro, sessao: sessao)
         } catch is URLError {
-            return await enfileirarOfflineSePossivel(resposta: resposta, erroOriginal: ErroDaApi(codigo: .semRede))
+            return await enfileirarOfflineSePossivel(resposta: resposta, erroOriginal: ErroDaApi(codigo: .semRede), sessao: sessao)
         } catch let erro as ErroDaApi where erro.codigo == .avaliacaoJaRegistrada {
             jaAvaliado = true
             // O conflito não apaga uma resposta conhecida, nem grava a tentativa recusada.
@@ -355,7 +365,7 @@ public final class AvaliacaoTurnoViewModel {
         }
     }
 
-    private func enfileirarOfflineSePossivel(resposta: Bool, erroOriginal: ErroDaApi) async -> Bool {
+    private func enfileirarOfflineSePossivel(resposta: Bool, erroOriginal: ErroDaApi, sessao: SessaoDaAcao) async -> Bool {
         guard let fila else {
             mensagemDeErro = MensagemDoErroAPI.texto(erroOriginal)
             return false
@@ -369,7 +379,10 @@ public final class AvaliacaoTurnoViewModel {
                 chave: UUID(),
                 resposta: resposta
             )
-            try await fila.enfileirar(acao)
+            guard try await fila.aplicar(.guardar(acao), da: sessao, lendo: api) else {
+                mensagemDeErro = MensagemDoErroAPI.texto(erroOriginal)
+                return false
+            }
             // Se outro modelo enfileirou antes, prevalece a primeira resposta da fila.
             let primeiraAcao = try await fila.pendentes().first(where: {
                 $0.tipo == .avaliacao && $0.turnoID == turnoID && $0.contaID == contaID

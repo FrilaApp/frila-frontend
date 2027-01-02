@@ -420,9 +420,11 @@ private struct Cena {
 
         let posicaoID = UUID()
         let turnoID = UUID()
+        let conta = try await base.minhaConta().id
         let acao = AcaoPendente(
             tipo: .cancelamentoPosicao,
             turnoID: turnoID,
+            contaID: conta,
             instanteDoToque: relogio.agora,
             chave: UUID(),
             alvoID: posicaoID,

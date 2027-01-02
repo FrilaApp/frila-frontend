@@ -97,7 +97,7 @@ struct ContratoDoClienteSupabaseTests {
     /// JWT sem assinatura válida, com `exp` em 2100: o SDK só lê o prazo antes de buscar o usuário.
     private static func token(de conta: UUID) -> String {
         let parte = { (json: String) in Data(json.utf8).base64EncodedString().replacingOccurrences(of: "=", with: "") }
-        return [parte(#"{"alg":"none"}"#), parte(#"{"sub":"\#(conta.uuidString.lowercased())","exp":4102444800}"#), "x"].joined(separator: ".")
+        return [parte(#"{"alg":"none"}"#), parte(#"{"sub":"\#(conta.uuidString.lowercased())","session_id":"sessao-1","exp":4102444800}"#), "x"].joined(separator: ".")
     }
 
     private static func usuario(_ conta: UUID, _ identidades: String = #""app_metadata":{}"#) -> Data {
@@ -235,8 +235,9 @@ struct ContratoDoClienteSupabaseTests {
 
     @Test("fazer_checkin sem GPS manda distancia_m nulo e registrado_em, e lê o registro verificado")
     func checkinSemGPS() async throws {
+        let api = try await clienteNaContaA()
         try rpc("fazer_checkin", "resultado-registro")
-        let resultado = try await cliente().fazerCheckin(turnoID: Self.turnoID, distanciaMetros: nil, registradoEm: Self.registradoEm)
+        let resultado = try await api.naSessaoAberta { try await api.fazerCheckin(turnoID: Self.turnoID, distanciaMetros: nil, registradoEm: Self.registradoEm) }
 
         #expect(try corpoEnviado(para: "/rest/v1/rpc/fazer_checkin") == (try ContratoTests.fixture("requisicao-registro-de-presenca")))
         #expect(resultado.turnoID == Self.turnoID)
@@ -248,8 +249,9 @@ struct ContratoDoClienteSupabaseTests {
 
     @Test("fazer_checkout manda a distância medida em metros inteiros")
     func checkoutComDistancia() async throws {
+        let api = try await clienteNaContaA()
         try rpc("fazer_checkout", "resultado-registro")
-        _ = try await cliente().fazerCheckout(turnoID: Self.turnoID, distanciaMetros: 38, registradoEm: Self.registradoEm)
+        _ = try await api.naSessaoAberta { try await api.fazerCheckout(turnoID: Self.turnoID, distanciaMetros: 38, registradoEm: Self.registradoEm) }
 
         let corpo = try corpoEnviado(para: "/rest/v1/rpc/fazer_checkout")
         #expect(corpo["turno_id"] as? String == Self.turnoID.uuidString.lowercased())
@@ -271,8 +273,9 @@ struct ContratoDoClienteSupabaseTests {
 
     @Test("avaliar manda turno_id e resposta, e lê a avaliação criada")
     func avaliar() async throws {
+        let api = try await clienteNaContaA()
         try rpc("avaliar", "avaliacao")
-        let avaliacao = try await cliente().avaliar(turnoID: Self.turnoID, resposta: true)
+        let avaliacao = try await api.naSessaoAberta { try await api.avaliar(turnoID: Self.turnoID, resposta: true) }
 
         #expect(try corpoEnviado(para: "/rest/v1/rpc/avaliar") == (try ContratoTests.fixture("requisicao-avaliar")))
         #expect(avaliacao.turnoID == Self.turnoID)
@@ -464,11 +467,12 @@ struct ContratoDoClienteSupabaseTests {
 
     @Test("republicar_vaga manda vaga_id, período e chave de idempotência, e lê a vaga publicada")
     func republicarVaga() async throws {
+        let api = try await clienteNaContaA()
         try rpc("republicar_vaga", "vaga-publicada")
         let vagaID = UUID(uuidString: "40000000-0000-0000-0000-000000000001")!
         let chave = UUID()
         let periodo = try Periodo(inicio: ContratoAPI.instante("2026-10-16T22:00:00Z")!, fim: ContratoAPI.instante("2026-10-17T03:00:00Z")!)
-        let publicada = try await cliente().republicarVaga(id: vagaID, periodo: periodo, chave: chave)
+        let publicada = try await api.naSessaoAberta { try await api.republicarVaga(id: vagaID, periodo: periodo, chave: chave) }
         let corpo = try corpoEnviado(para: "/rest/v1/rpc/republicar_vaga")
 
         #expect(corpo["vaga_id"] as? String == vagaID.uuidString.lowercased())
@@ -1218,8 +1222,9 @@ struct RedeRuimEValorNovoTests {
         let protocolo = try await cliente(BackendDeContrato.self).denunciar(Denuncia(alvo: alvo, turnoID: nil, motivo: .outro, relato: "x", chave: UUID()))
         #expect(protocolo.tipo == .denuncia)
 
+        let api = try await SessaoSintetica.cliente(BackendDeContrato.self)
         rpc("fazer_checkin", try fixture("resultado-registro", trocando: "tipo", por: "valor_novo"))
-        let registro = try await cliente(BackendDeContrato.self).fazerCheckin(turnoID: UUID(), distanciaMetros: nil, registradoEm: .now)
+        let registro = try await api.naSessaoAberta { try await api.fazerCheckin(turnoID: UUID(), distanciaMetros: nil, registradoEm: .now) }
         #expect(registro.tipo == .manual)
     }
 

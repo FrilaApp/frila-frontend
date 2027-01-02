@@ -318,9 +318,15 @@ public actor ApiClienteEmMemoria: ApiCliente {
     private var midiasExpurgadas: Set<UUID> = []
     public private(set) var pedidosDeUploadDeMidia: [PedidoDeUploadDeMidia] = []
     private let perfilPublicoDeExemplo: PerfilPublico
-    private var sessaoAtiva = false
+    private var sessaoAtiva = false {
+        didSet { identidade.entrada(ativa: sessaoAtiva, conta: conta?.id) }
+    }
     public nonisolated let travaDeExclusao = TravaDeExclusaoDeConta()
-    private var conta: Conta?
+    private var conta: Conta? {
+        didSet { if oldValue?.id != conta?.id { identidade.conta(conta?.id) } }
+    }
+    private nonisolated let identidade = IdentidadeEmMemoria()
+    public nonisolated func sessaoDaAcao() -> LeituraDaSessao { identidade.leitura }
     /// A última versão dos Termos que a conta aceitou (`Usuario.termos_versao`, 0.2.90). Os cenários começam com os
     /// Termos 1.1 aceitos, menos `buscaComTermosPendentes`.
     private var termosAceitos: String? = VersaoDosTermos.minimaParaBuscar
@@ -1032,6 +1038,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
         } catch {
             preconditionFailure("Fixture do contrato ilegível: \(error)")
         }
+        // Dentro do `init` os observadores não rodam: o estado inicial é anotado aqui.
+        identidade.iniciar(conta: conta?.id, ativa: sessaoAtiva)
     }
 
     #if DEBUG
@@ -2269,6 +2277,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
     }
 
     public func publicarVaga(_ publicacao: PublicacaoVaga) async throws -> VagaPublicada {
+        try conferirSessaoEsperada()
         chamadasAPublicarVaga += 1
         chavesPublicacaoRecebidas.append(publicacao.chave)
         publicacoesRecebidas.append(publicacao)
@@ -2350,6 +2359,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
     }
 
     public func republicarVaga(id: UUID, periodo: Periodo, chave: UUID) async throws -> VagaPublicada {
+        try conferirSessaoEsperada()
         guard let original = vagas.first(where: { $0.id == id }) else { throw erro("nao_encontrado") }
         // Contrato 0.2.23: republicar não contorna a moderação.
         guard !original.oculta else { throw erro("vaga_oculta") }
@@ -2901,6 +2911,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// fica `manual` e `pendente`, com `codigo_exigido`. Precisão nula não é ruim. Sem `sinais`, ou com a
     /// chave desligada, é o check-in de antes. A janela de 60 minutos o dublê não confere.
     public func fazerCheckin(turnoID: UUID, distanciaMetros: Int?, registradoEm: Date, sinais: SinaisDoCheckin?) async throws -> ResultadoRegistro {
+        try conferirSessaoEsperada()
         if let recusada = entradaNaFilaRecusada {
             guard entradaJaFicouSemRede else {
                 entradaJaFicouSemRede = true
@@ -2941,6 +2952,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// registro gravado. Tipo e verificação vêm do check-in gravado no dublê, que o
     /// `confirmarCheckinManual` atualiza, como a verificação atual do turno no backend.
     public func fazerCheckout(turnoID: UUID, distanciaMetros: Int?, registradoEm: Date) async throws -> ResultadoRegistro {
+        try conferirSessaoEsperada()
         if let recusada = saidaNaFilaRecusada {
             guard saidaJaFicouSemRede else {
                 saidaJaFicouSemRede = true
@@ -3022,6 +3034,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// deixa sem presença verificada. Diferença declarada: o backend devolve a avaliação gravada
     /// quando o reenvio traz a mesma resposta; o dublê responde `409` a qualquer segunda avaliação.
     public func avaliar(turnoID: UUID, resposta: Bool) async throws -> Avaliacao {
+        try conferirSessaoEsperada()
         try verificarFalhaGeral()
         if cenario == .avaliacaoSemRede { throw ErroDaApi(codigo: .semRede) }
         let cancelado = turnosCancelados.first(where: { $0.id == turnoID })
@@ -3211,6 +3224,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// do início leva falta; com perfil de contratante é a casa, sem falta. O filtro de termos da
     /// diretriz 1.2 (`422 campo_invalido`, `motivo`) não é modelado.
     public func cancelarPosicao(id: UUID, motivo: String) async throws -> ResultadoCancelamento {
+        try conferirSessaoEsperada()
         try verificarFalhaGeral()
         if cenario == .cancelarSemRede { throw ErroDaApi(codigo: .semRede) }
         try validarMotivo(motivo)
@@ -3242,6 +3256,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// confirmadas caem sem falta e sem reabertura, e as abertas, junto. O `422 perfil_incompativel`
     /// da conta de profissional não é modelado: o dublê não cobra RN25 fora dos cadastros.
     public func cancelarVaga(id: UUID, motivo: String) async throws -> VagaCancelada {
+        try conferirSessaoEsperada()
         try verificarFalhaGeral()
         try validarMotivo(motivo)
         guard let indice = vagas.firstIndex(where: { $0.id == id }),
@@ -4088,6 +4103,11 @@ public actor ApiClienteEmMemoria: ApiCliente {
             )
     }
 
+    /// Como o cliente real: com sessão esperada anotada, o pedido só vale nela.
+    private func conferirSessaoEsperada() throws {
+        if let esperada = SessaoDaAcao.esperada, sessaoDaAcao() != .aberta(esperada) { throw SessaoDaAcaoRecusada() }
+    }
+
     private func verificarRede() throws {
         if cenario == .semRede || redeCaida { throw ErroDaApi(codigo: .semRede) }
     }
@@ -4627,7 +4647,7 @@ extension ApiClienteEmMemoria: ExclusaoDeContaPorta {
     /// Como no servidor, quem entrou e ainda não se cadastrou tem identidade de sessão.
     public func contaDaSessao() async -> UUID? { conta?.id ?? (sessaoAtiva ? Self.sessaoSemCadastro : nil) }
 
-    private static let sessaoSemCadastro = UUID(uuidString: "00000000-0000-0000-0000-0000000000aa")!
+    fileprivate static let sessaoSemCadastro = UUID(uuidString: "00000000-0000-0000-0000-0000000000aa")!
 
     public func temIdentidadeApple() async -> Bool {
         ProcessInfo.processInfo.arguments.contains("-FRILA_CONTA_COM_APPLE")
@@ -4725,3 +4745,31 @@ extension ApiClienteEmMemoria: ExclusaoDeContaPorta {
     }
 }
 
+/// A identidade do dublê, legível sem suspensão. Cada entrada cria outra geração.
+private final class IdentidadeEmMemoria: @unchecked Sendable {
+    private let trava = NSLock()
+    private var contaID: UUID?
+    private var ativa = false
+    private var encerrada = false
+    private var geracao = 0
+
+    func iniciar(conta: UUID?, ativa: Bool) {
+        trava.withLock { contaID = conta; self.ativa = ativa }
+    }
+
+    func conta(_ conta: UUID?) {
+        trava.withLock { contaID = conta; geracao += 1 }
+    }
+
+    func entrada(ativa: Bool, conta: UUID?) {
+        trava.withLock { self.ativa = ativa; encerrada = !ativa; contaID = conta; geracao += 1 }
+    }
+
+    /// Como `contaDaSessao`: o dublê com conta vale sem entrar antes; depois de sair, não há sessão.
+    var leitura: LeituraDaSessao {
+        trava.withLock {
+            guard !encerrada, let id = contaID ?? (ativa ? ApiClienteEmMemoria.sessaoSemCadastro : nil) else { return .semSessao }
+            return .aberta(SessaoDaAcao(contaID: id, geracao: "memoria-\(geracao)"))
+        }
+    }
+}
