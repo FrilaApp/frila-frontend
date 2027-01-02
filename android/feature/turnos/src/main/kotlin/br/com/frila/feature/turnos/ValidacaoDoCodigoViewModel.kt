@@ -7,6 +7,9 @@ import br.com.frila.core.dominio.modelo.GeradorComprovanteCheckin
 import br.com.frila.core.dominio.regra.instanteDoServidor
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ResultadoRegistroDto
+import br.com.frila.core.rede.PedidoDaSessao
+import br.com.frila.core.rede.SessaoDaAcao
+import br.com.frila.core.rede.SessaoMudou
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -47,6 +50,9 @@ sealed interface ResultadoDaValidacao {
 
     data class Bloqueado(val bloqueio: BloqueioDoCodigo) : ResultadoDaValidacao
 
+    /** O toque não valeu por causa da sessão: dá para tocar de novo. */
+    data object SemSessao : ResultadoDaValidacao
+
     /** `403 sem_permissao` com `recurso_desligado`: a chave está desligada. */
     data object RecursoDesligado : ResultadoDaValidacao
 
@@ -77,6 +83,8 @@ class ValidacaoDoCodigoViewModel(
     escopo: CoroutineScope? = null,
     /** Um envio de código por turno, valendo para todos os cartões dele; `null` = cartão sozinho. */
     private val registros: RegistrosEmAndamento? = null,
+    /** A sessão de quem toca, lida da credencial; o app sempre a informa. Nula, o campo não exige sessão. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -106,6 +114,11 @@ class ValidacaoDoCodigoViewModel(
             _estado.value = ResultadoDaValidacao.FormatoInvalido
             return escopoDeTrabalho.launch { }
         }
+        // Colhido no toque, antes de qualquer espera: o código sai sabendo de quem é.
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.value = ResultadoDaValidacao.SemSessao
+            return escopoDeTrabalho.launch { }
+        }
         if (registros != null && !registros.pegar(turnoId, AcaoDePresenca.CODIGO, dono)) {
             // Confirmada noutro cartão: nada a enviar, e a tela relê o turno.
             if (registros.doTurno(turnoId).chegada?.etapa == Etapa.CONFIRMADA) {
@@ -132,7 +145,7 @@ class ValidacaoDoCodigoViewModel(
                 RegraDePresenca.DecisaoDoEnvioDoCodigo.SemLocalizacao -> _estado.value = ResultadoDaValidacao.SemLocalizacao
                 is RegraDePresenca.DecisaoDoEnvioDoCodigo.ChegueMaisPerto ->
                     _estado.value = ResultadoDaValidacao.ChegueMaisPerto(decisao.distanciaMetros)
-                RegraDePresenca.DecisaoDoEnvioDoCodigo.Liberado -> enviar(codigo, distancia)
+                RegraDePresenca.DecisaoDoEnvioDoCodigo.Liberado -> enviar(codigo, distancia, pedido)
             }
         }.also { trabalho -> trabalho.invokeOnCompletion { registros?.soltar(turnoId, AcaoDePresenca.CODIGO, dono) } }
     }
@@ -147,14 +160,23 @@ class ValidacaoDoCodigoViewModel(
         registros.chegou(turnoId, AcaoDePresenca.CODIGO, dono, ChegadaDoTurno.Registrada(comprovante, codigoLiberadoEm = null, pedidoEm = hora))
     }
 
-    private suspend fun enviar(codigo: String, distanciaMetros: Int?) {
+    private suspend fun enviar(codigo: String, distanciaMetros: Int?, pedido: PedidoDaSessao) {
         val resultado = try {
-            validar(turnoId, codigo, distanciaMetros)
+            pedido.enviar { validar(turnoId, codigo, distanciaMetros) }
         } catch (erro: CancellationException) {
             throw erro
         } catch (erro: Exception) {
             // `validar` devolve Result, mas um lançamento escapa; sem isto o botão ficaria preso em "Conferindo o código…".
             Result.failure(erro)
+        }
+        if (resultado.exceptionOrNull()?.let(pedido::avisoDeSessao) != null) {
+            _estado.value = ResultadoDaValidacao.SemSessao
+            return
+        }
+        // O código aceito vale na sessão do toque.
+        if (!pedido.aindaVale()) {
+            _estado.value = ResultadoDaValidacao.Aguardando
+            return
         }
         resultado
             .onSuccess { registro ->
@@ -176,6 +198,7 @@ class ValidacaoDoCodigoViewModel(
         private const val TEMPORARIO = "temporario"
 
         fun resultadoPara(erro: Throwable): ResultadoDaValidacao {
+            if (erro is SessaoMudou) return ResultadoDaValidacao.SemSessao
             val api = erro as? ErroDaApi ?: return ResultadoDaValidacao.RespostaPerdida
             val recursoDesligado = api.codigo == CodigoErroAPI.RECURSO_DESLIGADO ||
                 (api.codigo == CodigoErroAPI.SEM_PERMISSAO && api.detalhesComoCodigo == CodigoErroAPI.RECURSO_DESLIGADO)

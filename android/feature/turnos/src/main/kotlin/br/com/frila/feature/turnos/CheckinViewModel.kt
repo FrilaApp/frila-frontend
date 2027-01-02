@@ -14,6 +14,8 @@ import br.com.frila.core.rede.AcaoPendente
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.FilaDeAcoes
 import br.com.frila.core.rede.MarcasDaConta
+import br.com.frila.core.rede.PedidoDaSessao
+import br.com.frila.core.rede.SessaoDaAcao
 import br.com.frila.core.rede.ServicoTurnos
 import br.com.frila.core.rede.TipoAcaoPendente
 import kotlinx.coroutines.CancellationException
@@ -73,6 +75,8 @@ class CheckinViewModel(
     private val marcas: MarcasDaConta? = null,
     /** Um registro de cada tipo por turno, valendo para todos os cartões dele; `null` = cartão sozinho. */
     private val registros: RegistrosEmAndamento? = null,
+    /** A sessão de quem toca, lida da credencial; o app sempre a informa. Nula, o cartão não exige sessão. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -113,6 +117,7 @@ class CheckinViewModel(
      * tentar de novo ou seguir no modo manual pela ação [prosseguirCheckinManual].
      */
     fun fazerCheckin(): Job {
+        val quem = quemPede() ?: return recusarSemSessao(AcaoDePresenca.CHEGADA)
         if (!comecarRegistro()) return escopoDeTrabalho.launch { }
         registrarEvento(EventoDeTelemetria.CHECKIN_TENTADO, null, turnoId)
         reconhecerRecusas(TipoAcaoPendente.CHECKIN)
@@ -166,11 +171,11 @@ class CheckinViewModel(
                     }
                     return@launch
                 }
-                registrarCheckin(distanciaMetros, toque)
+                registrarCheckin(distanciaMetros, toque, quem)
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: Exception) {
-                falhaDoRegistro(erro)
+                falhaDoRegistro(erro, quem)
             }
         }.soltandoNoFim(AcaoDePresenca.CHEGADA)
     }
@@ -183,6 +188,7 @@ class CheckinViewModel(
      * Um toque com outro em voo, ou depois de feito, não envia nada.
      */
     fun fazerCheckout(): Job {
+        val quem = quemPede() ?: return recusarSemSessao(AcaoDePresenca.SAIDA)
         if (!comecarCheckout()) return escopoDeTrabalho.launch { }
         reconhecerRecusas(TipoAcaoPendente.CHECKOUT)
         val toque = instanteAtual()
@@ -219,20 +225,21 @@ class CheckinViewModel(
                     }
                     return@launch
                 }
-                registrarCheckout(calcularDistanciaMetros(leitura.coordenada, coordenadaDaVaga), toque)
+                registrarCheckout(calcularDistanciaMetros(leitura.coordenada, coordenadaDaVaga), toque, quem)
             } else {
-                registrarCheckout(distanciaMetros = null, toque = toque)
+                registrarCheckout(distanciaMetros = null, toque = toque, quem = quem)
             }
         }.soltandoNoFim(AcaoDePresenca.SAIDA)
     }
 
     /** PPauT5Ll: a pessoa confirmou registrar a saída sem localização depois do aviso. */
     fun prosseguirCheckoutSemLocalizacao(): Job {
+        val quem = quemPede() ?: return recusarSemSessao(AcaoDePresenca.SAIDA)
         if (!comecarCheckout()) return escopoDeTrabalho.launch { }
         reconhecerRecusas(TipoAcaoPendente.CHECKOUT)
         val toque = instanteAtual()
         return escopoDeTrabalho.launch {
-            registrarCheckout(distanciaMetros = null, toque = toque)
+            registrarCheckout(distanciaMetros = null, toque = toque, quem = quem)
         }.soltandoNoFim(AcaoDePresenca.SAIDA)
     }
 
@@ -266,10 +273,13 @@ class CheckinViewModel(
         return iniciou
     }
 
-    private suspend fun registrarCheckout(distanciaMetros: Int?, toque: Instant) {
+    private suspend fun registrarCheckout(distanciaMetros: Int?, toque: Instant, quem: QuemPede) {
         try {
-            if (checkinDestaContaNaFila() && guardarCheckoutNaFila(distanciaMetros, toque, pedirEnvio = true)) return
-            servicoTurnos.fazerCheckout(turnoId = turnoId, distanciaMetros = distanciaMetros, registradoEm = toque.toString())
+            if (checkinDestaContaNaFila() && guardarCheckoutNaFila(distanciaMetros, toque, quem, pedirEnvio = true)) return
+            quem.pedido.enviar {
+                servicoTurnos.fazerCheckout(turnoId = turnoId, distanciaMetros = distanciaMetros, registradoEm = toque.toString())
+            }
+            if (!quem.pedido.aindaVale()) return largar()
             registrarEvento(EventoDeTelemetria.CHECKOUT_CONCLUIDO, null, turnoId)
             val nova = SaidaDoTurno.Registrada(toque)
             val vale = registros?.saiu(turnoId, dono, nova) ?: nova
@@ -280,10 +290,11 @@ class CheckinViewModel(
             val codigo = (erro as? ErroDaApi)?.codigo
             val atrasDoCheckin = codigo == CodigoErroAPI.CHECKIN_PENDENTE && checkinDestaContaNaFila()
             if ((codigo == CodigoErroAPI.SEM_REDE || atrasDoCheckin) &&
-                guardarCheckoutNaFila(distanciaMetros, toque, pedirEnvio = atrasDoCheckin)
+                guardarCheckoutNaFila(distanciaMetros, toque, quem, pedirEnvio = atrasDoCheckin)
             ) return
             // Também a resposta que não é JSON: sem isto o botão ficaria preso em "Registrando…" (R2 da A-001).
-            _estado.update { it.copy(checkout = StatusCheckout.ERRO, mensagemErroCheckout = mensagemDeErroDoCheckout(erro)) }
+            val mensagem = quem.pedido.avisoDeSessao(erro) ?: mensagemDeErroDoCheckout(erro)
+            _estado.update { it.copy(checkout = StatusCheckout.ERRO, mensagemErroCheckout = mensagem) }
         }
     }
 
@@ -298,8 +309,8 @@ class CheckinViewModel(
     }
 
     /** `false` se não deu para guardar (sem fila, sem conta, disco): aí segue o caminho de antes. */
-    private fun guardarCheckoutNaFila(distanciaMetros: Int?, toque: Instant, pedirEnvio: Boolean): Boolean {
-        val registro = guardarNaFila(TipoAcaoPendente.CHECKOUT, distanciaMetros, toque) ?: return false
+    private fun guardarCheckoutNaFila(distanciaMetros: Int?, toque: Instant, quem: QuemPede, pedirEnvio: Boolean): Boolean {
+        val registro = guardarNaFila(TipoAcaoPendente.CHECKOUT, distanciaMetros, toque, quem) ?: return false
         _estado.update { it.copy(checkout = StatusCheckout.NA_FILA, checkoutNaFila = registro, mensagemErroCheckout = null) }
         // O reenvio pode ter levado a ação entre guardar e mostrar: relê para não ficar preso em "na fila".
         reconciliarComAFila()
@@ -361,15 +372,16 @@ class CheckinViewModel(
      * (RN06), igual ao caminho de falha silenciosa de [obterCoordenadaAtual].
      */
     fun prosseguirCheckinManual(): Job {
+        val quem = quemPede() ?: return recusarSemSessao(AcaoDePresenca.CHEGADA)
         if (!comecarRegistro()) return escopoDeTrabalho.launch { }
         val toque = instanteAtual()
         return escopoDeTrabalho.launch {
             try {
-                registrarCheckin(distanciaMetros = null, toque = toque)
+                registrarCheckin(distanciaMetros = null, toque = toque, quem = quem)
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: Exception) {
-                falhaDoRegistro(erro)
+                falhaDoRegistro(erro, quem)
             }
         }.soltandoNoFim(AcaoDePresenca.CHEGADA)
     }
@@ -386,6 +398,10 @@ class CheckinViewModel(
      * continua valendo. Também não vai para a fila: chegaria depois, quando a pessoa pode nem estar mais no local.
      */
     fun registrarChegadaDeNovo(): Job {
+        val quem = quemPede() ?: run {
+            avisarNovaChegada(PedidoDaSessao.SEM_SESSAO)
+            return escopoDeTrabalho.launch { }
+        }
         // Só com a presença pendente: outro cartão pode já a ter confirmado (o código da casa), ou a ter na fila.
         if (!pegar(AcaoDePresenca.CHEGADA, deNovo = true)) {
             mostrarOQueJaExiste(AcaoDePresenca.CHEGADA)
@@ -413,21 +429,25 @@ class CheckinViewModel(
                     RegraDePresenca.DecisaoDoEnvioDoCodigo.SemLocalizacao -> avisarNovaChegada(TextosCheckin.NOVA_CHEGADA_SEM_LOCALIZACAO)
                     is RegraDePresenca.DecisaoDoEnvioDoCodigo.ChegueMaisPerto ->
                         avisarNovaChegada(TextosCheckin.NOVA_CHEGADA_LONGE.format(metrosPorExtenso(decisao.distanciaMetros)))
-                    RegraDePresenca.DecisaoDoEnvioDoCodigo.Liberado -> enviarNovaChegada(checkNotNull(distancia), toque)
+                    RegraDePresenca.DecisaoDoEnvioDoCodigo.Liberado -> enviarNovaChegada(checkNotNull(distancia), toque, quem)
                 }
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: Exception) {
-                avisarNovaChegada((erro as? ErroDaApi)?.let(::mensagemDeErro) ?: MENSAGEM_ERRO_CHECKIN)
+                val daApi = (erro as? ErroDaApi)?.let(::mensagemDeErro)
+                avisarNovaChegada(quem.pedido.avisoDeSessao(erro) ?: daApi ?: MENSAGEM_ERRO_CHECKIN)
             }
         }.soltandoNoFim(AcaoDePresenca.CHEGADA)
     }
 
-    private suspend fun enviarNovaChegada(distanciaMetros: Int, toque: Instant) {
-        val resultado = servicoTurnos.fazerCheckin(turnoId = turnoId, distanciaMetros = distanciaMetros, registradoEm = toque.toString())
+    private suspend fun enviarNovaChegada(distanciaMetros: Int, toque: Instant, quem: QuemPede) {
+        val resultado = quem.pedido.enviar {
+            servicoTurnos.fazerCheckin(turnoId = turnoId, distanciaMetros = distanciaMetros, registradoEm = toque.toString())
+        }
+        if (!quem.pedido.aindaVale()) return largar()
         val tipo = mapearTipoVerificacaoCheckin(verificacao = resultado.verificacao, checkinTipo = resultado.tipo)
         val liberado = resultado.codigoDisponivel == true
-        val liberadoEm = guardarCodigoLiberado(liberado)
+        val liberadoEm = guardarCodigoLiberado(liberado, quem)
         // O servidor mantém a hora da primeira chegada: é a que vale no comprovante.
         val hora = runCatching { instanteDoServidor(resultado.registradoEm) }.getOrDefault(toque)
         val comprovante = GeradorComprovanteCheckin.gerar(turnoId, hora, tipo)
@@ -477,14 +497,16 @@ class CheckinViewModel(
         _estado.update { it.copy(dialogoDefensivo = null, status = StatusCheckin.OCIOSO) }
     }
 
-    private suspend fun registrarCheckin(distanciaMetros: Int?, toque: Instant) {
+    private suspend fun registrarCheckin(distanciaMetros: Int?, toque: Instant, quem: QuemPede) {
         val agora = toque
 
         val resultado = try {
-            servicoTurnos.fazerCheckin(turnoId = turnoId, distanciaMetros = distanciaMetros, registradoEm = agora.toString())
+            quem.pedido.enviar {
+                servicoTurnos.fazerCheckin(turnoId = turnoId, distanciaMetros = distanciaMetros, registradoEm = agora.toString())
+            }
         } catch (erro: ErroDaApi) {
             if (erro.codigo == CodigoErroAPI.SEM_REDE) {
-                guardarNaFila(TipoAcaoPendente.CHECKIN, distanciaMetros, agora)?.let { registro ->
+                guardarNaFila(TipoAcaoPendente.CHECKIN, distanciaMetros, agora, quem)?.let { registro ->
                     _estado.update { it.copy(status = StatusCheckin.NA_FILA, checkinNaFila = registro, mensagemErro = null) }
                     // O reenvio pode ter levado a ação entre guardar e mostrar: relê para não ficar preso em "na fila".
                     reconciliarComAFila()
@@ -493,6 +515,7 @@ class CheckinViewModel(
             }
             throw erro
         }
+        if (!quem.pedido.aindaVale()) return largar()
 
         if (!checkinConcluidoEmitido) {
             checkinConcluidoEmitido = true
@@ -509,10 +532,43 @@ class CheckinViewModel(
             tipoVerificacao = tipoVerificacao,
         )
 
-        val liberadoEm = guardarCodigoLiberado(resultado.codigoDisponivel == true)
+        val liberadoEm = guardarCodigoLiberado(resultado.codigoDisponivel == true, quem)
         val nova = ChegadaDoTurno.Registrada(comprovante, liberadoEm, toque)
         val vale = registros?.chegou(turnoId, AcaoDePresenca.CHEGADA, dono, nova) ?: nova
         _estado.update { it.com(vale, deOutroCartao = vale != nova) }
+    }
+
+    /** O retrato de um toque: a sessão e a geração da fila e das marcas, colhidos antes de qualquer espera. */
+    private class QuemPede(val pedido: PedidoDaSessao, val marcas: Long?)
+
+    private fun quemPede(): QuemPede? {
+        val geracaoDasMarcas = marcas?.geracao()
+        return PedidoDaSessao.colher(sessaoDaAcao, filaDeAcoes)?.let { QuemPede(it, geracaoDasMarcas) }
+    }
+
+    /** O toque sai sabendo de quem é; até lá o cartão avisa, e o botão segue à mão. */
+    private fun recusarSemSessao(acao: AcaoDePresenca): Job {
+        _estado.update {
+            when {
+                acao == AcaoDePresenca.SAIDA && (it.checkout == StatusCheckout.OCIOSO || it.checkout == StatusCheckout.ERRO) ->
+                    it.copy(checkout = StatusCheckout.ERRO, mensagemErroCheckout = PedidoDaSessao.SEM_SESSAO, dialogoDefensivoCheckout = null)
+                acao == AcaoDePresenca.CHEGADA && (it.status == StatusCheckin.OCIOSO || it.status == StatusCheckin.ERRO) ->
+                    it.copy(status = StatusCheckin.ERRO, mensagemErro = PedidoDaSessao.SEM_SESSAO, dialogoDefensivo = null)
+                else -> it
+            }
+        }
+        return escopoDeTrabalho.launch { }
+    }
+
+    /** O registro aceito vale na sessão do toque: fora dela, o cartão só deixa de registrar. */
+    private fun largar() {
+        _estado.update {
+            it.copy(
+                status = if (it.status == StatusCheckin.REGISTRANDO) StatusCheckin.OCIOSO else it.status,
+                checkout = if (it.checkout == StatusCheckout.REGISTRANDO) StatusCheckout.OCIOSO else it.checkout,
+                registrandoDeNovo = false,
+            )
+        }
     }
 
     private fun pegar(acao: AcaoDePresenca, deNovo: Boolean = false): Boolean =
@@ -605,8 +661,8 @@ class CheckinViewModel(
         )
     }
 
-    private fun guardarCodigoLiberado(liberado: Boolean): Instant? =
-        instanteAtual().takeIf { liberado }.also { marcas?.guardarCodigoLiberado(turnoId, it) }
+    private fun guardarCodigoLiberado(liberado: Boolean, quem: QuemPede): Instant? =
+        instanteAtual().takeIf { liberado }.also { marcas?.guardarCodigoLiberado(turnoId, it, quem.marcas) }
 
     private fun statusDoCheckin(tipoVerificacao: TipoVerificacaoCheckin): StatusCheckin = when (tipoVerificacao) {
         TipoVerificacaoCheckin.GEOLOCALIZADO,
@@ -619,13 +675,15 @@ class CheckinViewModel(
      * Guarda o toque na fila e devolve o que a tela mostra, ou `null` se não deu (sem fila, sem conta, disco): aí vale o
      * erro de sem conexão de antes. Já haver o mesmo registro na fila não enfileira de novo; o evento sai uma vez.
      */
-    private fun guardarNaFila(tipo: TipoAcaoPendente, distanciaMetros: Int?, toque: Instant): RegistroNaFila? {
+    private fun guardarNaFila(tipo: TipoAcaoPendente, distanciaMetros: Int?, toque: Instant, quem: QuemPede): RegistroNaFila? {
         val fila = filaDeAcoes ?: return null
-        val conta = contaAtual() ?: return null
+        val geracao = quem.pedido.geracaoDaFila ?: return null
+        val conta = quem.pedido.conta ?: contaAtual() ?: return null
+        if (!quem.pedido.aindaVale()) return null
         val acao = try {
             fila.pendentes().firstOrNull { it.tipo == tipo && it.turnoId == turnoId && it.contaId == conta }
                 ?: AcaoPendente(tipo, conta, toque.toString(), turnoId = turnoId, distanciaMetros = distanciaMetros)
-                    .also { fila.enfileirar(it) }
+                    .also { if (!fila.enfileirar(it, geracao)) return null }
         } catch (_: IOException) {
             return null
         }
@@ -705,6 +763,7 @@ class CheckinViewModel(
 
     /** O check-in saiu da fila e o servidor o aceitou: ele diz se ficou verificado ou à espera da casa; sem resposta, o mais prudente. */
     private fun confirmarEntradaEnviada(toque: Instant) {
+        val desde = registros?.geracao()
         escopoDeTrabalho.launch {
             val doServidor = try {
                 servicoTurnos.listarMeusTurnos().firstOrNull { it.id == turnoId }?.paraItem()?.comprovante
@@ -713,6 +772,8 @@ class CheckinViewModel(
             } catch (_: Exception) {
                 null
             }
+            // A releitura vale na sessão em que foi pedida.
+            if (registros?.geracao() != desde) return@launch largar()
             if (!checkinConcluidoEmitido) {
                 checkinConcluidoEmitido = true
                 registrarEvento(EventoDeTelemetria.CHECKIN_CONCLUIDO, null, turnoId)
@@ -726,7 +787,7 @@ class CheckinViewModel(
                 ?: ChegadaDoTurno.Registrada(
                     GeradorComprovanteCheckin.gerar(turnoId, toque, TipoVerificacaoCheckin.MANUAL_PENDENTE), liberadoEm, toque,
                 )
-            val vale = registros?.chegadaLida(turnoId, conhecida) ?: conhecida
+            val vale = registros?.chegadaLida(turnoId, conhecida, desde) ?: conhecida
             _estado.update { it.com(vale, deOutroCartao = false) }
         }
     }
@@ -735,8 +796,8 @@ class CheckinViewModel(
      * Também a resposta que não é JSON (não é `ErroDaApi`): sem isto o status ficava em `REGISTRANDO` e, com a guarda do
      * toque duplo, nenhum toque seguinte tentaria de novo. Como no [fazerCheckout] (R2 da A-001).
      */
-    private fun falhaDoRegistro(erro: Exception) {
-        val mensagem = (erro as? ErroDaApi)?.let(::mensagemDeErro) ?: MENSAGEM_ERRO_CHECKIN
+    private fun falhaDoRegistro(erro: Exception, quem: QuemPede) {
+        val mensagem = quem.pedido.avisoDeSessao(erro) ?: (erro as? ErroDaApi)?.let(::mensagemDeErro) ?: MENSAGEM_ERRO_CHECKIN
         _estado.update { it.copy(status = StatusCheckin.ERRO, mensagemErro = mensagem) }
     }
 

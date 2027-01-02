@@ -126,11 +126,13 @@ class RegistradorDeTelemetria(
 fun contaDaSessaoParaTelemetria(sessao: Sessao?): String? = contaDoToken(sessao?.accessToken)
 
 /** O `sub` de um token de acesso; `null` se ele não é um JWT legível. Não confere a assinatura: isso é do servidor. */
-internal fun contaDoToken(token: String?): String? = try {
+internal fun contaDoToken(token: String?): String? = textoDoToken(token, "sub")
+
+/** O texto [campo] do corpo de um JWT; `null` se o token não é legível ou o campo falta. */
+internal fun textoDoToken(token: String?, campo: String): String? = try {
     val corpo = token?.split('.')?.takeIf { it.size == 3 }?.get(1)
     corpo?.let {
-        val sujeito = Json.parseToJsonElement(String(Base64.getUrlDecoder().decode(it)))
-            .jsonObject["sub"]?.jsonPrimitive
-        sujeito?.takeIf { it.isString }?.contentOrNull?.takeIf { it.isNotBlank() }
+        val valor = Json.parseToJsonElement(String(Base64.getUrlDecoder().decode(it))).jsonObject[campo]?.jsonPrimitive
+        valor?.takeIf { it.isString }?.contentOrNull?.takeIf { it.isNotBlank() }
     }
 } catch (_: IllegalArgumentException) { null }

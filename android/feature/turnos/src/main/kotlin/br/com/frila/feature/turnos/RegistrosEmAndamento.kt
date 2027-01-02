@@ -118,8 +118,9 @@ class RegistrosEmAndamento {
 
     /** A releitura depois de a fila enviar, que não segura ação nenhuma. */
     @Synchronized
-    internal fun chegadaLida(turnoId: String, lida: ChegadaDoTurno): ChegadaDoTurno {
+    internal fun chegadaLida(turnoId: String, lida: ChegadaDoTurno, desde: Long? = null): ChegadaDoTurno {
         var vale = lida
+        if (desde != null && desde != geracaoAtual) return vale
         mudar(turnoId) { turno ->
             vale = avancar(turno.chegada, lida)
             turno.copy(chegada = vale)

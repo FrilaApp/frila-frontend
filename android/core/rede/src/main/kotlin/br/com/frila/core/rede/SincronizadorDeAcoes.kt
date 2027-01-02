@@ -58,10 +58,12 @@ class SincronizadorDeAcoes(
         for (acao in fila.pendentes()) {
             if (fila.geracao() != geracao) return@withLock
             if (fila.pendentes().none { it.id == acao.id }) continue
+            // O reenvio leva a ação com dono gravado; as outras seguem guardadas.
+            if (acao.contaId.isBlank()) continue
             if (acao.contaId != conta) { guardando { fila.remover(acao.id) }; continue }
             val envio = envios[acao.tipo] ?: continue
             try {
-                envio(acao)
+                comoReenvioDe(acao.contaId) { envio(acao) }
                 // A ação aceita sai da fila mesmo se o disco falhar ao encerrar os avisos: reenviar duplicaria o envio.
                 guardando { fila.resolverRecusas(acao) }
                 fila.remover(acao.id)

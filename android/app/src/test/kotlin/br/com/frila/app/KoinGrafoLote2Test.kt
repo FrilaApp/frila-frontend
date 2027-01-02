@@ -102,6 +102,9 @@ class KoinGrafoLote2Test : KoinTest {
                     },
             )
         }
+        // As ações exigem saber de que sessão são.
+        org.koin.core.context.GlobalContext.get().get<br.com.frila.core.seguranca.ArmazenamentoDeSessao>()
+            .salvarSessao(br.com.frila.core.seguranca.Sessao(TOKEN_SINTETICO, "renovacao", "bearer", 3600))
     }
 
     @AfterEach
@@ -274,3 +277,7 @@ class KoinGrafoLote2Test : KoinTest {
         assertTrue(caminhos().contains("/rest/v1/rpc/incluir_na_equipe"), caminhos().toString())
     }
 }
+
+/** Credencial sintética, sem assinatura: só o `sub` e a sessão, que o app lê. */
+private val TOKEN_SINTETICO = "cabecalho." + java.util.Base64.getUrlEncoder().withoutPadding()
+    .encodeToString("""{"sub":"conta-sintetica","session_id":"sessao-sintetica"}""".toByteArray()) + ".assinatura"

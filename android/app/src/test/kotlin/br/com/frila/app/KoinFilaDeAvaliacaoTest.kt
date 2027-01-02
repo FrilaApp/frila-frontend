@@ -30,7 +30,7 @@ class KoinFilaDeAvaliacaoTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         val fila = FilaDeAcoes(null)
         val armazenamento = ArmazenamentoDeSessaoEmMemoria()
-        val corpo = Base64.getUrlEncoder().withoutPadding().encodeToString("""{"sub":"conta-sintetica"}""".toByteArray())
+        val corpo = Base64.getUrlEncoder().withoutPadding().encodeToString("""{"sub":"conta-sintetica","session_id":"sessao-sintetica"}""".toByteArray())
         armazenamento.salvarSessao(Sessao("cabecalho.$corpo.assinatura", "refresh-sintetico", "bearer", 3600))
         val servico = mockk<ServicoTurnos>()
         val erro = ErroDaApi(br.com.frila.core.dominio.modelo.CodigoErroAPI.SEM_REDE, "sem_rede", null, "sintético")

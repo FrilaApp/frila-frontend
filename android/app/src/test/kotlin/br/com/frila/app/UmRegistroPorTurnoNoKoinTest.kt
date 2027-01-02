@@ -1,9 +1,12 @@
 package br.com.frila.app
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.TipoVerificacaoCheckin
 import br.com.frila.core.localizacao.ProvedorDeLocalizacao
 import br.com.frila.core.rede.AcaoPendente
 import br.com.frila.core.rede.ClienteSupabase
+import br.com.frila.core.rede.CoordenadaDto
 import br.com.frila.core.rede.FilaDeAcoes
 import br.com.frila.core.rede.GestorClienteKtor
 import br.com.frila.core.rede.MarcasDaConta
@@ -14,11 +17,16 @@ import br.com.frila.core.rede.SincronizadorDeAcoes
 import br.com.frila.core.rede.TipoAcaoPendente
 import br.com.frila.feature.turnos.AcaoDePresenca
 import br.com.frila.feature.turnos.CheckinViewModel
+import br.com.frila.feature.turnos.MeusTurnosViewModel
 import br.com.frila.feature.turnos.EstadoCheckin
 import br.com.frila.feature.turnos.RegistrosEmAndamento
 import br.com.frila.feature.turnos.StatusCheckin
 import br.com.frila.feature.turnos.StatusCheckout
 import br.com.frila.feature.turnos.ValidacaoDoCodigoViewModel
+import br.com.frila.feature.turnos.contratante.AcompanhamentoContratanteViewModel
+import br.com.frila.feature.turnos.contratante.ContextoDoTurnoContratante
+import br.com.frila.feature.vagas.publicacao.EstabelecimentoDaVaga
+import br.com.frila.feature.vagas.publicacao.PublicarVagaViewModel
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
@@ -29,19 +37,25 @@ import io.mockk.mockk
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.fail
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
+import org.koin.core.module.Module
 import org.koin.core.parameter.parametersOf
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
@@ -49,18 +63,40 @@ import org.koin.test.KoinTest
 import org.koin.test.get
 
 /** A trava de um registro por turno é uma só na sessão: os dois cartões a recebem, e sair da conta a esvazia. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class UmRegistroPorTurnoNoKoinTest : KoinTest {
 
     private val localizacaoFalsa = module { single<ProvedorDeLocalizacao> { mockk(relaxed = true) } }
 
-    private fun comOGrafo() = startKoin {
-        modules(moduloSeguranca, moduloRede, moduloNotificacoes, localizacaoFalsa, moduloFeatures, moduloDestinoDaConta)
+    private fun comOGrafo(vararg trocas: Module) = startKoin {
+        modules(moduloSeguranca, moduloRede, moduloNotificacoes, localizacaoFalsa, moduloFeatures, moduloDestinoDaConta, *trocas)
+    }
+
+    /** Para as telas que leem ao abrir: um servidor de mentira que não tem nada. */
+    private val servidorVazio = module {
+        single {
+            GestorClienteKtor {
+                ClienteSupabase(
+                    "https://frila.supabase.co", "chave-teste",
+                    engine = MockEngine { respond("[]", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json")) },
+                )
+            }
+        }
+    }
+
+    /** As telas do grafo leem no escopo delas, que precisa de um `Main`. */
+    @BeforeEach
+    fun antesDeCada() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
     }
 
     @AfterEach
     fun depoisDeCada() {
         stopKoin()
+        Dispatchers.resetMain()
     }
+
+    private fun fechar(vararg telas: Any) = telas.forEach { (it as ViewModel).viewModelScope.cancel() }
 
     @Test
     fun `sair da conta solta os registros em andamento`() {
@@ -83,6 +119,32 @@ class UmRegistroPorTurnoNoKoinTest : KoinTest {
 
         assertSame(registros, campo(presenca, "registros"))
         assertSame(registros, campo(codigo, "registros"))
+        fechar(presenca, codigo)
+    }
+
+    @Test
+    fun `as telas que gravam recebem do grafo a sessao de quem toca`() {
+        comOGrafo(servidorVazio)
+        val casa = EstabelecimentoDaVaga("casa", "Endereço sintético", "Região sintética", CoordenadaDto(0.0, 0.0))
+        val turnoDaCasa = ContextoDoTurnoContratante(
+            turnoId = "t1", funcao = "Garçom", local = "SQN 108",
+            inicio = Instant.parse("2031-11-12T21:00:00Z"), fim = Instant.parse("2031-11-13T03:00:00Z"),
+            profissional = null, aCaminhoEm = null, checkinEm = null, checkinTipo = null, verificacao = "pendente",
+            emAtraso = false,
+        )
+        val telas = listOf<Any>(
+            get<CheckinViewModel> { parametersOf("t1", null) },
+            get<ValidacaoDoCodigoViewModel> { parametersOf("t1", null, null) },
+            get<br.com.frila.feature.turnos.AvaliacaoViewModel>(),
+            get<br.com.frila.feature.vagas.painel.CancelarVagaViewModel> { parametersOf("v1", Instant.parse("2031-11-01T21:00:00Z")) },
+            get<br.com.frila.feature.vagas.painel.RepublicarVagaViewModel> { parametersOf("v1", false, java.time.Duration.ofHours(6)) },
+            get<MeusTurnosViewModel>(),
+            get<PublicarVagaViewModel> { parametersOf(casa) },
+            get<AcompanhamentoContratanteViewModel> { parametersOf(turnoDaCasa) },
+        )
+
+        telas.forEach { assertTrue(campo(it, "sessaoDaAcao") != null, "${it.javaClass.simpleName} recebe a sessão") }
+        fechar(*telas.toTypedArray())
     }
 
     // ---- A fila e as leituras, ligadas como o app as liga, sem nenhum cartão aberto ----
