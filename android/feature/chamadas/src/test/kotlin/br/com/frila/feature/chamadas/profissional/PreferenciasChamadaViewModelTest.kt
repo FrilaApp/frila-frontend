@@ -444,4 +444,54 @@ class PreferenciasChamadaViewModelTest {
         assertEquals(TextosChamadaProfissional.PREFERENCIAS_ERRO_AO_CARREGAR, vm.estado.value.erro)
         assertFalse(vm.estado.value.carregou)
     }
+
+    @Test
+    fun `releitura mantem o que a pessoa mudou e atualiza o que ela nao tocou`() = runBlocking {
+        val rede = rede()
+        rede.ok("/rpc/definir_preferencia_chamadas", Fixtures.preferenciaJson(antecedencia = 48))
+        val vm = viewModelCom(rede)
+        vm.carregar().join()
+        vm.escolherAntecedencia(48)
+        vm.alternarPausa(true)
+
+        rede.ok(
+            "/rpc/meu_perfil_detalhado",
+            Fixtures.perfilDetalhadoJson(
+                preferencia = Fixtures.preferenciaJson(antecedencia = 24, aceitaDe = "so_cnpj", aceitaDeQuemJaTrabalhou = false),
+            ),
+        )
+        vm.carregar().join()
+
+        val tela = vm.estado.value
+        assertEquals(48, tela.antecedenciaMinimaH)
+        assertTrue(tela.pausar)
+        assertEquals("so_cnpj", tela.aceitaDe)
+        assertFalse(tela.aceitaDeQuemJaTrabalhou)
+        vm.salvar().join()
+        val corpo = rede.doCaminho("/rpc/definir_preferencia_chamadas").single().corpo!!
+        assertEquals(setOf("antecedencia_minima_h", "pausado_ate"), corpo.keys)
+    }
+
+    @Test
+    fun `releitura durante o envio nao desfaz o que esta sendo salvo`() = runBlocking {
+        val solta = CompletableDeferred<Unit>()
+        val rede = rede()
+        rede.resposta("/rpc/definir_preferencia_chamadas") {
+            solta.await()
+            respond(Fixtures.preferenciaJson(antecedencia = 48), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        val vm = viewModelCom(rede)
+        vm.carregar().join()
+        vm.escolherAntecedencia(48)
+        val envio = vm.salvar()
+
+        withTimeout(5_000) { vm.carregar().join() }
+
+        assertEquals(48, vm.estado.value.antecedenciaMinimaH)
+        assertTrue(vm.estado.value.salvando)
+        solta.complete(Unit)
+        withTimeout(5_000) { envio.join() }
+        assertEquals(48, vm.estado.value.antecedenciaMinimaH)
+        assertTrue(vm.estado.value.sucesso)
+    }
 }
