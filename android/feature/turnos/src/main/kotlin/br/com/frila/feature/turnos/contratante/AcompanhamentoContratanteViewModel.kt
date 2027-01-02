@@ -14,6 +14,7 @@ import br.com.frila.core.rede.FilaDeAcoes
 import br.com.frila.core.rede.TipoAcaoPendente
 import br.com.frila.core.rede.CancelamentoDaPosicaoDto
 import br.com.frila.core.rede.EventoDeTelemetria
+import br.com.frila.core.rede.EnviosDaSessao
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.PerfilPublicoDto
 import br.com.frila.core.rede.PosicaoNoPainelDto
@@ -249,6 +250,8 @@ class AcompanhamentoContratanteViewModel(
      */
     /** O turno lido pela casa: a avaliação que ela já deu e se o profissional já saiu (o painel não diz nenhum dos dois). */
     private val lerTurnoDaCasa: (suspend (turnoId: String, estabelecimentoId: String) -> LidoDoTurnoDaCasa?)? = null,
+    /** Os pedidos da sessão, que não morrem com a tela. Sem ele, o pedido vive no escopo desta tela. */
+    envios: EnviosDaSessao? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope

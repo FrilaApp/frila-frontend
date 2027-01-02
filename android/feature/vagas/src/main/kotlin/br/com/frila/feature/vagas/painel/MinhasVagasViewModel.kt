@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.regra.instanteDoServidor
+import br.com.frila.core.rede.EnviosDaSessao
 import br.com.frila.core.rede.AcaoRecusada
 import br.com.frila.core.rede.BuscaEncerradaDto
 import br.com.frila.core.rede.ErroDaApi
@@ -186,6 +187,8 @@ class MinhasVagasViewModel(
     private val contaAtual: () -> String? = { null },
     /** `ServicoVagas.pararDeProcurar`. Nulo (a chave desligada): a lista não oferece parar de procurar. */
     private val pararDeProcurar: (suspend (vagaId: String) -> BuscaEncerradaDto)? = null,
+    /** Os pedidos da sessão: o que a casa mandou por outra tela muda o painel quando termina. */
+    envios: EnviosDaSessao? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope

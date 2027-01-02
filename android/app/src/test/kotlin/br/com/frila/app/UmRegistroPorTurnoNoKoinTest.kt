@@ -151,9 +151,22 @@ class UmRegistroPorTurnoNoKoinTest : KoinTest {
             get<DetalheVagaViewModel> { parametersOf(vaga) },
             get<ChamadaRecebidaViewModel> { parametersOf("c1") },
             get<MeusTurnosViewModel>(),
+            get<br.com.frila.feature.vagas.painel.CancelarVagaViewModel> { parametersOf("v1", Instant.parse("2031-11-01T21:00:00Z")) },
+            get<br.com.frila.feature.vagas.painel.MinhasVagasViewModel> { parametersOf("casa", null, null) },
+            get<AcompanhamentoContratanteViewModel> {
+                parametersOf(
+                    ContextoDoTurnoContratante(
+                        turnoId = "t1", funcao = "Garçom", local = "SQN 108", inicio = null, fim = null, profissional = null,
+                        aCaminhoEm = null, checkinEm = null, checkinTipo = null, verificacao = "pendente", emAtraso = false,
+                    ),
+                )
+            },
         )
 
-        telas.forEach { assertSame(envios, campo(it, "registro"), "${it.javaClass.simpleName} usa o registro da sessão") }
+        telas.forEach {
+            val doPainel = it is br.com.frila.feature.vagas.painel.MinhasVagasViewModel
+            assertSame(envios, campo(it, if (doPainel) "envios" else "registro"), "${it.javaClass.simpleName} usa o registro da sessão")
+        }
         envios.enviar("item", Any()) { Envio(Envio.Situacao.FALHOU) }
         assertTrue(envios.de("item") != null)
         get<CacheVagasDaSessao>().limpar()
