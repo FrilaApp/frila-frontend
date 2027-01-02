@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.rede.ChamadaDetalheDto
+import br.com.frila.core.rede.EnviosDaSessao
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ResultadoChamadaDto
+import br.com.frila.core.rede.SessaoDaAcao
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -62,6 +64,8 @@ class ChamadaRecebidaViewModel(
     private val responder: suspend (chamadaId: String, resposta: String, motivoRecusa: String?) -> ResultadoChamadaDto,
     private val agora: () -> Instant = { Instant.now() },
     escopo: CoroutineScope? = null,
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
+    envios: EnviosDaSessao? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope

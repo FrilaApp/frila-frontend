@@ -4,7 +4,9 @@ import br.com.frila.core.rede.EventoDeTelemetria
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
+import br.com.frila.core.rede.EnviosDaSessao
 import br.com.frila.core.rede.ErroDaApi
+import br.com.frila.core.rede.SessaoDaAcao
 import br.com.frila.core.rede.ServicoVagas
 import br.com.frila.core.rede.VagaAbertaDto
 import br.com.frila.core.rede.VagaDto
@@ -51,6 +53,8 @@ class DetalheVagaViewModel(
      */
     private val buscarCandidaturaPendente: (suspend (vagaId: String) -> String?)? = null,
     private val prazoEsperaTurnoMs: Long = PRAZO_ESPERA_TURNO_MS,
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
+    envios: EnviosDaSessao? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope

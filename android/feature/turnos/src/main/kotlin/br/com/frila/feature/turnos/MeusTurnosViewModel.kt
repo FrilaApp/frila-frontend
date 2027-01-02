@@ -16,6 +16,7 @@ import br.com.frila.core.rede.TipoAcaoPendente
 import br.com.frila.core.rede.EventoDeTelemetria
 import java.io.IOException
 import java.time.Instant
+import br.com.frila.core.rede.EnviosDaSessao
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.RepositorioTurnos
 import br.com.frila.core.rede.ResultadoTurnos
@@ -69,6 +70,7 @@ class MeusTurnosViewModel(
     private val quemRecebeDasVagas: QuemRecebeDasVagas? = null,
     /** T-008: cache offline de turnos por conta (só sem rede, expira 24 h após o fim, apaga ao sair/trocar). */
     private val repositorioTurnos: RepositorioTurnos? = null,
+    envios: EnviosDaSessao? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
