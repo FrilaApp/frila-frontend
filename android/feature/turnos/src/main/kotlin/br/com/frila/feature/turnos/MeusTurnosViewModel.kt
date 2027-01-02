@@ -97,6 +97,14 @@ class MeusTurnosViewModel(
     }
 
     init {
+        registros?.let { sessao ->
+            escopoDeTrabalho.launch {
+                sessao.turnos.collect { turnos ->
+                    val locais = turnos.mapNotNull { (id, turno) -> turno.local?.let { id to it } }.toMap()
+                    _estado.update { it.copy(locais = locais) }
+                }
+            }
+        }
         repositorioTurnos?.observarInvalidacao {
             // Carregando, e não vazio: a tela que ainda estiver aberta não anuncia que não há turno.
             _estado.update { EstadoMeusTurnos() }

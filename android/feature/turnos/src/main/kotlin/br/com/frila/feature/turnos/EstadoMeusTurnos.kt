@@ -26,6 +26,10 @@ data class LocalDoTurno(val local: String?, val ponto: Coordenada?) {
     val semEndereco: Boolean get() = enderecoNaoAparece(local)
 }
 
+/** O turno da tela com o local anotado pela sessão, como veio; sem anotação, o próprio. */
+internal fun ItemTurno.comOLocal(lido: LocalDoTurno?): ItemTurno =
+    if (lido == null) this else copy(local = lido.local, pontoDaVaga = lido.ponto)
+
 /** Item de turno já formatado para o cartão da lista. */
 data class ItemTurno(
     val turnoId: String,
@@ -155,6 +159,8 @@ data class EstadoMeusTurnos(
     val status: StatusMeusTurnos = StatusMeusTurnos.CARREGANDO,
     val abaSelecionada: AbaDeTurnos = AbaDeTurnos.AGENDADOS,
     val agendados: List<ItemTurno> = emptyList(),
+    /** O local que a sessão anotou de cada turno. */
+    val locais: Map<String, LocalDoTurno> = emptyMap(),
     /** RF16: histórico completo vindo da API, já ordenado (mais recente primeiro); nunca exibido
      * de uma vez — a UI lê sempre [historicoPaginado]. */
     val historicoCompleto: List<ItemTurno> = emptyList(),

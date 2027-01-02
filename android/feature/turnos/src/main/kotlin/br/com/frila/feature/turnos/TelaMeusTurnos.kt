@@ -343,6 +343,7 @@ fun TelaMeusTurnos(
                         )
                     } else ListaDeTurnos(
                         itens = estado.itensDaAbaAtual,
+                        locais = estado.locais,
                         listState = posicaoDaLista,
                         criarCheckinViewModel = criarCheckinViewModel,
                         aoAbrirAvaliacao = aoAbrirAvaliacao,
@@ -406,6 +407,7 @@ private fun ListaDeTurnos(
     turnoEmFocoId: String? = null,
     focoDoTurnoAlvo: FocusRequester? = null,
     aoPosicionarTurnoEmFoco: (() -> Unit)? = null,
+    locais: Map<String, LocalDoTurno> = emptyMap(),
 ) {
     if (itens.isEmpty()) {
         Vazio(historico = abaHistorico)
@@ -439,7 +441,9 @@ private fun ListaDeTurnos(
         verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.bloco),
         modifier = Modifier.testTag("lista-de-turnos"),
     ) {
-        items(itens, key = { it.turnoId }) { turno ->
+        items(itens, key = { it.turnoId }) { daLista ->
+            // Um lugar só: cabeçalho, mapa, ajuda, metros, ações e código leem deste turno.
+            val turno = daLista.comOLocal(locais[daLista.turnoId])
             CartaoDoTurno(
                 turno = turno,
                 criarCheckinViewModel = criarCheckinViewModel,
@@ -856,13 +860,13 @@ private fun SecaoDeCheckin(
     // C0-7: sem permissão, o 1º toque pede ao sistema; a resposta volta à VM (recusa = diálogo das Configurações).
     val pedidoDeTeste = LocalPedidoDePermissaoDeLocalizacao.current
     val lancadorDePermissao = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { respostas ->
-        viewModel.respostaDaPermissao(concedida = respostas.values.any { it })
+        viewModel.respostaDaPermissao(respostas.values.any { it }, turno.localDoTurno)
     }
     LaunchedEffect(estado.pedirPermissao) {
         if (estado.pedirPermissao) {
             viewModel.pedidoDePermissaoAberto()
             if (pedidoDeTeste != null) {
-                pedidoDeTeste { concedida -> viewModel.respostaDaPermissao(concedida) }
+                pedidoDeTeste { concedida -> viewModel.respostaDaPermissao(concedida, turno.localDoTurno) }
             } else {
                 lancadorDePermissao.launch(PERMISSOES_DE_LOCALIZACAO)
             }
@@ -903,7 +907,7 @@ private fun SecaoDeCheckin(
                         abrirConfiguracoesComFallback(contexto, criarIntentConfiguracoesGps())
                     DialogoDefensivoLocalizacao.SEM_SINAL,
                     DialogoDefensivoLocalizacao.LEITURA_IMPRECISA,
-                    DialogoDefensivoLocalizacao.LONGE_DO_LOCAL -> { emitirFeedback(); viewModel.fazerCheckin() }
+                    DialogoDefensivoLocalizacao.LONGE_DO_LOCAL -> { emitirFeedback(); viewModel.fazerCheckin(turno.localDoTurno) }
                 }
             },
             aoContinuarManual = { viewModel.prosseguirCheckinManual() },
@@ -947,7 +951,11 @@ private fun SecaoDeCheckin(
                 // Quem já fez o check-out (ou o tem na fila) não chega de novo, como na web (#1535).
                 val saiu = turno.checkoutEm != null || estado.checkout == StatusCheckout.FEITO || estado.checkout == StatusCheckout.NA_FILA
                 if (LocalCriarValidacaoDoCodigo.current != null && !saiu && viewModel.podeRegistrarChegadaDeNovo(turno.fim)) {
-                    NovaChegada(estado, viewModel::codigoDaCasaLiberado) { emitirFeedback(); viewModel.registrarChegadaDeNovo() }
+                    NovaChegada(
+                        estado = estado,
+                        ajuda = if (turno.semEndereco) TextosCheckin.NOVA_CHEGADA_AJUDA_SEM_ENDERECO else TextosCheckin.NOVA_CHEGADA_AJUDA,
+                        codigoLiberado = viewModel::codigoDaCasaLiberado,
+                    ) { emitirFeedback(); viewModel.registrarChegadaDeNovo(turno.localDoTurno) }
                 }
             }
             estado.status == StatusCheckin.OCIOSO && comprovante?.tipoVerificacao == TipoVerificacaoCheckin.NAO_VERIFICADO -> {
@@ -962,7 +970,7 @@ private fun SecaoDeCheckin(
                 MensagemDeAcao(texto = estado.mensagemErro ?: TextosCheckin.ERRO_PADRAO)
                 BotaoDeAcaoDoTurno(
                     texto = TextosCheckin.BOTAO_TENTAR_NOVAMENTE,
-                    aoClicar = { emitirFeedback(); viewModel.fazerCheckin() },
+                    aoClicar = { emitirFeedback(); viewModel.fazerCheckin(turno.localDoTurno) },
                     destaque = destaque,
                     presenca = true,
                 )
@@ -971,7 +979,7 @@ private fun SecaoDeCheckin(
                 estado.avisoCheckin?.let { MensagemDeAcao(texto = it) }
                 BotaoDeAcaoDoTurno(
                     texto = TextosCheckin.BOTAO_FAZER_CHECKIN,
-                    aoClicar = { emitirFeedback(); viewModel.fazerCheckin() },
+                    aoClicar = { emitirFeedback(); viewModel.fazerCheckin(turno.localDoTurno) },
                     destaque = destaque,
                     presenca = true,
                 )
@@ -982,7 +990,7 @@ private fun SecaoDeCheckin(
 
 /** Quem tocou longe do local, ou há muito tempo, registra a chegada de novo para a casa conseguir gerar o código. */
 @Composable
-private fun NovaChegada(estado: EstadoCheckin, codigoLiberado: () -> Boolean, aoRegistrar: () -> Unit) {
+private fun NovaChegada(estado: EstadoCheckin, ajuda: String, codigoLiberado: () -> Boolean, aoRegistrar: () -> Unit) {
     var liberado by remember(estado.codigoLiberadoEm) { mutableStateOf(codigoLiberado()) }
     LaunchedEffect(estado.codigoLiberadoEm) {
         while (codigoLiberado()) delay(30_000)
@@ -990,7 +998,7 @@ private fun NovaChegada(estado: EstadoCheckin, codigoLiberado: () -> Boolean, ao
     }
     estado.avisoDaNovaChegada?.let { MensagemDeAcao(texto = it.texto, comoErro = it.ehErro) }
     if (liberado) return
-    Text(TextosCheckin.NOVA_CHEGADA_AJUDA, style = FrilaTipo.apoio, color = FrilaTema.cores.tintaSuave)
+    Text(ajuda, style = FrilaTipo.apoio, color = FrilaTema.cores.tintaSuave)
     BotaoSecundario(
         texto = if (estado.registrandoDeNovo) TextosCheckin.REGISTRANDO else TextosCheckin.BOTAO_NOVA_CHEGADA,
         aoClicar = aoRegistrar,

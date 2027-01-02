@@ -95,6 +95,9 @@ class CheckinViewModel(
     private val dono = Any()
     private var tentativasVistas = registros?.doTurno(turnoId)?.tentativas.orEmpty()
     private var chegadaVista: ChegadaDoTurno? = null
+    private var versaoVista = versaoDoLocal()
+    /** A versão do local no toque que abriu o pedido de permissão. */
+    private var versaoDoToque = 0
     private var saidaVista: SaidaDoTurno? = null
 
     init {
@@ -106,6 +109,28 @@ class CheckinViewModel(
         if (filaDeAcoes != null) {
             reconciliarComAFila()
             escopoDeTrabalho.launch { filaDeAcoes.versao.collect { reconciliarComAFila() } }
+        }
+    }
+
+    /** O local que vale agora: a anotação da sessão, como veio, ou, sem ela, o do cartão. */
+    private fun localAgora(daTela: LocalDoTurno?): LocalDoTurno =
+        registros?.doTurno(turnoId)?.local ?: LocalDoTurno(daTela?.local, daTela?.ponto ?: coordenadaDaVaga)
+
+    /** Quem espera guarda a versão no toque: se ela mudou, a tentativa acabou e nada sai. */
+    private fun versaoDoLocal(): Int = registros?.doTurno(turnoId)?.versaoDoLocal ?: 0
+
+    /** Turno sem endereço. */
+    private fun limparAvisosDoTurno() {
+        permissaoParaANovaChegada = false
+        _estado.update {
+            it.copy(
+                explicarLocalizacao = false,
+                pedirPermissao = false,
+                dialogoDefensivo = null,
+                distanciaLonge = null,
+                dialogoDefensivoCheckout = null,
+                avisoDaNovaChegada = it.avisoDaNovaChegada?.takeUnless { aviso -> aviso.deLocalizacao },
+            )
         }
     }
 
@@ -122,7 +147,12 @@ class CheckinViewModel(
         registrarEvento(EventoDeTelemetria.CHECKIN_TENTADO, null, turnoId)
         reconhecerRecusas(TipoAcaoPendente.CHECKIN)
         val toque = instanteAtual()
+        val versao = versaoDoLocal().also { versaoDoToque = it }
         return escopoDeTrabalho.launch {
+            if (localAgora(doCartao).semEndereco) {
+                registrarChegada(toque, quem)
+                return@launch
+            }
             if (!provedorDeLocalizacao.temPermissaoDeLocalizacao()) {
                 _estado.update {
                     if (permissaoJaPedida) {
@@ -142,6 +172,10 @@ class CheckinViewModel(
 
             try {
                 val leitura = provedorDeLocalizacao.lerParaCheckin()
+                if (versaoDoLocal() != versao) {
+                    _estado.update { it.copy(status = StatusCheckin.OCIOSO) }
+                    return@launch
+                }
                 // PPauT5Ll: GPS sem resposta não vira manual sozinho; pergunta antes (como `.semGPS(.semSinal)` no iOS).
                 if (leitura == null) {
                     _estado.update {
@@ -158,7 +192,7 @@ class CheckinViewModel(
                     return@launch
                 }
                 val coordenadaAtual = leitura.coordenada
-                val distanciaMetros = calcularDistanciaMetros(coordenadaAtual, coordenadaDaVaga)
+                val distanciaMetros = calcularDistanciaMetros(coordenadaAtual, localAgora(doCartao).ponto)
                 // Como no iOS (`.semGPS(.longe)`): longe do endereço a presença não confirma. A tela diz a distância, e nada sai
                 // até a pessoa escolher tentar de novo ou o check-in manual.
                 if (distanciaMetros != null && distanciaMetros > LIMITE_METROS) {
@@ -192,8 +226,10 @@ class CheckinViewModel(
         if (!comecarCheckout()) return escopoDeTrabalho.launch { }
         reconhecerRecusas(TipoAcaoPendente.CHECKOUT)
         val toque = instanteAtual()
+        val versao = versaoDoLocal()
         return escopoDeTrabalho.launch {
-            if (coordenadaDaVaga != null) {
+            val antes = localAgora(doCartao)
+            if (antes.ponto != null && !antes.semEndereco) {
                 val leitura = try {
                     if (!provedorDeLocalizacao.temPermissaoDeLocalizacao()) {
                         _estado.update {
@@ -213,6 +249,10 @@ class CheckinViewModel(
                 } catch (_: Exception) {
                     null
                 }
+                if (versaoDoLocal() != versao) {
+                    _estado.update { it.copy(checkout = StatusCheckout.OCIOSO) }
+                    return@launch
+                }
                 if (leitura == null) {
                     _estado.update {
                         it.copy(checkout = StatusCheckout.OCIOSO, dialogoDefensivoCheckout = DialogoDefensivoLocalizacao.SEM_SINAL)
@@ -225,7 +265,7 @@ class CheckinViewModel(
                     }
                     return@launch
                 }
-                registrarCheckout(calcularDistanciaMetros(leitura.coordenada, coordenadaDaVaga), toque, quem)
+                registrarCheckout(calcularDistanciaMetros(leitura.coordenada, localAgora(doCartao).ponto), toque, quem)
             } else {
                 registrarCheckout(distanciaMetros = null, toque = toque, quem = quem)
             }
@@ -357,11 +397,15 @@ class CheckinViewModel(
     fun respostaDaPermissao(concedida: Boolean, doCartao: LocalDoTurno? = null): Job {
         permissaoJaPedida = true
         _estado.update { it.copy(pedirPermissao = false) }
+        if (versaoDoLocal() != versaoDoToque) {
+            permissaoParaANovaChegada = false
+            return escopoDeTrabalho.launch { }
+        }
         if (permissaoParaANovaChegada) {
             permissaoParaANovaChegada = false
-            return registrarChegadaDeNovo()
+            return registrarChegadaDeNovo(doCartao)
         }
-        if (concedida) return fazerCheckin()
+        if (concedida) return fazerCheckin(doCartao)
         _estado.update { it.copy(status = StatusCheckin.OCIOSO, dialogoDefensivo = DialogoDefensivoLocalizacao.PERMISSAO_NEGADA) }
         return escopoDeTrabalho.launch { }
     }
@@ -375,15 +419,17 @@ class CheckinViewModel(
         val quem = quemPede() ?: return recusarSemSessao(AcaoDePresenca.CHEGADA)
         if (!comecarRegistro()) return escopoDeTrabalho.launch { }
         val toque = instanteAtual()
-        return escopoDeTrabalho.launch {
-            try {
-                registrarCheckin(distanciaMetros = null, toque = toque, quem = quem)
-            } catch (erro: CancellationException) {
-                throw erro
-            } catch (erro: Exception) {
-                falhaDoRegistro(erro, quem)
-            }
-        }.soltandoNoFim(AcaoDePresenca.CHEGADA)
+        return escopoDeTrabalho.launch { registrarChegada(toque, quem) }.soltandoNoFim(AcaoDePresenca.CHEGADA)
+    }
+
+    private suspend fun registrarChegada(toque: Instant, quem: QuemPede) {
+        try {
+            registrarCheckin(distanciaMetros = null, toque = toque, quem = quem)
+        } catch (erro: CancellationException) {
+            throw erro
+        } catch (erro: Exception) {
+            falhaDoRegistro(erro, quem)
+        }
     }
 
     fun codigoDaCasaLiberado(): Boolean = _estado.value.codigoLiberado(instanteAtual())
@@ -417,18 +463,28 @@ class CheckinViewModel(
             return escopoDeTrabalho.launch { }
         }
         val toque = instanteAtual()
+        val versao = versaoDoLocal().also { versaoDoToque = it }
         return escopoDeTrabalho.launch {
-            if (!provedorDeLocalizacao.temPermissaoDeLocalizacao() && !permissaoJaPedida) {
+            val antes = localAgora(doCartao)
+            if (!antes.semEndereco && !provedorDeLocalizacao.temPermissaoDeLocalizacao() && !permissaoJaPedida) {
                 permissaoParaANovaChegada = true
                 _estado.update { it.copy(registrandoDeNovo = false, explicarLocalizacao = true) }
                 return@launch
             }
             try {
-                val distancia = MedidorDeDistancia(provedorDeLocalizacao, coordenadaDaVaga).medir()
+                if (antes.semEndereco) {
+                    enviarNovaChegada(distanciaMetros = null, toque = toque, quem = quem)
+                    return@launch
+                }
+                val distancia = MedidorDeDistancia(provedorDeLocalizacao, antes.ponto).medir()
+                if (versaoDoLocal() != versao) {
+                    _estado.update { it.copy(registrandoDeNovo = false) }
+                    return@launch
+                }
                 when (val decisao = RegraDePresenca.decisaoDoEnvioDoCodigo(distancia)) {
-                    RegraDePresenca.DecisaoDoEnvioDoCodigo.SemLocalizacao -> avisarNovaChegada(TextosCheckin.NOVA_CHEGADA_SEM_LOCALIZACAO)
+                    RegraDePresenca.DecisaoDoEnvioDoCodigo.SemLocalizacao -> avisarNovaChegada(TextosCheckin.NOVA_CHEGADA_SEM_LOCALIZACAO, deLocalizacao = true)
                     is RegraDePresenca.DecisaoDoEnvioDoCodigo.ChegueMaisPerto ->
-                        avisarNovaChegada(TextosCheckin.NOVA_CHEGADA_LONGE.format(metrosPorExtenso(decisao.distanciaMetros)))
+                        avisarNovaChegada(TextosCheckin.NOVA_CHEGADA_LONGE.format(metrosPorExtenso(decisao.distanciaMetros)), deLocalizacao = true)
                     RegraDePresenca.DecisaoDoEnvioDoCodigo.Liberado -> enviarNovaChegada(checkNotNull(distancia), toque, quem)
                 }
             } catch (erro: CancellationException) {
@@ -440,7 +496,7 @@ class CheckinViewModel(
         }.soltandoNoFim(AcaoDePresenca.CHEGADA)
     }
 
-    private suspend fun enviarNovaChegada(distanciaMetros: Int, toque: Instant, quem: QuemPede) {
+    private suspend fun enviarNovaChegada(distanciaMetros: Int?, toque: Instant, quem: QuemPede) {
         val resultado = quem.pedido.enviar {
             servicoTurnos.fazerCheckin(turnoId = turnoId, distanciaMetros = distanciaMetros, registradoEm = toque.toString())
         }
@@ -465,8 +521,9 @@ class CheckinViewModel(
         }
     }
 
-    private fun avisarNovaChegada(texto: String) {
-        _estado.update { it.copy(registrandoDeNovo = false, avisoDaNovaChegada = AvisoDaNovaChegada(texto, ehErro = true)) }
+    private fun avisarNovaChegada(texto: String, deLocalizacao: Boolean = false) {
+        val aviso = AvisoDaNovaChegada(texto, ehErro = true, deLocalizacao = deLocalizacao)
+        _estado.update { it.copy(registrandoDeNovo = false, avisoDaNovaChegada = aviso) }
     }
 
     /**
@@ -601,6 +658,11 @@ class CheckinViewModel(
         val comecadas = turno.tentativas.filter { (acao, tentativa) -> tentativa != tentativasVistas[acao] && tentativa.dono !== dono }.keys
         tentativasVistas = turno.tentativas
         if (AcaoDePresenca.CHEGADA in comecadas) permissaoParaANovaChegada = false
+        // Mudou entre com e sem endereço, mesmo que já tenha voltado: o que estava aberto sai, sem enviar nada.
+        if (turno.versaoDoLocal != versaoVista) {
+            versaoVista = turno.versaoDoLocal
+            limparAvisosDoTurno()
+        }
         _estado.update {
             it.copy(
                 chegadaEmOutroCartao = turno.emAndamento[AcaoDePresenca.CHEGADA].let { quem -> quem != null && quem !== dono },

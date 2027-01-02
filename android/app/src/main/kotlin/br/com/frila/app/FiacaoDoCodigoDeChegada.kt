@@ -17,8 +17,8 @@ import org.koin.core.parameter.parametersOf
 
 /**
  * Liga o campo do código de chegada (L1-4b) à lista de Meus turnos, atrás da chave `checkin_por_codigo` do servidor (`configuracao_do_app`).
- * Desligada, a tela não recebe criador nenhum e fica como era. Ligada, cada turno tem o seu [ValidacaoDoCodigoViewModel] (por chave), criado com o
- * ponto da vaga, para medir a distância no toque; ao verificar a presença, [aoPresencaVerificada] relê o turno.
+ * Desligada, a tela não recebe criador nenhum e fica como era. Ligada, cada turno tem o seu [ValidacaoDoCodigoViewModel] (por chave), que mede a
+ * distância no toque, com o ponto que o cartão informa; ao verificar a presença, [aoPresencaVerificada] relê o turno.
  */
 @Composable
 fun ComConfirmacaoPorCodigo(habilitada: Boolean, aoPresencaVerificada: () -> Unit, conteudo: @Composable () -> Unit) {
