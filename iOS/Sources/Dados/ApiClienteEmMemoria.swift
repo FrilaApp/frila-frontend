@@ -342,6 +342,12 @@ public actor ApiClienteEmMemoria: ApiCliente {
     private var tentativasCriacaoPerfil = 0
     private var estabelecimentos: [Estabelecimento]
     private var vagas: [Vaga]
+    /// Testes de tela do aviso de outra vaga (`-FRILA_REGISTRO_DE_PEDIDOS`, `-FRILA_PEDIDO_RETIDO`,
+    /// `-FRILA_PEDIDO_RECUSADO`): o arquivo em que cada pedido é anotado, com o id que veio nele, o pedido cuja resposta
+    /// espera o teste soltar e o que o dublê recusa.
+    private var registroDePedidos: String?
+    private var pedidoRetido: String?
+    private var pedidoRecusado: String?
     private var turnos: [Turno] = []
     /// As candidaturas da conta e as dos candidatos simulados (contrato 0.2.24). No modo seleção,
     /// reenviar devolve a mesma pendente; no modo urgência, cada confirmação guarda uma `aceita`.
@@ -1035,12 +1041,95 @@ public actor ApiClienteEmMemoria: ApiCliente {
                     chamadasPorID[chamadaRecusada.id] = chamadaRecusada
                 }
             }
+            #if DEBUG
+            // Só para os testes de tela: anota os pedidos e, com `-FRILA_OUTRA_VAGA`, copia a vaga de exemplo com o
+            // turno e os candidatos dela numa segunda vaga, para um aviso abrir uma estando a outra na tela.
+            let argumentos = ProcessInfo.processInfo.arguments
+            func depois(_ nome: String) -> String? {
+                argumentos.firstIndex(of: nome).flatMap { argumentos.indices.contains($0 + 1) ? argumentos[$0 + 1] : nil }
+            }
+            registroDePedidos = depois("-FRILA_REGISTRO_DE_PEDIDOS")
+            pedidoRetido = depois("-FRILA_PEDIDO_RETIDO")
+            pedidoRecusado = depois("-FRILA_PEDIDO_RECUSADO")
+            if argumentos.contains("-FRILA_OUTRA_VAGA"), let primeira = self.vagas.first {
+                let outra = try Self.outraVaga(a: primeira)
+                self.vagas.append(outra)
+                if let turno = turnos.first {
+                    let turnoID = UUID(uuidString: "b0000000-0000-0000-0000-0000000000b2")!
+                    // O horário é o do turno copiado, que nos cenários de turno encerrado não é o da vaga.
+                    let resumo = VagaResumo(id: outra.id, funcao: outra.funcao.nome, local: outra.local,
+                                            regiaoAdministrativa: turno.vaga.regiaoAdministrativa,
+                                            periodo: turno.vaga.periodo, valor: turno.vaga.valor)
+                    turnos.append(Turno(
+                        id: turnoID, posicaoID: UUID(uuidString: "b0000000-0000-0000-0000-0000000000b3")!, vaga: resumo,
+                        contraparte: turno.contraparte, contatoVisivelAte: turno.contatoVisivelAte, aCaminhoEm: turno.aCaminhoEm,
+                        checkin: turno.checkin, checkout: turno.checkout, verificacao: turno.verificacao,
+                        valorAcordado: turno.valorAcordado, podeAvaliar: turno.podeAvaliar, contato: turno.contato,
+                        estado: turno.estado, avaliacao: turno.avaliacao, avaliacaoInformada: turno.avaliacaoInformada,
+                        cancelamento: turno.cancelamento))
+                    func doOutro(_ r: ResultadoRegistro) -> ResultadoRegistro {
+                        ResultadoRegistro(turnoID: turnoID, tipo: r.tipo, verificacao: r.verificacao, registradoEm: r.registradoEm,
+                                          distanciaMetros: r.distanciaMetros)
+                    }
+                    if let registro = checkins[turno.id] { checkins[turnoID] = doOutro(registro) }
+                    if let registro = checkouts[turno.id] { checkouts[turnoID] = doOutro(registro) }
+                }
+                for (indice, c) in candidaturas.filter({ $0.vagaID == primeira.id }).enumerated() {
+                    candidaturas.append(CandidaturaGuardada(
+                        id: UUID(uuidString: "b0000000-0000-0000-0000-0000000000c\(indice)")!, vagaID: outra.id,
+                        profissional: c.profissional, daConta: c.daConta, estado: c.estado, criadaEm: c.criadaEm))
+                }
+            }
+            #endif
         } catch {
             preconditionFailure("Fixture do contrato ilegível: \(error)")
         }
         // Dentro do `init` os observadores não rodam: o estado inicial é anotado aqui.
         identidade.iniciar(conta: conta?.id, ativa: sessaoAtiva)
     }
+
+    /// Anota o pedido antes de qualquer espera. Sem os argumentos de teste, não faz nada.
+    private func anotar(_ pedido: String, _ id: UUID) async throws {
+        #if DEBUG
+        guard let registroDePedidos else { return }
+        ProvaDeTela.anotar(pedido, id, em: registroDePedidos)
+        // `-FRILA_PEDIDO_RETIDO nome`: a resposta espera o teste soltar, e `nome-respondido` diz que ela saiu.
+        if pedidoRetido == pedido {
+            try await ProvaDeTela.aguardarLiberacao()
+            ProvaDeTela.anotar("\(pedido)-respondido", id, em: registroDePedidos)
+        }
+        if pedidoRecusado == pedido { throw ErroDaApi(codigo: .desconhecido) }
+        #endif
+    }
+
+    #if DEBUG
+    /// `-FRILA_OUTRO_APARELHO <arquivo>`: criado o arquivo, o turno confirmado de exemplo passa a ter a chegada, como se
+    /// outro aparelho a tivesse registrado.
+    private func receberChegadaDeOutroAparelho() {
+        guard let arquivo = ProvaDeTela.argumento("-FRILA_OUTRO_APARELHO"), FileManager.default.fileExists(atPath: arquivo),
+              let turno = turnos.first(where: { $0.id.uuidString == "23000000-0000-0000-0000-000000000001" }),
+              checkins[turno.id] == nil else { return }
+        checkins[turno.id] = ResultadoRegistro(
+            turnoID: turno.id, tipo: .geolocalizado, verificacao: .verificado, registradoEm: relogio.agora, distanciaMetros: 20)
+        atualizarTurnoAposPresenca(turnoID: turno.id)
+    }
+    #endif
+
+    #if DEBUG
+    /// A segunda vaga dos testes de tela: a mesma de exemplo, com outro id, outro nome e outro endereço, começando 5 min antes.
+    private static func outraVaga(a vaga: Vaga) throws -> Vaga {
+        let funcao = Funcao(id: vaga.funcao.id, nome: "Copeiro da outra vaga", categoria: vaga.funcao.categoria)
+        let periodo = try Periodo(inicio: vaga.periodo.inicio.addingTimeInterval(-300), fim: vaga.periodo.fim.addingTimeInterval(-300))
+        return Vaga(
+            id: UUID(uuidString: "b0000000-0000-0000-0000-0000000000b1")!, estabelecimento: vaga.estabelecimento, funcao: funcao,
+            periodo: periodo, local: "Rua da Outra Vaga, 2", regiaoAdministrativa: vaga.regiaoAdministrativa, ponto: vaga.ponto,
+            distanciaKm: vaga.distanciaKm, valor: vaga.valor, posicoes: vaga.posicoes, posicoesAbertas: vaga.posicoesAbertas,
+            inclusos: vaga.inclusos, responsavelLocal: vaga.responsavelLocal, traje: vaga.traje,
+            participaRateio: vaga.participaRateio, observacoes: vaga.observacoes, modo: vaga.modo, estado: vaga.estado,
+            oculta: vaga.oculta, publicadoEm: vaga.publicadoEm, origem: vaga.origem, vagaOrigemId: vaga.vagaOrigemId,
+            enderecoLiberado: vaga.enderecoLiberado)
+    }
+    #endif
 
     #if DEBUG
     /// Só em Debug (#96): o Release não lê argumentos de lançamento.
@@ -1689,6 +1778,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
     }
 
     public func painelEstabelecimento(id: UUID, periodo: Periodo) async throws -> Painel {
+        try await anotar("painelEstabelecimento", id)
         try verificarFalhaGeral()
         guard estabelecimentos.contains(where: { $0.id == id }) else { throw erro("sem_permissao") }
         let agora = relogio.agora
@@ -2360,6 +2450,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
 
     public func republicarVaga(id: UUID, periodo: Periodo, chave: UUID) async throws -> VagaPublicada {
         try conferirSessaoEsperada()
+        try await anotar("republicarVaga", id)
         guard let original = vagas.first(where: { $0.id == id }) else { throw erro("nao_encontrado") }
         // Contrato 0.2.23: republicar não contorna a moderação.
         guard !original.oculta else { throw erro("vaga_oculta") }
@@ -2412,6 +2503,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
 
     /// 0.2.41: Republica em urgência as posições restantes de uma vaga de seleção que fechou (D1-C).
     public func republicarPosicoesRestantes(vagaID: UUID, chave: UUID) async throws -> VagaPublicada {
+        try await anotar("republicarPosicoesRestantes", vagaID)
         chamadasARepublicarPosicoesRestantes += 1
         try verificarFalhaGeral()
 
@@ -2566,6 +2658,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
     }
 
     public func detalheDaVaga(id: UUID) async throws -> Vaga {
+        try await anotar("detalheDaVaga", id)
         try verificarFalhaGeral()
         guard let vaga = vagas.first(where: { $0.id == id }), vaga.origem != .chamadaDireta, !bloqueada(vaga) else { throw erro("nao_encontrado") }
         // Contrato 0.2.23: a vaga ocultada só abre, com `oculta: true`, para quem ocupa posição ou tem
@@ -2595,6 +2688,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
     }
 
     public func candidatar(vagaID: UUID) async throws -> ResultadoCandidatura {
+        try await anotar("candidatar", vagaID)
         chamadasACandidatar += 1
         try verificarFalhaGeral()
         if cenario == .vagaPreenchida { throw erro("posicao_ja_preenchida") }
@@ -2748,6 +2842,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// confiança da casa e não muda a ordem. Continua respondendo na vaga ocultada, fechada ou cheia.
     /// 0.2.42 (RF26, RN10): candidato com bloqueio com a casa não aparece na lista.
     public func candidatosDaVaga(id: UUID) async throws -> [Candidato] {
+        try await anotar("candidatosDaVaga", id)
         try verificarFalhaGeral()
         guard let vaga = vagas.first(where: { $0.id == id }) else { throw erro("nao_encontrado") }
         guard estabelecimentos.contains(where: { $0.id == vaga.estabelecimento.id }) else { throw erro("sem_permissao") }
@@ -2771,6 +2866,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// escolhida. O `422 inelegivel` (`turno_sobreposto`, `perfil_suspenso`) só sai no cenário
     /// `inelegivel` e no `inelegivelSuspenso`.
     public func escolherCandidato(candidaturaID: UUID) async throws -> ResultadoConfirmacao {
+        try await anotar("escolherCandidato", candidaturas.first { $0.id == candidaturaID }?.vagaID ?? candidaturaID)
         chamadasAEscolherCandidato += 1
         try verificarFalhaGeral()
         guard let indice = candidaturas.firstIndex(where: { $0.id == candidaturaID }),
@@ -2805,6 +2901,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// quem chama é `404`; a pendente passa a `retirada`; retirar de novo devolve a mesma; escolhida,
     /// recusada ou expirada é `409 candidatura_indisponivel`.
     public func retirarCandidatura(id: UUID) async throws -> Candidatura {
+        try await anotar("retirarCandidatura", candidaturas.first { $0.id == id }?.vagaID ?? id)
         chamadasARetirarCandidatura += 1
         try verificarFalhaGeral()
         if cenario == .retirarSemRede { throw ErroDaApi(codigo: .semRede) }
@@ -2833,6 +2930,9 @@ public actor ApiClienteEmMemoria: ApiCliente {
 
     /// Como `meus_turnos` na 0.2.31, mantém cancelados e devolve o voto deste lado.
     public func meusTurnos() async throws -> [Turno] {
+        #if DEBUG
+        receberChegadaDeOutroAparelho()
+        #endif
         try verificarFalhaGeral()
         let agora = relogio.agora
         let lista = cenario.isServidorAntigo ? turnos : (turnos + turnosCancelados)
@@ -2912,6 +3012,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// chave desligada, é o check-in de antes. A janela de 60 minutos o dublê não confere.
     public func fazerCheckin(turnoID: UUID, distanciaMetros: Int?, registradoEm: Date, sinais: SinaisDoCheckin?) async throws -> ResultadoRegistro {
         try conferirSessaoEsperada()
+        try await anotar("fazerCheckin", turnoID)
         if let recusada = entradaNaFilaRecusada {
             guard entradaJaFicouSemRede else {
                 entradaJaFicouSemRede = true
@@ -3035,6 +3136,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// quando o reenvio traz a mesma resposta; o dublê responde `409` a qualquer segunda avaliação.
     public func avaliar(turnoID: UUID, resposta: Bool) async throws -> Avaliacao {
         try conferirSessaoEsperada()
+        try await anotar("avaliar", turnoID)
         try verificarFalhaGeral()
         if cenario == .avaliacaoSemRede { throw ErroDaApi(codigo: .semRede) }
         let cancelado = turnosCancelados.first(where: { $0.id == turnoID })
@@ -3056,6 +3158,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// `409 checkin_ja_confirmado`; o manual já confirmado volta como está. O `403` de quem não é
     /// membro da casa (inclusive o profissional do turno) não é modelado: o dublê simula uma conta só.
     public func confirmarCheckinManual(turnoID: UUID) async throws -> ResultadoRegistro {
+        try await anotar("confirmarCheckinManual", turnoID)
         try verificarFalhaGeral()
         guard turnos.contains(where: { $0.id == turnoID }) else { throw erro("nao_encontrado") }
         guard let checkin = checkins[turnoID] else { throw erro("checkin_pendente") }
@@ -3193,6 +3296,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// Diferença declarada: o backend conta os 15 minutos do início ou da confirmação, o que for
     /// mais tarde; o dublê não guarda a hora da confirmação e conta do início.
     public func reabrirPorAtraso(posicaoID: UUID) async throws -> ResultadoCancelamento {
+        try await anotar("reabrirPorAtraso", turnos.first { $0.posicaoID == posicaoID }?.id ?? posicaoID)
         try verificarFalhaGeral()
         if let gravado = reaberturasPorAtraso[posicaoID] { return gravado }
         guard let indice = turnos.firstIndex(where: { $0.posicaoID == posicaoID }) else {
@@ -3225,6 +3329,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// diretriz 1.2 (`422 campo_invalido`, `motivo`) não é modelado.
     public func cancelarPosicao(id: UUID, motivo: String) async throws -> ResultadoCancelamento {
         try conferirSessaoEsperada()
+        try await anotar("cancelarPosicao", turnos.first { $0.posicaoID == id }?.id ?? id)
         try verificarFalhaGeral()
         if cenario == .cancelarSemRede { throw ErroDaApi(codigo: .semRede) }
         try validarMotivo(motivo)
@@ -3257,6 +3362,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// da conta de profissional não é modelado: o dublê não cobra RN25 fora dos cadastros.
     public func cancelarVaga(id: UUID, motivo: String) async throws -> VagaCancelada {
         try conferirSessaoEsperada()
+        try await anotar("cancelarVaga", id)
         try verificarFalhaGeral()
         try validarMotivo(motivo)
         guard let indice = vagas.firstIndex(where: { $0.id == id }),
@@ -3291,6 +3397,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// 4. Turno precisa existir e pertencer a quem chama (como profissional ou membro da vaga): senão 404 `nao_encontrado`;
     /// 5. Limite diário: no máximo 5 chamados por dia (429 `limite_excedido`).
     public func abrirSuporte(turnoID: UUID, categoria: CategoriaSuporte, chave: UUID) async throws -> Protocolo {
+        try await anotar("abrirSuporte", turnoID)
         try verificarFalhaGeral()
         guard conta != nil else { throw erro("nao_autenticado") }
         if suspensao != nil { throw erro("sem_permissao", detalhes: "conta_suspensa") }

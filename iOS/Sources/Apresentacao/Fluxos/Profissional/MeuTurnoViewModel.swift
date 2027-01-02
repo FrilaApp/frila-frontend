@@ -2,6 +2,16 @@ import Foundation
 import FrilaDominio
 import Observation
 
+/// O andamento e o resultado do "a caminho" de um turno. Fica fora do modelo da tela para duas telas do mesmo turno
+/// mostrarem o mesmo envio e não mandarem outro.
+@MainActor @Observable
+final class EnvioDeACaminho {
+    var avisoLocal: Date?
+    var enviando = false
+    var mensagemDeErro: String?
+    var podeTentarDeNovo = false
+}
+
 @MainActor @Observable
 public final class MeuTurnoViewModel {
     /// A leitura de `meus_turnos` de quando a tela abriu; relida quando o fim previsto passa com a
@@ -63,10 +73,40 @@ public final class MeuTurnoViewModel {
 
     // MARK: - Estou a caminho (US14)
 
-    public private(set) var avisoACaminhoLocal: Date?
-    public private(set) var avisandoACaminho: Bool = false
-    public private(set) var mensagemErroACaminho: String?
-    public private(set) var podeTentarAvisarDeNovo: Bool = false
+    /// O envio do aviso deste turno, o mesmo em qualquer tela dele (`EnviosDosTurnos.adotar`).
+    var envioDeACaminho = EnvioDeACaminho()
+
+    public var avisoACaminhoLocal: Date? { envioDeACaminho.avisoLocal }
+    public var avisandoACaminho: Bool { envioDeACaminho.enviando }
+    /// A falha sai quando o aviso deixa de fazer sentido (já avisado, com a chegada ou cancelado). A janela passar não a
+    /// apaga: sem nova tentativa, ela diz por que o aviso não foi.
+    public var mensagemErroACaminho: String? {
+        guard permiteAcoesDoTurno, turno.estado == nil || turno.estado == .confirmada, aCaminhoEm == nil, !temCheckin,
+              let erro = envioDeACaminho.mensagemDeErro else { return nil }
+        return podeAvisarACaminho ? erro : TextosDoProfissional.Turnos.erroACaminhoForaDaJanela
+    }
+    public var podeTentarAvisarDeNovo: Bool { podeAvisarACaminho && envioDeACaminho.podeTentarDeNovo }
+
+    /// O cancelamento deste turno, o mesmo em qualquer tela dele (`EnviosDosTurnos`).
+    var envioDeCancelamento: CancelamentoViewModel?
+    @ObservationIgnored weak var envios: EnviosDosTurnos?
+
+    /// A falha fica no turno enquanto dá para cancelar, até a pessoa fechar ou tentar de novo.
+    public var falhaDoCancelamento: String? {
+        guard podeCancelar, case let .falha(mensagem)? = envioDeCancelamento?.estado else { return nil }
+        return mensagem
+    }
+
+    public func dispensarFalhaDoCancelamento() {
+        envioDeCancelamento = nil
+        envios?.guardar(nil, turnoID: turno.id)
+    }
+
+    /// A tela do turno apareceu, e o envio pode vir de outra tela dele: o turno desta manda sobre o que ficou.
+    func retomarEnvios() {
+        presenca?.retomar(turnoLido: turno)
+        envios?.apareceu(self)
+    }
 
     public var aCaminhoEm: Date? {
         turno.aCaminhoEm ?? avisoACaminhoLocal
@@ -91,24 +131,25 @@ public final class MeuTurnoViewModel {
     }
 
     public func avisarACaminho() async {
-        guard !avisandoACaminho, podeAvisarACaminho || podeTentarAvisarDeNovo else { return }
-        avisandoACaminho = true
-        mensagemErroACaminho = nil
-        podeTentarAvisarDeNovo = false
-        defer { avisandoACaminho = false }
+        let envio = envioDeACaminho
+        guard !envio.enviando, podeAvisarACaminho || podeTentarAvisarDeNovo else { return }
+        envio.enviando = true
+        envio.mensagemDeErro = nil
+        envio.podeTentarDeNovo = false
+        defer { envio.enviando = false }
 
         do {
             let resultado = try await api.avisarACaminho(turnoID: turno.id)
-            avisoACaminhoLocal = resultado.aCaminhoEm
+            envio.avisoLocal = resultado.aCaminhoEm
         } catch let erro as ErroDaApi where erro.codigo == .aCaminhoForaDaJanela {
-            mensagemErroACaminho = TextosDoProfissional.Turnos.erroACaminhoForaDaJanela
-            podeTentarAvisarDeNovo = false
+            envio.mensagemDeErro = TextosDoProfissional.Turnos.erroACaminhoForaDaJanela
+            envio.podeTentarDeNovo = false
         } catch let erro as ErroDaApi where erro.codigo == .semRede {
-            mensagemErroACaminho = TextosDoProfissional.Turnos.erroACaminhoSemRede
-            podeTentarAvisarDeNovo = true
+            envio.mensagemDeErro = TextosDoProfissional.Turnos.erroACaminhoSemRede
+            envio.podeTentarDeNovo = true
         } catch {
-            mensagemErroACaminho = TextosDoProfissional.Turnos.erroACaminhoGenerico
-            podeTentarAvisarDeNovo = true
+            envio.mensagemDeErro = TextosDoProfissional.Turnos.erroACaminhoGenerico
+            envio.podeTentarDeNovo = true
         }
     }
     public var causaDoCancelamento: String? {
@@ -276,20 +317,40 @@ public final class MeuTurnoViewModel {
     /// cancelado" na hora, e a lista é atualizada por `aoCancelar`.
     public func criarCancelamentoViewModel() -> CancelamentoViewModel? {
         guard podeCancelar else { return nil }
+        // Em envio ou com falha é o mesmo pedido: não sai outro, e o que foi escrito continua.
+        if let envio = envioDeCancelamento, envio.estado != .pronto { return envio }
+        let novo = montarCancelamento(de: turno)
+        envioDeCancelamento = novo
+        envios?.guardar(novo, turnoID: turno.id)
+        return novo
+    }
+
+    /// O pedido de um turno que a folha do bloqueio desta tela lista: o do registro, ou um novo montado como o daqui.
+    func cancelamentoDeOutroTurno(_ turno: Turno) -> CancelamentoViewModel {
+        envios?.cancelamento(turnoID: turno.id) { montarCancelamento(de: turno) } ?? montarCancelamento(de: turno)
+    }
+
+    private func montarCancelamento(de turno: Turno) -> CancelamentoViewModel {
+        let turnoID = turno.id
+        let atualizarLista = aoCancelar
         return CancelamentoViewModel(
-            lado: .profissional, posicaoID: turno.posicaoID, turnoID: turno.id, periodo: turno.vaga.periodo,
+            lado: .profissional, posicaoID: turno.posicaoID, turnoID: turnoID, periodo: turno.vaga.periodo,
             api: api, relogio: relogio, fila: filaDeAcoes,
-            aoConcluir: { [weak self] desfecho in self?.aplicar(desfecho) },
+            aoConcluir: { [weak self, weak envios] desfecho in
+                // A lista é relida haja tela ou não; só a pintura depende de a tela existir.
+                if case .posicao = desfecho { atualizarLista?() }
+                // Pinta a tela daquele turno; sem ela, esta só serve se for a dele.
+                (envios?.tela(turnoID: turnoID) ?? (self?.turno.id == turnoID ? self : nil))?.aplicar(desfecho)
+            },
             origem: turno.vaga.origem
         )
     }
 
-    private func aplicar(_ desfecho: DesfechoDoCancelamento) {
+    func aplicar(_ desfecho: DesfechoDoCancelamento) {
         switch desfecho {
         case let .posicao(resultado):
             desfechoDoCancelamento = resultado
             cancelamentoLocal = CancelamentoDoTurno(causa: .profissional, falta: resultado.falta, canceladaEm: relogio.agora)
-            aoCancelar?()
         case .naFila:
             cancelamentoNaFila = true
         case .vaga:

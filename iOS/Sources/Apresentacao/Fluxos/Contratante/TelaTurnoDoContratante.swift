@@ -737,9 +737,10 @@ struct AvisosDoAcompanhamento: View {
     var body: some View {
         let resultado = viewModel.resultadoParaAviso(vaga: vagaID, posicao: posicaoID)
         let falha = mostrarFalha ? viewModel.falha : nil
+        let cancelamentos = viewModel.cancelamentosComFalha(vaga: vagaID, posicao: posicaoID)
         // A leitura falhou com um painel já na tela: o que aparece pode estar velho.
         let desatualizado = viewModel.falhouAoCarregar && viewModel.painel != nil
-        if resultado != nil || falha != nil || desatualizado {
+        if resultado != nil || falha != nil || !cancelamentos.isEmpty || desatualizado {
             VStack(alignment: .leading, spacing: FrilaEspaco.item) {
                 if let resultado {
                     AvisoFrila(verbatim: TextosDoAcompanhamento.resultado(resultado, origem: viewModel.origemDoResultado), tom: .informativo)
@@ -748,6 +749,19 @@ struct AvisosDoAcompanhamento: View {
                 if let falha {
                     AvisoFrila(verbatim: TextosDoAcompanhamento.falha(falha, desatualizado: viewModel.falhouAoCarregar), tom: .erro)
                         .accessibilityIdentifier("falha-do-acompanhamento")
+                }
+                ForEach(cancelamentos) { pedido in
+                    // Os textos de erro não dizem do que se trata: o rótulo diz que foi o cancelamento.
+                    if case let .falha(mensagem) = pedido.estado {
+                        BlocoComRotuloDeGrupo(TextosDoCancelamento.titulo(lado: pedido.lado, alvo: pedido.alvo)) {
+                            VStack(alignment: .leading, spacing: FrilaEspaco.item) {
+                                AvisoFrila(verbatim: mensagem, tom: .alerta)
+                                    .accessibilityIdentifier("falha-do-cancelamento")
+                                BotaoSecundario("Fechar") { viewModel.dispensarCancelamento(pedido.alvo.id) }
+                                    .accessibilityIdentifier("fechar-falha-do-cancelamento")
+                            }
+                        }
+                    }
                 }
                 if desatualizado {
                     AvisoFrila(verbatim: TextosDoAcompanhamento.desatualizado, tom: .alerta)

@@ -1012,6 +1012,17 @@
         }
       }
     },
+    "Não deu para conferir se quem aceitou continua no turno.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não deu para conferir se quem aceitou continua no turno."
+          }
+        }
+      }
+    },
     "Não deu para confirmar se o desbloqueio foi feito. Atualize a lista para conferir.": {
       "extractionState": "manual",
       "localizations": {

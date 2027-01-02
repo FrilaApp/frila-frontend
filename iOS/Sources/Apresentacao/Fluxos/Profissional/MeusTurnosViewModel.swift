@@ -17,6 +17,9 @@ public final class MeusTurnosViewModel {
     /// Com a lista vinda do aparelho: falta rede, ou é o servidor que não respondeu.
     public private(set) var faltaRede = true
     @ObservationIgnored public var monitor: (any MonitorDeConexao)?
+    /// Cada leitura leva a sua vez: a que saiu antes não troca o que uma mais nova já trouxe do servidor.
+    @ObservationIgnored private var leituras = 0
+    @ObservationIgnored private var aplicada = 0
     private let repositorio: any TurnoRepositorio
 
     public init(repositorio: any TurnoRepositorio, monitor: (any MonitorDeConexao)? = nil) {
@@ -45,6 +48,7 @@ public final class MeusTurnosViewModel {
     public func atualizarEmSilencio() async {
         guard case .carregada = estado else { return }
         do {
+            let vez = proximaVez()
             let leitura = try await repositorio.ler()
             guard !Task.isCancelled, case .carregada = estado else { return }
             if naoEntra(leitura) {
@@ -52,7 +56,7 @@ public final class MeusTurnosViewModel {
                 let semRede = await RedeDaTela.falta(em: monitor)
                 if case .carregada = estado { naoDeuParaSaber(semRede: semRede) }
             } else {
-                await mostrar(leitura)
+                await mostrar(leitura, vez: vez)
             }
         } catch {
             if perdeuOAcesso(error) { esvaziar() }
@@ -66,9 +70,10 @@ public final class MeusTurnosViewModel {
         default: return
         }
         do {
+            let vez = proximaVez()
             let leitura = try await repositorio.ler()
             guard !Task.isCancelled else { return }
-            if leitura.origem == .rede { await mostrar(leitura) } else { await atualizarOQueSeDiz() }
+            if leitura.origem == .rede { await mostrar(leitura, vez: vez) } else { await atualizarOQueSeDiz() }
         } catch {
             guard !Task.isCancelled else { return }
             if perdeuOAcesso(error) { esvaziar() } else { await atualizarOQueSeDiz() }
@@ -87,8 +92,9 @@ public final class MeusTurnosViewModel {
 
     private func buscar() async {
         do {
+            let vez = proximaVez()
             let leitura = try await repositorio.ler()
-            if naoEntra(leitura) { await naoDeuParaSaber(semRede: RedeDaTela.falta(em: monitor)) } else { await mostrar(leitura) }
+            if naoEntra(leitura) { await naoDeuParaSaber(semRede: RedeDaTela.falta(em: monitor)) } else { await mostrar(leitura, vez: vez) }
         } catch let erro as ErroDaApi where erro.codigo == .semRede {
             await naoDeuParaSaber(semRede: RedeDaTela.falta(em: monitor))
         } catch {
@@ -119,8 +125,15 @@ public final class MeusTurnosViewModel {
         estado = .falha(TextosDoProfissional.Turnos.erroAoCarregar)
     }
 
-    private func mostrar(_ leitura: LeituraDeTurnos) async {
+    private func proximaVez() -> Int {
+        leituras += 1
+        return leituras
+    }
+
+    private func mostrar(_ leitura: LeituraDeTurnos, vez: Int) async {
         if leitura.origem == .cache { faltaRede = await RedeDaTela.falta(em: monitor) }
+        guard vez > aplicada else { return }
+        if leitura.origem == .rede { aplicada = vez }
         turnos = leitura.turnos
         origem = leitura.origem
         estado = .carregada(turnos: leitura.turnos, origem: leitura.origem)

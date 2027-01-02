@@ -104,10 +104,16 @@ public final class RoteadorDoProfissional {
                 candidaturaEmAndamento = nil
             }
         }
+        let avisosNoToque = avisosAbertos
         await viewModel.candidatar()
         guard candidaturaEmAndamento === viewModel,
               case let .concluida(resultado) = viewModel.estado,
               resultado.abreTelaPropria else { return }
+        // O que deu certo aparece nas listas, e a tela de um aviso aberto durante o envio fica na frente, salvo se a
+        // pessoa está na própria vaga. O que não valeu não aparece nelas: o resultado abre.
+        let vagaID = viewModel.vaga.id
+        let naPropriaVaga = caminho.last == .detalhe(vagaID: vagaID) || caminho.last == .vagaDoAviso(vagaID: vagaID)
+        guard !resultado.apareceNasListas || avisosAbertos == avisosNoToque || naPropriaVaga else { return }
         caminho = [.resultado(vaga: viewModel.vaga, resultado: resultado,
                               comDadosDaConfirmacao: viewModel.dadosDaConfirmacaoLidos)]
     }
@@ -132,6 +138,8 @@ public struct FluxoDoProfissional<Barra: View>: View {
     /// Uma lista de chamadas recebidas por sessão, para as duas entradas da Conta (a aba e a rota pela lista de vagas).
     @State private var chamadasRecebidas: ChamadasRecebidasViewModel
     @State private var caminhoTurnos: [Turno] = []
+    /// A presença e o "a caminho" de cada turno, um por sessão, para qualquer das três pilhas que o mostre.
+    @State private var envios = EnviosDosTurnos()
     /// A pilha da aba Candidaturas: a vaga ou turno aberto por ela fica nela, e o voltar cai na lista.
     @State private var caminhoCandidaturas: [DestinoDaAbaCandidaturas] = []
     private let barra: () -> Barra
@@ -197,6 +205,9 @@ public struct FluxoDoProfissional<Barra: View>: View {
                                 vagaID: vagaID, api: api, repositorio: repositorioTurnos,
                                 candidatar: candidatar, voltarParaLista: voltarParaLista, naoEncontradaNoDetalhe: true
                             ) { destinoDoMeuTurno($0) }
+                            // Um aviso ou outro destino troca a rota no mesmo lugar da pilha: sem identidade pelo id, o
+                            // SwiftUI reaproveita a tela e o que ela guarda.
+                            .id(vagaID)
                         case let .resultado(vaga, resultado, comDadosDaConfirmacao):
                             TelaResultadoDaCandidatura(
                                 vaga: vaga, resultado: resultado, comDadosDaConfirmacao: comDadosDaConfirmacao, api: api, verCandidaturas: { roteador.abrirCandidaturas() },
@@ -210,10 +221,12 @@ public struct FluxoDoProfissional<Barra: View>: View {
                                 vagaID: vagaID, api: api, repositorio: repositorioTurnos,
                                 candidatar: candidatar, voltarParaLista: voltarParaLista
                             ) { destinoDoMeuTurno($0) }
+                            .id(vagaID)
                         case let .turnoDoAviso(turnoID):
                             DestinoDoTurnoDoAviso(turnoID: turnoID, repositorio: repositorioTurnos, verMeusTurnos: { roteador.abrir(.meusTurnos) }) {
                                 destinoDoMeuTurno($0)
                             }
+                            .id(turnoID)
                         case let .chamadaDoAviso(chamadaID):
                             TelaDetalheChamadaRecebida(viewModel: ChamadaRecebidaViewModel(
                                 chamadaID: chamadaID, api: api,
@@ -225,6 +238,7 @@ public struct FluxoDoProfissional<Barra: View>: View {
                                                           fila: fila, relogio: relogio, repositorio: repositorioTurnos) {
                                     Task { await turnosViewModel.atualizar() }
                                 }
+                                .id(turnoID)
                             } else {
                                 EstadoErro(verbatim: TextosDoProfissional.Avaliacao.erroSemRede) {
                                     Task { await recuperarIdentidade() }
@@ -322,8 +336,11 @@ public struct FluxoDoProfissional<Barra: View>: View {
 
 extension FluxoDoProfissional {
     private func candidatar(_ viewModel: CandidaturaViewModel) async {
+        let avisosNoToque = roteador.avisosAbertos
         await roteador.candidatar(viewModel: viewModel)
         if viewModel.estado == .concluida(.vagaEncerrada) { feed.retirarEncerrada(id: viewModel.vaga.id) }
+        // As listas relidas quando o aviso abriu ainda não tinham a resposta.
+        if roteador.avisosAbertos != avisosNoToque { atualizarListas() }
     }
 
     private func descobrirContaDeDemonstracao() async {
@@ -343,7 +360,7 @@ extension FluxoDoProfissional {
         let turnos = turnosViewModel
         return DestinoDoMeuTurno(
             turno: turno, api: api, contaID: contaID, relogio: relogio, localizacao: localizacao, fila: fila,
-            isentoDaJanelaDoCheckout: contaDeDemonstracao
+            isentoDaJanelaDoCheckout: contaDeDemonstracao, envios: envios
         ) {
             Task { await turnos.atualizar() }
         }
@@ -387,7 +404,8 @@ extension FluxoDoProfissional {
         await candidatar(viewModel)
         guard case let .concluida(resultado) = viewModel.estado, resultado.abreTelaPropria else { return }
         caminhoCandidaturas = []
-        roteador.aba = .vagas
+        // A aba só muda se o resultado abriu: a tela de um aviso pode ter ficado na frente.
+        if case .resultado? = roteador.caminho.last { roteador.aba = .vagas }
     }
 }
 
@@ -420,27 +438,33 @@ private struct DestinoDoMeuTurno: View {
         localizacao: (any LeitorDeLocalizacao)?,
         fila: (any FilaDeAcoes)?,
         isentoDaJanelaDoCheckout: Bool,
+        envios: EnviosDosTurnos,
         aoRegistrar: @escaping @MainActor () -> Void
     ) {
         self.isentoDaJanelaDoCheckout = isentoDaJanelaDoCheckout
         // Sem leitor de localização (prévias), a tela fica sem a seção de presença.
-        let presenca = localizacao.map {
-            PresencaDoTurnoViewModel(
-                turno: turno,
-                api: api,
-                localizacao: $0,
-                fila: fila,
-                relogio: relogio,
-                aoRegistrar: aoRegistrar,
-                cache: .compartilhado,
-                recursos: { (try? await api.configuracaoDoApp())?.recursos ?? .desligados },
-                isentoDaJanela: isentoDaJanelaDoCheckout
-            )
+        // A presença é a da sessão para este turno (`EnviosDosTurnos`); o resto da tela nasce do turno recém-lido.
+        let presenca = localizacao.map { leitor in
+            envios.presenca(turnoID: turno.id) {
+                PresencaDoTurnoViewModel(
+                    turno: turno,
+                    api: api,
+                    localizacao: leitor,
+                    fila: fila,
+                    relogio: relogio,
+                    aoRegistrar: aoRegistrar,
+                    cache: .compartilhado,
+                    recursos: { (try? await api.configuracaoDoApp())?.recursos ?? .desligados },
+                    isentoDaJanela: isentoDaJanelaDoCheckout
+                )
+            }
         }
-        _viewModel = State(initialValue: MeuTurnoViewModel(
+        let tela = MeuTurnoViewModel(
             turno: turno, api: api, contaID: contaID, fila: fila, relogio: relogio, presenca: presenca,
             aoAvaliar: aoRegistrar, aoCancelar: aoRegistrar, cache: .compartilhado
-        ))
+        )
+        envios.adotar(tela)
+        _viewModel = State(initialValue: tela)
     }
 
     var body: some View {
@@ -448,6 +472,8 @@ private struct DestinoDoMeuTurno: View {
             .task(id: isentoDaJanelaDoCheckout) {
                 viewModel.presenca?.definir(isentoDaJanela: isentoDaJanelaDoCheckout)
             }
+            // Antes de qualquer toque: o turno com que a tela foi aberta entra no envio que veio de outra.
+            .onAppear { viewModel.retomarEnvios() }
     }
 }
 

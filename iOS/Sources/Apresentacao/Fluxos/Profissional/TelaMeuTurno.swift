@@ -52,6 +52,7 @@ public struct TelaMeuTurno: View {
                 cabecalho
                 cartaoTurno
                 avisosDaFila
+                avisoDaFalhaDoCancelamento
                 if let desfecho = viewModel.desfechoDoCancelamento {
                     AvisoFrila(verbatim: TextosDoCancelamento.desfecho(.posicao(desfecho), lado: .profissional, origem: viewModel.turno.vaga.origem), tom: .informativo)
                         .accessibilityIdentifier("desfecho-do-cancelamento-no-turno")
@@ -279,6 +280,21 @@ public struct TelaMeuTurno: View {
                     .accessibilityIdentifier("aviso-acao-recusada-\(recusa.tipo.rawValue)")
                 BotaoSecundario("Fechar") { Task { await viewModel.fecharAvisoDaFila(id: recusa.id) } }
                     .accessibilityIdentifier("fechar-aviso-acao-recusada-\(recusa.tipo.rawValue)")
+            }
+        }
+    }
+
+    /// Os textos de erro não dizem do que se trata: o rótulo diz que foi o cancelamento.
+    @ViewBuilder
+    private var avisoDaFalhaDoCancelamento: some View {
+        if let falha = viewModel.falhaDoCancelamento {
+            BlocoComRotuloDeGrupo(TextosDoCancelamento.tituloTurno) {
+                VStack(alignment: .leading, spacing: FrilaEspaco.item) {
+                    AvisoFrila(verbatim: falha, tom: .alerta)
+                        .accessibilityIdentifier("falha-do-cancelamento-no-turno")
+                    BotaoSecundario("Fechar") { viewModel.dispensarFalhaDoCancelamento() }
+                        .accessibilityIdentifier("fechar-falha-do-cancelamento")
+                }
             }
         }
     }

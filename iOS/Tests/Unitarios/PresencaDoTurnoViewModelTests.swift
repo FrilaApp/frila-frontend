@@ -275,7 +275,7 @@ struct PresencaDoTurnoViewModelTests {
         #expect(await leitor.leituras == 1)
         #expect(await leitor.ultimoTempoLimite == .seconds(10))
         #expect(vm.verificacao == .verificado)
-        // O instante é o do toque em "Fazer check-in", não o do fim da leitura.
+        // O instante é o do toque em "Continuar", não o do fim da leitura.
         #expect(cena.api.checkins.first?.registradoEm == cena.toque)
     }
 

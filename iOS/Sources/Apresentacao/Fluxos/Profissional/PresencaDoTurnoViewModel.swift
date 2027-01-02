@@ -92,6 +92,12 @@ public final class PresencaDoTurnoViewModel {
     private var toque: Date?
     /// A sessão do toque: o registro pertence a ela.
     private var sessaoDoToque: LeituraDaSessao = .semSessao
+    /// O toque em curso pede para renovar uma chegada que já existia, e não a primeira chegada.
+    private var renovando = false
+    /// A tela do turno voltou com o toque em curso e o que ele pedia já feito: nada mais sai por ele.
+    private var toqueSuperado = false
+    /// De qual registro é a `mensagemDeErro`, para ela sair quando o turno lido já o traz.
+    private var registroDaFalha: Registro?
     private var jaEmitiuCheckinConcluido = false
     private var jaEmitiuCheckoutConcluido = false
     private var jaEmitiuEnfileiramento = false
@@ -304,14 +310,55 @@ public final class PresencaDoTurnoViewModel {
     /// registro que está na fila de envio não é trocado, e um check-in ou check-out já feito não some
     /// porque a leitura veio sem ele.
     public func aplicar(turnoLido lido: Turno) {
-        verificacao = lido.verificacao
+        // Uma leitura mais antiga que chega depois não desfaz a presença já resolvida, nem o registro que veio com ela.
+        let atrasada = verificacao != .pendente && lido.verificacao == .pendente
+        if !atrasada { verificacao = lido.verificacao }
         if lido.checkin != nil { chegadaConfirmada = true }
-        if let registro = lido.checkin, !estaNaFila(checkin) {
+        if let registro = lido.checkin, !atrasada, !estaNaFila(checkin) {
             checkin = .registrado(RegistroFeito(instante: registro.instante, distanciaMetros: registro.distanciaMetros, manual: registro.tipo == .manual))
         }
         if let registro = lido.checkout, !estaNaFila(checkout) {
             checkout = .registrado(RegistroFeito(instante: registro.instante, distanciaMetros: registro.distanciaMetros, manual: false))
         }
+        descartarSuperado()
+    }
+
+    /// A tela do turno apareceu com o turno que acabou de ser lido, e esta presença pode vir de outra tela dele: o que o
+    /// servidor já tem entra, sem desfazer o que se sabe aqui, e o que ficou para trás sai.
+    public func retomar(turnoLido lido: Turno) {
+        aplicar(turnoLido: lido)
+        // A chave do servidor volta a ser lida, como em toda tela nova do turno.
+        recursosLidos = nil
+        switch etapa {
+        case let .lendo(registro), let .enviando(registro):
+            // O toque ainda válido segue, com a hora dele.
+            if !aindaFalta(registro) { toqueSuperado = true }
+        case .explicando:
+            // A explicação é de um toque que ficou para trás: na volta, o toque é outro, com a hora dele.
+            etapa = .parada
+        case let .semGPS(registro, _) where !pode(registro):
+            etapa = .parada
+        case .parada, .semGPS:
+            break
+        }
+    }
+
+    /// O que o toque pediu ainda não está feito. Não olha o relógio: o toque já valeu na hora dele.
+    private func aindaFalta(_ registro: Registro) -> Bool {
+        switch registro {
+        case .checkin: renovando ? verificacao == .pendente : checkin == .naoFeito
+        case .checkout: checkout == .naoFeito
+        }
+    }
+
+    /// A explicação, o pedido de escolha ou a falha de um registro que o turno já traz sai da tela.
+    private func descartarSuperado() {
+        switch etapa {
+        case let .explicando(registro) where !aindaFalta(registro): etapa = .parada
+        case let .semGPS(registro, _) where !aindaFalta(registro): etapa = .parada
+        default: break
+        }
+        if let registro = registroDaFalha, !aindaFalta(registro) { mensagemDeErro = nil }
     }
 
     /// Check-in manual já no servidor, à espera do contratante (`confirmar_checkin_manual`).
@@ -371,6 +418,7 @@ public final class PresencaDoTurnoViewModel {
             default: break
             }
         }
+        descartarSuperado()
     }
 
     private func estaNaFila(_ situacao: Situacao) -> Bool {
@@ -384,6 +432,8 @@ public final class PresencaDoTurnoViewModel {
         mensagemDeErro = nil
         toque = relogio.agora
         sessaoDoToque = api.sessaoDaAcao()
+        renovando = registro == .checkin && checkin != .naoFeito
+        toqueSuperado = false
         // Ocupado antes do primeiro `await`: o segundo toque de um toque duplo para na guarda acima.
         etapa = .lendo(registro)
         if registro == .checkin {
@@ -399,6 +449,15 @@ public final class PresencaDoTurnoViewModel {
     /// Toque em "Continuar" na explicação: só aqui o sistema pergunta pela permissão "ao usar".
     public func continuarComPermissao() async {
         guard case let .explicando(registro) = etapa else { return }
+        // A explicação pode ter ficado aberta: a hora que vale é a deste toque, se o registro ainda couber.
+        guard pode(registro) else {
+            etapa = .parada
+            registroDaFalha = registro
+            // Com o código da casa já liberado, a renovação não cabe por outro motivo, e o botão dele está na tela.
+            mensagemDeErro = renovando && podeLerOCodigo ? nil : TextosDoProfissional.Presenca.foraDaJanela
+            return
+        }
+        toque = relogio.agora
         etapa = .lendo(registro)
         // O alerta é do sistema e pode ficar sem resposta: passado o prazo segue o caminho sem GPS (a
         // permissão que continua indecisa cai em `semGPS`), e "Tentar o GPS de novo" vale a resposta de depois.
@@ -419,6 +478,7 @@ public final class PresencaDoTurnoViewModel {
         guard case let .semGPS(registro, _) = etapa, pode(registro) else { return }
         mensagemDeErro = nil
         sessaoDoToque = api.sessaoDaAcao()
+        toqueSuperado = false
         await enviar(registro, distanciaMetros: nil, toque: relogio.agora)
     }
 
@@ -436,6 +496,8 @@ public final class PresencaDoTurnoViewModel {
 
     private func lerEEnviar(_ registro: Registro) async {
         guard let toque else { return }
+        // O turno pode ter sido relido com a leitura em curso: a falha que ele superou não aparece.
+        defer { descartarSuperado() }
         etapa = .lendo(registro)
         // Sem o ponto da vaga não há distância para medir: o GPS nem é ligado.
         guard let ponto = await pontoDaVagaOuBuscar() else {
@@ -500,13 +562,19 @@ public final class PresencaDoTurnoViewModel {
 
     private func enviar(_ registro: Registro, distanciaMetros: Int?, toque: Date, leitura: LeituraDeLocalizacao? = nil) async {
         etapa = .enviando(registro)
-        defer { etapa = .parada }
+        registroDaFalha = registro
+        defer {
+            etapa = .parada
+            descartarSuperado()
+        }
         guard case let .aberta(sessao) = sessaoDoToque else {
             mensagemDeErro = TextosDoProfissional.Presenca.falhaAoEnviar
             return
         }
         do {
             let sinaisDoToque = await sinais(de: leitura, para: registro)
+            // Depois das esperas e antes de mandar: o que o turno já traz não sai de novo.
+            guard !toqueSuperado else { return }
             let resultado = try await SessaoDaAcao.$esperada.withValue(sessao) { () async throws -> ResultadoRegistro in
                 switch registro {
                 case .checkin: try await api.fazerCheckin(turnoID: turno.id, distanciaMetros: distanciaMetros, registradoEm: toque, sinais: sinaisDoToque)
@@ -549,6 +617,8 @@ public final class PresencaDoTurnoViewModel {
     }
 
     private func guardarNaFila(_ registro: Registro, distanciaMetros: Int?, toque: Date, sessao: SessaoDaAcao) async {
+        // Superado enquanto o pedido esperava a resposta: não há o que reenviar.
+        guard !toqueSuperado else { return }
         guard let fila else {
             mensagemDeErro = TextosDoProfissional.Lista.semConexaoMensagem
             return
