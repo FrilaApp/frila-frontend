@@ -353,10 +353,16 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
                 instanteDoToque: acao.instanteDoToque
             ))
         }
-        #if DEBUG
-        if let falhaAoGravarAFila { throw falhaAoGravarAFila }
-        #endif
-        try modelContext.save()
+        // Sem desfazer, o que não foi gravado segue no contexto: a leitura da fila o devolve e a próxima gravação o leva.
+        do {
+            #if DEBUG
+            if let falhaAoGravarAFila { throw falhaAoGravarAFila }
+            #endif
+            try modelContext.save()
+        } catch {
+            modelContext.rollback()
+            throw error
+        }
     }
 
     public func pendentes() throws -> [AcaoPendente] {
