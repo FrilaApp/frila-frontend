@@ -139,7 +139,7 @@ fun TelaDetalheVaga(
     val aoNavegarAtual by rememberUpdatedState(aoNavegarParaConfirmada)
     val aoResultadoAtual by rememberUpdatedState(aoResultadoPermissao)
     val vagaConfirmadaAtual by rememberUpdatedState(estado.vagaComOLugarLido)
-    val turnoDoAceiteAtual by rememberUpdatedState(estado.turnoDoAceiteId)
+    val turnoDoAceiteAtual by rememberUpdatedState(estado.turnoDoAceiteId ?: estado.turnoConfirmadoId)
     val concluirNavegacaoConfirmada = {
         if (aguardandoPermissaoParaConfirmada) {
             aguardandoPermissaoParaConfirmada = false
