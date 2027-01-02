@@ -358,7 +358,7 @@ describe("botão na tela de entrada e auth/wrangler", () => {
     ).toEqual({ ok: false, motivo: "indisponivel" });
   });
 
-  it("wrangler.jsonc liga GOOGLE_ENTRAR e APPLE_ENTRAR apenas no DEV e mantém ausentes em producao", () => {
+  it("wrangler.jsonc liga GOOGLE_ENTRAR e APPLE_ENTRAR no DEV e em producao", () => {
     const semComentarios = textoDoWrangler.replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
     const config = JSON.parse(semComentarios) as {
       vars?: Record<string, string>;
@@ -367,8 +367,8 @@ describe("botão na tela de entrada e auth/wrangler", () => {
     expect(config.vars?.GOOGLE_ENTRAR).toBe("ligado");
     expect(config.vars?.APPLE_ENTRAR).toBe("ligado");
     expect(config.env?.producao?.vars).toBeDefined();
-    expect(Object.keys(config.env?.producao?.vars ?? {})).not.toContain("GOOGLE_ENTRAR");
-    expect(Object.keys(config.env?.producao?.vars ?? {})).not.toContain("APPLE_ENTRAR");
+    expect(config.env?.producao?.vars?.GOOGLE_ENTRAR).toBe("ligado");
+    expect(config.env?.producao?.vars?.APPLE_ENTRAR).toBe("ligado");
   });
 });
 

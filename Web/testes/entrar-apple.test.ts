@@ -101,7 +101,7 @@ describe("Web — Continuar com a Apple (autenticar-social PKCE S256 + correlaç
     expect(classificarErroCallbackSocial("apple", "server_error", null, "erro generico")).toBe("apple_recusado");
   });
 
-  it("wrangler.jsonc liga APPLE_ENTRAR apenas no DEV e mantém ausente em producao", () => {
+  it("wrangler.jsonc liga APPLE_ENTRAR no DEV e em producao", () => {
     const raw = readFileSync(resolve(import.meta.dirname, "../wrangler.jsonc"), "utf-8");
     const semComentarios = raw.replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
     const cfg = JSON.parse(semComentarios) as {
@@ -109,7 +109,7 @@ describe("Web — Continuar com a Apple (autenticar-social PKCE S256 + correlaç
       env?: { producao?: { vars?: Record<string, string> } };
     };
     expect(cfg.vars?.APPLE_ENTRAR).toBe("ligado");
-    expect(cfg.env?.producao?.vars?.APPLE_ENTRAR).toBeUndefined();
+    expect(cfg.env?.producao?.vars?.APPLE_ENTRAR).toBe("ligado");
   });
 
   it("GET /entrar/apple recusa com 404 quando APPLE_ENTRAR está desligado", async () => {
