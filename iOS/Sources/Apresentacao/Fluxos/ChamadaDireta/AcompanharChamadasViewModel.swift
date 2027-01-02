@@ -31,7 +31,8 @@ public final class AcompanharChamadasViewModel {
 
     public init(vagaID: UUID, vaga: VagaNoPainel? = nil, estabelecimentoID: UUID? = nil, api: any ApiCliente,
                 agora: @escaping @Sendable () -> Date = Date.init,
-                novaChave: @escaping @Sendable () -> UUID = UUID.init) {
+                novaChave: @escaping @Sendable () -> UUID = UUID.init,
+                prazoDoPainel: Duration = PrazoDaAbertura.padrao) {
         self.vagaID = vagaID
         self.vaga = vaga
         self.estabelecimentoID = estabelecimentoID
@@ -45,6 +46,10 @@ public final class AcompanharChamadasViewModel {
     }
 
     public var temChamadaAberta: Bool { chamadas.contains { $0.estado == .aberta } }
+
+    public var confirmacaoNaoConferida: Bool { false }
+    public var posicaoSemNinguem: Bool { false }
+    public func tentarDeNovo() async { await carregar() }
 
     /// Alguém ocupou a vaga e saiu: a posição reabriu sem ser oferecida a ninguém (RN12), e a chamada continua `aceita`.
     public var posicaoReaberta: Bool { vaga?.soPorChamada == true && vaga?.causaDaUltimaSaida != nil }

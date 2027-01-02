@@ -4,6 +4,306 @@ import Foundation
 import FrilaDominio
 import Testing
 
+/// Segura a resposta do painel até o teste soltar.
+private actor PortaDoPainel {
+    private var presos: [CheckedContinuation<Void, Never>] = []
+
+    func passar() async {
+        await withCheckedContinuation { presos.append($0) }
+    }
+
+    /// Com limite: se o pedido não sair, o teste falha em vez de ficar parado.
+    func aguardarChegada() async -> Bool {
+        for _ in 0..<200 where presos.isEmpty {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return !presos.isEmpty
+    }
+
+    func soltar() {
+        presos.forEach { $0.resume() }
+        presos = []
+    }
+}
+
+/// O painel responde como o teste mandar, e a lista de chamadas pode deixar de responder.
+private final class ApiComPainel: ApiClienteEncaminhador, @unchecked Sendable {
+    enum RespostaDoPainel: Equatable { case doServidor, comQuemAceitou, com(VagaNoPainel), semAVaga, semResposta, demorada }
+
+    private let trava = NSLock()
+    private var _painel: RespostaDoPainel
+    private var _listaFalha = false
+    private var _porta: PortaDoPainel?
+    private var _leiturasDoPainel = 0
+    var porta: PortaDoPainel? {
+        get { trava.withLock { _porta } }
+        set { trava.withLock { _porta = newValue } }
+    }
+    var leiturasDoPainel: Int { trava.withLock { _leiturasDoPainel } }
+    var painel: RespostaDoPainel {
+        get { trava.withLock { _painel } }
+        set { trava.withLock { _painel = newValue } }
+    }
+    var listaFalha: Bool {
+        get { trava.withLock { _listaFalha } }
+        set { trava.withLock { _listaFalha = newValue } }
+    }
+
+    init(_ painel: RespostaDoPainel) {
+        _painel = painel
+        super.init(base: ApiClienteEmMemoria(cenario: .chamadaAceitaESaiu))
+    }
+
+    override func minhasChamadas(estado: EstadoChamada?, cursor: String?, limite: Int?) async throws -> [ChamadaResumo] {
+        if listaFalha { throw ErroDaApi(codigo: .semRede) }
+        return try await super.minhasChamadas(estado: estado, cursor: cursor, limite: limite)
+    }
+
+    override func painelEstabelecimento(id: UUID, periodo: Periodo) async throws -> Painel {
+        // A resposta é a que valia quando o pedido saiu, mesmo que chegue depois.
+        let modo = painel
+        trava.withLock { _leiturasDoPainel += 1 }
+        if let porta { await porta.passar() }
+        if modo == .semResposta { throw ErroDaApi(codigo: .semRede) }
+        if modo == .demorada { try await Task.sleep(for: .seconds(30)) }
+        let lido = try await super.painelEstabelecimento(id: id, periodo: periodo)
+        switch modo {
+        case let .com(vaga):
+            return Painel(estabelecimentoID: id, vagas: [vaga], checkinsPendentes: [])
+        case .semAVaga:
+            return Painel(estabelecimentoID: id, vagas: [], checkinsPendentes: [])
+        case .comQuemAceitou:
+            let noTurno = PosicaoNoPainel(id: UUID(), estado: .confirmada, profissional: nil, turnoID: UUID(),
+                                          verificacao: .pendente, emAtraso: false)
+            return Painel(estabelecimentoID: id, vagas: lido.vagas.map {
+                VagaNoPainel(vaga: $0.vaga, modo: $0.modo, estado: $0.estado, alertaVagaVazia: false,
+                             candidatosPendentes: 0, posicoes: [noTurno])
+            }, checkinsPendentes: [])
+        case .doServidor, .semResposta, .demorada:
+            return lido
+        }
+    }
+}
+
+/// "Aceita" é a resposta que a chamada teve. Sem o painel, a tela não diz que quem aceitou continua no turno.
+@Suite("Chamada aceita só vale com o painel lido", .timeLimit(.minutes(1)))
+@MainActor
+struct ChamadaAceitaSemConferirTests {
+    private let vagaID = UUID(uuidString: "c1000000-0000-0000-0000-000000000006")!
+
+    /// A vaga como Minhas vagas a tinha lido antes: quem aceitou ainda no turno.
+    private func vagaAntiga(_ api: ApiComPainel) async throws -> (casa: UUID, vaga: VagaNoPainel) {
+        let depois = api.painel
+        api.painel = .comQuemAceitou
+        defer { api.painel = depois }
+        let casa = try #require(try await api.meusEstabelecimentos().first)
+        let periodo = try Periodo(inicio: Date.now.addingTimeInterval(-86_400), fim: Date.now.addingTimeInterval(30 * 86_400))
+        let painel = try await api.painelEstabelecimento(id: casa.id, periodo: periodo)
+        return (casa.id, try #require(painel.vagas.first { $0.vaga.id == vagaID }))
+    }
+
+    private func porMinhasVagas(
+        _ api: ApiComPainel, prazo: Duration = .seconds(8)
+    ) async throws -> AcompanharChamadasViewModel {
+        let (casa, vaga) = try await vagaAntiga(api)
+        return AcompanharChamadasViewModel(vagaID: vagaID, vaga: vaga, estabelecimentoID: casa, api: api, prazoDoPainel: prazo)
+    }
+
+    @Test("Com o painel antigo em mãos e a pessoa já fora, vale o que o painel diz agora")
+    func painelAntigoComQuemSaiu() async throws {
+        let api = ApiComPainel(.doServidor)
+        let vm = try await porMinhasVagas(api)
+
+        await vm.carregar()
+
+        #expect(vm.quemAceitouSaiu)
+        #expect(vm.posicaoSemNinguem)
+        #expect(!vm.confirmacaoNaoConferida)
+    }
+
+    @Test("O painel antigo nunca vale como conferência quando a leitura falha ou passa do prazo",
+          arguments: [false, true])
+    func painelAntigoSemLeitura(demorada: Bool) async throws {
+        let api = ApiComPainel(demorada ? .demorada : .semResposta)
+        let vm = try await porMinhasVagas(api, prazo: .milliseconds(50))
+
+        await vm.carregar()
+
+        #expect(vm.confirmacaoNaoConferida)
+        #expect(!vm.podePublicarParaTodos)
+        #expect(!vm.podeChamarOutraPessoa)
+    }
+
+    @Test("Por Minhas vagas, a lista falha e volta: a chamada não volta a valer sem o painel",
+          arguments: [false, true])
+    func listaFalhaEVolta(pessoaSaiu: Bool) async throws {
+        let api = ApiComPainel(pessoaSaiu ? .doServidor : .semResposta)
+        let vm = try await porMinhasVagas(api)
+        api.listaFalha = true
+        await vm.carregar()
+
+        api.listaFalha = false
+        await vm.tentarDeNovo()
+
+        #expect(vm.temChamadaAceita)
+        #expect(vm.confirmacaoNaoConferida == !pessoaSaiu)
+        #expect(vm.posicaoSemNinguem == pessoaSaiu)
+    }
+
+    @Test("A posição que caiu pela casa ou por atraso não deixa a chamada em destaque",
+          arguments: [CausaDoCancelamento.estabelecimento, .reaberturaPorAtraso, .noShowSemCheckin])
+    func quedaPorOutraCausa(causa: CausaDoCancelamento) async throws {
+        let api = ApiComPainel(.doServidor)
+        let (_, antiga) = try await vagaAntiga(api)
+        let caiu = PosicaoNoPainel(id: UUID(), estado: .cancelada, profissional: nil, turnoID: nil, verificacao: nil, emAtraso: false,
+                                   cancelamento: CancelamentoDaPosicao(causa: causa, falta: false, motivo: nil, canceladaEm: .now))
+        api.painel = .com(VagaNoPainel(vaga: antiga.vaga, modo: antiga.modo, estado: antiga.estado, alertaVagaVazia: false,
+                                       candidatosPendentes: 0, posicoes: [caiu]))
+
+        let vm = await aberta(api)
+
+        #expect(vm.posicaoSemNinguem)
+        #expect(!vm.quemAceitouSaiu)
+        #expect(!vm.confirmacaoNaoConferida)
+    }
+
+    @Test("Enquanto lê o painel, a chamada não aparece como certa")
+    func enquantoLe() async throws {
+        let api = ApiComPainel(.comQuemAceitou)
+        let vm = try await porMinhasVagas(api)
+        let porta = PortaDoPainel()
+        api.porta = porta
+
+        let leitura = Task { await vm.carregar() }
+        #expect(await porta.aguardarChegada())
+        #expect(vm.carregando)
+        #expect(vm.confirmacaoNaoConferida)
+
+        await porta.soltar()
+        await leitura.value
+        #expect(!vm.confirmacaoNaoConferida)
+    }
+
+    @Test("A resposta atrasada não troca a mais nova, nem a vaga antiga troca a conferida")
+    func respostaAtrasada() async throws {
+        let api = ApiComPainel(.comQuemAceitou)
+        let vm = try await porMinhasVagas(api)
+        let (_, antiga) = try await vagaAntiga(api)
+        let porta = PortaDoPainel()
+        api.porta = porta
+        let primeira = Task { await vm.carregar() }
+        #expect(await porta.aguardarChegada())
+
+        api.porta = nil
+        api.painel = .doServidor
+        await vm.carregar()
+        #expect(vm.quemAceitouSaiu)
+
+        await porta.soltar()
+        await primeira.value
+        vm.atualizar(vaga: antiga)
+
+        #expect(vm.quemAceitouSaiu)
+        #expect(!vm.confirmacaoNaoConferida)
+        #expect(!vm.carregando)
+    }
+
+    @Test("Tentar novamente com uma leitura em voo não abre outra")
+    func toqueRepetido() async throws {
+        let api = ApiComPainel(.comQuemAceitou)
+        let vm = try await porMinhasVagas(api)
+        let antes = api.leiturasDoPainel
+        let porta = PortaDoPainel()
+        api.porta = porta
+        let primeira = Task { await vm.tentarDeNovo() }
+        #expect(await porta.aguardarChegada())
+
+        api.porta = nil
+        await vm.tentarDeNovo()
+        await porta.soltar()
+        await primeira.value
+
+        #expect(api.leiturasDoPainel == antes + 1)
+    }
+
+    private func aberta(_ api: ApiComPainel) async -> AcompanharChamadasViewModel {
+        let vm = AcompanharChamadasViewModel(vagaID: vagaID, api: api)
+        await vm.carregar()
+        return vm
+    }
+
+    @Test("Sem o painel, a chamada aceita leva o aviso", arguments: [false, true])
+    func semOPainel(respondeSemAVaga: Bool) async {
+        let vm = await aberta(ApiComPainel(respondeSemAVaga ? .semAVaga : .semResposta))
+
+        #expect(vm.temChamadaAceita)
+        #expect(vm.confirmacaoNaoConferida)
+        #expect(!vm.podePublicarParaTodos)
+        #expect(!vm.podeChamarOutraPessoa)
+        #expect(vm.erro == nil, "a lista de chamadas vale; só a confirmação ficou por conferir")
+    }
+
+    @Test("O painel lido mostra quem aceitou no turno: sem aviso")
+    func comQuemAceitouNoTurno() async {
+        let vm = await aberta(ApiComPainel(.comQuemAceitou))
+
+        #expect(!vm.confirmacaoNaoConferida)
+        #expect(!vm.quemAceitouSaiu)
+    }
+
+    @Test("O painel lido mostra que quem aceitou saiu: a tela diz isso, e não o aviso")
+    func comQuemAceitouFora() async {
+        let vm = await aberta(ApiComPainel(.doServidor))
+
+        #expect(vm.quemAceitouSaiu)
+        #expect(!vm.confirmacaoNaoConferida)
+    }
+
+    @Test("A leitura seguinte que dá certo tira o aviso")
+    func releituraTiraOAviso() async {
+        let api = ApiComPainel(.semResposta)
+        let vm = await aberta(api)
+        #expect(vm.confirmacaoNaoConferida)
+
+        api.painel = .comQuemAceitou
+        await vm.carregar()
+
+        #expect(!vm.confirmacaoNaoConferida)
+    }
+
+    @Test("Sem conseguir ler de novo, o que se sabia da saída não abre as saídas")
+    func saidasFechamSemLeitura() async throws {
+        let api = ApiComPainel(.doServidor)
+        let casa = try #require(try await api.meusEstabelecimentos().first)
+        let periodo = try Periodo(inicio: Date.now.addingTimeInterval(-86_400), fim: Date.now.addingTimeInterval(30 * 86_400))
+        let painel = try await api.painelEstabelecimento(id: casa.id, periodo: periodo)
+        let vaga = try #require(painel.vagas.first { $0.vaga.id == vagaID })
+        let vm = AcompanharChamadasViewModel(vagaID: vagaID, vaga: vaga, estabelecimentoID: casa.id, api: api)
+        await vm.carregar()
+        #expect(vm.podePublicarParaTodos)
+
+        api.listaFalha = true
+        await vm.carregar()
+
+        #expect(vm.confirmacaoNaoConferida)
+        #expect(!vm.quemAceitouSaiu)
+        #expect(!vm.podePublicarParaTodos)
+        #expect(!vm.podeChamarOutraPessoa)
+    }
+
+    @Test("A lista que deixa de responder volta a pôr o aviso")
+    func listaSemResposta() async {
+        let api = ApiComPainel(.comQuemAceitou)
+        let vm = await aberta(api)
+
+        api.listaFalha = true
+        await vm.carregar()
+
+        #expect(vm.temChamadaAceita)
+        #expect(vm.confirmacaoNaoConferida)
+    }
+}
+
 /// D30: quem aceitou a chamada saiu. A posição reabre sem ser oferecida a ninguém (RN12), e a casa precisa das duas saídas.
 @Suite("Vaga de chamada direta sem ninguém")
 @MainActor
@@ -71,7 +371,7 @@ struct VagaDeChamadaSemNinguemTests {
 
     @Test("Chamada aceita com a pessoa ainda na vaga não abre as saídas")
     func aceitaDeVerdade() async throws {
-        let api = ApiClienteEmMemoria(cenario: .chamadaAceitaESaiu)
+        let api = ApiComPainel(.comQuemAceitou)
         let vm = AcompanharChamadasViewModel(vagaID: vagaID, api: api)
         await vm.carregar()
         #expect(vm.temChamadaAceita)
@@ -146,10 +446,11 @@ struct VagaDeChamadaSemNinguemTests {
         (.reaberturaPorAtraso, -5.5 * 3600, false, false),
     ])
     func prazos(causa: CausaDoCancelamento, inicioEm: TimeInterval, publica: Bool, chama: Bool) async throws {
-        let api = ApiClienteEmMemoria(cenario: .chamadaAceitaESaiu)
+        let api = ApiComPainel(.doServidor)
         let (casa, original) = try await casaEVaga(api)
-        let vm = AcompanharChamadasViewModel(vagaID: vagaID, vaga: try vaga(original, causa: causa, inicioEm: inicioEm),
-                                             estabelecimentoID: casa, api: api)
+        let montada = try vaga(original, causa: causa, inicioEm: inicioEm)
+        api.painel = .com(montada)
+        let vm = AcompanharChamadasViewModel(vagaID: vagaID, vaga: montada, estabelecimentoID: casa, api: api)
         await vm.carregar()
         #expect(vm.podePublicarParaTodos == publica)
         #expect(vm.podeChamarOutraPessoa == chama)
