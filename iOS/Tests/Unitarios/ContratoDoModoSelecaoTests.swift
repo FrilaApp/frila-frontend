@@ -202,7 +202,7 @@ struct ContratoDoModoSelecaoTests {
     @Test("As quatro RPCs saem na rota e no corpo do contrato e voltam como domínio")
     func pelaRede() async throws {
         let host = "selecao.frila-teste.supabase.co"
-        let cliente = try Self.cliente(host: host)
+        let cliente = try await SessaoSintetica.cliente(BackendDaSelecao.self, host: host)
 
         let candidatos = try await cliente.candidatosDaVaga(id: IDs.vaga)
         #expect(candidatos.count == 4 && candidatos.first?.candidaturaID == IDs.candidaturaDaAna)
@@ -222,7 +222,7 @@ struct ContratoDoModoSelecaoTests {
         _ = try await cliente.minhasCandidaturas()
         #expect(BackendDaSelecao.corpo(host: host, rota: "minhas_candidaturas") == [:])
 
-        let candidatura = try await cliente.candidatar(vagaID: IDs.vaga)
+        let candidatura = try await cliente.naSessaoAberta { try await cliente.candidatar(vagaID: IDs.vaga) }
         #expect(candidatura == ResultadoCandidatura(estado: .pendente, candidaturaID: IDs.minhaCandidatura, posicaoID: nil, turnoID: nil))
     }
 

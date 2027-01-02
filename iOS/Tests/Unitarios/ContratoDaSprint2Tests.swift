@@ -351,7 +351,8 @@ struct SupabaseDaSprint2Tests {
 
     @Test("bloquear manda o alvo e lê o bloqueio com o mesmo par (#39)")
     func bloquear() async throws {
-        let bloqueio = try await cliente(BackendDaSprint2.self).bloquear(Esperado.alvo)
+        let api = try await SessaoSintetica.cliente(BackendDaSprint2.self)
+        let bloqueio = try await api.naSessaoAberta { try await api.bloquear(Esperado.alvo) }
         #expect(bloqueio == (try Esperado.bloqueio()))
         #expect(try BackendDaSprint2.recebido(em: "bloquear") == ContratoTests.fixture("requisicao-bloquear"))
     }
@@ -400,7 +401,7 @@ struct SupabaseDaSprint2Tests {
             case "cancelar_posicao": _ = try await comSessao.naSessaoAberta { try await comSessao.cancelarPosicao(id: IDs.posicao, motivo: Esperado.motivoDaPosicao) }
             case "cancelar_vaga": _ = try await comSessao.naSessaoAberta { try await comSessao.cancelarVaga(id: IDs.vaga, motivo: Esperado.motivoDaVaga) }
             case "denunciar": _ = try await api.denunciar(Esperado.denuncia)
-            case "bloquear": _ = try await api.bloquear(Esperado.alvo)
+            case "bloquear": _ = try await comSessao.naSessaoAberta { try await comSessao.bloquear(Esperado.alvo) }
             case "situacao_da_conta": _ = try await api.situacaoDaConta()
             case "contestar_suspensao": _ = try await api.contestarSuspensao(relato: Esperado.relatoDaContestacao)
             default: Issue.record("rota sem chamada: \(rota)")
