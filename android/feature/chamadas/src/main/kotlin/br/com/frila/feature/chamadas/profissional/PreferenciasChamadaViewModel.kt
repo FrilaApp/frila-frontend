@@ -167,6 +167,8 @@ class PreferenciasChamadaViewModel(
         )
     }
 
+    private val EstadoPreferenciasChamada.pausaQueVale: LocalDate? get() = pausadoAte.takeIf { pausar }
+
     /** [manterMudancas]: na releitura, o que a pessoa mudou e ainda não salvou fica na tela. A resposta do salvar vale inteira. */
     private fun aplicar(servidor: PreferenciaChamadasDto, sucesso: Boolean, manterMudancas: Boolean) {
         base = servidor
@@ -176,8 +178,7 @@ class PreferenciasChamadaViewModel(
             aceitaChamadas = servidor.aceitaChamadas == true,
             aceitaDeQuemJaTrabalhou = servidor.aceitaDeQuemJaTrabalhou,
             pausar = pausa != null,
-            // Sem pausa no servidor, a data sugerida continua a mesma.
-            pausadoAte = pausa ?: antes?.pausadoAte ?: _estado.value.pausadoAte,
+            pausadoAte = pausa ?: _estado.value.pausadoAte,
             antecedenciaMinimaH = servidor.antecedenciaMinimaH,
             aceitaDe = servidor.aceitaDe,
         )
@@ -185,16 +186,16 @@ class PreferenciasChamadaViewModel(
         _estado.update { tela ->
             // Sem leitura anterior (ou com a resposta do salvar), nada na tela conta como mudança da pessoa.
             val de = antes?.takeIf { manterMudancas } ?: tela
-            // A pausa e a data dela são uma escolha só.
-            val (pausar, ate) = naReleitura(tela.pausar to tela.pausadoAte, de.pausar to de.pausadoAte, agora.pausar to agora.pausadoAte)
+            // Compara a pausa que vale: com ela desligada, a data não é mostrada nem enviada, e não conta como mudança.
+            val pausaQueVale = naReleitura(tela.pausaQueVale, de.pausaQueVale, agora.pausaQueVale)
             tela.copy(
                 carregando = false,
                 carregou = true,
                 salvando = false,
                 aceitaChamadas = naReleitura(tela.aceitaChamadas, de.aceitaChamadas, agora.aceitaChamadas),
                 aceitaDeQuemJaTrabalhou = naReleitura(tela.aceitaDeQuemJaTrabalhou, de.aceitaDeQuemJaTrabalhou, agora.aceitaDeQuemJaTrabalhou),
-                pausar = pausar,
-                pausadoAte = ate,
+                pausar = pausaQueVale != null,
+                pausadoAte = pausaQueVale ?: tela.pausadoAte,
                 antecedenciaMinimaH = naReleitura(tela.antecedenciaMinimaH, de.antecedenciaMinimaH, agora.antecedenciaMinimaH),
                 aceitaDe = naReleitura(tela.aceitaDe, de.aceitaDe, agora.aceitaDe),
                 pendencias = servidor.pendenciasParaBusca,

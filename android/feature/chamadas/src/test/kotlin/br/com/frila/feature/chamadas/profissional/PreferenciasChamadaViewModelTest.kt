@@ -494,4 +494,28 @@ class PreferenciasChamadaViewModelTest {
         assertEquals(48, vm.estado.value.antecedenciaMinimaH)
         assertTrue(vm.estado.value.sucesso)
     }
+
+    @Test
+    fun `pausa ligada e desligada de volta nao conta como mudanca, e a posta em outro aparelho aparece`() = runBlocking {
+        val rede = rede()
+        rede.ok("/rpc/definir_preferencia_chamadas", Fixtures.preferenciaJson(pausadoAte = "2026-11-30", antecedencia = 48))
+        val vm = viewModelCom(rede)
+        vm.carregar().join()
+        vm.alternarPausa(true)
+        vm.escolherDataDaPausa(LocalDate.of(2026, 11, 20))
+        vm.alternarPausa(false)
+
+        rede.ok(
+            "/rpc/meu_perfil_detalhado",
+            Fixtures.perfilDetalhadoJson(preferencia = Fixtures.preferenciaJson(pausadoAte = "2026-11-30")),
+        )
+        vm.carregar().join()
+
+        assertTrue(vm.estado.value.pausar)
+        assertEquals(LocalDate.of(2026, 11, 30), vm.estado.value.pausadoAte)
+        vm.escolherAntecedencia(48)
+        vm.salvar().join()
+        val corpo = rede.doCaminho("/rpc/definir_preferencia_chamadas").single().corpo!!
+        assertEquals(setOf("antecedencia_minima_h"), corpo.keys)
+    }
 }
