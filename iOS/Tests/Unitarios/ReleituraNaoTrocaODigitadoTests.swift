@@ -30,6 +30,17 @@ private actor PortaoDaLeitura {
 
 private final class ApiQueSeguraALeitura: ApiClienteEncaminhador, @unchecked Sendable {
     let portao = PortaoDaLeitura()
+    /// O servidor guarda o ponto com uma casa decimal, e não a coordenada enviada.
+    var arredondaOPonto = false
+
+    override func atualizarPerfilProfissional(_ alteracao: AlteracaoPerfilProfissional) async throws -> PerfilProfissional {
+        guard arredondaOPonto, let ponto = alteracao.pontoBase else { return try await base.atualizarPerfilProfissional(alteracao) }
+        return try await base.atualizarPerfilProfissional(AlteracaoPerfilProfissional(
+            funcoes: alteracao.funcoes,
+            pontoBase: try Coordenada(latitude: (ponto.latitude * 10).rounded() / 10, longitude: (ponto.longitude * 10).rounded() / 10),
+            disponibilidades: alteracao.disponibilidades
+        ))
+    }
 
     override func meuPerfilDetalhado() async throws -> PerfilProfissionalDetalhado {
         let lido = try await base.meuPerfilDetalhado()
@@ -178,6 +189,55 @@ struct ReleituraNaoTrocaODigitadoTests {
         #expect(tela.funcoesSelecionadas.contains(outra))
         #expect(tela.disponibilidades == horarios)
         #expect(tela.pontoBase == ponto)
+    }
+
+    @Test("Trocado o ponto pela releitura, o campo não fica com o endereço do antigo", arguments: [false, true])
+    func enderecoSaiComOPonto(servidorArredonda: Bool) async throws {
+        api.arredondaOPonto = servidorArredonda
+        let tela = await telaDoPerfil()
+        tela.definirPontoBase(try Coordenada(latitude: -15.84321, longitude: -47.91234), nome: "Rua A")
+        #expect(await tela.salvar())
+        let outro = try Coordenada(latitude: -15.7, longitude: -47.8)
+        _ = try await api.base.atualizarPerfilProfissional(AlteracaoPerfilProfissional(pontoBase: outro))
+
+        await tela.carregar()
+
+        #expect(tela.pontoBase == outro)
+        #expect(tela.enderecoTexto.isEmpty)
+        #expect(await tela.salvar())
+        #expect(try await api.base.meuPerfilProfissional().pontoBase == outro, "salvar depois não desfaz o de fora")
+    }
+
+    @Test("O endereço digitado e não procurado fica, mesmo com o ponto trocado pela releitura")
+    func enderecoDigitadoFica() async throws {
+        let tela = await telaDoPerfil()
+        tela.enderecoTexto = "Rua ainda não procurada"
+        let outro = try Coordenada(latitude: -15.7, longitude: -47.8)
+        _ = try await api.base.atualizarPerfilProfissional(AlteracaoPerfilProfissional(pontoBase: outro))
+
+        await tela.carregar()
+
+        #expect(tela.pontoBase == outro)
+        #expect(tela.enderecoTexto == "Rua ainda não procurada")
+    }
+
+    @Test("Só a primeira leitura tira o formulário; a releitura o mantém, e com ele o horário em edição")
+    func releituraNaoTiraOFormulario() async throws {
+        let tela = PerfilProfissionalViewModel(api: api, modo: .edicao)
+        await api.portao.fechar()
+        let primeira = Task { await tela.carregar() }
+        #expect(await api.portao.aguardarLeitura())
+        #expect(tela.primeiraLeituraEmCurso)
+        await api.portao.abrir()
+        await primeira.value
+
+        await api.portao.fechar()
+        let releitura = Task { await tela.carregar() }
+        #expect(await api.portao.aguardarLeitura())
+        #expect(tela.carregando)
+        #expect(!tela.primeiraLeituraEmCurso)
+        await api.portao.abrir()
+        await releitura.value
     }
 
     @Test("A leitura que cruzou com um salvamento não mexe nos campos do perfil")

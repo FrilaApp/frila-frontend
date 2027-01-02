@@ -52,6 +52,8 @@ public final class PerfilProfissionalViewModel {
     @ObservationIgnored private var envios = 0
     /// O formulário e o "Salvar": na criação, sempre; na edição, só depois de ler o perfil.
     public var podeEditar: Bool { modo == .criacao || perfilNoServidor != nil }
+    /// Só a primeira leitura tira o formulário: numa releitura, trocá-lo por "carregando" fecharia o horário em edição.
+    public var primeiraLeituraEmCurso: Bool { carregando && (funcoesDisponiveis.isEmpty || !podeEditar) }
 
     private let api: any ApiCliente
     public var apiCliente: any ApiCliente { api }
@@ -388,6 +390,8 @@ public final class PerfilProfissionalViewModel {
         if funcoesSelecionadas == Set(lido?.funcoes.map(\.id) ?? []) { funcoesSelecionadas = Set(perfil.funcoes.map(\.id)) }
         if Set(disponibilidades) == Set(lido?.disponibilidades ?? []) { disponibilidades = perfil.disponibilidades }
         if pontoBase == lido?.pontoBase, perfil.pontoBase != pontoBase {
+            // O nome do ponto que sai não fica no campo; o digitado e ainda não procurado é outro texto, e fica.
+            if enderecoTexto == descricaoPontoBase { enderecoTexto = "" }
             pontoBase = perfil.pontoBase
             areaDoPontoBase = nil
             paisDoPontoBase = nil
