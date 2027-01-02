@@ -153,6 +153,7 @@ class KoinGrafoBloqueiosDaSessaoTest : KoinTest {
 
     @Test
     fun `bloquear pelo bloqueio avulso registra o alvo na sessao, e a tela nova do mesmo alvo ja nasce bloqueada`() {
+        entrar()
         val sessao = get<BloqueiosDaSessao>()
 
         bloquearPeloAvulso()
@@ -163,6 +164,7 @@ class KoinGrafoBloqueiosDaSessaoTest : KoinTest {
 
     @Test
     fun `o feed do grafo esconde a vaga da casa bloqueada pelo bloqueio avulso, sem recarregar`() = runBlocking {
+        entrar()
         val feed = registrar(get<FeedVagasViewModel>())
         feed.carregar().join()
         assertEquals(listOf("v-1"), feed.estado.value.vagas.map { it.id })
@@ -175,6 +177,7 @@ class KoinGrafoBloqueiosDaSessaoTest : KoinTest {
 
     @Test
     fun `se o servidor recusa o bloqueio, nada e registrado e a tela nova nao nasce bloqueada`() = runBlocking {
+        entrar()
         servidorRecusa = true
         val sessao = get<BloqueiosDaSessao>()
         val vm = avulso()
@@ -252,6 +255,7 @@ class KoinGrafoBloqueiosDaSessaoTest : KoinTest {
 
     @Test
     fun `o logout esvazia os bloqueados da sessao pelo ponto unico de limpeza`() {
+        entrar()
         val sessao = get<BloqueiosDaSessao>()
         bloquearPeloAvulso()
         assertEquals(1, sessao.alvos.value.size)
@@ -277,6 +281,7 @@ class KoinGrafoBloqueiosDaSessaoTest : KoinTest {
 
     @Test
     fun `a expiracao da sessao esvazia os bloqueados`() {
+        entrar()
         val sessao = get<BloqueiosDaSessao>()
         bloquearPeloAvulso()
 

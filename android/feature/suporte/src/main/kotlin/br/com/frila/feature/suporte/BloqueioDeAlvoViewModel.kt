@@ -8,6 +8,9 @@ import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.modelo.TipoDeAlvo
 import br.com.frila.core.rede.BloqueioDto
 import br.com.frila.core.rede.ErroDaApi
+import br.com.frila.core.rede.PedidoDaSessao
+import br.com.frila.core.rede.SessaoDaAcao
+import br.com.frila.core.rede.SessaoMudou
 import br.com.frila.core.rede.foiRespostaPerdida
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +46,8 @@ class BloqueioDeAlvoViewModel(
     escopo: CoroutineScope? = null,
     /** Só com `recursos.aceite_do_bloqueio`: a confirmação mostra a frase da regra, e o bloqueio leva a versão dela. */
     private val bloquearComRegra: (suspend (alvoTipo: String, alvoId: String) -> BloqueioDto)? = null,
+    /** Cada ação usa a sessão de quem a pediu. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -79,11 +84,15 @@ class BloqueioDeAlvoViewModel(
     fun confirmar(): Job {
         val atual = _estado.value
         if (atual.bloqueado || atual.bloqueando) return escopoDeTrabalho.launch { }
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(dialogoAberto = false, erro = PedidoDaSessao.SEM_SESSAO, respostaPerdida = false) }
+            return escopoDeTrabalho.launch { }
+        }
         _estado.update { it.copy(dialogoAberto = false, bloqueando = true, erro = null, respostaPerdida = false) }
         return escopoDeTrabalho.launch {
             try {
                 val pedir = bloquearComRegra?.takeIf { atual.regraNoDialogo } ?: bloquear
-                pedir(alvoTipo.chave, alvoId)
+                pedido.enviar { pedir(alvoTipo.chave, alvoId) }
                 _estado.update { it.copy(bloqueando = false, bloqueado = true) }
             } catch (_: TimeoutCancellationException) {
                 _estado.update { it.copy(bloqueando = false, respostaPerdida = true, erro = null) }
@@ -95,6 +104,8 @@ class BloqueioDeAlvoViewModel(
                 } else {
                     _estado.update { it.copy(bloqueando = false, respostaPerdida = false, erro = mensagemDeErro(erro)) }
                 }
+            } catch (_: SessaoMudou) {
+                _estado.update { it.copy(bloqueando = false, respostaPerdida = false, erro = PedidoDaSessao.SEM_SESSAO) }
             } catch (erro: Exception) {
                 if (erro.foiRespostaPerdida()) {
                     _estado.update { it.copy(bloqueando = false, respostaPerdida = true, erro = null) }

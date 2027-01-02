@@ -11,6 +11,10 @@ import br.com.frila.core.rede.ConvitePendenteDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.MembroDoEstabelecimentoDto
 import br.com.frila.core.rede.MembroRemovidoDto
+import br.com.frila.core.rede.PedidoDaSessao
+import br.com.frila.core.rede.SessaoDaAcao
+import br.com.frila.core.rede.SessaoMudou
+import br.com.frila.core.rede.foiRespostaPerdida
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -132,6 +136,8 @@ class EquipeDaCasaViewModel(
     private val convitesLigados: Boolean = false,
     private val listarConvites: suspend (estabelecimentoId: String) -> List<ConvitePendenteDto> = { emptyList() },
     private val cancelarConvite: (suspend (conviteId: String) -> ConviteCanceladoDto)? = null,
+    /** Cada ação usa a sessão de quem a pediu. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -371,12 +377,18 @@ class EquipeDaCasaViewModel(
         val atual = _estado.value
         val pendente = atual.pendente
         if (pendente == null || !atual.podeGerenciar || atual.ocupado) return escopoDeTrabalho.launch { }
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(pendente = null, aviso = null, erroDaAcao = PedidoDaSessao.SEM_SESSAO) }
+            return escopoDeTrabalho.launch { }
+        }
         _estado.update { it.copy(pendente = null, agindoEm = pendente.membroId, aviso = null, erroDaAcao = null, resultadoDoCancelamento = null) }
         return escopoDeTrabalho.launch {
             try {
-                when (pendente.acao) {
-                    AcaoSobreMembro.REMOVER -> remover(estabelecimentoId, pendente.membroId)
-                    AcaoSobreMembro.TRANSFERIR -> transferir(estabelecimentoId, pendente.membroId)
+                pedido.enviar<Unit> {
+                    when (pendente.acao) {
+                        AcaoSobreMembro.REMOVER -> remover(estabelecimentoId, pendente.membroId)
+                        AcaoSobreMembro.TRANSFERIR -> transferir(estabelecimentoId, pendente.membroId)
+                    }
                 }
                 _estado.update {
                     it.copy(
@@ -385,22 +397,42 @@ class EquipeDaCasaViewModel(
                     )
                 }
                 carregar(silencioso = true).join()
+                if (pendente.acao == AcaoSobreMembro.REMOVER) carregarConvites().join()
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: ErroDaApi) {
                 if (erro.ehRecusaDeAdministrador) {
                     _estado.update { it.semAcessoDeAdministrador(erroDaAcao = TextosEquipeDaCasa.SO_ADMINISTRADOR) }
+                } else if (erro.foiRespostaPerdida) {
+                    relerDepoisDeRespostaPerdida(pendente.acao, mensagemDaAcao(erro))
                 } else {
                     _estado.update { it.copy(agindoEm = null, erroDaAcao = mensagemDaAcao(erro)) }
                     // A ação recusada pode ter perdido o sentido (quem foi removido por outro administrador, por exemplo):
                     // a lista que vale é a do servidor.
                     carregar(silencioso = true).join()
                 }
-            } catch (_: Exception) {
-                _estado.update { it.copy(agindoEm = null, erroDaAcao = TextosEquipeDaCasa.ERRO) }
-                carregar(silencioso = true).join()
+            } catch (_: SessaoMudou) {
+                _estado.update { it.copy(agindoEm = null, erroDaAcao = PedidoDaSessao.SEM_SESSAO) }
+            } catch (erro: Exception) {
+                if (erro.foiRespostaPerdida()) {
+                    relerDepoisDeRespostaPerdida(pendente.acao, TextosEquipeDaCasa.ERRO)
+                } else {
+                    _estado.update { it.copy(agindoEm = null, erroDaAcao = TextosEquipeDaCasa.ERRO) }
+                    carregar(silencioso = true).join()
+                }
             }
         }
+    }
+
+    private suspend fun relerDepoisDeRespostaPerdida(acao: AcaoSobreMembro, mensagem: String) {
+        _estado.update { it.copy(erroDaAcao = mensagem) }
+        if (acao == AcaoSobreMembro.TRANSFERIR) {
+            carregar().join()
+        } else {
+            carregar(silencioso = true).join()
+            carregarConvites().join()
+        }
+        _estado.update { it.copy(agindoEm = null) }
     }
 
     /** `403 sem_permissao` sem `details`: o servidor diz que quem chama não é administrador desta casa. */

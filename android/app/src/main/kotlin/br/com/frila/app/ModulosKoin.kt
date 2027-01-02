@@ -707,6 +707,7 @@ internal fun moduloFeaturesCom(
             bloquear = { tipo, id -> bloqueios.registrandoAposSucesso(tipo, id) { confianca.bloquear(tipo, id) } },
             bloqueios = bloqueios,
             bloquearComRegra = bloqueioComRegra(confianca, bloqueios),
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     viewModel { (estabelecimentoId: String) ->
@@ -764,6 +765,7 @@ internal fun moduloFeaturesCom(
             cancelarConvite = membros::cancelarConvite,
             // A web do MESMO ambiente do app: o debug (Supabase DEV) abre a web DEV, o release abre a web Prod.
             montarLink = { token -> EnderecosOficiais.padrao.copy(origemDaWeb = OrigemDaWeb.doAmbiente()).linkDoConvite(token) },
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     /** "Tenho um convite": cola o link ou o código e aceita (`aceitar_convite_membro`). */
