@@ -18,18 +18,25 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.TipoDeAlvo
+import br.com.frila.core.dominio.modelo.CodigoErroAPI
+import br.com.frila.core.dominio.modelo.Coordenada
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import br.com.frila.core.rede.ClienteSupabase
+import br.com.frila.core.localizacao.LeituraDeLocalizacao
+import br.com.frila.core.localizacao.ProvedorDeLocalizacao
+import br.com.frila.core.rede.AcaoPendente
 import br.com.frila.core.rede.MonitorDeConectividadeFalso
+import br.com.frila.core.rede.FilaDeAcoes
 import br.com.frila.core.rede.ServicoConfianca
 import br.com.frila.core.rede.ServicoConta
 import br.com.frila.core.rede.ServicoMembros
 import br.com.frila.core.rede.ServicoPerfil
 import br.com.frila.core.rede.ServicoTurnos
 import br.com.frila.core.rede.ServicoVagas
+import br.com.frila.core.rede.StatusConectividade
+import br.com.frila.core.rede.TipoAcaoPendente
 import br.com.frila.core.seguranca.ArmazenamentoDeSessao
 import br.com.frila.core.seguranca.ArmazenamentoDeSessaoEmMemoria
 import br.com.frila.core.seguranca.Sessao
@@ -43,6 +50,7 @@ import br.com.frila.feature.turnos.ValidacaoDoCodigoViewModel
 import br.com.frila.feature.turnos.contratante.CodigoDaCasaViewModel
 import br.com.frila.feature.turnos.MeusTurnosViewModel
 import br.com.frila.feature.turnos.OcorrenciaTurnoViewModel
+import br.com.frila.feature.turnos.StatusAvaliacao
 import br.com.frila.feature.suporte.BloqueioDeAlvoViewModel
 import br.com.frila.feature.turnos.contratante.AcompanhamentoContratanteViewModel
 import br.com.frila.feature.turnos.contratante.ContextoDoTurnoContratante
@@ -59,14 +67,19 @@ import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import io.mockk.every
 import io.mockk.mockk
+import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.isActive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.koin.androidx.viewmodel.dsl.viewModel
 import org.koin.compose.KoinApplication
@@ -91,7 +104,42 @@ class AvisoDeOutraVagaTest {
     @get:Rule(order = 1)
     val rule = createAndroidComposeRule<ComponentActivity>()
 
+    @get:Rule(order = 2)
+    val pasta = TemporaryFolder()
+
     private val restauracao by lazy { StateRestorationTester(rule) }
+
+    private val ponto = Coordenada(latitude = -15.8, longitude = -47.9)
+
+    /** O aparelho: a leitura de posição só sai quando o teste a libera. */
+    private inner class Gps : ProvedorDeLocalizacao {
+        @Volatile var presa: CompletableDeferred<Unit>? = null
+        val leituras = AtomicInteger()
+
+        override suspend fun lerParaCheckin(): LeituraDeLocalizacao {
+            leituras.incrementAndGet()
+            presa?.await()
+            return LeituraDeLocalizacao(coordenada = ponto, precisaoMetros = 5f, simulada = false)
+        }
+
+        override suspend fun obterCoordenadaAtual() = ponto
+        override fun temPermissaoDeLocalizacao() = true
+        override fun isGpsAtivado() = true
+    }
+
+    private val gps = Gps()
+    private val rede = MonitorDeConectividadeFalso()
+    private val fila by lazy { FilaDeAcoes(File(pasta.root, "fila.json")) }
+
+    /** O escopo da sessão do app: o que roda nele não morre com a tela. */
+    private val escopoDaSessao = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** O turno A acontecendo agora, para a chegada ou a saída; nulo deixa os turnos no futuro. */
+    private enum class Registro { CHEGADA, SAIDA }
+
+    @Volatile private var registro: Registro? = null
+    private val chegadas = CopyOnWriteArrayList<String>()
+    private val saidas = CopyOnWriteArrayList<String>()
 
     private lateinit var nav: NavHostController
 
@@ -204,6 +252,23 @@ class AvisoDeOutraVagaTest {
             .replace("\"verificacao\": \"pendente\"", "\"verificacao\": \"${verificacao(turno)}\"")
     }
 
+    private fun comRegistro(json: String, id: String): String {
+        val fase = registro ?: return json
+        val agora = java.time.Instant.now()
+        var novo = json
+            .replace("\"inicio_em\": \"2031-11-01T21:00:00Z\", \"fim_em\": \"2031-11-02T03:00:00Z\"",
+                "\"inicio_em\": \"${agora.minusSeconds(600)}\", \"fim_em\": \"${agora.plusSeconds(18_000)}\"")
+            .replace("\"valor_centavos\": 16000}", "\"valor_centavos\": 16000, \"ponto\": {\"latitude\": -15.8, \"longitude\": -47.9}}")
+        if (fase == Registro.SAIDA || id in chegadas) {
+            novo = novo
+                .replace("\"checkin_em\": null, \"checkin_tipo\": null",
+                    "\"checkin_em\": \"${agora.minusSeconds(300)}\", \"checkin_tipo\": \"geolocalizado\"")
+                .replace("\"verificacao\": \"pendente\"", "\"verificacao\": \"verificado\"")
+        }
+        if (id in saidas) novo = novo.replace("\"checkout_em\": null", "\"checkout_em\": \"$agora\"")
+        return novo
+    }
+
     private fun campo(corpo: String, nome: String) = Regex(""""$nome"\s*:\s*"([^"]*)"""").find(corpo)?.groupValues?.get(1).orEmpty()
 
     private fun servidor(papel: Papel) = MockEngine { pedido ->
@@ -230,7 +295,15 @@ class AvisoDeOutraVagaTest {
             "escolher_candidato" -> """{"estado":"confirmada","posicao_id":"pos-1","turno_id":"t-1"}"""
             "candidatar" -> """{"estado":"confirmada","posicao_id":"pos-1","turno_id":"t-1"}"""
             "painel_estabelecimento" -> if (duasCasas) painelDaCasa(campo(corpo, "estabelecimento_id")) else """{"estabelecimento_id":"$casa","checkins_pendentes":[],"vagas":[${vagaNoPainel(vagaA, turnoA)},${vagaNoPainel(vagaB, turnoB)}]}"""
-            "meus_turnos" -> if (papel == Papel.CASA) "[]" else "[${comChegada(turno(turnoA, vagaA), turnoA)},${turno(turnoB, vagaB)}]"
+            "meus_turnos" -> if (papel == Papel.CASA) {
+                "[]"
+            } else {
+                "[${comRegistro(comChegada(turno(turnoA, vagaA), turnoA), turnoA)},${turno(turnoB, vagaB)}]"
+            }
+            "fazer_checkin", "fazer_checkout" -> campo(corpo, "turno_id").let { id ->
+                if (operacao == "fazer_checkin") chegadas += id else saidas += id
+                """{"turno_id":"$id","tipo":"geolocalizado","verificacao":"verificado","registrado_em":"${java.time.Instant.now()}"}"""
+            }
             "validar_codigo_checkin" -> campo(corpo, "turno_id").let { id ->
                 verificados += id
                 """{"turno_id":"$id","tipo":"manual","verificacao":"verificado","registrado_em":"${java.time.Instant.now()}"}"""
@@ -254,7 +327,12 @@ class AvisoDeOutraVagaTest {
 
     private fun montar(papel: Papel) {
         val sessao = ArmazenamentoDeSessaoEmMemoria().apply { salvarSessao(Sessao("tok", "ref", "bearer", 3600)) }
-        val cliente = ClienteSupabase(baseUrl = "https://frila.supabase.co", apiKey = "chave-teste", engine = servidor(papel))
+        val cliente = ClienteSupabase(
+            baseUrl = "https://frila.supabase.co",
+            apiKey = "chave-teste",
+            monitorDeConectividade = rede,
+            engine = servidor(papel),
+        )
         val vagas = ServicoVagas { cliente }
         val turnos = ServicoTurnos { cliente }
         val membros = ServicoMembros(cliente)
@@ -288,14 +366,24 @@ class AvisoDeOutraVagaTest {
                                 buscarPainel = vagas::painelEstabelecimento,
                             )
                         }
-                        viewModel { MeusTurnosViewModel(turnos) }
+                        viewModel { MeusTurnosViewModel(turnos, filaDeAcoes = fila, contaAtual = { "conta-1" }) }
                         viewModel { AvaliacaoViewModel(turnos).also { criados += it } }
                         viewModel { (turnoId: String) -> OcorrenciaTurnoViewModel(turnoId, turnos) }
-                        viewModel { (turnoId: String, ponto: br.com.frila.core.dominio.modelo.Coordenada?) ->
-                            CheckinViewModel(turnoId, ponto, turnos, mockk(relaxed = true))
+                        viewModel { (turnoId: String, ponto: Coordenada?) ->
+                            CheckinViewModel(
+                                turnoId, ponto, turnos, gps,
+                                filaDeAcoes = fila, contaAtual = { "conta-1" }, escopoDoRegistro = escopoDaSessao,
+                            )
                         }
-                        viewModel { (turnoId: String, _: br.com.frila.core.dominio.modelo.Coordenada?, aoVerificar: (() -> Unit)?) ->
-                            ValidacaoDoCodigoViewModel(turnoId, turnos::validarCodigoCheckin, medirDistancia = { 10 }, aoPresencaVerificada = aoVerificar)
+                        viewModel { (turnoId: String, _: Coordenada?, aoVerificar: (() -> Unit)?) ->
+                            ValidacaoDoCodigoViewModel(
+                                turnoId, turnos::validarCodigoCheckin,
+                                medirDistancia = {
+                                    gps.lerParaCheckin()
+                                    10
+                                },
+                                aoPresencaVerificada = aoVerificar, escopoDoRegistro = escopoDaSessao,
+                            )
                         }
                         viewModel { (turnoId: String, aoConfirmar: (() -> Unit)?) ->
                             CodigoDaCasaViewModel(turnoId, turnos::gerarCodigoCheckin, aoConfirmar = aoConfirmar)
@@ -401,13 +489,22 @@ class AvisoDeOutraVagaTest {
 
     /** O corpo do único pedido desta operação. */
     private fun gravou(operacao: String): String {
-        rule.waitUntil(5_000) { rule.runOnIdle { }; gravacoes.any { it.first == operacao } }
+        runCatching { rule.waitUntil(5_000) { rule.runOnIdle { }; gravacoes.any { it.first == operacao } } }.getOrElse {
+            throw AssertionError("não saiu o pedido '$operacao' (saíram: ${gravacoes.map { it.first }})")
+        }
         return gravacoes.single { it.first == operacao }.second
     }
 
     /** Espera o modelo terminar o que estava fazendo: a resposta que ele recebe, e não a hora em que ela saiu. */
-    private fun esperarNoModelo(terminou: () -> Boolean) {
-        rule.waitUntil(5_000) { rule.runOnIdle { }; terminou() }
+    private fun esperarNoModelo(oQue: String = "o modelo terminar", terminou: () -> Boolean) {
+        runCatching { rule.waitUntil(5_000) { rule.runOnIdle { }; terminou() } }.getOrElse {
+            throw AssertionError("não aconteceu: $oQue")
+        }
+        rule.waitForIdle()
+    }
+
+    private fun voltar() {
+        rule.runOnIdle { nav.popBackStack() }
         rule.waitForIdle()
     }
 
@@ -457,10 +554,9 @@ class AvisoDeOutraVagaTest {
 
         tocarAviso("vaga_vazia", vaga = vagaB)
         esperar("Bia Teste")
-        esperarNoModelo { !daA.viewModelScope.isActive }
         resposta.complete(Unit)
         presa = null
-        rule.waitForIdle()
+        esperarNoModelo("a resposta chegar ao modelo da A") { daA.estado.value.resultado != null }
         assertEquals(0, contar("Ana Teste", true))
         assertEquals(1, contar("Escolher"))
     }
@@ -493,13 +589,15 @@ class AvisoDeOutraVagaTest {
     }
 
     @Test
-    fun `candidatos - voltar leva aonde levava`() {
+    fun `candidatos - voltar devolve a vaga de antes, e depois a tela de onde ela veio`() {
         abrirCandidatosDaA()
         tocarAviso("vaga_vazia", vaga = vagaB)
         esperar("Bia Teste")
 
-        rule.runOnIdle { nav.popBackStack() }
+        voltar()
 
+        esperar("Ana Teste")
+        voltar()
         esperarRota(Rotas.MINHAS_VAGAS)
     }
 
@@ -510,7 +608,7 @@ class AvisoDeOutraVagaTest {
     }
 
     @Test
-    fun `o aviso da mesma vaga reaproveita a tela, o de outra abre uma nova no lugar`() {
+    fun `o aviso da mesma vaga reaproveita a tela, o de outra entra por cima`() {
         abrirCandidatosDaA()
         val daA = entradaAberta()
 
@@ -519,17 +617,35 @@ class AvisoDeOutraVagaTest {
 
         tocarAviso("vaga_vazia", vaga = vagaB)
         assertNotEquals(daA, entradaAberta())
+
+        voltar()
+        assertEquals(daA, entradaAberta())
     }
 
     @Test
-    fun `candidatos - tocar duas vezes o aviso da outra vaga deixa um so voltar ate Minhas vagas`() {
+    fun `candidatos - o aviso da primeira vaga de novo volta a tela dela, sem empilhar`() {
+        abrirCandidatosDaA()
+        val daA = entradaAberta()
+        tocarAviso("vaga_vazia", vaga = vagaB)
+
+        tocarAviso("vaga_vazia", vaga = vagaA)
+
+        assertEquals(daA, entradaAberta())
+        voltar()
+        esperarRota(Rotas.MINHAS_VAGAS)
+    }
+
+    @Test
+    fun `candidatos - tocar duas vezes o aviso da outra vaga nao a empilha duas vezes`() {
         abrirCandidatosDaA()
         tocarAviso("vaga_vazia", vaga = vagaB)
         tocarAviso("vaga_vazia", vaga = vagaB)
         esperar("Bia Teste")
 
-        rule.runOnIdle { nav.popBackStack() }
+        voltar()
 
+        esperar("Ana Teste")
+        voltar()
         esperarRota(Rotas.MINHAS_VAGAS)
     }
 
@@ -607,6 +723,10 @@ class AvisoDeOutraVagaTest {
         esperar("Bia Teste", trecho = true)
         assertEquals("a folha do turno A continua aberta sobre o B", 0, contar("Confirmar cancelamento"))
         assertEquals(emptyList<String>(), gravacoes.map { it.first })
+
+        voltar()
+
+        esperar("Confirmar cancelamento")
     }
 
     @Test
@@ -739,6 +859,185 @@ class AvisoDeOutraVagaTest {
         oProfissionalConfirmaNoAparelhoDele()
     }
 
+    @Test
+    fun `codigo - depois de recriar a tela do profissional, confirmar rele a tela aberta`() {
+        codigoDeChegada = true
+        montar(Papel.PROFISSIONAL)
+        abrirTurnoDoProfissional(turnoA)
+
+        restauracao.emulateSavedInstanceStateRestore()
+        rule.waitUntil(5_000) { rule.runOnIdle { }; noCampoDoCodigo() == 1 }
+
+        confirmarOCodigoNaTelaAberta()
+    }
+
+    @Test
+    fun `codigo na casa - depois de ir a outra tela e voltar, a confirmacao rele a tela aberta`() {
+        codigoDeChegada = true
+        montar(Papel.CASA)
+        abrirTurnoDaCasaComCodigo(turnoA)
+        rule.runOnIdle { nav.navigate(Rotas.ocorrencia(turnoA)) }
+        esperar("Relatar ocorrência")
+
+        voltar()
+        esperar("Código de chegada")
+
+        oProfissionalConfirmaNoAparelhoDele()
+    }
+
+    // ---- O que já foi pedido não se perde com o aviso de outro turno ----
+
+    private fun turnoAberto(): String? {
+        var id: String? = null
+        rule.runOnIdle { id = nav.currentBackStackEntry?.arguments?.getString("turnoId") }
+        return id
+    }
+
+    private fun abrirTurno(turno: String) {
+        tocarAviso("confirmacao", turno = turno)
+        rule.waitUntil(5_000) { rule.runOnIdle { }; turnoAberto() == turno && contar("Casa Copeiro", true) > 0 }
+        rule.waitForIdle()
+    }
+
+    private fun abrirOTurnoAAcontecendo(fase: Registro) {
+        registro = fase
+        montar(Papel.PROFISSIONAL)
+    }
+
+    /** Toca em registrar no turno A, na tela aberta, e deixa o aparelho sem responder. */
+    private fun pedirRegistroSemRespostaDoGps(): CompletableDeferred<Unit> {
+        val resposta = CompletableDeferred<Unit>()
+        gps.presa = resposta
+        if (registro == Registro.SAIDA) {
+            tocar("Fazer check-out")
+            tocar("Confirmar check-out")
+        } else {
+            tocar("Fazer check-in")
+        }
+        rule.waitUntil(5_000) { rule.runOnIdle { }; gps.leituras.get() == 1 }
+        return resposta
+    }
+
+    private fun liberar(resposta: CompletableDeferred<Unit>) {
+        gps.presa = null
+        resposta.complete(Unit)
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun `chegada - o aviso de outro turno nao a perde, e voltar mostra o resultado`() {
+        abrirOTurnoAAcontecendo(Registro.CHEGADA)
+        abrirTurno(turnoA)
+        val resposta = pedirRegistroSemRespostaDoGps()
+
+        abrirTurno(turnoB)
+        liberar(resposta)
+
+        assertEquals(turnoA, campo(gravou("fazer_checkin"), "turno_id"))
+        assertEquals(1, gps.leituras.get())
+        voltar()
+        assertEquals(turnoA, turnoAberto())
+        esperar("Check-in verificado", trecho = true)
+    }
+
+    @Test
+    fun `saida - o aviso de outro turno nao a perde, e voltar mostra o resultado`() {
+        abrirOTurnoAAcontecendo(Registro.SAIDA)
+        abrirTurno(turnoA)
+        val resposta = pedirRegistroSemRespostaDoGps()
+
+        abrirTurno(turnoB)
+        liberar(resposta)
+
+        assertEquals(turnoA, campo(gravou("fazer_checkout"), "turno_id"))
+        assertEquals(1, gps.leituras.get())
+        voltar()
+        assertEquals(turnoA, turnoAberto())
+        esperar("Check-out registrado", trecho = true)
+    }
+
+    @Test
+    fun `chegada - sem rede quando o aparelho responde, ela vai para a fila`() {
+        abrirOTurnoAAcontecendo(Registro.CHEGADA)
+        abrirTurno(turnoA)
+        val resposta = pedirRegistroSemRespostaDoGps()
+        abrirTurno(turnoB)
+
+        rede.definirStatus(StatusConectividade.SEM_CONEXAO)
+        liberar(resposta)
+
+        esperarNoModelo("a chegada entrar na fila") { fila.pendentes().isNotEmpty() }
+        assertEquals(listOf(turnoA), fila.pendentes().map { it.turnoId })
+        assertEquals(listOf(TipoAcaoPendente.CHECKIN), fila.pendentes().map { it.tipo })
+        rede.definirStatus(StatusConectividade.CONECTADO)
+        voltar()
+        esperar("está guardado neste aparelho", trecho = true)
+    }
+
+    /** O B primeiro, o A por cima, e o aviso do B de novo: a tela do A é fechada com o pedido em andamento. */
+    private fun pedirNoAeFecharATelaDele(fase: Registro, operacao: String) {
+        abrirOTurnoAAcontecendo(fase)
+        abrirTurno(turnoB)
+        abrirTurno(turnoA)
+        val resposta = pedirRegistroSemRespostaDoGps()
+
+        abrirTurno(turnoB)
+        liberar(resposta)
+
+        assertEquals(turnoA, campo(gravou(operacao), "turno_id"))
+        assertEquals(1, gps.leituras.get())
+    }
+
+    @Test
+    fun `chegada - pedida numa tela que o aviso fecha, ainda termina`() {
+        pedirNoAeFecharATelaDele(Registro.CHEGADA, "fazer_checkin")
+    }
+
+    @Test
+    fun `saida - pedida numa tela que o aviso fecha, ainda termina`() {
+        pedirNoAeFecharATelaDele(Registro.SAIDA, "fazer_checkout")
+    }
+
+    @Test
+    fun `codigo - confirmado numa tela que o aviso fecha, ainda e enviado`() {
+        codigoDeChegada = true
+        montar(Papel.PROFISSIONAL)
+        abrirTurnoDoProfissional(turnoB)
+        abrirTurnoDoProfissional(turnoA)
+        val resposta = CompletableDeferred<Unit>()
+        gps.presa = resposta
+        rule.onNodeWithTag("campo-do-codigo").performScrollTo().performTextInput("123456")
+        rule.waitForIdle()
+        tocar("Confirmar presença")
+        rule.waitUntil(5_000) { rule.runOnIdle { }; gps.leituras.get() == 1 }
+
+        tocarAviso("confirmacao", turno = turnoB)
+        liberar(resposta)
+
+        assertEquals(turnoA, campo(gravou("validar_codigo_checkin"), "turno_id"))
+    }
+
+    @Test
+    fun `uma recusa nova na fila rele so a lista da tela aberta`() {
+        montar(Papel.PROFISSIONAL)
+        abrirTurno(turnoA)
+        abrirTurno(turnoB)
+        val antes = consultou("meus_turnos")
+
+        rule.runOnIdle {
+            val acao = AcaoPendente(
+                TipoAcaoPendente.CANCELAMENTO_POSICAO, "conta-1", "2027-01-02T10:00:00Z",
+                turnoId = turnoA, alvoId = "pos-$turnoA", motivo = "sintetico",
+            )
+            fila.enfileirar(acao)
+            fila.recusar(acao, CodigoErroAPI.POSICAO_NAO_CANCELAVEL)
+        }
+
+        rule.waitUntil(5_000) { rule.runOnIdle { }; consultou("meus_turnos") > antes }
+        rule.waitForIdle()
+        assertEquals(antes + 1, consultou("meus_turnos"))
+    }
+
     // ---- Avaliação ----
 
     @Test
@@ -753,16 +1052,34 @@ class AvisoDeOutraVagaTest {
 
         tocarAviso("avaliacao_disponivel", turno = turnoB)
         esperar("Sim, trabalharia")
-        esperarNoModelo { !daA.viewModelScope.isActive }
         resposta.complete(Unit)
         presa = null
-        rule.waitForIdle()
+        esperarNoModelo("a resposta chegar ao modelo do A") { daA.estado.value.status == StatusAvaliacao.SUCESSO }
 
         assertEquals(0, contar("Avaliação registrada"))
         esperar("Sim, trabalharia")
+
+        voltar()
+
+        esperar("Avaliação registrada", trecho = true)
     }
 
     // ---- Suporte pelo link ----
+
+    @Test
+    fun `suporte - voltar do link do outro turno devolve o que estava escolhido no anterior`() {
+        montar(Papel.PROFISSIONAL)
+        tocarLink("frila://suporte?turno_id=$turnoA")
+        esperar("Relatar ocorrência")
+        tocar("Problema no local")
+        tocarLink("frila://suporte?turno_id=$turnoB")
+        esperar("Relatar ocorrência")
+
+        voltar()
+
+        esperar("Relatar ocorrência")
+        rule.onNodeWithText("Problema no local").assertIsSelected()
+    }
 
     @Test
     fun `suporte - o link do outro turno nao leva o que foi escolhido no anterior`() {
@@ -788,6 +1105,6 @@ class AvisoDeOutraVagaTest {
     }
 
     private companion object {
-        val GRAVAM = setOf("escolher_candidato", "candidatar", "avaliar", "abrir_suporte", "cancelar_posicao", "confirmar_checkin_manual", "incluir_na_equipe")
+        val GRAVAM = setOf("escolher_candidato", "candidatar", "avaliar", "abrir_suporte", "cancelar_posicao", "confirmar_checkin_manual", "incluir_na_equipe", "fazer_checkin", "fazer_checkout", "validar_codigo_checkin")
     }
 }

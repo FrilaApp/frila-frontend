@@ -1,9 +1,15 @@
 package br.com.frila.app
 
+import android.net.Uri
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
+import androidx.navigation.NavDeepLinkRequest
 import androidx.navigation.NavOptions
 import androidx.navigation.navOptions
+
+internal fun NavController.abrirRota(rota: String) = abrirPorCima { navigate(rota, it) }
+
+internal fun NavController.abrirLink(link: Uri) = abrirPorCima { navigate(NavDeepLinkRequest.Builder.fromUri(link).build(), it) }
 
 /**
  * Abre o que um aviso ou um link pede, por cima do que está aberto.

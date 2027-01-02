@@ -73,6 +73,8 @@ class ValidacaoDoCodigoViewModel(
     private val medirDistancia: suspend () -> Int? = { null },
     private val aoPresencaVerificada: (() -> Unit)? = null,
     escopo: CoroutineScope? = null,
+    /** Onde roda o envio do código depois do toque. Sem ele, o da própria tela. */
+    escopoDoRegistro: CoroutineScope? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope

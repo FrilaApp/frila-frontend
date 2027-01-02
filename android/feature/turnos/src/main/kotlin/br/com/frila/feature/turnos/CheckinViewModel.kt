@@ -69,6 +69,8 @@ class CheckinViewModel(
     private val pedirReenvio: () -> Unit = {},
     /** Onde fica o código liberado deste turno: a tela criada de novo, ou o app reaberto, continua sabendo. */
     private val marcas: MarcasDaConta? = null,
+    /** Onde rodam a chegada e a saída depois do toque. Sem ele, o da própria tela. */
+    escopoDoRegistro: CoroutineScope? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
