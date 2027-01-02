@@ -6,6 +6,7 @@ import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.rede.CandidatoDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ResultadoConfirmacaoDto
+import br.com.frila.core.rede.SessaoDaAcao
 import br.com.frila.core.rede.VagaNoPainelDto
 import java.time.Duration
 import java.time.Instant
@@ -55,6 +56,9 @@ sealed interface FalhaDaEscolha {
 
     /** `403 sem_permissao` sem `details`: candidatura inexistente, de outra casa ou com bloqueio mútuo. */
     data object SemPermissao : FalhaDaEscolha
+
+    /** Cada ação usa a sessão de quem a pediu. */
+    data object SemSessao : FalhaDaEscolha
     data object PerfilIncompativel : FalhaDaEscolha
     data object ContaSuspensa : FalhaDaEscolha
     data object SessaoExpirada : FalhaDaEscolha
@@ -118,6 +122,8 @@ class CandidatosDaVagaViewModel(
     private val relerVaga: (suspend () -> VagaNoPainelDto?)? = null,
     private val relogio: () -> Instant = Instant::now,
     escopo: CoroutineScope? = null,
+    /** Cada ação usa a sessão de quem a pediu. */
+    sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope

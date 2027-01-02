@@ -125,6 +125,7 @@ enum class AvisoDaConfirmacao(val mensagem: String, val erro: Boolean) {
     SESSAO_EXPIRADA(TextosTurnoDoContratante.ERRO_SESSAO, true),
     SEM_REDE(TextosTurnoDoContratante.ERRO_SEM_REDE, true),
     GENERICO(TextosTurnoDoContratante.ERRO_GENERICO, true),
+    SEM_SESSAO(PedidoDaSessao.SEM_SESSAO, true),
 }
 
 /** O que a reabertura devolveu: a falta sempre fica registrada; `reaberta = false` é o turno que ficou descoberto. */

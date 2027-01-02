@@ -61,6 +61,7 @@ import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
 import br.com.frila.core.rede.CandidatoDto
+import br.com.frila.core.rede.PedidoDaSessao
 import br.com.frila.core.rede.PerfilPublicoDto
 import br.com.frila.feature.vagas.publicacao.formatarData
 import br.com.frila.feature.vagas.publicacao.formatarHora
@@ -285,6 +286,7 @@ internal fun mensagemDaFalha(falha: FalhaDaEscolha): String = when (falha) {
     FalhaDaEscolha.SemRede -> TextosCandidatosDaVaga.SEM_REDE_NA_ESCOLHA
     is FalhaDaEscolha.ResultadoIncerto -> TextosCandidatosDaVaga.RESULTADO_INCERTO.format(falha.nome)
     FalhaDaEscolha.Generica -> TextosCandidatosDaVaga.GENERICO
+    FalhaDaEscolha.SemSessao -> PedidoDaSessao.SEM_SESSAO
 }
 
 @Composable

@@ -11,7 +11,9 @@ import br.com.frila.core.rede.BuscaEncerradaDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.FilaDeAcoes
 import br.com.frila.core.rede.PainelDto
+import br.com.frila.core.rede.PedidoDaSessao
 import br.com.frila.core.rede.ResultadoRegistroDto
+import br.com.frila.core.rede.SessaoDaAcao
 import br.com.frila.core.rede.TipoAcaoPendente
 import br.com.frila.core.rede.VagaNoPainelDto
 import java.time.Duration
@@ -119,6 +121,7 @@ enum class AvisoDaPresenca(val mensagem: String, val erro: Boolean) {
     SESSAO_EXPIRADA(TextosMinhasVagas.ERRO_SESSAO, true),
     SEM_REDE(TextosMinhasVagas.ERRO_PRESENCA_SEM_REDE, true),
     GENERICO(TextosMinhasVagas.ERRO_PRESENCA_GENERICO, true),
+    SEM_SESSAO(PedidoDaSessao.SEM_SESSAO, true),
 }
 
 sealed interface ListaMinhasVagas {
@@ -190,6 +193,8 @@ class MinhasVagasViewModel(
     private val pararDeProcurar: (suspend (vagaId: String) -> BuscaEncerradaDto)? = null,
     /** Os pedidos da sessão: o que a casa mandou por outra tela muda o painel quando termina. */
     private val envios: EnviosDaSessao? = null,
+    /** Cada ação usa a sessão de quem a pediu. */
+    sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope

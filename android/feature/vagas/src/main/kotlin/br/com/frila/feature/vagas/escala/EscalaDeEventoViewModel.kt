@@ -9,6 +9,8 @@ import br.com.frila.core.rede.EventoDaEscalaDto
 import br.com.frila.core.rede.FuncaoDto
 import br.com.frila.core.rede.ItemEscalaDto
 import br.com.frila.core.rede.NovaEscalaDto
+import br.com.frila.core.rede.PedidoDaSessao
+import br.com.frila.core.rede.SessaoDaAcao
 import br.com.frila.core.rede.ValorParaCompararDto
 import br.com.frila.feature.vagas.publicacao.EstabelecimentoDaVaga
 import br.com.frila.feature.vagas.publicacao.FUSO_DA_VAGA
@@ -54,6 +56,7 @@ enum class ErroGlobalEscala(val mensagem: String) {
     LIMITE_EXCEDIDO(TextosEscala.ERRO_LIMITE_EXCEDIDO),
     INCERTA(TextosEscala.ERRO_INCERTA),
     GENERICO(TextosEscala.ERRO_GENERICO),
+    SEM_SESSAO(PedidoDaSessao.SEM_SESSAO),
 }
 
 /** Uma vaga da escala. [id] é só da tela (a chave da lista e do erro); não vai ao servidor. */
@@ -147,6 +150,8 @@ class EscalaDeEventoViewModel(
     private val guarda: GuardaDaEscala? = null,
     /** `ServicoVagas.valoresParaComparar`, já sabendo se o recurso `valor_sugerido` está ligado; sem ele não há tabela. */
     lerValoresParaComparar: suspend () -> List<ValorParaCompararDto> = { emptyList() },
+    /** Cada ação usa a sessão de quem a pediu. */
+    sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope

@@ -65,8 +65,18 @@ class KoinGuardaDaEscalaTest {
 
     private fun comAplicacao(servidor: Servidor, bloco: suspend (org.koin.core.Koin) -> Unit) = runBlocking {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        val app = koinApplication { modules(moduloFeatures, module { single { servidor.servico } }) }
-        try { bloco(app.koin) } finally { app.close(); Dispatchers.resetMain() }
+        val app = koinApplication { modules(moduloSeguranca, moduloFeatures, module { single { servidor.servico } }) }
+        try {
+            entrar(app.koin)
+            bloco(app.koin)
+        } finally { app.close(); Dispatchers.resetMain() }
+    }
+
+    private fun entrar(koin: org.koin.core.Koin, conta: String = "conta-a") {
+        val corpo = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString("""{"sub":"$conta","session_id":"sessao-$conta"}""".toByteArray())
+        koin.get<br.com.frila.core.seguranca.ArmazenamentoDeSessao>()
+            .salvarSessao(br.com.frila.core.seguranca.Sessao("cabecalho.$corpo.assinatura-sintetica", "renovacao", "bearer", 3600))
     }
 
     /** Uma visita à tela: um view model novo da fábrica real, com o formulário preenchido como a pessoa faria. */
@@ -179,6 +189,7 @@ class KoinGuardaDaEscalaTest {
         val app = koinApplication { modules(moduloSeguranca, moduloFeatures, module { single { servidor.servico } }) }
         try {
             runBlocking {
+                entrar(app.koin)
                 val vm = visita(app.koin)
                 preencher(vm)
                 vm.publicar().join()
@@ -200,6 +211,7 @@ class KoinGuardaDaEscalaTest {
         val app = koinApplication { modules(moduloSeguranca, moduloFeatures, module { single { servidor.servico } }) }
         try {
             runBlocking {
+                entrar(app.koin)
                 val daContaA = visita(app.koin)
                 preencher(daContaA)
                 val envio = daContaA.publicar() // em voo: o servidor ainda não respondeu
@@ -224,12 +236,14 @@ class KoinGuardaDaEscalaTest {
         val app = koinApplication { modules(moduloSeguranca, moduloFeatures, module { single { servidor.servico } }) }
         try {
             runBlocking {
+                entrar(app.koin)
                 val daContaA = visita(app.koin)
                 preencher(daContaA)
                 val envioDeA = daContaA.publicar() // em voo
 
                 app.koin.get<br.com.frila.core.seguranca.ArmazenamentoDeSessao>().limparSessao() // A sai com a tela aberta
 
+                entrar(app.koin, "conta-b")
                 val daContaB = visita(app.koin) // B, na mesma casa, publica e fica sem rede: a escala de B fica pendente
                 preencher(daContaB)
                 daContaB.publicar().join()
