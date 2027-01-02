@@ -49,7 +49,7 @@ class FeedbackAcaoCriticaTest {
         val estadoCheckin = MutableStateFlow(EstadoCheckin())
         val checkin = mockk<CheckinViewModel>(relaxed = true)
         every { checkin.estado } returns estadoCheckin
-        every { checkin.fazerCheckin() } answers {
+        every { checkin.fazerCheckin(any()) } answers {
             estadoCheckin.value = EstadoCheckin(status = StatusCheckin.REGISTRANDO)
             Job().apply { complete() }
         }
@@ -66,7 +66,8 @@ class FeedbackAcaoCriticaTest {
         compose.onNodeWithText("Fazer check-in").performClick()
         compose.onNodeWithText("Registrando check-in…").assertIsDisplayed()
         compose.runOnIdle { assertEquals(listOf(HapticFeedbackType.LongPress), chamadas) }
-        verify(exactly = 1) { checkin.fazerCheckin() }
+        verify(exactly = 1) { checkin.fazerCheckin(turno.localDoTurno) }
+        verify(exactly = 1) { checkin.fazerCheckin(any()) }
     }
 
     @Test fun `confirmar cancelamento chama fake e preserva progresso visual`() {

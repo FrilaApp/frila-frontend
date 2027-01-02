@@ -73,6 +73,8 @@ class MeusTurnosViewModel(
     private val repositorioTurnos: RepositorioTurnos? = null,
     /** Os pedidos da sessão, que não morrem com a tela. Sem ele, o pedido vive no escopo desta tela. */
     envios: EnviosDaSessao? = null,
+    /** O que a sessão leu de cada turno. */
+    private val registros: RegistrosEmAndamento? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -95,6 +97,14 @@ class MeusTurnosViewModel(
     }
 
     init {
+        registros?.let { sessao ->
+            escopoDeTrabalho.launch {
+                sessao.turnos.collect { turnos ->
+                    val locais = turnos.mapNotNull { (id, turno) -> turno.local?.let { id to it } }.toMap()
+                    _estado.update { it.copy(locais = locais) }
+                }
+            }
+        }
         repositorioTurnos?.observarInvalidacao {
             // Carregando, e não vazio: a tela que ainda estiver aberta não anuncia que não há turno.
             _estado.update { EstadoMeusTurnos() }

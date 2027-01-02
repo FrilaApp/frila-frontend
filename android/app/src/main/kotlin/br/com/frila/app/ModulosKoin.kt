@@ -576,7 +576,7 @@ internal fun moduloFeaturesCom(
     viewModel {
         val armazenamento = get<ArmazenamentoDeSessao>()
         MeusTurnosViewModel(get(), filaDeAcoes = get(), quemRecebeDasVagas = get(),
-            repositorioTurnos = get(), envios = getOrNull(),
+            repositorioTurnos = get(), envios = getOrNull(), registros = getOrNull(),
             contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) }, sessaoDaAcao = { sessaoDaAcao(armazenamento.obterSessao()) },
             registrarEvento = get<RegistradorDeTelemetria>()::disparar,
             // Não há evento de telemetria para isto (o conjunto é fechado pelo contrato): só o log, com o id do turno e nada mais.
@@ -1070,7 +1070,7 @@ internal fun moduloFeaturesCom(
         ValidacaoDoCodigoViewModel(
             turnoId = turnoId,
             validar = turnos::validarCodigoCheckin,
-            medirDistancia = { MedidorDeDistancia(localizacao, coordenadaDaVaga).medir() },
+            medirDistancia = { lugar -> MedidorDeDistancia(localizacao, if (lugar == null) coordenadaDaVaga else lugar.ponto).medir() },
             aoPresencaVerificada = aoPresencaVerificada,
             registros = get(),
             sessaoDaAcao = { sessaoDaAcao(armazenamento.obterSessao()) },

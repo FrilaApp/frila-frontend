@@ -1,12 +1,21 @@
 package br.com.frila.core.dominio.regra
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class DadoRemovidoTest {
     private val marca = "[removido por exclusão de conta]"
+
+    @Test
+    fun `turno sem endereco`() {
+        assertTrue(enderecoNaoAparece(marca))
+        for (texto in listOf(null, "", "   ", "SQN 108", "Expurgado (LGPD)", "[removido pela moderação]")) {
+            assertFalse(enderecoNaoAparece(texto), "$texto")
+        }
+    }
 
     @Test
     fun `a marca vira frase, no endereco e no nome`() {

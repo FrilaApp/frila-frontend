@@ -109,7 +109,7 @@ class UmRegistroPorTurnoTest {
 
     private fun turnosDoServidor(): String {
         if (!chegadaNoServidor) return "[]"
-        return """[{"id":"t1","posicao_id":"p1","vaga":{"id":"v1","funcao":"Garçom","local":"CLS 405","regiao_administrativa":"Plano Piloto",
+        return """[{"id":"t1","posicao_id":"p1","vaga":{"id":"v1","funcao":"Garçom","local":"CLS 405","regiao_administrativa":"Plano Piloto","ponto":{"latitude":-15.7942,"longitude":-47.8822},
             "inicio_em":"2026-11-01T21:00:00Z","fim_em":"2026-11-02T03:00:00Z","valor_centavos":16000},
             "contraparte":{"id":"e1","tipo":"estabelecimento","nome":"Bar do Zé","reputacao":{"positivas":1,"total":1,"turnos_considerados":1,"turnos_realizados":1}},
             "valor_acordado_centavos":16000,"estado":"confirmada","verificacao":"$verificacaoNoServidor","pode_avaliar":false,

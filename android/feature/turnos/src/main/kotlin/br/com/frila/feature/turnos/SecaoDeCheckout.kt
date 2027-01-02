@@ -81,7 +81,7 @@ internal fun SecaoDeCheckout(
     estado.dialogoDefensivoCheckout?.let { dialogo ->
         DialogoDefensivoCheckout(
             dialogo = dialogo,
-            aoTentarDeNovo = { viewModel.fazerCheckout() },
+            aoTentarDeNovo = { viewModel.fazerCheckout(turno.localDoTurno) },
             aoConfirmarSemLocalizacao = { viewModel.prosseguirCheckoutSemLocalizacao() },
             aoDispensar = { viewModel.dispensarDialogoDefensivoCheckout() },
         )
@@ -90,7 +90,7 @@ internal fun SecaoDeCheckout(
     Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
         when {
             feito -> Text(
-                text = (turno.checkoutEm ?: estado.checkoutEm)?.let { TextosCheckoutECodigo.checkoutRegistrado(it, turno.checkoutDistanciaM) }
+                text = (turno.checkoutEm ?: estado.checkoutEm)?.let { TextosCheckoutECodigo.checkoutRegistrado(it, turno.checkoutDistanciaM.takeUnless { turno.semEndereco }) }
                     ?: TextosCheckoutECodigo.CHECKOUT_FEITO,
                 style = FrilaTipo.corpo,
                 color = FrilaTema.cores.tinta,
@@ -116,14 +116,14 @@ internal fun SecaoDeCheckout(
                 estado.avisoCheckout?.let { MensagemDeAcao(texto = it) }
                 BotaoDeAcaoDoTurno(
                     texto = if (comErro) TextosCheckoutECodigo.BOTAO_CHECKOUT_TENTAR_DE_NOVO else TextosCheckoutECodigo.BOTAO_CHECKOUT,
-                    aoClicar = { if (comErro) viewModel.fazerCheckout() else confirmando = true },
+                    aoClicar = { if (comErro) viewModel.fazerCheckout(turno.localDoTurno) else confirmando = true },
                     destaque = destaque,
                 )
                 if (confirmando) {
                     DialogoConfirmarCheckout(
                         aoConfirmar = {
                             confirmando = false
-                            viewModel.fazerCheckout()
+                            viewModel.fazerCheckout(turno.localDoTurno)
                         },
                         aoVoltar = { confirmando = false },
                     )
@@ -217,7 +217,7 @@ internal fun CampoDoCodigo(turno: ItemTurno) {
         }
         BotaoPrimario(
             texto = TextosCheckoutECodigo.BOTAO_CONFIRMAR_CODIGO,
-            aoClicar = { viewModel.validar(texto) },
+            aoClicar = { viewModel.validar(texto, turno.localDoTurno) },
             modifier = Modifier.fillMaxWidth(),
             habilitado = !enviando && RegraDePresenca.formatoDoCodigoValido(texto),
             carregando = enviando,
