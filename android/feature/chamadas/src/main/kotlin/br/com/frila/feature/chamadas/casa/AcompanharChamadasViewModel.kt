@@ -68,6 +68,17 @@ data class EstadoAcompanharChamadas(
     /** "Aceita" é a resposta que a chamada teve; sem o painel, a tela não diz que a pessoa continua no turno. */
     val confirmacaoNaoConferida: Boolean get() = painelNaoLido && temChamadaAceita
 
+    /**
+     * O painel mostra que quem aceitou [chamada] não está no turno: a posição caiu e ninguém a ocupa, seja qual for a causa, ou
+     * quem ocupa é só outra pessoa. Sem o identificador de quem ocupa alguma posição, não se afirma que é outra. Nunca por nome.
+     */
+    fun quemAceitouForaDoTurno(chamada: ChamadaResumoDto): Boolean {
+        val posicoes = vagaNoPainel?.posicoes ?: return false
+        val noTurno = posicoes.filter { it.estado == "confirmada" || it.estado == "cumprida" }
+        if (noTurno.isEmpty()) return posicoes.any { it.estado == "cancelada" && it.cancelamento != null }
+        return noTurno.none { it.profissional == null || it.profissional?.id == chamada.profissionalId }
+    }
+
     /** Sem chamada desta vaga na lista nem casa na rota, não há painel a consultar: a tela não afirma nada sobre ela. */
     val casaDesconhecida: Boolean get() = leuAsChamadas && chamadas.isEmpty() && estabelecimentoId == null
 

@@ -279,11 +279,13 @@ private fun CartaoDaChamada(
 ) {
     CartaoFrila(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
-            // Aceita e sem conferir quem está no turno: o selo perde o amarelo do que está confirmado.
-            val semConferir = tela.confirmacaoNaoConferida && chamada.estado == EstadoAcompanharChamadas.ESTADO_ACEITA
+            // "Aceita" só fica com o amarelo do que está confirmado quando o painel foi lido e a pessoa está no turno.
+            val aceita = chamada.estado == EstadoAcompanharChamadas.ESTADO_ACEITA
+            val semConferir = tela.confirmacaoNaoConferida && aceita
+            val semDestaque = semConferir || (aceita && tela.quemAceitouForaDoTurno(chamada))
             SeloDeStatus(
                 texto = tela.rotuloDoEstado(chamada.estado),
-                estilo = if (semConferir) EstiloDoSelo.CONTORNO else estiloDoEstado(chamada.estado),
+                estilo = if (semDestaque) EstiloDoSelo.CONTORNO else estiloDoEstado(chamada.estado),
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
             Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.junto)) {
