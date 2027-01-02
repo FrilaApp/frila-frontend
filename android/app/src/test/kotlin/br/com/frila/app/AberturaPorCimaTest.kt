@@ -285,11 +285,18 @@ class AberturaPorCimaTest {
         assertEquals(vazia, entrada())
     }
 
+    /** Quem não o deixa abrir é o destino do app, que exige o turno; aqui vale a regra de que ele não é o item do topo. */
     @Test
-    fun `o link sem a chave do identificador nao e reconhecido`() {
+    fun `o link sem a chave do identificador nao reaproveita a tela`() {
         montar()
+        abrir("ocorrencia/a")
+        val daA = entrada()
 
-        assertFalse(reconhecido("frila://suporte"))
+        abrirPeloLink("frila://suporte")
+
+        assertNotEquals(daA, entrada())
+        voltar()
+        assertEquals(daA, entrada())
     }
 
     @Test
