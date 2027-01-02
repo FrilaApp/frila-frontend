@@ -40,6 +40,9 @@ class SincronizadorDeAcoes(
     private val checkoutJaGravado: (suspend (turnoId: String) -> Boolean)? = null,
     /** O mesmo para o check-in. */
     private val checkinJaGravado: (suspend (turnoId: String) -> Boolean)? = null,
+    /** Avisa, ANTES de a ação sair da fila, que o registro dela já está no servidor, ou que ela foi recusada de vez. */
+    private val aoConfirmarGravada: (AcaoPendente) -> Unit = {},
+    private val aoRecusar: (AcaoPendente) -> Unit = {},
 ) {
     private val passada = Mutex()
 

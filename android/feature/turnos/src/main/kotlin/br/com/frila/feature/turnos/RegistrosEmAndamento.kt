@@ -1,10 +1,22 @@
 package br.com.frila.feature.turnos
 
+import br.com.frila.core.rede.AcaoPendente
+import br.com.frila.core.rede.ResultadoRegistroDto
+import java.time.Instant
+
 /** O que um registro de presença faz: de cada tipo, um por turno de cada vez. */
 enum class AcaoDePresenca { CHEGADA, SAIDA, CODIGO }
 
-/** Os registros de presença em andamento na sessão. Ainda não segura nada. */
+/** Os registros de presença da sessão. Ainda não segura nem guarda nada. */
 class RegistrosEmAndamento {
-    fun pegar(turnoId: String, acao: AcaoDePresenca, dono: Any): Boolean = true
+    /** [deNovo]: é a chegada de novo, que vale com a presença ainda pendente. */
+    fun pegar(turnoId: String, acao: AcaoDePresenca, dono: Any, deNovo: Boolean = false): Boolean = true
+
+    fun entrouNaFila(acao: AcaoPendente) = Unit
+
+    fun aceitaPelaFila(acao: AcaoPendente, resultado: ResultadoRegistroDto? = null, codigoLiberadoEm: Instant? = null) = Unit
+
+    fun recusadaPelaFila(acao: AcaoPendente) = Unit
+
     fun limpar() = Unit
 }

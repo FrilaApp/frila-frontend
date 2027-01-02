@@ -7,13 +7,19 @@ import br.com.frila.core.dominio.modelo.TipoVerificacaoCheckin
 import br.com.frila.core.localizacao.LeituraDeLocalizacao
 import br.com.frila.core.localizacao.ProvedorDeLocalizacao
 import br.com.frila.core.rede.ClienteSupabase
+import br.com.frila.core.rede.FilaDeAcoes
 import br.com.frila.core.rede.ResultadoRegistroDto
 import br.com.frila.core.rede.ServicoTurnos
+import br.com.frila.core.rede.SincronizadorDeAcoes
+import br.com.frila.core.rede.TipoAcaoPendente
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import java.io.File
+import java.io.IOException
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicReference
@@ -21,6 +27,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -29,6 +36,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 
 /**
  * Um registro de presença por turno de cada vez. O mesmo turno aparece em mais de um cartão (a lista de Meus turnos e a
@@ -45,27 +53,56 @@ class UmRegistroPorTurnoTest {
     private val registros = RegistrosEmAndamento()
     private val agora = AtomicReference(primeiroToque)
     private val envios = CopyOnWriteArrayList<String>()
+    /** A hora do toque que foi no corpo de cada registro enviado. */
+    private val horasEnviadas = CopyOnWriteArrayList<String>()
 
     @Volatile private var tipo = "geolocalizado"
     @Volatile private var verificacao = "verificado"
-    @Volatile private var recusar = false
+    /** Nulo aceita; senão, o código com que o servidor recusa. */
+    @Volatile private var recusa: String? = null
+    @Volatile private var semRede = false
+    /** Quando não nulos, a resposta do registro, ou a releitura dos turnos, só sai depois de liberada. */
+    @Volatile private var respostaPresa: CompletableDeferred<Unit>? = null
+    @Volatile private var leituraPresa: CompletableDeferred<Unit>? = null
+    @Volatile private var chegadaNoServidor = false
 
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
 
     private val servico = ServicoTurnos(
         ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine { pedido ->
-            envios += pedido.url.encodedPath.substringAfterLast('/')
-            if (recusar) {
-                respond("""{"code":"recusa_sintetica","message":"recusa_sintetica"}""", HttpStatusCode.Conflict, json)
+            if (semRede) throw IOException("sem rede sintética")
+            val operacao = pedido.url.encodedPath.substringAfterLast('/')
+            if (operacao == "meus_turnos") {
+                leituraPresa?.await()
+                return@MockEngine respond(turnosDoServidor(), HttpStatusCode.OK, json)
+            }
+            // Lido antes de anotar o pedido: o teste troca o portão assim que o vê sair.
+            val portao = respostaPresa
+            envios += operacao
+            val hora = Regex("\"registrado_em\":\"([^\"]+)\"").find(pedido.body.toByteArray().decodeToString())?.groupValues?.get(1)
+            hora?.let { horasEnviadas += it }
+            val codigo = recusa
+            portao?.await()
+            if (codigo != null) {
+                respond("""{"code":"$codigo","message":"$codigo"}""", HttpStatusCode.Conflict, json)
             } else {
                 respond(
                     """{"turno_id":"t1","tipo":"$tipo","verificacao":"$verificacao",
-                        "registrado_em":"2026-11-01T21:05:00Z","distancia_m":null}""",
+                        "registrado_em":"${hora ?: primeiroToque}","distancia_m":null}""",
                     HttpStatusCode.OK, json,
                 )
             }
         }),
     )
+
+    private fun turnosDoServidor(): String {
+        if (!chegadaNoServidor) return "[]"
+        return """[{"id":"t1","posicao_id":"p1","vaga":{"id":"v1","funcao":"Garçom","local":"CLS 405","regiao_administrativa":"Plano Piloto",
+            "inicio_em":"2026-11-01T21:00:00Z","fim_em":"2026-11-02T03:00:00Z","valor_centavos":16000},
+            "contraparte":{"id":"e1","tipo":"estabelecimento","nome":"Bar do Zé","reputacao":{"positivas":1,"total":1,"turnos_considerados":1,"turnos_realizados":1}},
+            "valor_acordado_centavos":16000,"estado":"confirmada","verificacao":"pendente","pode_avaliar":false,
+            "checkin_em":"$primeiroToque","checkin_tipo":"manual"}]"""
+    }
 
     /** Segura a leitura até [soltar]: é o tempo em que o registro está em andamento. */
     private class Gps(val coordenada: Coordenada?, preso: Boolean = true) : ProvedorDeLocalizacao {
@@ -80,10 +117,32 @@ class UmRegistroPorTurnoTest {
         override fun isGpsAtivado() = true
     }
 
-    private fun cartao(gps: Gps, escopo: CoroutineScope = CoroutineScope(Dispatchers.Default)) = CheckinViewModel(
+    private fun cartao(gps: Gps, escopo: CoroutineScope = CoroutineScope(Dispatchers.Default), fila: FilaDeAcoes? = null) = CheckinViewModel(
         turnoId = "t1", coordenadaDaVaga = casa, servicoTurnos = servico, provedorDeLocalizacao = gps,
         instanteAtual = { agora.get() }, escopo = escopo, registros = registros,
+        filaDeAcoes = fila, contaAtual = { "conta-a" },
     )
+
+    @TempDir lateinit var diretorio: File
+
+    /** A fila do aparelho e o reenvio, ligados ao registro da sessão como o app liga. */
+    private val fila by lazy { FilaDeAcoes(File(diretorio, "fila.json")) }
+
+    private suspend fun reenviar() = SincronizadorDeAcoes(
+        fila, { "conta-a" },
+        mapOf(
+            TipoAcaoPendente.CHECKIN to { a ->
+                registros.aceitaPelaFila(a, servico.fazerCheckin("t1", a.distanciaMetros, a.instanteDoToque))
+            },
+            TipoAcaoPendente.CHECKOUT to { a ->
+                servico.fazerCheckout("t1", a.distanciaMetros, a.instanteDoToque)
+                registros.aceitaPelaFila(a)
+            },
+        ),
+        checkinJaGravado = servico::checkinGravado,
+        aoConfirmarGravada = { registros.aceitaPelaFila(it) },
+        aoRecusar = registros::recusadaPelaFila,
+    ).sincronizar()
 
     private fun campoDoCodigo(validar: suspend () -> Unit) = ValidacaoDoCodigoViewModel(
         turnoId = "t1",
@@ -126,6 +185,7 @@ class UmRegistroPorTurnoTest {
         terminar(um, dois)
 
         assertEquals(listOf("fazer_checkin"), envios.toList())
+        assertEquals(listOf(primeiroToque.toString()), horasEnviadas.toList())
         assertEquals(primeiroToque, primeiro.estado.value.comprovante?.registradoEm)
     }
 
@@ -190,7 +250,7 @@ class UmRegistroPorTurnoTest {
 
     @Test
     fun `a falha antiga sai quando o turno relido ja traz a chegada`() = runBlocking<Unit> {
-        recusar = true
+        recusa = "recusa_sintetica"
         val cartao = cartao(Gps(perto, preso = false))
         terminar(cartao.fazerCheckin())
         assertEquals(StatusCheckin.ERRO, cartao.estado.value.status)
@@ -229,9 +289,9 @@ class UmRegistroPorTurnoTest {
     fun `depois de uma recusa, o outro cartao pode registrar`() = runBlocking<Unit> {
         val gps = Gps(perto, preso = false)
         val segundo = cartao(gps)
-        recusar = true
+        recusa = "recusa_sintetica"
         terminar(cartao(gps).fazerCheckin())
-        recusar = false
+        recusa = null
 
         terminar(segundo.fazerCheckin())
 
@@ -347,5 +407,114 @@ class UmRegistroPorTurnoTest {
 
         assertEquals(listOf("validar_codigo_checkin"), envios.toList())
         assertEquals(ResultadoDaValidacao.JaVerificado, outroCampo.estado.value)
+    }
+
+    // ---- Resposta atrasada ----
+
+    @Test
+    fun `codigo aceito com a chegada de novo ainda no ar, a resposta pendente nao desfaz a confirmacao`() = runBlocking<Unit> {
+        tipo = "manual"
+        verificacao = "pendente"
+        val resposta = CompletableDeferred<Unit>()
+        respostaPresa = resposta
+        val presenca = cartao(Gps(casa, preso = false))
+        val campo = campoDoCodigo {}
+
+        val nova = presenca.registrarChegadaDeNovo()
+        withTimeoutOrNull(2_000) { while ("fazer_checkin" !in envios) delay(10) } ?: fail<Unit>("não chegou: o pedido da chegada de novo")
+        respostaPresa = null
+        terminar(campo.validar("049215"))
+        resposta.complete(Unit)
+        terminar(nova)
+
+        presenca.esperarQue("o cartão seguir confirmado depois da resposta atrasada") { it.status == StatusCheckin.VERIFICADO }
+        cartao(Gps(casa)).esperarQue("o cartão criado depois ver a confirmação") { it.status == StatusCheckin.VERIFICADO }
+        terminar(campo.validar("049215"))
+        assertEquals(listOf("fazer_checkin", "validar_codigo_checkin"), envios.toList())
+    }
+
+    // ---- A fila ----
+
+    private suspend fun chegadaNaFila() {
+        tipo = "manual"
+        verificacao = "pendente"
+        semRede = true
+        val primeiro = cartao(Gps(perto, preso = false), fila = fila)
+        terminar(primeiro.fazerCheckin())
+        assertEquals(StatusCheckin.NA_FILA, primeiro.estado.value.status)
+        semRede = false
+    }
+
+    @Test
+    fun `com a chegada na fila, o outro cartao mostra a fila e nao manda outra`() = runBlocking<Unit> {
+        chegadaNaFila()
+        val segundo = cartao(Gps(perto, preso = false), fila = fila)
+
+        terminar(segundo.fazerCheckin())
+
+        segundo.esperarQue("o outro cartão mostrar a chegada guardada") { it.status == StatusCheckin.NA_FILA }
+        assertEquals(emptyList<String>(), envios.toList())
+    }
+
+    @Test
+    fun `aceita pela fila e com a releitura ainda no ar, o cartao criado no intervalo nao manda outra`() = runBlocking<Unit> {
+        chegadaNaFila()
+        val leitura = CompletableDeferred<Unit>()
+        leituraPresa = leitura
+
+        reenviar()
+        val noIntervalo = cartao(Gps(perto, preso = false), fila = fila)
+        terminar(noIntervalo.fazerCheckin())
+        terminar(noIntervalo.prosseguirCheckinManual())
+
+        assertEquals(listOf("fazer_checkin"), envios.toList())
+        assertEquals(listOf(primeiroToque.toString()), horasEnviadas.toList())
+        noIntervalo.esperarQue("o cartão criado no intervalo mostrar a chegada") { it.status == StatusCheckin.MANUAL_PENDENTE }
+        leitura.complete(Unit)
+    }
+
+    @Test
+    fun `recusada de vez pela fila, sem nenhum cartao vivo, o turno volta a aceitar a chegada`() = runBlocking<Unit> {
+        val escopoDaTela = CoroutineScope(Job() + Dispatchers.Default)
+        tipo = "manual"
+        verificacao = "pendente"
+        semRede = true
+        terminar(cartao(Gps(perto, preso = false), escopoDaTela, fila).fazerCheckin())
+        escopoDaTela.coroutineContext[Job]!!.cancel()
+        semRede = false
+        recusa = "nao_encontrado"
+        reenviar()
+        recusa = null
+
+        terminar(cartao(Gps(perto, preso = false), fila = fila).fazerCheckin())
+
+        assertEquals(listOf("fazer_checkin", "fazer_checkin"), envios.toList())
+    }
+
+    @Test
+    fun `gravada no servidor com a resposta perdida, o outro cartao nao manda outra`() = runBlocking<Unit> {
+        chegadaNaFila()
+        recusa = "fora_da_janela"
+        chegadaNoServidor = true
+        reenviar()
+        recusa = null
+
+        terminar(cartao(Gps(perto, preso = false), fila = fila).fazerCheckin())
+
+        assertEquals(listOf("fazer_checkin"), envios.toList())
+    }
+
+    @Test
+    fun `saida aceita pela fila, o cartao criado depois a mostra e nao manda outra`() = runBlocking<Unit> {
+        semRede = true
+        terminar(cartao(Gps(perto, preso = false), fila = fila).fazerCheckout())
+        semRede = false
+        reenviar()
+
+        val depois = cartao(Gps(perto, preso = false), fila = fila)
+        terminar(depois.fazerCheckout())
+
+        assertEquals(listOf("fazer_checkout"), envios.toList())
+        depois.esperarQue("o cartão criado depois mostrar a saída") { it.checkout == StatusCheckout.FEITO }
     }
 }
