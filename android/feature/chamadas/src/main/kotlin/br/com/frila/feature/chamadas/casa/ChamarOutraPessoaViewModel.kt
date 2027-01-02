@@ -7,6 +7,7 @@ import br.com.frila.core.rede.ChamadaDto
 import br.com.frila.core.rede.ChamarProfissionalDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.PerfilPublicoDto
+import br.com.frila.core.rede.SessaoDaAcao
 import br.com.frila.core.rede.VagaNoPainelDto
 import java.text.Normalizer
 import java.util.Locale
@@ -49,6 +50,8 @@ class ChamarOutraPessoaViewModel(
     private val novaChave: () -> String = { UUID.randomUUID().toString() },
     private val prazoMs: Long = ChamadaDiretaViewModel.PRAZO_PADRAO_MS,
     escopo: CoroutineScope? = null,
+    /** Cada ação usa a sessão de quem a pediu. */
+    sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope

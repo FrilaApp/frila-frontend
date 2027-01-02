@@ -9,6 +9,7 @@ import br.com.frila.core.rede.CoordenadaDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.FuncaoDto
 import br.com.frila.core.rede.MeuEstabelecimentoDto
+import br.com.frila.core.rede.SessaoDaAcao
 import java.text.Normalizer
 import java.time.Duration
 import java.time.Instant
@@ -132,6 +133,8 @@ class ChamadaDiretaViewModel(
     private val novaChave: () -> String = { UUID.randomUUID().toString() },
     private val prazoMs: Long = PRAZO_PADRAO_MS,
     escopo: CoroutineScope? = null,
+    /** Cada ação usa a sessão de quem a pediu. */
+    sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope

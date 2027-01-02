@@ -7,6 +7,7 @@ import br.com.frila.core.rede.ChamadaDto
 import br.com.frila.core.rede.ChamadaResumoDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.PaginaDeChamadasDto
+import br.com.frila.core.rede.SessaoDaAcao
 import br.com.frila.core.rede.VagaNoPainelDto
 import br.com.frila.core.rede.VagaPublicadaDto
 import br.com.frila.feature.chamadas.profissional.FormatoChamada
@@ -191,6 +192,8 @@ class AcompanharChamadasViewModel(
     private val estabelecimentoId: String? = null,
     /** vWyU8iDS (F13): lê a vaga no painel da casa dela para detectar saída de quem aceitou e termos da vaga. */
     private val buscarVagaNoPainel: (suspend (estabelecimentoId: String) -> VagaNoPainelDto?)? = null,
+    /** Cada ação usa a sessão de quem a pediu. */
+    sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
