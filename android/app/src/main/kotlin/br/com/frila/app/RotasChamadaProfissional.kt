@@ -44,6 +44,7 @@ internal object RotasChamadaProfissional {
 internal fun NavGraphBuilder.rotasDaChamadaDiretaProfissional(
     navController: NavHostController,
     guardaBiometrico: GuardaBiometrico,
+    rotaSemNadaEmbaixo: () -> String,
     /** Chave `busca_profissionais`: desligada, as preferências escondem "Aceito chamadas diretas" e as pendências. */
     buscaProfissionaisHabilitada: Boolean = false,
 ) {
@@ -84,6 +85,7 @@ internal fun NavGraphBuilder.rotasDaChamadaDiretaProfissional(
     ) { entrada ->
         RotaProtegida(guardaBiometrico) {
             val chamadaId = entrada.arguments?.getString("chamadaId").orEmpty()
+            if (voltouSemIdentificador(chamadaId, navController, rotaSemNadaEmbaixo)) return@RotaProtegida
             // A chave é a chamada: um aviso de outra chamada na mesma posição da pilha recria o ViewModel.
             val viewModel: ChamadaRecebidaViewModel = koinViewModel(key = chamadaId, parameters = { parametersOf(chamadaId) })
             // CD-RF12: denunciar e bloquear quem chamou. A denúncia leva o id da chamada (0.2.71); bloqueada a casa, a chamada não se

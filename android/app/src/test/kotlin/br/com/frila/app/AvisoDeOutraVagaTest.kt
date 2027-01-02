@@ -41,6 +41,8 @@ import br.com.frila.core.rede.TipoAcaoPendente
 import br.com.frila.core.seguranca.ArmazenamentoDeSessao
 import br.com.frila.core.seguranca.ArmazenamentoDeSessaoEmMemoria
 import br.com.frila.core.seguranca.Sessao
+import br.com.frila.feature.entrada.entrada.EntradaViewModel
+import br.com.frila.feature.entrada.entrada.EstadoEntrada
 import br.com.frila.feature.equipe.IncluirNaEquipeViewModel
 import br.com.frila.feature.perfil.EstadoPerfil
 import br.com.frila.feature.perfil.PerfilViewModel
@@ -77,6 +79,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -328,8 +331,8 @@ class AvisoDeOutraVagaTest {
         }
     }
 
-    private fun montar(papel: Papel) {
-        val sessao = ArmazenamentoDeSessaoEmMemoria().apply { salvarSessao(Sessao("tok", "ref", "bearer", 3600)) }
+    private fun montar(papel: Papel, comSessao: Boolean = true) {
+        val sessao = ArmazenamentoDeSessaoEmMemoria().apply { if (comSessao) salvarSessao(Sessao("tok", "ref", "bearer", 3600)) }
         val cliente = ClienteSupabase(
             baseUrl = "https://frila.supabase.co",
             apiKey = "chave-teste",
@@ -360,6 +363,9 @@ class AvisoDeOutraVagaTest {
                             )
                         }
                         viewModel { perfilDaConta }
+                        viewModel {
+                            mockk<EntradaViewModel>(relaxed = true) { every { estado } returns MutableStateFlow(EstadoEntrada()) }
+                        }
                         viewModel { FeedVagasViewModel(vagas) }
                         viewModel { (id: String, nome: String?, recente: String?) ->
                             MinhasVagasViewModel(
@@ -441,7 +447,13 @@ class AvisoDeOutraVagaTest {
                 )
             }
         }
-        esperarRota(if (papel == Papel.CASA) Rotas.MINHAS_VAGAS else Rotas.FEED)
+        esperarRota(
+            when {
+                !comSessao -> Rotas.ENTRADA
+                papel == Papel.CASA -> Rotas.MINHAS_VAGAS
+                else -> Rotas.FEED
+            },
+        )
     }
 
     // ---- Toques ----
@@ -1193,6 +1205,64 @@ class AvisoDeOutraVagaTest {
         voltar()
 
         esperar("Avaliação registrada", trecho = true)
+    }
+
+    // ---- Link sem o item ----
+
+    @Test
+    fun `link com o identificador vazio no caminho nao abre a tela do item`() {
+        montar(Papel.PROFISSIONAL)
+
+        for (link in listOf("frila://vagas/", "frila://meus_turnos/", "frila://chamadas/")) {
+            tocarLink(link)
+            runCatching { rule.waitUntil(8_000) { rota() == Rotas.FEED } }
+                .getOrElse { throw AssertionError("$link ficou em ${rota()}") }
+            rule.waitForIdle()
+        }
+
+        assertEquals(0, consultou("detalhe_vaga"))
+    }
+
+    @Test
+    fun `link sem o item com o app fechado abre a rota inicial de quem tem sessao`() {
+        montar(Papel.PROFISSIONAL)
+
+        abrirComOAppFechado(Rotas.FEED)
+
+        assertEquals(0, consultou("detalhe_vaga"))
+    }
+
+    @Test
+    fun `link sem o item com o app fechado abre a entrada de quem nao tem sessao`() {
+        montar(Papel.PROFISSIONAL, comSessao = false)
+
+        abrirComOAppFechado(Rotas.ENTRADA)
+    }
+
+    @Test
+    fun `link sem o item devolve a tela que estava embaixo, e nao a inicial`() {
+        montar(Papel.PROFISSIONAL)
+        rule.runOnIdle { nav.navigate(Rotas.MEUS_TURNOS) }
+        esperarRota(Rotas.MEUS_TURNOS)
+        val passou = mutableListOf<String?>()
+        rule.runOnIdle { nav.addOnDestinationChangedListener { _, destino, _ -> passou += destino.route } }
+
+        tocarLink("frila://vagas/")
+
+        esperarRota(Rotas.MEUS_TURNOS)
+        assertTrue("o link não chegou à tela do item: $passou", Rotas.DETALHE in passou)
+    }
+
+    /** O link seguido sem `FLAG_ACTIVITY_NEW_TASK` deixa só o destino dele na pilha, sem a tela inicial embaixo. */
+    private fun abrirComOAppFechado(rotaEsperada: String) {
+        for (link in listOf("frila://vagas/", "frila://meus_turnos/", "frila://chamadas/", "frila://suporte?turno_id=")) {
+            var seguiu = false
+            rule.runOnIdle { seguiu = nav.handleDeepLink(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
+            assertTrue("$link não foi reconhecido", seguiu)
+            runCatching { rule.waitUntil(8_000) { rota() == rotaEsperada } }
+                .getOrElse { throw AssertionError("$link terminou em ${rota()}") }
+            rule.waitForIdle()
+        }
     }
 
     // ---- Suporte pelo link ----

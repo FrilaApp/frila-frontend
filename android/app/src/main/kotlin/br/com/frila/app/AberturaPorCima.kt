@@ -1,6 +1,8 @@
 package br.com.frila.app
 
 import android.net.Uri
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.NavDeepLinkRequest
@@ -61,3 +63,20 @@ private val LINKS_DE_NOME_DIFERENTE = mapOf(
 )
 
 private val ARGUMENTO = Regex("""\{(\w+)\}""")
+
+/**
+ * Uma tela de item só existe com o identificador dele. Um link pode trazer a chave e não o valor: aí a tela sai, para a de
+ * baixo ou, sem nenhuma (link com o app fechado), para a rota com que o app abre. Devolve se saiu.
+ */
+@Composable
+internal fun voltouSemIdentificador(identificador: String, navController: NavController, rotaDeAbertura: () -> String): Boolean {
+    if (identificador.isNotBlank()) return false
+    LaunchedEffect(Unit) {
+        if (navController.previousBackStackEntry != null) {
+            navController.popBackStack()
+        } else {
+            navController.navigate(rotaDeAbertura()) { popUpTo(0) { inclusive = true } }
+        }
+    }
+    return true
+}

@@ -131,6 +131,15 @@ class RepositorioTurnos(
         }
     }
 
+    /**
+     * O que a sessão já sabe dos turnos, sem ir à rede: a lista lida, com o que o servidor aceitou ou, sem leitura nela, a
+     * cópia do aparelho. Nulo quando não há nada, ou o repositório é de uma sessão encerrada.
+     */
+    suspend fun jaSabidos(): List<TurnoDto>? {
+        val copia = if (sessao.atual() == null) obterCache()?.turnos else null
+        return synchronized(bloqueio) { if (invalidado) null else sessao.atual() ?: copia }
+    }
+
     /** A sessão de antes de um pedido que muda um turno, para entregar a [aceitar]. */
     fun geracaoDaSessao(): Long = sessao.geracao()
 
