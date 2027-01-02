@@ -106,9 +106,15 @@ class ChamadaAceitaSemConferirTest {
 
     private fun chamadas(vararg itens: String) = ok("""{"itens": [${itens.joinToString(",")}], "proximo_cursor": null}""")
 
-    private fun posicao(id: String, estado: String, causaDaSaida: String? = null) = """
-        {"id": "$id", "estado": "$estado", "em_atraso": false,
+    private fun posicao(id: String, estado: String, causaDaSaida: String? = null, profissional: String? = null) = """
+        {"id": "$id", "estado": "$estado", "em_atraso": false, "profissional": ${profissional?.let(::pessoaNoPainel) ?: "null"},
          "cancelamento": ${causaDaSaida?.let { """{"causa": "$it", "falta": false, "cancelada_em": "2031-01-02T10:00:00Z"}""" } ?: "null"}}
+    """
+
+    /** O nome é o mesmo para todos: quem distingue uma pessoa da outra é o identificador. */
+    private fun pessoaNoPainel(id: String) = """
+        {"id": "$id", "tipo": "profissional", "nome": "Pessoa de Teste c1",
+         "reputacao": {"positivas": 1, "total": 1, "turnos_considerados": 1, "turnos_realizados": 1}}
     """
 
     private fun painel(estadoDaVaga: String, vararg posicoes: String, vagaId: String = vaga, casa: String = casaDaVaga) = ok(
@@ -257,12 +263,12 @@ class ChamadaAceitaSemConferirTest {
      * O selo "Aceita" pintado como confirmado tem fundo próprio (amarelo); sem confirmação, o fundo é o da tela.
      * Compara o ponto logo antes do texto, dentro do selo, com um ponto da margem na mesma altura.
      */
-    private fun seloComFundoDeConfirmado(): Pair<Int, Int> {
+    private fun seloComFundoDeConfirmado(cartao: Int = 0): Pair<Int, Int> {
         rule.waitForIdle()
         val vista = (rule.onRoot().fetchSemanticsNode().root as ViewRootForTest).view
         val imagem = Bitmap.createBitmap(vista.width, vista.height, Bitmap.Config.ARGB_8888)
         vista.draw(Canvas(imagem))
-        val texto = rule.onNodeWithText(aceita).fetchSemanticsNode().boundsInRoot
+        val texto = rule.onAllNodesWithText(aceita)[cartao].fetchSemanticsNode().boundsInRoot
         val altura = texto.center.y.toInt()
         return imagem.getPixel(texto.left.toInt() - 2, altura) to imagem.getPixel(2, altura)
     }
@@ -338,6 +344,67 @@ class ChamadaAceitaSemConferirTest {
         rule.waitUntil(5_000) { contar(naoConferido) == 0 && contar(aceita) == 1 }
         val (selo, margem) = seloComFundoDeConfirmado()
         assertNotEquals(margem, selo)
+    }
+
+    // ── Com o painel lido: quem aceitou ainda está no turno? ───────────────────
+
+    private fun semDestaque(cartao: Int = 0) {
+        val (selo, margem) = seloComFundoDeConfirmado(cartao)
+        assertEquals("o cartão $cartao ficou em destaque", margem, selo)
+    }
+
+    private fun emDestaque(cartao: Int = 0) {
+        val (selo, margem) = seloComFundoDeConfirmado(cartao)
+        assertNotEquals("o cartão $cartao perdeu o destaque", margem, selo)
+    }
+
+    @Test
+    fun `quem aceitou saiu e a posicao reabriu, o selo perde o destaque`() {
+        respostaDoPainel = { painelComSaida }
+        abrir()
+
+        esperar(saiu)
+        semDestaque()
+    }
+
+    @Test
+    fun `a casa tirou a pessoa sem reabrir a posicao, o selo perde o destaque`() {
+        respostaDoPainel = { painel("cancelada", posicao("p1", "cancelada", "estabelecimento")) }
+        abrir()
+
+        esperar(aceita)
+        semDestaque()
+    }
+
+    @Test
+    fun `outra pessoa na posicao, o selo de quem aceitou perde o destaque`() {
+        respostaDoPainel = { painel("preenchida", posicao("p1", "confirmada", profissional = "prof-outra")) }
+        abrir()
+
+        esperar(aceita)
+        semDestaque()
+    }
+
+    @Test
+    fun `a mesma pessoa na posicao mantem o destaque`() {
+        respostaDoPainel = { painel("preenchida", posicao("p1", "confirmada", profissional = "prof-c1")) }
+        abrir()
+
+        esperar(aceita)
+        emDestaque()
+    }
+
+    @Test
+    fun `com duas aceitas, so perde o destaque a de quem nao esta no turno`() {
+        respostaDasChamadas = { chamadas(chamada("c1", "aceita"), chamada("c2", "aceita")) }
+        respostaDoPainel = {
+            painel("publicada", posicao("p1", "confirmada", profissional = "prof-c2"), posicao("p2", "aberta"))
+        }
+        abrir()
+
+        rule.waitUntil(5_000) { contar(aceita) == 2 }
+        semDestaque(cartao = 0)
+        emDestaque(cartao = 1)
     }
 
     // ── Pelo aviso: a casa vem da chamada ──────────────────────────────────────
