@@ -1,6 +1,6 @@
 import Foundation
 
-/// O que cada turno tem em envio na sessão: a chegada e a saída (a presença) e o "a caminho". É um só por turno, em qualquer
+/// O que cada turno tem em envio na sessão: a chegada e a saída (a presença), o "a caminho" e o cancelamento. É um só por turno, em qualquer
 /// tela que o mostre, e por isso é também a trava: com um registro em andamento, as outras telas dele mostram o andamento e
 /// não mandam outro. A resposta que pede uma escolha da pessoa (sem GPS, longe, falha) fica até ela agir ou o turno lido a
 /// superar. A tela não é guardada: quem volta ao turno a monta com o turno recém-lido.
@@ -8,9 +8,12 @@ import Foundation
 final class EnviosDosTurnos {
     private var presencas: [UUID: PresencaDoTurnoViewModel] = [:]
     private var avisosACaminho: [UUID: EnvioDeACaminho] = [:]
+    private var cancelamentos: [UUID: CancelamentoViewModel] = [:]
+    /// A tela de cada turno que apareceu por último, para a resposta pintar quem está à vista. A releitura da lista não
+    /// depende dela.
+    private var telas: [UUID: TelaDoTurno] = [:]
 
-    func cancelamento(turnoID: UUID) -> CancelamentoViewModel? { nil }
-    func cancelamento(turnoID: UUID, criando: () -> CancelamentoViewModel) -> CancelamentoViewModel { criando() }
+    private struct TelaDoTurno { weak var tela: MeuTurnoViewModel? }
 
     /// A presença do turno, criada na primeira tela que o mostra.
     func presenca(turnoID: UUID, criando: () -> PresencaDoTurnoViewModel) -> PresencaDoTurnoViewModel {
@@ -28,5 +31,30 @@ final class EnviosDosTurnos {
         } else {
             avisosACaminho[turnoID] = tela.envioDeACaminho
         }
+        tela.envios = self
     }
+
+    /// A tela está à vista: pega o cancelamento que veio de outra.
+    func apareceu(_ tela: MeuTurnoViewModel) {
+        telas[tela.turno.id] = TelaDoTurno(tela: tela)
+        tela.envioDeCancelamento = cancelamento(turnoID: tela.turno.id)
+    }
+
+    /// Só o pedido em andamento ou com falha: do que acabou quem sabe é o servidor e a fila.
+    func cancelamento(turnoID: UUID) -> CancelamentoViewModel? {
+        if case .concluido? = cancelamentos[turnoID]?.estado { return nil }
+        return cancelamentos[turnoID]
+    }
+
+    /// O pedido deste turno; sem um, o de `criando` passa a ser o dele.
+    func cancelamento(turnoID: UUID, criando: () -> CancelamentoViewModel) -> CancelamentoViewModel {
+        if let envio = cancelamento(turnoID: turnoID) { return envio }
+        let novo = criando()
+        guardar(novo, turnoID: turnoID)
+        return novo
+    }
+
+    func guardar(_ cancelamento: CancelamentoViewModel?, turnoID: UUID) { cancelamentos[turnoID] = cancelamento }
+
+    func tela(turnoID: UUID) -> MeuTurnoViewModel? { telas[turnoID]?.tela }
 }

@@ -13,7 +13,8 @@ struct CancelamentoDaTela {
     @MainActor static func doProfissional(_ tela: MeuTurnoViewModel) -> CancelamentoDaTela {
         CancelamentoDaTela(
             pode: { $0.id == tela.turno.id ? tela.podeCancelar : nil },
-            folha: { _ in tela.criarCancelamentoViewModel() }
+            folha: { _ in tela.criarCancelamentoViewModel() },
+            registro: tela.envios
         )
     }
 
@@ -156,9 +157,14 @@ struct FolhaDeBloqueio: View {
 
     private func abrirCancelamento(de turno: Turno) {
         let daTela = cancelamentoDaTela?.pode(turno) != nil
-        guard let folha = daTela ? cancelamentoDaTela?.folha(turno) : folhaDe(turno) else { return }
+        guard let folha = daTela ? cancelamentoDaTela?.folha(turno) : folhaDeOutraTela(turno) else { return }
         aberto = (turno.id, folha)
         cancelamento = folha
+    }
+
+    /// O turno de outra tela: o pedido em andamento ou com falha é o mesmo, e o novo entra no registro.
+    private func folhaDeOutraTela(_ turno: Turno) -> CancelamentoViewModel {
+        cancelamentoDaTela?.registro?.cancelamento(turnoID: turno.id) { folhaDe(turno) } ?? folhaDe(turno)
     }
 
     private func folhaDe(_ turno: Turno) -> CancelamentoViewModel {
