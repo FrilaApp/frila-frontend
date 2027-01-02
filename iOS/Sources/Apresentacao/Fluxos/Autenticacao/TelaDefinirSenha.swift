@@ -416,11 +416,13 @@ private struct CampoDeSenhaSeguroUIKit: UIViewRepresentable {
         uiView.accessibilityLabel = rotuloAcessibilidade
         uiView.accessibilityIdentifier = identificadorAcessibilidade
         if estaFocado != context.coordinator.ultimoEstaFocadoAplicado {
-            context.coordinator.ultimoEstaFocadoAplicado = estaFocado
-            if estaFocado, !uiView.isFirstResponder, habilitado, uiView.window != nil {
-                uiView.becomeFirstResponder()
-            } else if !estaFocado, uiView.isFirstResponder {
-                uiView.resignFirstResponder()
+            if estaFocado {
+                context.coordinator.pegarOCursorNoCicloSeguinte(uiView)
+            } else {
+                context.coordinator.ultimoEstaFocadoAplicado = false
+                if uiView.isFirstResponder {
+                    uiView.resignFirstResponder()
+                }
             }
         }
     }
@@ -443,6 +445,19 @@ private struct CampoDeSenhaSeguroUIKit: UIViewRepresentable {
 
         deinit {
             NotificationCenter.default.removeObserver(self)
+        }
+
+        /// Esta atualização pode estar rodando dentro do "soltar" do outro campo de senha, que ao terminar apaga o cursor
+        /// recém-pego. Por isso a tentativa fica para o ciclo seguinte, e só vale se o campo ainda for para ter o cursor.
+        /// É uma só: se o sistema recusar, o estado volta a dizer a verdade e nada puxa o cursor mais tarde.
+        /// Quem marca o foco como aplicado é o `textFieldDidBeginEditing`.
+        func pegarOCursorNoCicloSeguinte(_ campo: UITextField) {
+            Task { @MainActor [weak self, weak campo] in
+                guard let self, let campo, pai.estaFocado, !campo.isFirstResponder else { return }
+                if campo.window == nil || !campo.isEnabled || !campo.becomeFirstResponder() {
+                    pai.estaFocado = false
+                }
+            }
         }
 
         func configurarObservadores(em campo: CampoSeguroInternoUITextField) {

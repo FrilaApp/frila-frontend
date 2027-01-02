@@ -441,7 +441,8 @@ func definirSenhaObrigatoria(
     novaSenha.typeText("\n")
     XCTAssertTrue(
         esperarFocoDoTeclado(confirmacao, timeout: timeout),
-        "o campo de confirmação de senha deve receber foco de teclado após Próximo",
+        "o campo de confirmação de senha deve receber foco de teclado após Próximo (cursor no primeiro campo: "
+            + "\(esperarFocoDoTeclado(novaSenha, timeout: 0)), teclado aberto: \(app.keyboards.firstMatch.exists))",
         file: file,
         line: line
     )
