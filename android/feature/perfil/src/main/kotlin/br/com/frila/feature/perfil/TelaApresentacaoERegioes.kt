@@ -53,6 +53,8 @@ data class AcoesApresentacaoERegioes(
     val aoAlternarTodoDf: (Boolean) -> Unit = {},
     val aoAlternarRegiao: (Int) -> Unit = {},
     val aoSalvar: () -> Unit = {},
+    val aoUsarOSalvo: () -> Unit = {},
+    val aoManterOQueEstaNaTela: () -> Unit = {},
     val aoTentarDeNovo: () -> Unit = {},
     val aoVoltar: () -> Unit = {},
 )
@@ -79,6 +81,8 @@ fun TelaApresentacaoERegioes(
             aoAlternarTodoDf = viewModel::alternarTodoDf,
             aoAlternarRegiao = viewModel::alternarRegiao,
             aoSalvar = { viewModel.salvar() },
+            aoUsarOSalvo = viewModel::usarOSalvo,
+            aoManterOQueEstaNaTela = viewModel::manterOQueEstaNaTela,
             aoTentarDeNovo = { viewModel.carregar() },
             aoVoltar = aoVoltar,
         ),
@@ -107,11 +111,30 @@ fun ConteudoApresentacaoERegioes(
             if (estado.leituraFeita) {
                 RodapeAncorado {
                     estado.erroGeral?.let { MensagemJuntoAoBotao(it) }
+                    estado.conflito?.let { conflito ->
+                        AvisoFrila(
+                            tom = TomAviso.ALERTA,
+                            titulo = conflito.mensagem,
+                            mensagem = TextosApresentacaoERegioes.salvoAgora(conflito.salvoAgora),
+                        )
+                        if (conflito.escolher) {
+                            BotaoSecundario(
+                                texto = TextosApresentacaoERegioes.USAR_O_SALVO,
+                                aoClicar = acoes.aoUsarOSalvo,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            BotaoSecundario(
+                                texto = TextosApresentacaoERegioes.MANTER_O_DA_TELA,
+                                aoClicar = acoes.aoManterOQueEstaNaTela,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
                     if (estado.sucesso) MensagemJuntoAoBotao(TextosApresentacaoERegioes.SUCESSO)
                     BotaoPrimario(
                         texto = if (estado.salvando) TextosApresentacaoERegioes.SALVANDO else TextosApresentacaoERegioes.SALVAR,
                         aoClicar = acoes.aoSalvar,
-                        habilitado = !estado.salvando && !estado.carregando,
+                        habilitado = !estado.salvando && !estado.carregando && estado.conflito?.escolher != true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

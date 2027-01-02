@@ -114,7 +114,7 @@ class AppNavegacaoChamadaProfissionalTest {
                             EditarServicosViewModel(
                                 carregarPerfil = { perfil },
                                 listarEspecialidades = { emptyList() },
-                                definir = { error("não deveria salvar") },
+                                definir = { _, _ -> error("não deveria salvar") },
                                 escopo = CoroutineScope(Dispatchers.Unconfined),
                             )
                         }

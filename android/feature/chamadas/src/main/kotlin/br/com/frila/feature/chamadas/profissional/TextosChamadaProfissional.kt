@@ -1,5 +1,8 @@
 package br.com.frila.feature.chamadas.profissional
 
+import br.com.frila.core.rede.ServicoNoPerfilDto
+import br.com.frila.feature.chamadas.casa.resumoDoServico
+
 /**
  * Textos do lado do profissional na chamada direta: serviços com preço, preferências de chamada e chamada
  * recebida. Cópia do desenho do iOS já aprovado (`TextosChamadaDireta.swift`, `TelaEditarServicos.swift`,
@@ -49,6 +52,15 @@ object TextosChamadaProfissional {
     const val SERVICOS_FUNCAO_NAO_MARCADA = "Uma das funções não está marcada no seu perfil. Marque a função e tente de novo."
 
     fun resumoDaDiaria(valor: String, horas: Int): String = "$valor por diária de $horas h"
+
+    const val SERVICOS_MUDARAM = "Seus serviços mudaram em outro aparelho. Nada foi salvo."
+    const val USAR_O_SALVO = "Usar o que está salvo"
+    const val MANTER_O_DA_TELA = "Manter o que está na tela"
+    const val OUTROS_DETALHES = "Há diferenças em detalhes que não aparecem aqui."
+
+    /** O que o servidor tem agora, em uma linha. */
+    fun salvoAgora(servicos: List<ServicoNoPerfilDto>): String = "Salvo agora: " +
+        servicos.joinToString("; ") { "${it.funcao.nome}: ${resumoDoServico(it)}" }.ifEmpty { "nenhum serviço" }
 
     fun unidade(unidade: String): String = when (unidade) {
         "hora" -> "Hora"

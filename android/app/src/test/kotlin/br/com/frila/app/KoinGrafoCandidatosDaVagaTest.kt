@@ -98,6 +98,11 @@ class KoinGrafoCandidatosDaVagaTest : KoinTest {
                 ) + module { single { ServicoVagas(clienteCom(rede)) } },
             )
         }
+        val corpoDoToken = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString("""{"sub":"conta-a","session_id":"sessao-a"}""".toByteArray())
+        get<br.com.frila.core.seguranca.ArmazenamentoDeSessao>().salvarSessao(
+            br.com.frila.core.seguranca.Sessao("cabecalho.$corpoDoToken.assinatura-sintetica", "r", "bearer", 3600),
+        )
     }
 
     @BeforeEach

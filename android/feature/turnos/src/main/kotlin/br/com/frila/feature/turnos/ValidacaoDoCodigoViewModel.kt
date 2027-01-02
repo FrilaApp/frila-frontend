@@ -78,7 +78,7 @@ sealed interface ResultadoDaValidacao {
 class ValidacaoDoCodigoViewModel(
     private val turnoId: String,
     private val validar: suspend (turnoId: String, codigo: String, distanciaMetros: Int?) -> Result<ResultadoRegistroDto>,
-    private val medirDistancia: suspend () -> Int? = { null },
+    private val medirDistancia: suspend (lugar: LocalDoTurno?) -> Int? = { null },
     private val aoPresencaVerificada: (() -> Unit)? = null,
     escopo: CoroutineScope? = null,
     /** Um envio de código por turno, valendo para todos os cartões dele; `null` = cartão sozinho. */
@@ -99,7 +99,30 @@ class ValidacaoDoCodigoViewModel(
 
     init {
         if (registros != null) {
-            escopoDeTrabalho.launch { registros.turnos.collect { _emOutroCartao.value = outroEstaConferindo() } }
+            var versaoVista = versaoDoLocal()
+            escopoDeTrabalho.launch {
+                registros.turnos.collect {
+                    _emOutroCartao.value = outroEstaConferindo()
+                    if (versaoDoLocal() != versaoVista) {
+                        versaoVista = versaoDoLocal()
+                        limparAvisoDoTurno()
+                    }
+                }
+            }
+        }
+    }
+
+    /** O local que vale agora: a anotação da sessão, como veio, ou, sem ela, o do cartão. */
+    private fun localAgora(daTela: LocalDoTurno?): LocalDoTurno? = registros?.doTurno(turnoId)?.local ?: daTela
+
+    private fun versaoDoLocal(): Int = registros?.doTurno(turnoId)?.versaoDoLocal ?: 0
+
+    /** Turno sem endereço. */
+    private fun limparAvisoDoTurno() = _estado.update {
+        when (it) {
+            is ResultadoDaValidacao.ChegueMaisPerto, ResultadoDaValidacao.ForaDoRaio, ResultadoDaValidacao.SemLocalizacao ->
+                ResultadoDaValidacao.Aguardando
+            else -> it
         }
     }
 
@@ -108,7 +131,7 @@ class ValidacaoDoCodigoViewModel(
         return quem != null && quem !== dono
     }
 
-    fun validar(codigo: String): Job {
+    fun validar(codigo: String, doCartao: LocalDoTurno? = null): Job {
         if (_estado.value == ResultadoDaValidacao.Enviando) return escopoDeTrabalho.launch { }
         if (!RegraDePresenca.formatoDoCodigoValido(codigo)) {
             _estado.value = ResultadoDaValidacao.FormatoInvalido
@@ -133,19 +156,29 @@ class ValidacaoDoCodigoViewModel(
             ResultadoDaValidacao.Enviando
         }
         if (!iniciou) return escopoDeTrabalho.launch { }
+        val versao = versaoDoLocal()
         return escopoDeTrabalho.launch {
+            val antes = localAgora(doCartao)
+            if (antes?.semEndereco == true) {
+                enviar(codigo, null, pedido, doCartao)
+                return@launch
+            }
             val distancia = try {
-                medirDistancia()
+                medirDistancia(antes)
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: Exception) {
                 null
             }
+            if (versaoDoLocal() != versao) {
+                _estado.value = ResultadoDaValidacao.Aguardando
+                return@launch
+            }
             when (val decisao = RegraDePresenca.decisaoDoEnvioDoCodigo(distancia)) {
                 RegraDePresenca.DecisaoDoEnvioDoCodigo.SemLocalizacao -> _estado.value = ResultadoDaValidacao.SemLocalizacao
                 is RegraDePresenca.DecisaoDoEnvioDoCodigo.ChegueMaisPerto ->
                     _estado.value = ResultadoDaValidacao.ChegueMaisPerto(decisao.distanciaMetros)
-                RegraDePresenca.DecisaoDoEnvioDoCodigo.Liberado -> enviar(codigo, distancia, pedido)
+                RegraDePresenca.DecisaoDoEnvioDoCodigo.Liberado -> enviar(codigo, distancia, pedido, doCartao)
             }
         }.also { trabalho -> trabalho.invokeOnCompletion { registros?.soltar(turnoId, AcaoDePresenca.CODIGO, dono) } }
     }
@@ -160,7 +193,7 @@ class ValidacaoDoCodigoViewModel(
         registros.chegou(turnoId, AcaoDePresenca.CODIGO, dono, ChegadaDoTurno.Registrada(comprovante, codigoLiberadoEm = null, pedidoEm = hora))
     }
 
-    private suspend fun enviar(codigo: String, distanciaMetros: Int?, pedido: PedidoDaSessao) {
+    private suspend fun enviar(codigo: String, distanciaMetros: Int?, pedido: PedidoDaSessao, doCartao: LocalDoTurno?) {
         val resultado = try {
             pedido.enviar { validar(turnoId, codigo, distanciaMetros) }
         } catch (erro: CancellationException) {
@@ -185,7 +218,10 @@ class ValidacaoDoCodigoViewModel(
                 aoPresencaVerificada?.invoke()
             }
             .onFailure { erro ->
-                val novo = resultadoPara(erro)
+                var novo = resultadoPara(erro)
+                // Turno sem endereço: a recusa de distância que chega depois vira a falha comum.
+                val deDistancia = novo == ResultadoDaValidacao.ForaDoRaio || novo == ResultadoDaValidacao.SemLocalizacao
+                if (deDistancia && localAgora(doCartao)?.semEndereco == true) novo = ResultadoDaValidacao.Falhou
                 _estado.value = novo
                 if (novo == ResultadoDaValidacao.JaVerificado) {
                     registros?.jaConfirmada(turnoId, dono)

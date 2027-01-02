@@ -23,6 +23,10 @@ internal data class RegistrosDoTurno(
     val tentativas: Map<AcaoDePresenca, Tentativa> = emptyMap(),
     val chegada: ChegadaDoTurno? = null,
     val saida: SaidaDoTurno? = null,
+    /** O local da leitura do servidor cujo pedido saiu por último. */
+    val local: LocalDoTurno? = null,
+    /** Sobe quando o turno passa de com a sem endereço, ou volta. */
+    val versaoDoLocal: Int = 0,
 )
 
 /**
@@ -39,6 +43,10 @@ class RegistrosEmAndamento {
     private var geracaoAtual = 0L
 
     @Synchronized fun geracao(): Long = geracaoAtual
+
+    /** A ordem de saída das leituras, e a do pedido que deu o local anotado de cada turno. */
+    private var ultimoPedido = 0L
+    private val pedidoDoLocal = mutableMapOf<String, Long>()
 
     internal fun doTurno(turnoId: String): RegistrosDoTurno = _turnos.value[turnoId] ?: RegistrosDoTurno()
 
@@ -133,14 +141,22 @@ class RegistrosEmAndamento {
      * Serve a qualquer leitura (a lista, uma tela, a conferência da fila), com ou sem cartão aberto.
      */
     fun leitura(): (List<TurnoDto>) -> Unit {
-        val desde = geracao()
-        return { lidos -> lidos.forEach { entrouLido(it, desde) } }
+        // O número sai antes do pedido e vale para as repetições dele.
+        val (desde, pedido) = synchronized(this) { geracaoAtual to ++ultimoPedido }
+        return { lidos -> lidos.forEach { entrouLido(it, desde, pedido) } }
     }
 
-    @Synchronized private fun entrouLido(turno: TurnoDto, desde: Long) {
+    @Synchronized private fun entrouLido(turno: TurnoDto, desde: Long, pedido: Long) {
         if (desde != geracaoAtual) return
         // Linha que o app não consegue ler não confirma nada.
         val item = runCatching { turno.paraItem() }.getOrNull() ?: return
+        if (pedido > (pedidoDoLocal[turno.id] ?: 0L)) {
+            pedidoDoLocal[turno.id] = pedido
+            mudar(turno.id) {
+                val mudou = item.semEndereco != (it.local?.semEndereco == true)
+                it.copy(local = item.localDoTurno, versaoDoLocal = it.versaoDoLocal + if (mudou) 1 else 0)
+            }
+        }
         val chegada = item.comprovante?.let {
             ChegadaDoTurno.Registrada(it, codigoLiberadoEm = null, pedidoEm = it.registradoEm ?: Instant.EPOCH)
         }
@@ -178,6 +194,7 @@ class RegistrosEmAndamento {
 
     @Synchronized fun limpar() {
         geracaoAtual++
+        pedidoDoLocal.clear()
         _turnos.value = emptyMap()
     }
 

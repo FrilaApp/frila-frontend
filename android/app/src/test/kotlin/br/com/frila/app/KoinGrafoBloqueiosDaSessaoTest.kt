@@ -139,9 +139,11 @@ class KoinGrafoBloqueiosDaSessaoTest : KoinTest {
     private fun avulso() = registrar(get<BloqueioDeAlvoViewModel> { parametersOf(TipoDeAlvo.ESTABELECIMENTO, casa) })
 
     private fun sessaoDe(pessoa: String): Sessao {
-        val corpo = Base64.getUrlEncoder().withoutPadding().encodeToString("{\"sub\":\"$pessoa\"}".toByteArray())
+        val corpo = Base64.getUrlEncoder().withoutPadding().encodeToString("{\"sub\":\"$pessoa\",\"session_id\":\"sessao-$pessoa\"}".toByteArray())
         return Sessao("cabecalho.$corpo.assinatura-sintetica", "renovacao-teste", "bearer", 60, null)
     }
+
+    private fun entrar() = get<ArmazenamentoDeSessao>().salvarSessao(sessaoDe("pessoa-a"))
 
     private fun bloquearPeloAvulso() = runBlocking {
         val vm = avulso()
@@ -151,6 +153,7 @@ class KoinGrafoBloqueiosDaSessaoTest : KoinTest {
 
     @Test
     fun `bloquear pelo bloqueio avulso registra o alvo na sessao, e a tela nova do mesmo alvo ja nasce bloqueada`() {
+        entrar()
         val sessao = get<BloqueiosDaSessao>()
 
         bloquearPeloAvulso()
@@ -161,6 +164,7 @@ class KoinGrafoBloqueiosDaSessaoTest : KoinTest {
 
     @Test
     fun `o feed do grafo esconde a vaga da casa bloqueada pelo bloqueio avulso, sem recarregar`() = runBlocking {
+        entrar()
         val feed = registrar(get<FeedVagasViewModel>())
         feed.carregar().join()
         assertEquals(listOf("v-1"), feed.estado.value.vagas.map { it.id })
@@ -173,6 +177,7 @@ class KoinGrafoBloqueiosDaSessaoTest : KoinTest {
 
     @Test
     fun `se o servidor recusa o bloqueio, nada e registrado e a tela nova nao nasce bloqueada`() = runBlocking {
+        entrar()
         servidorRecusa = true
         val sessao = get<BloqueiosDaSessao>()
         val vm = avulso()
@@ -188,6 +193,7 @@ class KoinGrafoBloqueiosDaSessaoTest : KoinTest {
 
     @Test
     fun `bloquear pela denuncia tambem registra o alvo na sessao`() = runBlocking {
+        entrar()
         val sessao = get<BloqueiosDaSessao>()
         val vm = registrar(get<DenunciaViewModel> { parametersOf(TipoDeAlvo.ESTABELECIMENTO, casa, null, null, null) })
 
@@ -200,6 +206,7 @@ class KoinGrafoBloqueiosDaSessaoTest : KoinTest {
 
     @Test
     fun `desbloquear pela lista remove o alvo da sessao, e se o servidor recusa ele continua bloqueado`() = runBlocking {
+        entrar()
         val sessao = get<BloqueiosDaSessao>()
         bloquearPeloAvulso()
         val lista = registrar(get<BloqueiosViewModel>())
@@ -222,6 +229,7 @@ class KoinGrafoBloqueiosDaSessaoTest : KoinTest {
 
     @Test
     fun `teardown encerra corrotinas dos ViewModels antes de resetMain sem vazar excecao para runTest seguinte`() {
+        entrar()
         val sessao = get<BloqueiosDaSessao>()
         val feed = registrar(get<FeedVagasViewModel>())
         runBlocking { feed.carregar().join() }
@@ -247,6 +255,7 @@ class KoinGrafoBloqueiosDaSessaoTest : KoinTest {
 
     @Test
     fun `o logout esvazia os bloqueados da sessao pelo ponto unico de limpeza`() {
+        entrar()
         val sessao = get<BloqueiosDaSessao>()
         bloquearPeloAvulso()
         assertEquals(1, sessao.alvos.value.size)
@@ -272,6 +281,7 @@ class KoinGrafoBloqueiosDaSessaoTest : KoinTest {
 
     @Test
     fun `a expiracao da sessao esvazia os bloqueados`() {
+        entrar()
         val sessao = get<BloqueiosDaSessao>()
         bloquearPeloAvulso()
 

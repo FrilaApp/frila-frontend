@@ -14,6 +14,8 @@ import br.com.frila.core.rede.FilaDeAcoes
 import br.com.frila.core.rede.RepublicarVagaDto
 import br.com.frila.core.rede.TipoAcaoPendente
 import br.com.frila.core.rede.VagaPublicadaDto
+import br.com.frila.feature.vagas.publicacao.GuardaDaRepublicacao
+import br.com.frila.feature.vagas.publicacao.RepublicacaoPendente
 import br.com.frila.feature.vagas.publicacao.TextosPublicarVaga
 import br.com.frila.feature.vagas.publicacao.inicioDentroDoLimiteDeDias
 import java.io.IOException
@@ -71,20 +73,44 @@ class RepublicarVagaViewModel(
     /** A sessão de quem toca, lida da credencial; o app sempre a informa. Nula, a tela não exige sessão. */
     private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
     private val registrarEvento: (EventoDeTelemetria, String?, String?) -> Unit = { _, _, _ -> },
+    /** O que sobrevive à saída da tela enquanto o resultado é incerto. */
+    private val guarda: GuardaDaRepublicacao? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
 
-    private val _estado = MutableStateFlow(estadoInicial(duracaoOriginal))
+    private val naGuarda = guarda?.abrir(vagaId)
+    private val _estado = MutableStateFlow(
+        estadoInicial(duracaoOriginal).let { novo ->
+            val guardado = naGuarda?.first ?: return@let novo
+            novo.copy(inicio = guardado.inicio, fim = guardado.fim, camposBloqueados = true, mensagemErro = guardado.mensagem)
+        },
+    )
     val estado: StateFlow<EstadoRepublicarVaga> = _estado.asStateFlow()
 
-    private var chave: String? = null
+    private var chave: String? = naGuarda?.first?.chave
     private val duracao = duracaoOriginal
     private var contaObservada = contaAtual()
     private var geracaoObservada = filaDeAcoes?.geracao()
     init {
         reconciliarComAFila()
         filaDeAcoes?.let { fila -> escopoDeTrabalho.launch { fila.versao.collect { reconciliarComAFila() } } }
+        guarda?.let { escopoDeTrabalho.launch { manterGuarda(it) } }
+    }
+
+    /** Guarda a chave e o horário enquanto há um pedido sem resposta; o que foi para a fila é dela. */
+    private suspend fun manterGuarda(guarda: GuardaDaRepublicacao) {
+        var minha: String? = null
+        _estado.collect { estado ->
+            val incerta = chave?.takeUnless { estado.naFila || estado.vagaPublicadaId != null }
+            if (incerta != null) {
+                val mensagem = estado.mensagemErro ?: TextosRepublicarVaga.ERRO_GENERICO
+                guarda.manter(vagaId, RepublicacaoPendente(incerta, estado.inicio, estado.fim, mensagem), naGuarda!!.second)
+            } else {
+                minha?.let { dela -> guarda.tirar(vagaId, naGuarda!!.second) { it.chave == dela } }
+            }
+            minha = incerta
+        }
     }
 
     private fun reconciliarComAFila() {

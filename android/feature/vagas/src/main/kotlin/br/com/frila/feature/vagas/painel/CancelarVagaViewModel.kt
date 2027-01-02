@@ -12,6 +12,8 @@ import br.com.frila.core.rede.FilaDeAcoes
 import br.com.frila.core.rede.TipoAcaoPendente
 import br.com.frila.core.rede.EventoDeTelemetria
 import java.io.IOException
+import br.com.frila.core.rede.Envio
+import br.com.frila.core.rede.EnviosDaSessao
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.VagaCanceladaDto
 import java.time.Duration
@@ -68,6 +70,8 @@ class CancelarVagaViewModel(
     /** A sessão de quem toca, lida da credencial; o app sempre a informa. Nula, a tela não exige sessão. */
     private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
     private val registrarEvento: (EventoDeTelemetria, String?, String?) -> Unit = { _, _, _ -> },
+    /** Os pedidos da sessão, que não morrem com a tela. Sem ele, o pedido vive no escopo desta tela. */
+    envios: EnviosDaSessao? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -81,9 +85,36 @@ class CancelarVagaViewModel(
     }
 
     private var contaObservada = contaAtual()
+    private val registro = envios ?: EnviosDaSessao(escopoDeTrabalho)
+    private val chave = "cancelar-vaga:$vagaId"
     init {
+        // Antes da fila: o que ela disser entra por cima do que o registro guardava.
+        if (registro.de(chave) != null) acompanharPedido()
         reconciliarComAFila()
         filaDeAcoes?.let { fila -> escopoDeTrabalho.launch { fila.versao.collect { reconciliarComAFila() } } }
+    }
+
+    /** O pedido desta vaga enquanto está no ar, saia de que tela sair; acabado, a tela não olha mais. */
+    private fun acompanharPedido() {
+        val deOutraNoAr = registro.de(chave)?.let { it.dono !== this && it.situacao == Envio.Situacao.EM_ANDAMENTO } == true
+        escopoDeTrabalho.launch {
+            registro.acompanhar(chave).collect { envio ->
+                if (envio != null && envio.dono !== this@CancelarVagaViewModel) mostrar(envio)
+                if (envio == null && deOutraNoAr) {
+                    _estado.update { it.copy(enviando = false) }
+                    reconciliarComAFila()
+                }
+                // Mostrado o aceite, ele sai do registro.
+                if (envio?.situacao == Envio.Situacao.ACEITO) registro.esquecer(chave)
+            }
+        }
+    }
+
+    private fun mostrar(envio: Envio) {
+        val fim = envio.dado as? EstadoCancelarVaga ?: return
+        _estado.update {
+            it.copy(motivo = fim.motivo, detalhes = fim.detalhes, enviando = fim.enviando, concluida = fim.concluida, erro = fim.erro)
+        }
     }
 
     private fun reconciliarComAFila() {
@@ -155,25 +186,29 @@ class CancelarVagaViewModel(
             it.tipo == TipoAcaoPendente.CANCELAMENTO_VAGA && it.vagaId == vagaId && it.contaId == conta
         }.forEach { fila.reconhecerRecusa(it.id) } } }
         _estado.update { it.copy(enviando = true, erro = null) }
-        return escopoDeTrabalho.launch {
+        val mandado = registro.enviar(chave, this, _estado.value) {
             try {
                 pedido.enviar { cancelar(vagaId, motivo) }
                 // A resposta vale na sessão do toque.
                 if (!pedido.aindaVale()) {
                     _estado.update { estadoInicial() }
-                    return@launch
+                    return@enviar null
                 }
                 _estado.update { it.copy(enviando = false, concluida = true) }
+                Envio(Envio.Situacao.ACEITO, _estado.value)
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: Exception) {
                 if (erro is ErroDaApi && erro.codigo == CodigoErroAPI.SEM_REDE && guardarNaFila(motivo, toque, conta, pedido)) {
-                    return@launch
+                    return@enviar null
                 }
                 val aviso = pedido.avisoDeSessao(erro)
                 _estado.update { it.copy(enviando = false, erro = aviso ?: mensagemDaFalha(erro)) }
+                Envio(Envio.Situacao.FALHOU, _estado.value)
             }
         }
+        acompanharPedido()
+        return mandado ?: escopoDeTrabalho.launch { }
     }
 
     private fun mensagemDaFalha(erro: Exception): String {

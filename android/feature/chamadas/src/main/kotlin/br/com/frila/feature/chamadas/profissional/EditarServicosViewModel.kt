@@ -3,12 +3,15 @@ package br.com.frila.feature.chamadas.profissional
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
-import br.com.frila.core.rede.EspecialidadeDto
+import br.com.frila.core.dominio.regra.naReleitura
 import br.com.frila.core.rede.ErroDaApi
+import br.com.frila.core.rede.EspecialidadeDto
 import br.com.frila.core.rede.FuncaoDto
+import br.com.frila.core.rede.PedidoDaSessao
 import br.com.frila.core.rede.PerfilProfissionalDetalhadoDto
 import br.com.frila.core.rede.ServicoNoPerfilDto
 import br.com.frila.core.rede.ServicoOferecidoDto
+import br.com.frila.core.rede.SessaoDaAcao
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -162,6 +165,8 @@ data class EstadoEditarServicos(
     val funcaoComErro: String? = null,
     /** O campo do contrato recusado (`details`), para a tela destacar. */
     val campoComErro: String? = null,
+    /** Os serviços mudaram em outro aparelho: o que está salvo agora, em uma linha, enquanto a pessoa não escolhe. */
+    val conflito: String? = null,
 )
 
 /**
@@ -172,12 +177,18 @@ data class EstadoEditarServicos(
  *
  * [carregarPerfil] é `meuPerfilDetalhado`; [listarEspecialidades] devolve as ativas de uma função
  * (`GET /especialidade`); [definir] é `definirServicos`.
+ *
+ * Abrir a tela de novo relê o perfil: o que a pessoa mudou fica, o resto acompanha o servidor. O pedido leva a
+ * versão do que ela viu; com `409 perfil_mudou` nada é gravado e ela escolhe entre [usarOSalvo] e
+ * [manterOQueEstaNaTela], em que só as linhas mexidas por ela ficam. Servidor sem o campo de versão não a recebe.
  */
 class EditarServicosViewModel(
     private val carregarPerfil: suspend () -> PerfilProfissionalDetalhadoDto,
     private val listarEspecialidades: suspend (funcaoId: String) -> List<EspecialidadeDto>,
-    private val definir: suspend (List<ServicoOferecidoDto>) -> PerfilProfissionalDetalhadoDto,
+    private val definir: suspend (List<ServicoOferecidoDto>, versaoVista: String?) -> PerfilProfissionalDetalhadoDto,
     escopo: CoroutineScope? = null,
+    /** Cada ação usa a sessão de quem a pediu. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -187,37 +198,132 @@ class EditarServicosViewModel(
 
     private var carregandoAgora = false
 
-    /** Também serve de "tentar novamente". Duas cargas ao mesmo tempo viram uma. */
+    /** As linhas como o servidor as tinha na última leitura ou gravação: o que está igual a elas não foi tocado. */
+    private var lido: List<ServicoEmEdicao> = emptyList()
+
+    /** As linhas a que [versaoVista] se refere. Só mudam junto com ela. */
+    private var visto: List<ServicoEmEdicao> = emptyList()
+    private var versaoVista: String? = null
+
+    /** A leitura feita depois do `409`, guardada até a pessoa escolher. */
+    private var noConflito: Leitura? = null
+
+    /** Conta os envios: uma leitura que cruzou com um deles pode ser de antes dele, e não mexe na tela. */
+    private var envios = 0
+
+    private class Leitura(
+        val linhas: List<ServicoEmEdicao>,
+        val especialidades: Map<String, List<EspecialidadeDto>>,
+        val versao: String?,
+        val servicos: List<ServicoNoPerfilDto>,
+    )
+
+    private suspend fun ler(): Leitura {
+        val perfil = carregarPerfil()
+        val catalogo = perfil.funcoes.associate { funcao ->
+            funcao.id to listarEspecialidades(funcao.id).filter { it.ativo != false && it.funcaoId == funcao.id }
+        }
+        val linhas = perfil.funcoes.map { funcao ->
+            ServicoEmEdicao.de(funcao, perfil.servicos.firstOrNull { s -> s.funcao.id == funcao.id })
+        }
+        return Leitura(linhas, catalogo, perfil.versaoDosServicos, perfil.servicos)
+    }
+
+    /**
+     * Também serve de "tentar novamente". Duas cargas ao mesmo tempo viram uma. Com a tela já preenchida, relê
+     * sem indicar carregamento, e a falha não apaga nada.
+     */
     fun carregar(): Job {
-        if (carregandoAgora || _estado.value.carregou) return escopoDeTrabalho.launch { }
+        val antes = _estado.value
+        if (carregandoAgora || antes.salvando || antes.conflito != null) return escopoDeTrabalho.launch { }
         carregandoAgora = true
-        _estado.update { it.copy(carregando = true, erro = null) }
+        val releitura = antes.carregou
+        if (!releitura) _estado.update { it.copy(carregando = true, erro = null) }
+        val enviosAoPedir = envios
         return escopoDeTrabalho.launch {
             try {
-                val perfil = carregarPerfil()
-                val catalogo = perfil.funcoes.associate { funcao ->
-                    funcao.id to listarEspecialidades(funcao.id).filter { it.ativo != false && it.funcaoId == funcao.id }
-                }
-                _estado.update {
-                    it.copy(
-                        carregando = false,
-                        carregou = true,
-                        especialidades = catalogo,
-                        rascunhos = perfil.funcoes.map { funcao ->
-                            ServicoEmEdicao.de(funcao, perfil.servicos.firstOrNull { s -> s.funcao.id == funcao.id })
-                        },
-                    )
-                }
+                val leitura = ler()
+                if (envios == enviosAoPedir) aplicar(leitura)
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: ErroDaApi) {
-                _estado.update { it.copy(carregando = false, erro = mensagemDeErro(erro, TextosChamadaProfissional.SERVICOS_ERRO_AO_CARREGAR)) }
+                if (!releitura) {
+                    _estado.update { it.copy(carregando = false, erro = mensagemDeErro(erro, TextosChamadaProfissional.SERVICOS_ERRO_AO_CARREGAR)) }
+                }
             } catch (_: Exception) {
-                _estado.update { it.copy(carregando = false, erro = TextosChamadaProfissional.SERVICOS_ERRO_AO_CARREGAR) }
+                if (!releitura) {
+                    _estado.update { it.copy(carregando = false, erro = TextosChamadaProfissional.SERVICOS_ERRO_AO_CARREGAR) }
+                }
             } finally {
                 carregandoAgora = false
             }
         }
+    }
+
+    /**
+     * A linha tocada fica; a não tocada acompanha o servidor; a de função que saiu do perfil sai. A versão só
+     * avança quando nenhuma linha da tela esconde uma mudança feita no servidor desde a versão que ela tinha.
+     */
+    private fun aplicar(leitura: Leitura) {
+        val vistas = visto.associateBy { it.funcao.id }
+        val linhas = juntar(naTela = _estado.value.rascunhos, antes = lido, agora = leitura.linhas)
+        val avanca = linhas.zip(leitura.linhas).all { (tela, agora) -> tela == agora || vistas[agora.funcao.id] == agora }
+        lido = leitura.linhas
+        if (avanca) {
+            visto = leitura.linhas
+            versaoVista = leitura.versao
+        }
+        _estado.update {
+            it.copy(carregando = false, carregou = true, especialidades = leitura.especialidades, rascunhos = linhas)
+        }
+    }
+
+    /** Linha a linha, nas funções do perfil de [agora]: a que a pessoa mudou desde [antes] fica; as outras acompanham. */
+    private fun juntar(
+        naTela: List<ServicoEmEdicao>,
+        antes: List<ServicoEmEdicao>,
+        agora: List<ServicoEmEdicao>,
+    ): List<ServicoEmEdicao> {
+        val tela = naTela.associateBy { it.funcao.id }
+        val anteriores = antes.associateBy { it.funcao.id }
+        return agora.map { linha ->
+            val mostrada = tela[linha.funcao.id]
+            val anterior = anteriores[linha.funcao.id]
+            if (mostrada == null || anterior == null) linha else naReleitura(mostrada, anterior, linha)
+        }
+    }
+
+    /** "Usar o que está salvo": a tela passa a mostrar o servidor. */
+    fun usarOSalvo() {
+        val leitura = noConflito ?: return
+        adotar(leitura)
+        _estado.update {
+            it.copy(conflito = null, especialidades = leitura.especialidades, rascunhos = leitura.linhas)
+        }
+    }
+
+    /**
+     * "Manter o que está na tela": fecha o aviso e guarda a versão nova; quem grava é o salvar. Vale a mesma
+     * regra da releitura: fica a linha em que a pessoa mexeu; as outras passam a mostrar o que está salvo.
+     */
+    fun manterOQueEstaNaTela() {
+        val leitura = noConflito ?: return
+        val antes = lido
+        adotar(leitura)
+        _estado.update { tela ->
+            tela.copy(
+                conflito = null,
+                especialidades = leitura.especialidades,
+                rascunhos = juntar(naTela = tela.rascunhos, antes = antes, agora = leitura.linhas),
+            )
+        }
+    }
+
+    private fun adotar(leitura: Leitura) {
+        noConflito = null
+        lido = leitura.linhas
+        visto = leitura.linhas
+        versaoVista = leitura.versao
     }
 
     /** Muda o rascunho da função e apaga o aviso de "salvo", que deixou de ser verdade. */
@@ -242,7 +348,7 @@ class EditarServicosViewModel(
     /** Sem efeito antes de carregar ou com outro salvamento em voo. */
     fun salvar(): Job {
         val atual = _estado.value
-        if (!atual.carregou || atual.salvando) return escopoDeTrabalho.launch { }
+        if (!atual.carregou || atual.salvando || atual.conflito != null) return escopoDeTrabalho.launch { }
         val ofertas = mutableListOf<ServicoOferecidoDto>()
         for (linha in atual.rascunhos.filter { it.habilitado }) {
             try {
@@ -254,20 +360,78 @@ class EditarServicosViewModel(
                 return escopoDeTrabalho.launch { }
             }
         }
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(sucesso = false, erro = PedidoDaSessao.SEM_SESSAO, funcaoComErro = null, campoComErro = null) }
+            return escopoDeTrabalho.launch { }
+        }
         _estado.update { it.copy(salvando = true, sucesso = false, erro = null, funcaoComErro = null, campoComErro = null) }
+        envios++
         return escopoDeTrabalho.launch {
             try {
-                definir(ofertas)
+                val resposta = pedido.enviar { definir(ofertas, versaoVista) }
+                // O que foi aceito passa a ser o do servidor. A versão se refere ao que ele devolveu ("200" volta "200,00").
+                lido = atual.rascunhos
+                visto = atual.rascunhos.map { linha ->
+                    ServicoEmEdicao.de(linha.funcao, resposta.servicos.firstOrNull { it.funcao.id == linha.funcao.id })
+                }
+                versaoVista = resposta.versaoDosServicos
                 _estado.update { it.copy(salvando = false, sucesso = true) }
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: ErroDaApi) {
-                _estado.update { it.copy(salvando = false, erro = mensagemDeErro(erro, TextosChamadaProfissional.SERVICOS_ERRO_AO_SALVAR), campoComErro = campoDoErro(erro)) }
-            } catch (_: Exception) {
-                _estado.update { it.copy(salvando = false, erro = TextosChamadaProfissional.SERVICOS_ERRO_AO_SALVAR) }
+                if (erro.codigo == CodigoErroAPI.PERFIL_MUDOU) {
+                    avisarConflito(erro)
+                } else {
+                    _estado.update { it.copy(salvando = false, erro = mensagemDeErro(erro, TextosChamadaProfissional.SERVICOS_ERRO_AO_SALVAR), campoComErro = campoDoErro(erro)) }
+                }
+            } catch (erro: Exception) {
+                _estado.update { it.copy(salvando = false, erro = pedido.avisoDeSessao(erro) ?: TextosChamadaProfissional.SERVICOS_ERRO_AO_SALVAR) }
             }
         }
     }
+
+    /** Nada foi gravado: lê o que está salvo sem trocar a tela. Sem essa leitura, fica só a mensagem. */
+    private suspend fun avisarConflito(erro: ErroDaApi) {
+        val leitura = try {
+            ler()
+        } catch (cancelamento: CancellationException) {
+            throw cancelamento
+        } catch (_: Exception) {
+            null
+        }
+        noConflito = leitura
+        _estado.update {
+            if (leitura == null) {
+                it.copy(salvando = false, erro = mensagemDeErro(erro, TextosChamadaProfissional.SERVICOS_ERRO_AO_SALVAR))
+            } else {
+                it.copy(salvando = false, conflito = resumoDoSalvo(leitura, it.rascunhos))
+            }
+        }
+    }
+
+    /** O salvo em uma linha; se a tela difere dele em algo que a linha não mostra, ela avisa. */
+    private fun resumoDoSalvo(leitura: Leitura, naTela: List<ServicoEmEdicao>): String {
+        val resumo = TextosChamadaProfissional.salvoAgora(leitura.servicos)
+        val tela = naTela.associateBy { it.funcao.id }
+        val escondida = leitura.linhas.any { salva ->
+            val mostrada = tela[salva.funcao.id]
+            mostrada != null && mostrada.habilitado && salva.habilitado && foraDoResumo(mostrada) != foraDoResumo(salva)
+        }
+        return if (escondida) "$resumo. ${TextosChamadaProfissional.OUTROS_DETALHES}" else resumo
+    }
+
+    private fun foraDoResumo(linha: ServicoEmEdicao): List<Any?> = listOf(
+        // "250" digitado e "250,00" do servidor são o mesmo valor.
+        runCatching { ServicoEmEdicao.centavos(linha.valorMaximo, "valor_max_centavos") }.getOrDefault(linha.valorMaximo),
+        linha.minimoHoras.trim(),
+        linha.duracaoTipicaH.trim(),
+        linha.atePessoas.trim(),
+        linha.minimoPessoas.trim(),
+        linha.descricaoPacote.trim(),
+        linha.levaMaterial,
+        linha.inclui.trim(),
+        linha.especialidadeIds,
+    )
 
     private fun campoDoErro(erro: ErroDaApi): String? =
         erro.detalhes.takeIf { erro.codigo == CodigoErroAPI.CAMPO_INVALIDO }
@@ -277,6 +441,7 @@ class EditarServicosViewModel(
         erro.contaSuspensa -> TextosChamadaProfissional.CONTA_SUSPENSA
         erro.codigo == CodigoErroAPI.PERFIL_INCOMPATIVEL -> TextosChamadaProfissional.SO_PROFISSIONAL
         erro.codigo == CodigoErroAPI.FUNCAO_NAO_MARCADA -> TextosChamadaProfissional.SERVICOS_FUNCAO_NAO_MARCADA
+        erro.codigo == CodigoErroAPI.PERFIL_MUDOU -> TextosChamadaProfissional.SERVICOS_MUDARAM
         erro.codigo == CodigoErroAPI.CAMPO_INVALIDO -> TextosChamadaProfissional.campo(erro.detalhes)
         else -> generica
     }

@@ -9,6 +9,9 @@ import br.com.frila.core.rede.EventoDaEscalaDto
 import br.com.frila.core.rede.FuncaoDto
 import br.com.frila.core.rede.ItemEscalaDto
 import br.com.frila.core.rede.NovaEscalaDto
+import br.com.frila.core.rede.PedidoDaSessao
+import br.com.frila.core.rede.SessaoDaAcao
+import br.com.frila.core.rede.SessaoMudou
 import br.com.frila.core.rede.ValorParaCompararDto
 import br.com.frila.feature.vagas.publicacao.EstabelecimentoDaVaga
 import br.com.frila.feature.vagas.publicacao.FUSO_DA_VAGA
@@ -54,6 +57,7 @@ enum class ErroGlobalEscala(val mensagem: String) {
     LIMITE_EXCEDIDO(TextosEscala.ERRO_LIMITE_EXCEDIDO),
     INCERTA(TextosEscala.ERRO_INCERTA),
     GENERICO(TextosEscala.ERRO_GENERICO),
+    SEM_SESSAO(PedidoDaSessao.SEM_SESSAO),
 }
 
 /** Uma vaga da escala. [id] é só da tela (a chave da lista e do erro); não vai ao servidor. */
@@ -147,6 +151,8 @@ class EscalaDeEventoViewModel(
     private val guarda: GuardaDaEscala? = null,
     /** `ServicoVagas.valoresParaComparar`, já sabendo se o recurso `valor_sugerido` está ligado; sem ele não há tabela. */
     lerValoresParaComparar: suspend () -> List<ValorParaCompararDto> = { emptyList() },
+    /** Cada ação usa a sessão de quem a pediu. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -355,13 +361,19 @@ class EscalaDeEventoViewModel(
             }
             montarCorpo(validado)
         }
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(errosDoEvento = emptyMap(), errosDosItens = emptyMap(), erro = ErroGlobalEscala.SEM_SESSAO) }
+            return escopoDeTrabalho.launch { }
+        }
         atualizarGuardando { it.copy(enviando = true, errosDoEvento = emptyMap(), errosDosItens = emptyMap(), erro = null, pendente = corpo) }
         return escopoDeTrabalho.launch {
             try {
-                val publicada = enviarEscala(corpo)
+                val publicada = pedido.enviar { enviarEscala(corpo) }
                 atualizarGuardando { it.copy(enviando = false, publicada = publicada, pendente = null) }
             } catch (erro: CancellationException) {
                 throw erro
+            } catch (_: SessaoMudou) {
+                atualizarGuardando { it.copy(enviando = false, erro = ErroGlobalEscala.SEM_SESSAO, pendente = corpo.takeIf { reenvio }) }
             } catch (erro: ErroDaApi) {
                 atualizarGuardando { aplicarRecusa(it.copy(enviando = false), erro, reenvio) }
             } catch (_: Exception) {

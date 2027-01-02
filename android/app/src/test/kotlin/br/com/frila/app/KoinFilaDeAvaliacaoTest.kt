@@ -38,6 +38,7 @@ class KoinFilaDeAvaliacaoTest {
         coEvery { servico.fazerCheckin(any(), any(), any()) } throws erro
         val app = koinApplication { modules(moduloFeatures, module {
             single { servico }
+            single { RepositorioTurnos(null, buscarNaRede = { emptyList() }) }
             single { fila }
             single { MarcasDaConta(null) }
             single { RegistrosEmAndamento() }

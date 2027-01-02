@@ -61,9 +61,11 @@ class ApresentacaoERegioesViewModelTest {
         val apresentacoes: MutableList<ApresentacaoDoProfissionalDto> = Collections.synchronizedList(mutableListOf())
         val regioesEnviadas: MutableList<DefinirRegioesAtendidasDto> = Collections.synchronizedList(mutableListOf())
         var antesDeSalvar: suspend () -> Unit = {}
+        /** Segura a resposta da leitura, que já vem com o que o servidor tinha quando o pedido saiu. */
+        var antesDeLer: suspend () -> Unit = {}
 
         fun viewModel() = ApresentacaoERegioesViewModel(
-            carregarPerfil = { chamadas += "perfil"; perfil.getOrThrow() },
+            carregarPerfil = { chamadas += "perfil"; val doPedido = perfil; antesDeLer(); doPedido.getOrThrow() },
             carregarRegioes = { chamadas += "catalogo"; catalogo.getOrThrow() },
             salvarApresentacao = {
                 chamadas += "apresentacao"; apresentacoes += it; antesDeSalvar()
@@ -182,6 +184,65 @@ class ApresentacaoERegioesViewModelTest {
 
         assertEquals(1, leituras)
         assertTrue(vm.estado.value.leituraFeita)
+    }
+
+    // ---- Releitura ----
+
+    @Test
+    fun `releitura mantem o que a pessoa mudou e atualiza o que ela nao tocou`() = runBlocking {
+        val r = rede()
+        val vm = r.viewModel()
+        vm.carregar().join()
+        vm.alterarSobreMim("Texto novo que digitei")
+        vm.alternarIdioma("ingles")
+        vm.alternarRegiao(5)
+
+        r.perfil = Result.success(
+            perfil(
+                apresentacao = "Mudada em outro aparelho", ondeTrabalhei = "Hotel", experiencia = "mais_de_10_anos",
+                cursos = listOf("Bartender"), idiomas = listOf("espanhol"), regioesDoPerfil = listOf(regioes[0]),
+            ),
+        )
+        vm.carregar().join()
+
+        val e = vm.estado.value
+        assertEquals("Texto novo que digitei", e.sobreMim)
+        assertEquals("Hotel", e.ondeTrabalhei)
+        assertEquals("mais_de_10_anos", e.experienciaFaixa)
+        assertEquals(listOf("Bartender"), e.cursos)
+        assertEquals(setOf("portugues"), e.idiomas)
+        assertEquals(setOf(1, 3, 5), e.regioesSelecionadas)
+    }
+
+    @Test
+    fun `depois de salvar, a releitura acompanha o servidor`() = runBlocking {
+        val r = rede()
+        val vm = r.viewModel()
+        vm.carregar().join()
+        vm.alterarSobreMim("Texto novo que digitei")
+        vm.salvar().join()
+
+        r.perfil = Result.success(perfil(apresentacao = "Mudada em outro aparelho"))
+        vm.carregar().join()
+
+        assertEquals("Mudada em outro aparelho", vm.estado.value.sobreMim)
+    }
+
+    @Test
+    fun `leitura que cruzou com o salvamento nao desfaz o que foi salvo`() = runBlocking {
+        val solta = CompletableDeferred<Unit>()
+        val r = rede()
+        val vm = r.viewModel()
+        vm.carregar().join()
+        vm.alterarSobreMim("Texto novo que digitei")
+
+        r.antesDeLer = { solta.await() }
+        val releitura = vm.carregar()
+        withTimeout(5_000) { vm.salvar().join() }
+        solta.complete(Unit)
+        withTimeout(5_000) { releitura.join() }
+
+        assertEquals("Texto novo que digitei", vm.estado.value.sobreMim)
     }
 
     // ---- Cursos ----
@@ -401,6 +462,8 @@ class ApresentacaoERegioesViewModelTest {
             r.respostaApresentacao = Result.failure(erro(CodigoErroAPI.CAMPO_INVALIDO, "campo_invalido", detalhes))
             val vm = r.viewModel()
             vm.carregar().join()
+            // Só há pedido da apresentação quando ela mudou.
+            vm.alterarSobreMim("Texto novo")
 
             vm.salvar().join()
 
@@ -436,6 +499,7 @@ class ApresentacaoERegioesViewModelTest {
             r.respostaApresentacao = Result.failure(falha)
             val vm = r.viewModel()
             vm.carregar().join()
+            vm.alterarSobreMim("Texto novo")
 
             vm.salvar().join()
 
@@ -466,6 +530,7 @@ class ApresentacaoERegioesViewModelTest {
         r.antesDeSalvar = { liberar.await() }
         val vm = r.viewModel()
         vm.carregar().join()
+        vm.alterarSobreMim("Texto novo")
 
         val primeiro = vm.salvar()
         withTimeout(5_000) { while (!vm.estado.value.salvando || r.apresentacoes.isEmpty()) yield() }

@@ -5,7 +5,10 @@ import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.rede.CandidatoDto
 import br.com.frila.core.rede.ErroDaApi
+import br.com.frila.core.rede.PedidoDaSessao
 import br.com.frila.core.rede.ResultadoConfirmacaoDto
+import br.com.frila.core.rede.SessaoDaAcao
+import br.com.frila.core.rede.SessaoMudou
 import br.com.frila.core.rede.VagaNoPainelDto
 import java.time.Duration
 import java.time.Instant
@@ -55,6 +58,9 @@ sealed interface FalhaDaEscolha {
 
     /** `403 sem_permissao` sem `details`: candidatura inexistente, de outra casa ou com bloqueio mútuo. */
     data object SemPermissao : FalhaDaEscolha
+
+    /** Cada ação usa a sessão de quem a pediu. */
+    data object SemSessao : FalhaDaEscolha
     data object PerfilIncompativel : FalhaDaEscolha
     data object ContaSuspensa : FalhaDaEscolha
     data object SessaoExpirada : FalhaDaEscolha
@@ -118,6 +124,8 @@ class CandidatosDaVagaViewModel(
     private val relerVaga: (suspend () -> VagaNoPainelDto?)? = null,
     private val relogio: () -> Instant = Instant::now,
     escopo: CoroutineScope? = null,
+    /** Cada ação usa a sessão de quem a pediu. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -219,16 +227,20 @@ class CandidatosDaVagaViewModel(
             _estado.update { it.copy(emConfirmacao = null) }
             return escopoDeTrabalho.launch { }
         }
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(emConfirmacao = null, resultado = null, falha = FalhaDaEscolha.SemSessao) }
+            return escopoDeTrabalho.launch { }
+        }
         _estado.update {
             it.copy(emConfirmacao = null, escolhendo = candidato.candidaturaId, resultado = null, falha = null)
         }
-        return escopoDeTrabalho.launch { escolherConfirmado(candidato, vagaCheiaDepois = atual.ultimaPosicao) }
+        return escopoDeTrabalho.launch { escolherConfirmado(pedido, candidato, vagaCheiaDepois = atual.ultimaPosicao) }
     }
 
-    private suspend fun escolherConfirmado(candidato: CandidatoDto, vagaCheiaDepois: Boolean) {
+    private suspend fun escolherConfirmado(pedido: PedidoDaSessao, candidato: CandidatoDto, vagaCheiaDepois: Boolean) {
         val nome = candidato.profissional.nome
         try {
-            escolher(candidato.candidaturaId)
+            pedido.enviar { escolher(candidato.candidaturaId) }
             geracao++
             _estado.update {
                 val restantes = it.candidatos.filter { atual -> atual.candidaturaId != candidato.candidaturaId }
@@ -248,6 +260,8 @@ class CandidatosDaVagaViewModel(
         } catch (erro: ErroDaApi) {
             geracao++
             tratar(erro, candidato)
+        } catch (_: SessaoMudou) {
+            _estado.update { it.copy(falha = FalhaDaEscolha.SemSessao) }
         } catch (_: Exception) {
             // Corpo que não é JSON ou campo ausente escapam do ErroDaApi: a resposta não diz se valeu.
             geracao++

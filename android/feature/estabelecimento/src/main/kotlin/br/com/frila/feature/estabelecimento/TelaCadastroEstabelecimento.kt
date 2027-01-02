@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import br.com.frila.core.designsystem.componentes.AvisoFrila
 import br.com.frila.core.designsystem.componentes.BotaoPrimario
@@ -38,6 +39,13 @@ import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
 import br.com.frila.core.rede.EstabelecimentoDto
+
+/** Letras à mão, para o CNPJ, sem correção do teclado mexendo no número. */
+internal val TECLADO_DO_DOCUMENTO = KeyboardOptions(
+    capitalization = KeyboardCapitalization.Characters,
+    autoCorrectEnabled = false,
+    keyboardType = KeyboardType.Ascii,
+)
 
 /** Liga o [CadastroEstabelecimentoViewModel] ao [ConteudoCadastroEstabelecimento]. */
 @Composable
@@ -160,7 +168,7 @@ fun ConteudoCadastroEstabelecimento(
                 apoio = TextosCadastroEstabelecimento.DOCUMENTO_AJUDA,
                 erro = estado.errosDeCampo[CampoCadastro.DOCUMENTO],
                 habilitado = estado.podeEditar,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = TECLADO_DO_DOCUMENTO,
             )
 
             CampoDeTexto(

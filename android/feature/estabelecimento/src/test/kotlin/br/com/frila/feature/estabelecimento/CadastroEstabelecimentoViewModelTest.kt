@@ -94,6 +94,49 @@ class CadastroEstabelecimentoViewModelTest {
     }
 
     @Test
+    fun `documento colado com o rotulo entra sem o rotulo`() {
+        listOf(
+            "CPF: 123.456.789-01" to "12345678901",
+            "CNPJ 12.ABC.345/01DE-35" to "12ABC34501DE35",
+            "  cnpj:\u00a012.345.678/0001-99" to "12345678000199",
+            "\u00a0Cpf.12345678901" to "12345678901",
+        ).forEach { (colado, guardado) ->
+            val vm = viewModelCom(Rede { ok() })
+            vm.editarDocumento(colado)
+            assertEquals(guardado, vm.estado.value.documento, colado)
+        }
+    }
+
+    @Test
+    fun `colar por cima do que ja estava tambem tira o rotulo`() {
+        val vm = viewModelCom(Rede { ok() })
+        vm.editarDocumento("12345678000199")
+
+        vm.editarDocumento("CPF 12345678901")
+
+        assertEquals("12345678901", vm.estado.value.documento)
+    }
+
+    @Test
+    fun `digitar o separador depois das letras nao apaga o que ja foi digitado`() {
+        listOf(" ", ":", ".", "\u00a0").forEach { separador ->
+            val vm = viewModelCom(Rede { ok() })
+            listOf("c", "Cp", "CPf", "CPF$separador").forEach(vm::editarDocumento)
+
+            assertEquals("CPF", vm.estado.value.documento, "separador '$separador'")
+        }
+    }
+
+    @Test
+    fun `sem separador as letras ficam, coladas ou digitadas`() {
+        listOf("CPF12" to "CPF12", "cnpjab" to "CNPJAB").forEach { (colado, guardado) ->
+            val vm = viewModelCom(Rede { ok() })
+            vm.editarDocumento(colado)
+            assertEquals(guardado, vm.estado.value.documento, colado)
+        }
+    }
+
+    @Test
     fun `cadastro valido manda POST rpc cadastrar_estabelecimento com o corpo do contrato`() = runBlocking {
         val rede = Rede { ok() }
         val vm = viewModelCom(rede)
@@ -163,7 +206,47 @@ class CadastroEstabelecimentoViewModelTest {
     }
 
     @Test
-    fun `editarDocumento fica so com digitos e no maximo 14`() {
+    fun `CNPJ com letras entra em maiusculas, sem pontuacao, e e enviado`() = runBlocking {
+        val rede = Rede { ok() }
+        val vm = viewModelCom(rede)
+
+        vm.preencher(documento = "12.abc.345/01de-35")
+        assertEquals("12ABC34501DE35", vm.estado.value.documento)
+        vm.cadastrar().join()
+
+        assertEquals("12ABC34501DE35", rede.pedidos.single().corpo!!["documento"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `letra so vale nas 12 primeiras posicoes, e com letra o documento tem 14`() = runBlocking {
+        val vm = viewModelCom(Rede { ok() })
+        vm.editarDocumento("12ABC34501DEXY35")
+        assertEquals("12ABC34501DE35", vm.estado.value.documento)
+
+        listOf("12ABC34501D", "12ABC34501DE").forEach { documento ->
+            val rede = Rede { ok() }
+            val outro = viewModelCom(rede)
+            outro.preencher(documento = documento)
+            outro.cadastrar().join()
+
+            assertEquals(documento, outro.estado.value.documento)
+            assertTrue(rede.pedidos.isEmpty(), documento)
+            assertEquals(
+                "Informe um CNPJ (14 caracteres) ou CPF (11 números).",
+                outro.estado.value.errosDeCampo[CampoCadastro.DOCUMENTO],
+                documento,
+            )
+        }
+    }
+
+    @Test
+    fun `a ajuda do documento diz que o CNPJ pode ter letras, como na web`() {
+        assertEquals("CNPJ ou CPF", TextosCadastroEstabelecimento.DOCUMENTO)
+        assertEquals("Do jeito que está no documento. O CNPJ pode ter letras.", TextosCadastroEstabelecimento.DOCUMENTO_AJUDA)
+    }
+
+    @Test
+    fun `editarDocumento tira a pontuacao e para em 14`() {
         val vm = viewModelCom(Rede { ok() })
 
         vm.editarDocumento("12.345.678/0001-99 e mais 55")

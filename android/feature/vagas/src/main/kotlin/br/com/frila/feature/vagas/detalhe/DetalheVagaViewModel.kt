@@ -4,7 +4,11 @@ import br.com.frila.core.rede.EventoDeTelemetria
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
+import br.com.frila.core.rede.Envio
+import br.com.frila.core.rede.EnviosDaSessao
 import br.com.frila.core.rede.ErroDaApi
+import br.com.frila.core.rede.PedidoDaSessao
+import br.com.frila.core.rede.SessaoDaAcao
 import br.com.frila.core.rede.ServicoVagas
 import br.com.frila.core.rede.VagaAbertaDto
 import br.com.frila.core.rede.VagaDto
@@ -51,6 +55,10 @@ class DetalheVagaViewModel(
      */
     private val buscarCandidaturaPendente: (suspend (vagaId: String) -> String?)? = null,
     private val prazoEsperaTurnoMs: Long = PRAZO_ESPERA_TURNO_MS,
+    /** A sessão de quem toca; o app sempre a informa. Nula, a tela não exige sessão. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
+    /** Os pedidos da sessão, que não morrem com a tela. Sem ele, o pedido vive no escopo desta tela. */
+    envios: EnviosDaSessao? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -72,7 +80,63 @@ class DetalheVagaViewModel(
     private var ultimaLeituraTurnoPedida = 0
     private var ultimaLeituraTurnoAplicada = 0
 
+    private val registro = envios ?: EnviosDaSessao(escopoDeTrabalho)
+    private val chaveDaCandidatura = "candidatar:${vaga.id}"
+
+    /**
+     * O pedido de candidatura desta vaga, enquanto está no ar, saia de que tela sair; acabado, a tela não olha mais. Do pedido de outra
+     * tela chegam o andamento, a mensagem e o aceite, nunca a navegação, e o fim dele relê o servidor.
+     */
+    private fun acompanharPedido() {
+        val deOutraNoAr = registro.de(chaveDaCandidatura)
+            ?.let { it.dono !== this && it.situacao == Envio.Situacao.EM_ANDAMENTO } == true
+        escopoDeTrabalho.launch {
+            registro.acompanhar(chaveDaCandidatura).collect { envio ->
+                if (envio != null && envio.dono !== this@DetalheVagaViewModel) mostrar(envio)
+                if (deOutraNoAr && (envio == null || envio.situacao == Envio.Situacao.FALHOU)) {
+                    _estado.update {
+                        if (it.statusCandidatura == StatusCandidatura.ENVIANDO) it.copy(statusCandidatura = StatusCandidatura.NENHUMA) else it
+                    }
+                    relerDoServidor()
+                }
+                // Mostrado o aceite, ele sai do registro: daí em diante vale o que for lido.
+                if (envio?.situacao == Envio.Situacao.ACEITO) registro.esquecer(chaveDaCandidatura)
+            }
+        }
+    }
+
+    private fun mostrar(envio: Envio) = _estado.update { tela ->
+        val fim = envio.dado as? EstadoDetalheVaga
+        when {
+            fim == null -> tela.copy(statusCandidatura = StatusCandidatura.ENVIANDO, mensagem = null)
+            // O servidor já disse que há turno ou candidatura: a falha guardada não passa por cima.
+            envio.situacao == Envio.Situacao.FALHOU && (tela.situacaoTurno == SituacaoTurnoDaVaga.SIM || tela.temCandidatura()) -> tela
+            else -> tela.copy(
+                statusCandidatura = fim.statusCandidatura,
+                mensagem = fim.mensagem,
+                candidaturaPendenteId = fim.candidaturaPendenteId,
+                turnoDoAceiteId = fim.turnoDoAceiteId,
+            )
+        }
+    }
+
+    private fun relerDoServidor() {
+        val vaga = _estado.value.vaga
+        leitura?.cancel()
+        leitura = completarComODetalhe(vaga.id, relendo = true)
+        if (buscarTurnoConfirmado != null) {
+            leituraTurno?.cancel()
+            leituraTurno = conferirTurno(vaga.id)
+        }
+        if (buscarCandidaturaPendente != null && vaga.modo == MODO_SELECAO) {
+            leituraCandidaturaPendente?.cancel()
+            leituraCandidaturaPendente = conferirCandidaturaPendente(vaga.id)
+        }
+    }
+
     init {
+        // Antes das leituras: o que o servidor responder entra por cima do que o registro guardava.
+        if (registro.de(chaveDaCandidatura) != null) acompanharPedido()
         registrarEvento(EventoDeTelemetria.VAGA_DETALHE_ABERTO, vaga.id, null)
         if (detalhe == null) leitura = completarComODetalhe(vaga.id)
         if (buscarTurnoConfirmado != null) leituraTurno = conferirTurno(vaga.id)
@@ -136,14 +200,18 @@ class DetalheVagaViewModel(
                 candidaturaPendenteFalhou = true
                 null
             } ?: return@launch
+            // O servidor tem a candidatura: uma falha guardada do envio ficou para trás.
+            registro.esquecer(chaveDaCandidatura)
             _estado.update { atual ->
-                if (retirouNestaTela || atual.situacaoTurno == SituacaoTurnoDaVaga.SIM || atual.statusCandidatura != StatusCandidatura.NENHUMA) {
+                val semResposta = atual.statusCandidatura == StatusCandidatura.NENHUMA || atual.statusCandidatura == StatusCandidatura.ERRO
+                if (retirouNestaTela || atual.situacaoTurno == SituacaoTurnoDaVaga.SIM || !semResposta) {
                     atual
                 } else {
                     atual.copy(
                         statusCandidatura = StatusCandidatura.PENDENTE,
                         candidaturaPendenteId = candidaturaId,
                         indisponivel = false,
+                        mensagem = null,
                     )
                 }
             }
@@ -170,11 +238,15 @@ class DetalheVagaViewModel(
                 return@update atual
             }
             ultimaLeituraTurnoAplicada = numero
+            // O turno confirmado supera a falha guardada de uma candidatura.
+            if (situacao == SituacaoTurnoDaVaga.SIM) registro.esquecer(chaveDaCandidatura)
             when (situacao) {
                 SituacaoTurnoDaVaga.SIM -> atual.copy(
                     situacaoTurno = SituacaoTurnoDaVaga.SIM,
                     turnoConfirmadoId = turnoId,
                     indisponivel = false,
+                    statusCandidatura = atual.statusCandidatura.takeUnless { it == StatusCandidatura.ERRO } ?: StatusCandidatura.NENHUMA,
+                    mensagem = atual.mensagem.takeUnless { atual.statusCandidatura == StatusCandidatura.ERRO },
                 )
                 SituacaoTurnoDaVaga.NAO -> atual.copy(
                     situacaoTurno = SituacaoTurnoDaVaga.NAO,
@@ -192,14 +264,14 @@ class DetalheVagaViewModel(
     }
 
     /** Uma leitura, ao abrir pelo feed. Falhar (rede, 404, conta suspensa...) não é erro da tela: ela segue com o que a lista trouxe. */
-    private fun completarComODetalhe(vagaId: String): Job =
+    private fun completarComODetalhe(vagaId: String, relendo: Boolean = false): Job =
         escopoDeTrabalho.launch {
             try {
                 val lido = servicoVagas.detalheVaga(vagaId)
                 val aberta = lido.estado == AberturaDeVagaViewModel.ESTADO_PUBLICADA && lido.posicoesAbertas > 0
                 // Só deixa de marcar como indisponível quem já tem candidatura confirmada/pendente ou turno confirmado/em dúvida.
                 _estado.update {
-                    if (it.detalhe == null) {
+                    if (it.detalhe == null || relendo) {
                         val detalheIndisp = !aberta
                         val marcarIndisp = detalheIndisp && !it.temCandidatura() && it.situacaoTurno == SituacaoTurnoDaVaga.NAO
                         it.copy(detalhe = lido, detalheIndisponivel = detalheIndisp, indisponivel = marcarIndisp)
@@ -252,8 +324,20 @@ class DetalheVagaViewModel(
             }
         }
         if (!iniciou) return escopoDeTrabalho.launch { }
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(statusCandidatura = StatusCandidatura.ERRO, mensagem = PedidoDaSessao.SEM_SESSAO) }
+            return escopoDeTrabalho.launch { }
+        }
 
-        return escopoDeTrabalho.launch {
+        /** Fica no registro o aceite ou a falha; o que não obteve nem falhou (já havia turno) não fica. */
+        fun fim(): Envio? = _estado.value.let { e ->
+            when (e.statusCandidatura) {
+                StatusCandidatura.CONFIRMADA, StatusCandidatura.PENDENTE -> Envio(Envio.Situacao.ACEITO, e)
+                StatusCandidatura.ERRO -> Envio(Envio.Situacao.FALHOU, e)
+                else -> null
+            }
+        }
+        val mandado = registro.enviar(chaveDaCandidatura, this) {
             val turnoEmVoo = leituraTurno
             if (_estado.value.situacaoTurno == SituacaoTurnoDaVaga.CONFERINDO && turnoEmVoo != null) {
                 val terminouNoPrazo = withTimeoutOrNull(prazoEsperaTurnoMs) { turnoEmVoo.join() } != null
@@ -276,10 +360,10 @@ class DetalheVagaViewModel(
                         mensagem = null,
                     )
                 }
-                return@launch
+                return@enviar fim()
             }
             try {
-                val resultado = servicoVagas.candidatar(_estado.value.vaga.id)
+                val resultado = pedido.enviar { servicoVagas.candidatar(_estado.value.vaga.id) }
                 registrarEvento(EventoDeTelemetria.CANDIDATURA_ENVIADA, _estado.value.vaga.id, resultado.turnoId)
                 val confirmada = resultado.estado == "confirmada"
                 _estado.update {
@@ -316,7 +400,7 @@ class DetalheVagaViewModel(
                                 mensagem = null,
                             )
                         }
-                        return@launch
+                        return@enviar fim()
                     }
                     if (situacaoApos409 == SituacaoTurnoDaVaga.NAO_SEI) {
                         _estado.update {
@@ -336,7 +420,7 @@ class DetalheVagaViewModel(
                                 )
                             }
                         }
-                        return@launch
+                        return@enviar fim()
                     }
                     aplicarResultadoDoTurno(numero409, SituacaoTurnoDaVaga.NAO, null)
                 }
@@ -364,7 +448,13 @@ class DetalheVagaViewModel(
                     it.copy(statusCandidatura = StatusCandidatura.ERRO, mensagem = "Não foi possível enviar a candidatura. Tente de novo.")
                 }
             }
+            // A sessão mudou: o pedido não valeu, e a tela diz isso.
+            if (!pedido.aindaVale()) _estado.update { it.copy(statusCandidatura = StatusCandidatura.ERRO, mensagem = PedidoDaSessao.SEM_SESSAO) }
+            fim()
         }
+        // Com um pedido de outra tela no ar, esta espera o fim dele; com o seu, só consome o aceite.
+        acompanharPedido()
+        return mandado ?: escopoDeTrabalho.launch { }
     }
 
     /**
@@ -383,9 +473,13 @@ class DetalheVagaViewModel(
             }
         }
         val id = candidaturaId ?: return escopoDeTrabalho.launch { }
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(retirandoCandidatura = false, mensagem = PedidoDaSessao.SEM_SESSAO) }
+            return escopoDeTrabalho.launch { }
+        }
         return escopoDeTrabalho.launch {
             try {
-                servicoVagas.retirarCandidatura(id)
+                pedido.enviar { servicoVagas.retirarCandidatura(id) }
                 retirouNestaTela = true
                 _estado.update {
                     it.copy(
@@ -404,9 +498,9 @@ class DetalheVagaViewModel(
                     CodigoErroAPI.CANDIDATURA_INDISPONIVEL -> TextosCandidaturas.JA_RESPONDIDA
                     else -> TextosCandidaturas.RETIRADA_FALHA
                 }
-                _estado.update { it.copy(retirandoCandidatura = false, mensagem = mensagem) }
-            } catch (_: Exception) {
-                _estado.update { it.copy(retirandoCandidatura = false, mensagem = TextosCandidaturas.RETIRADA_FALHA) }
+                _estado.update { it.copy(retirandoCandidatura = false, mensagem = pedido.avisoDeSessao(erro) ?: mensagem) }
+            } catch (erro: Exception) {
+                _estado.update { it.copy(retirandoCandidatura = false, mensagem = pedido.avisoDeSessao(erro) ?: TextosCandidaturas.RETIRADA_FALHA) }
             }
         }
     }

@@ -42,6 +42,7 @@ import br.com.frila.core.rede.ServicoTelemetria
 import br.com.frila.core.rede.SessaoDaExclusaoMudou
 import br.com.frila.core.rede.SituacaoDaConta
 import br.com.frila.core.rede.contaDaSessaoParaTelemetria
+import br.com.frila.core.rede.EnviosDaSessao
 import br.com.frila.core.rede.sessaoDaAcao
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.cancel
@@ -123,6 +124,8 @@ import br.com.frila.feature.vagas.candidatos.CandidatosDaVagaViewModel
 import br.com.frila.feature.vagas.publicacao.EstabelecimentoDaVaga
 import br.com.frila.feature.vagas.escala.EscalaDeEventoViewModel
 import br.com.frila.feature.vagas.escala.GuardaDaEscala
+import br.com.frila.feature.vagas.publicacao.GuardaDaPublicacao
+import br.com.frila.feature.vagas.publicacao.GuardaDaRepublicacao
 import br.com.frila.feature.vagas.publicacao.PublicarVagaViewModel
 import br.com.frila.feature.perfil.ApresentacaoERegioesViewModel
 import br.com.frila.feature.perfil.EnderecosOficiais
@@ -187,12 +190,17 @@ val moduloSeguranca = module {
                 // Cada guarda se esvazia sozinha: uma falha numa não deixa a outra com o que é da conta que saiu.
                 runCatching { getOrNull<GuardaDaEscala>()?.limpar() }
                 runCatching { getOrNull<GuardaDaBusca>()?.limpar() }
+                // A publicação e a republicação sem resposta, com a chave delas, também.
+                runCatching { getOrNull<GuardaDaPublicacao>()?.limpar() }
+                runCatching { getOrNull<GuardaDaRepublicacao>()?.limpar() }
                 // O responsável do local de cada vaga agendada (QpgRwPFM) é lido da conta que estava na sessão.
                 runCatching { getOrNull<QuemRecebeDasVagas>()?.limpar() }
                 // Quem a pessoa bloqueou nesta sessão (I1PonzKJ) é da conta que saiu: a próxima começa sem nenhum.
                 runCatching { getOrNull<BloqueiosDaSessao>()?.limpar() }
                 // Os registros de presença em andamento, e os aceitos, são da conta que saiu.
                 runCatching { getOrNull<br.com.frila.feature.turnos.RegistrosEmAndamento>()?.limpar() }
+                // Os pedidos em andamento, com falha ou aceitos também: a resposta que chegar depois não entra.
+                runCatching { getOrNull<EnviosDaSessao>()?.limpar() }
             },
         )
     }
@@ -203,6 +211,8 @@ val moduloSeguranca = module {
      */
     single { BloqueiosDaSessao() }
     single { br.com.frila.feature.turnos.RegistrosEmAndamento() }
+    // Na thread principal, como o escopo das telas; o logout cancela os filhos do escopo da sessão.
+    single { EnviosDaSessao(get<CoroutineScope>(named(ESCOPO_DA_SESSAO))) { Dispatchers.Main.immediate } }
     single<ArmazenamentoDeSessao> {
         val origem = getOrNull<Context>()?.let(::ArmazenamentoDeSessaoKeystore)
             ?: ArmazenamentoDeSessaoEmMemoria()
@@ -371,7 +381,23 @@ val moduloRede = module {
                     turnos.fazerCheckout(checkNotNull(a.turnoId), a.distanciaMetros, a.instanteDoToque)
                     registros?.aceitaPelaFila(a, desde = desde)
                 },
-                TipoAcaoPendente.AVALIACAO to { a -> turnos.avaliarTurno(checkNotNull(a.turnoId), checkNotNull(a.resposta)); Unit },
+                // A avaliação aceita, ou já registrada, também vale para a lista da sessão.
+                TipoAcaoPendente.AVALIACAO to { a ->
+                    val copia = runCatching { get<br.com.frila.core.rede.RepositorioTurnos>() }.getOrNull()
+                    val daGeracao = copia?.geracaoDaSessao()
+                    val turnoId = checkNotNull(a.turnoId)
+                    suspend fun marcar(avaliacao: br.com.frila.core.rede.AvaliacaoDto?) {
+                        if (copia == null || daGeracao == null) return
+                        copia.aceitar(daGeracao, turnoId) { it.copy(podeAvaliar = false, avaliacao = avaliacao ?: it.avaliacao) }
+                    }
+                    try {
+                        marcar(turnos.avaliarTurno(turnoId, checkNotNull(a.resposta)))
+                    } catch (erro: br.com.frila.core.rede.ErroDaApi) {
+                        // A resposta que ficou gravada chega na próxima leitura.
+                        if (erro.codigo == br.com.frila.core.dominio.modelo.CodigoErroAPI.AVALIACAO_JA_REGISTRADA) marcar(null)
+                        throw erro
+                    }
+                },
                 TipoAcaoPendente.PUBLICACAO_VAGA to { a -> vagas.publicarVaga(checkNotNull(a.publicacao)); Unit },
                 TipoAcaoPendente.REPUBLICACAO_VAGA to { a ->
                     val r = checkNotNull(a.republicacao)
@@ -533,6 +559,8 @@ internal fun moduloFeaturesCom(
             buscarCandidaturaPendente = { vagaId ->
                 get<ServicoVagas>().minhasCandidaturas(estado = "pendente").firstOrNull { it.vaga.id == vagaId }?.id
             },
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
+            envios = getOrNull(),
         )
     }
     /**
@@ -548,7 +576,7 @@ internal fun moduloFeaturesCom(
     viewModel {
         val armazenamento = get<ArmazenamentoDeSessao>()
         MeusTurnosViewModel(get(), filaDeAcoes = get(), quemRecebeDasVagas = get(),
-            repositorioTurnos = get(),
+            repositorioTurnos = get(), envios = getOrNull(), registros = getOrNull(),
             contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) }, sessaoDaAcao = { sessaoDaAcao(armazenamento.obterSessao()) },
             registrarEvento = get<RegistradorDeTelemetria>()::disparar,
             // Não há evento de telemetria para isto (o conjunto é fechado pelo contrato): só o log, com o id do turno e nada mais.
@@ -571,7 +599,7 @@ internal fun moduloFeaturesCom(
     viewModel {
         val armazenamento = get<ArmazenamentoDeSessao>()
         AvaliacaoViewModel(
-            get(), registrarEvento = get<RegistradorDeTelemetria>()::disparar,
+            get(), repositorioTurnos = get(), registrarEvento = get<RegistradorDeTelemetria>()::disparar,
             filaDeAcoes = get(),
             contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) }, sessaoDaAcao = { sessaoDaAcao(armazenamento.obterSessao()) },
         )
@@ -666,6 +694,7 @@ internal fun moduloFeaturesCom(
             vagaDoTurno = { turno -> get<ServicoTurnos>().listarMeusTurnos().firstOrNull { it.id == turno }?.vaga?.id },
             bloquearComRegra = bloqueioComRegra(confianca, bloqueios),
             chavesIncertas = chavesIncertas(),
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     // GpINsbhj: o bloqueio avulso de quem chamou (chamada recebida) e, no item 187, do perfil público visto pela casa.
@@ -678,6 +707,7 @@ internal fun moduloFeaturesCom(
             bloquear = { tipo, id -> bloqueios.registrandoAposSucesso(tipo, id) { confianca.bloquear(tipo, id) } },
             bloqueios = bloqueios,
             bloquearComRegra = bloqueioComRegra(confianca, bloqueios),
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     viewModel { (estabelecimentoId: String) ->
@@ -707,6 +737,7 @@ internal fun moduloFeaturesCom(
             estabelecimento = estabelecimento,
             buscarFuncoes = vagas::listarFuncoes,
             enviarVaga = vagas::publicarVaga,
+            guarda = getOrNull(),
             lerValoresParaComparar = {
                 if (consultarConfiguracaoDoApp(get<GestorClienteKtor>().clienteAtual).recursos.valorSugerido) vagas.valoresParaComparar() else emptyList()
             },
@@ -734,6 +765,7 @@ internal fun moduloFeaturesCom(
             cancelarConvite = membros::cancelarConvite,
             // A web do MESMO ambiente do app: o debug (Supabase DEV) abre a web DEV, o release abre a web Prod.
             montarLink = { token -> EnderecosOficiais.padrao.copy(origemDaWeb = OrigemDaWeb.doAmbiente()).linkDoConvite(token) },
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     /** "Tenho um convite": cola o link ou o código e aceita (`aceitar_convite_membro`). */
@@ -742,6 +774,8 @@ internal fun moduloFeaturesCom(
     viewModel { TrocarDeCasaViewModel(listar = get<ServicoMembros>()::listarMeusEstabelecimentos) }
     /** A escala pendente de cada casa, acima da tela (a pendência sobrevive a sair e voltar); o logout a esvazia pelo [CacheVagasDaSessao]. */
     single { GuardaDaEscala() }
+    single { GuardaDaPublicacao() }
+    single { GuardaDaRepublicacao() }
     /** Escala de evento (RF19, `publicar_escala`): o mesmo estabelecimento lido da publicação de vaga, com a chave única da escala. */
     viewModel { (estabelecimento: EstabelecimentoDaVaga) ->
         val vagas = get<ServicoVagas>()
@@ -753,6 +787,7 @@ internal fun moduloFeaturesCom(
                 if (consultarConfiguracaoDoApp(get<GestorClienteKtor>().clienteAtual).recursos.valorSugerido) vagas.valoresParaComparar() else emptyList()
             },
             guarda = get(),
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     /**
@@ -773,6 +808,7 @@ internal fun moduloFeaturesCom(
             posicoesAbertas = posicoesAbertas,
             inicioDaVaga = inicioDaVaga,
             relerVaga = estabelecimentoId?.let { casa -> { relerVagaNoPainel(vagas, casa, vagaId) } },
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     /**
@@ -791,6 +827,8 @@ internal fun moduloFeaturesCom(
             pararDeProcurar = if (BuildConfig.PARAR_DE_PROCURAR) vagas::pararDeProcurar else null,
             filaDeAcoes = get(),
             contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) },
+            envios = getOrNull(),
+            sessaoDaAcao = { sessaoDaAcao(armazenamento.obterSessao()) },
         )
     }
     /**
@@ -825,6 +863,7 @@ internal fun moduloFeaturesCom(
                             ?.let { ContextoDoTurnoContratante.dePainel(vaga.vaga, it, casa, vaga.buscaEncerradaEm != null) } }
                 }
             },
+            envios = getOrNull(),
         )
     }
     /**
@@ -852,6 +891,7 @@ internal fun moduloFeaturesCom(
             chamar = chamadas::chamarProfissional,
             regiaoId = regiaoId,
             vagaAnterior = vagaAnterior,
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     viewModel { parametros ->
@@ -869,6 +909,7 @@ internal fun moduloFeaturesCom(
             buscaEncerrada = buscaEncerrada,
             estabelecimentoId = estabelecimentoId,
             buscarVagaNoPainel = { casaId -> relerVagaNoPainel(vagas, casaId, vagaId) },
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     viewModel { (vaga: br.com.frila.core.rede.VagaNoPainelDto, estabelecimentoId: String) ->
@@ -879,6 +920,7 @@ internal fun moduloFeaturesCom(
             estabelecimentoId = estabelecimentoId,
             buscarEquipe = confianca::equipeDeConfianca,
             chamarProfissional = chamadas::chamarProfissional,
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     /** O envio pendente da busca de cada casa, acima da tela; o logout o esvazia pelo [CacheVagasDaSessao], como a guarda da escala. */
@@ -900,6 +942,7 @@ internal fun moduloFeaturesCom(
             listarRegioes = get<ServicoDeRegioes>()::regioesAtivas,
             buscarCasa = get<ServicoMembros>()::meuEstabelecimento,
             guarda = get(),
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     /**
@@ -914,6 +957,7 @@ internal fun moduloFeaturesCom(
             carregarRegioes = perfil::regioesAdministrativas,
             salvarApresentacao = perfil::atualizarApresentacaoProfissional,
             salvarRegioes = perfil::definirRegioesAtendidas,
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     /**
@@ -934,6 +978,7 @@ internal fun moduloFeaturesCom(
                     b.buscar(consulta).map { OpcaoDePontoBase(it.texto, br.com.frila.core.dominio.modelo.Coordenada(it.latitude, it.longitude)) }
                 }
             },
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     /**
@@ -951,6 +996,7 @@ internal fun moduloFeaturesCom(
             // Sem perfil, a tela o cria já com o ponto base, como o iOS (#1434).
             opcoesDePontoBase = GeocodificadorDfOffline.REGIOES_ADMINISTRATIVAS.map { OpcaoDePontoBase(it.nome, it.centroide) },
             resolverFuncoes = vagas::resolverServico,
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     /**
@@ -1024,7 +1070,7 @@ internal fun moduloFeaturesCom(
         ValidacaoDoCodigoViewModel(
             turnoId = turnoId,
             validar = turnos::validarCodigoCheckin,
-            medirDistancia = { MedidorDeDistancia(localizacao, coordenadaDaVaga).medir() },
+            medirDistancia = { lugar -> MedidorDeDistancia(localizacao, if (lugar == null) coordenadaDaVaga else lugar.ponto).medir() },
             aoPresencaVerificada = aoPresencaVerificada,
             registros = get(),
             sessaoDaAcao = { sessaoDaAcao(armazenamento.obterSessao()) },
@@ -1042,12 +1088,13 @@ internal fun moduloFeaturesCom(
         val armazenamento = get<ArmazenamentoDeSessao>()
         CancelarVagaViewModel(vagaId = vagaId, inicioDaVaga = inicioDaVaga, cancelar = get<ServicoVagas>()::cancelarVaga,
             filaDeAcoes = get(), contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) }, sessaoDaAcao = { sessaoDaAcao(armazenamento.obterSessao()) },
-            registrarEvento = get<RegistradorDeTelemetria>()::disparar)
+            registrarEvento = get<RegistradorDeTelemetria>()::disparar, envios = getOrNull())
     }
     viewModel { (vagaId: String, selecao: Boolean, duracaoOriginal: Duration) ->
         val armazenamento = get<ArmazenamentoDeSessao>()
         RepublicarVagaViewModel(vagaId = vagaId, selecao = selecao, duracaoOriginal = duracaoOriginal,
             republicar = get<ServicoVagas>()::republicarVaga,
+            guarda = getOrNull(),
             filaDeAcoes = get(),
             contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) }, sessaoDaAcao = { sessaoDaAcao(armazenamento.obterSessao()) },
             registrarEvento = get<RegistradorDeTelemetria>()::disparar)
@@ -1059,6 +1106,7 @@ internal fun moduloFeaturesCom(
             republicar = get<ServicoVagas>()::republicarPosicoesRestantes,
             aoRepublicar = aoRepublicar,
             aoMudarOPainel = aoMudarOPainel,
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     /** L2-4: a vaga aberta pelo id (`detalhe_vaga`); as candidaturas da conta e a retirada de uma (`aoRetirar` avisa a lista). */
@@ -1090,6 +1138,7 @@ internal fun moduloFeaturesCom(
             minhasCandidaturas = { vagas.minhasCandidaturas() },
             aoRetirar = aoRetirar,
             registrarEvento = get<RegistradorDeTelemetria>()::disparar,
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     /** L2-5: a situação da conta e a contestação da suspensão (`aoReativar` reavalia a abertura); o pedido de revisão do despacho. */
@@ -1116,6 +1165,7 @@ internal fun moduloFeaturesCom(
             desfazer = { tipo, id -> bloqueios.removendoAposSucesso(tipo, id) { confianca.desbloquear(tipo, id) } },
             bloquear = { tipo, id -> bloqueios.registrandoAposSucesso(tipo, id) { confianca.bloquear(tipo, id) } },
             bloquearComRegra = bloqueioComRegra(confianca, bloqueios),
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     viewModel { (estabelecimentoId: String, profissionalId: String) ->
@@ -1135,6 +1185,7 @@ internal fun moduloFeaturesCom(
             carregarPerfil = chamadas::meuPerfilDetalhado,
             listarEspecialidades = especialidades::especialidadesDaFuncao,
             definir = chamadas::definirServicos,
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     viewModel {
@@ -1142,6 +1193,7 @@ internal fun moduloFeaturesCom(
         PreferenciasChamadaViewModel(
             carregarPerfil = chamadas::meuPerfilDetalhado,
             definirPreferencias = chamadas::definirPreferenciaChamadas,
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     viewModel { (chamadaId: String) ->
@@ -1150,6 +1202,8 @@ internal fun moduloFeaturesCom(
             chamadaId = chamadaId,
             detalhar = chamadas::detalheChamada,
             responder = chamadas::responderChamada,
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
+            envios = getOrNull(),
         )
     }
     viewModel { ChamadasRecebidasViewModel(listar = get<ServicoChamadaDireta>()::minhasChamadas) }

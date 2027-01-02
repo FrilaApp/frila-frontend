@@ -4,12 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.regra.instanteDoServidor
+import br.com.frila.core.rede.Envio
+import br.com.frila.core.rede.EnviosDaSessao
 import br.com.frila.core.rede.AcaoRecusada
 import br.com.frila.core.rede.BuscaEncerradaDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.FilaDeAcoes
 import br.com.frila.core.rede.PainelDto
+import br.com.frila.core.rede.PedidoDaSessao
 import br.com.frila.core.rede.ResultadoRegistroDto
+import br.com.frila.core.rede.SessaoDaAcao
 import br.com.frila.core.rede.TipoAcaoPendente
 import br.com.frila.core.rede.VagaNoPainelDto
 import java.time.Duration
@@ -117,6 +121,7 @@ enum class AvisoDaPresenca(val mensagem: String, val erro: Boolean) {
     SESSAO_EXPIRADA(TextosMinhasVagas.ERRO_SESSAO, true),
     SEM_REDE(TextosMinhasVagas.ERRO_PRESENCA_SEM_REDE, true),
     GENERICO(TextosMinhasVagas.ERRO_PRESENCA_GENERICO, true),
+    SEM_SESSAO(PedidoDaSessao.SEM_SESSAO, true),
 }
 
 sealed interface ListaMinhasVagas {
@@ -186,6 +191,10 @@ class MinhasVagasViewModel(
     private val contaAtual: () -> String? = { null },
     /** `ServicoVagas.pararDeProcurar`. Nulo (a chave desligada): a lista não oferece parar de procurar. */
     private val pararDeProcurar: (suspend (vagaId: String) -> BuscaEncerradaDto)? = null,
+    /** Os pedidos da sessão: o que a casa mandou por outra tela muda o painel quando termina. */
+    private val envios: EnviosDaSessao? = null,
+    /** Cada ação usa a sessão de quem a pediu. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -197,6 +206,19 @@ class MinhasVagasViewModel(
 
     init {
         filaDeAcoes?.let { fila -> escopoDeTrabalho.launch { fila.versao.collect { lerRecusasDeCancelar(fila) } } }
+        envios?.let { registro -> escopoDeTrabalho.launch { relerQuandoOPedidoTerminar(registro) } }
+    }
+
+    /** Cancelar a vaga ou a posição terminou, saia de que tela sair: o painel à vista relê. */
+    private suspend fun relerQuandoOPedidoTerminar(registro: EnviosDaSessao) {
+        var noAr = emptySet<String>()
+        registro.envios.collect { todos ->
+            val agora = todos.filter { (chave, envio) ->
+                envio.situacao == Envio.Situacao.EM_ANDAMENTO && (chave.startsWith("cancelar-vaga:") || chave.startsWith("posicao:"))
+            }.keys
+            if ((noAr - agora).isNotEmpty()) atualizarEmSilencio()
+            noAr = agora
+        }
     }
 
     private fun recusasDaConta(fila: FilaDeAcoes): List<AcaoRecusada> {
@@ -352,9 +374,10 @@ class MinhasVagasViewModel(
             if (aceita) it.copy(confirmando = it.confirmando + turnoId, avisoDaPresenca = null) else it
         }
         if (!aceita) return escopoDeTrabalho.launch { }
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null)
         return escopoDeTrabalho.launch {
             val resultado = try {
-                confirmar(turnoId)
+                if (pedido == null) confirmar(turnoId) else pedido.enviar { confirmar(turnoId) }
             } catch (erro: CancellationException) {
                 _estado.update { it.copy(confirmando = it.confirmando - turnoId) }
                 throw erro
@@ -380,6 +403,7 @@ class MinhasVagasViewModel(
                             confirmando = it.confirmando - turnoId,
                             recusadas = if (situacaoMudou) it.recusadas + turnoId else it.recusadas,
                             avisoDaPresenca = when {
+                                pedido?.avisoDeSessao(erro) != null -> AvisoDaPresenca.SEM_SESSAO
                                 situacaoMudou -> AvisoDaPresenca.SITUACAO_MUDOU
                                 codigo == CodigoErroAPI.NAO_ENCONTRADO -> AvisoDaPresenca.NAO_ENCONTRADO
                                 codigo == CodigoErroAPI.VAGA_ENCERRADA -> AvisoDaPresenca.VAGA_ENCERRADA
@@ -410,10 +434,14 @@ class MinhasVagasViewModel(
     fun confirmarPararDeProcurar(): Job? {
         val parar = pararDeProcurar ?: return null
         val vagaId = _estado.value.pararDeProcurar?.takeUnless { it.enviando }?.vagaId ?: return null
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(pararDeProcurar = PerguntaDePararDeProcurar(vagaId, erro = PedidoDaSessao.SEM_SESSAO)) }
+            return escopoDeTrabalho.launch { }
+        }
         _estado.update { it.copy(pararDeProcurar = PerguntaDePararDeProcurar(vagaId, enviando = true)) }
         return escopoDeTrabalho.launch {
             val erro = try {
-                parar(vagaId)
+                pedido.enviar { parar(vagaId) }
                 null
             } catch (erro: CancellationException) {
                 throw erro
@@ -424,7 +452,7 @@ class MinhasVagasViewModel(
                 if (erro == null) {
                     it.copy(pararDeProcurar = null, lista = it.lista.comABuscaEncerrada(vagaId))
                 } else {
-                    it.copy(pararDeProcurar = PerguntaDePararDeProcurar(vagaId, erro = mensagemDaFalhaAoParar(erro)))
+                    it.copy(pararDeProcurar = PerguntaDePararDeProcurar(vagaId, erro = pedido.avisoDeSessao(erro) ?: mensagemDaFalhaAoParar(erro)))
                 }
             }
             // A vaga já tinha acabado, ou acabou de fechar os lugares: o painel na tela ficou velho.

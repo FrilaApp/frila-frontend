@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
+import androidx.navigation.NavOptionsBuilder
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
@@ -186,6 +187,7 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.getKoin
@@ -1186,8 +1188,14 @@ fun AppNavegacao(
                             },
                             rotuloDoVoltar = TextosVagaIndisponivel.BOTAO_VER_MINHAS_CANDIDATURAS.takeIf { daAbaCandidaturas },
                             aoAbrirMeuTurno = { turnoId ->
-                                navController.navigate(Rotas.turnoAviso(turnoId)) {
-                                    popUpTo(entrada.destination.id) { inclusive = true }
+                                val doAceite = entrada.savedStateHandle.get<String>(CHAVE_VAGA_DO_ACEITE)?.let {
+                                    runCatching { ClienteSupabase.jsonFrila.decodeFromString(VagaAbertaDto.serializer(), it) }.getOrNull()
+                                }
+                                val semODetalhe: NavOptionsBuilder.() -> Unit = { popUpTo(entrada.destination.id) { inclusive = true } }
+                                if (doAceite != null) {
+                                    navegarComVaga(navController, Rotas.turnoConfirmado(vagaId, turnoId), doAceite, semODetalhe)
+                                } else {
+                                    navController.navigate(Rotas.turnoAviso(turnoId), semODetalhe)
                                 }
                             },
                         ) { detalhe ->
@@ -1201,11 +1209,20 @@ fun AppNavegacao(
                             } else {
                             val viewModel: DetalheVagaViewModel = koinViewModel(parameters = { parametersOf(detalhe.paraVagaAberta(), detalhe) })
                             AoVoltarAInternet(statusConectividade) { viewModel.relerSeFaltou() }
+                            // O aceite fica anotado na entrada até o "Turno confirmado!" aparecer: antes dele vem o pedido de notificação.
+                            LaunchedEffect(viewModel) {
+                                val aceito = viewModel.estado.first { it.turnoDoAceiteId != null }
+                                if (!entrada.savedStateHandle.contains(CHAVE_VAGA_DO_ACEITE)) {
+                                    entrada.savedStateHandle[CHAVE_VAGA_DO_ACEITE] =
+                                        ClienteSupabase.jsonFrila.encodeToString(VagaAbertaDto.serializer(), aceito.vagaComOLugarLido)
+                                }
+                            }
                             TelaDetalheVaga(
                                 viewModel = viewModel,
                                 aoVoltar = voltarDoDetalhe,
                                 aoAbrirPerfilDaCasa = { navController.navigate(Rotas.perfilDaCasa(it)) },
                                 aoNavegarParaConfirmada = { vagaConfirmada, turnoId ->
+                                    entrada.savedStateHandle[CHAVE_VAGA_DO_ACEITE] = ""
                                     navegarComVaga(navController, Rotas.turnoConfirmado(vagaConfirmada.id, turnoId), vagaConfirmada)
                                 },
                                 aoNavegarParaConflito = { vagaConflito ->
@@ -2567,6 +2584,9 @@ private fun duracaoDaVagaEmMinutos(inicio: Instant?, fim: Instant?): Long {
 
 private const val CHAVE_VAGA_SALVA = "vaga_aberta_json"
 
+/** A vaga aceita nesta entrada que ainda não mostrou o "Turno confirmado!"; vazia depois de mostrada. */
+private const val CHAVE_VAGA_DO_ACEITE = "vaga_do_aceite_json"
+
 /** Diz ao modelo se a tela dele está à vista: coberta por outra, ele não relê a lista a cada mudança da fila. */
 @Composable
 private fun ComATelaAVista(viewModel: MeusTurnosViewModel) {
@@ -2595,8 +2615,13 @@ private fun AoVoltarAInternet(status: StatusConectividade, aoVoltar: () -> Unit)
  * Navega para uma rota de desfecho do detalhe levando a [VagaAbertaDto] serializada no `SavedStateHandle`
  * da entrada de destino, para sobreviver à morte do processo sem precisar reconstruir `DetalheVagaViewModel`.
  */
-private fun navegarComVaga(navController: NavHostController, rota: String, vaga: VagaAbertaDto) {
-    navController.navigate(rota)
+private fun navegarComVaga(
+    navController: NavHostController,
+    rota: String,
+    vaga: VagaAbertaDto,
+    opcoes: NavOptionsBuilder.() -> Unit = {},
+) {
+    navController.navigate(rota, opcoes)
     navController.currentBackStackEntry?.savedStateHandle?.set(
         CHAVE_VAGA_SALVA,
         ClienteSupabase.jsonFrila.encodeToString(VagaAbertaDto.serializer(), vaga),

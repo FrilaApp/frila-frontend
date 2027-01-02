@@ -6,7 +6,10 @@ import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.rede.ChamadaDto
 import br.com.frila.core.rede.ChamarProfissionalDto
 import br.com.frila.core.rede.ErroDaApi
+import br.com.frila.core.rede.PedidoDaSessao
 import br.com.frila.core.rede.PerfilPublicoDto
+import br.com.frila.core.rede.SessaoDaAcao
+import br.com.frila.core.rede.SessaoMudou
 import br.com.frila.core.rede.VagaNoPainelDto
 import java.text.Normalizer
 import java.util.Locale
@@ -49,6 +52,8 @@ class ChamarOutraPessoaViewModel(
     private val novaChave: () -> String = { UUID.randomUUID().toString() },
     private val prazoMs: Long = ChamadaDiretaViewModel.PRAZO_PADRAO_MS,
     escopo: CoroutineScope? = null,
+    /** Cada ação usa a sessão de quem a pediu. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -127,6 +132,10 @@ class ChamarOutraPessoaViewModel(
     }
 
     private fun enviar(pedido: ChamarProfissionalDto): Job {
+        val quem = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(erro = PedidoDaSessao.SEM_SESSAO) }
+            return escopoDeTrabalho.launch { }
+        }
         var iniciou = false
         _estado.update { atual ->
             if (!atual.enviando && !atual.enviada) {
@@ -137,10 +146,10 @@ class ChamarOutraPessoaViewModel(
             }
         }
         if (!iniciou) return escopoDeTrabalho.launch { }
-        pedidos[pedido.profissionalId] = pedido
+        val anterior = pedidos.put(pedido.profissionalId, pedido)
         return escopoDeTrabalho.launch {
             try {
-                withTimeout(prazoMs) { chamarProfissional(pedido) }
+                quem.enviar { withTimeout(prazoMs) { chamarProfissional(pedido) } }
                 _estado.update { it.copy(enviando = false, enviada = true) }
             } catch (erro: TimeoutCancellationException) {
                 _estado.update { it.copy(enviando = false, erro = TextosChamadaCasa.ERRO) }
@@ -154,6 +163,9 @@ class ChamarOutraPessoaViewModel(
                     if (!resultadoIncerto(erro)) pedidos.remove(pedido.profissionalId)
                     _estado.update { it.copy(enviando = false, erro = mensagemDeErroDaChamada(erro)) }
                 }
+            } catch (_: SessaoMudou) {
+                if (anterior == null) pedidos.remove(pedido.profissionalId) else pedidos[pedido.profissionalId] = anterior
+                _estado.update { it.copy(enviando = false, erro = PedidoDaSessao.SEM_SESSAO) }
             } catch (_: Exception) {
                 _estado.update { it.copy(enviando = false, erro = TextosChamadaCasa.ERRO) }
             }

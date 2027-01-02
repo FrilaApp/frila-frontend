@@ -172,6 +172,9 @@ class KoinGrafoContaSuporteEquipeTest : KoinTest {
             }
         }
         iniciar(rede)
+        val corpoDoToken = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString("""{"sub":"conta-a","session_id":"sessao-a"}""".toByteArray())
+        get<ArmazenamentoDeSessao>().salvarSessao(Sessao("cabecalho.$corpoDoToken.assinatura-sintetica", "r", "bearer", 3600))
         val viewModel = get<DenunciaViewModel> { parametersOf(TipoDeAlvo.ESTABELECIMENTO, "e1", "turno-1", "chamada-1", null) }
         viewModel.escolherMotivo(br.com.frila.core.dominio.modelo.MotivoDenuncia.ASSEDIO)
         viewModel.editarRelato("Relato com mais de dez caracteres.")

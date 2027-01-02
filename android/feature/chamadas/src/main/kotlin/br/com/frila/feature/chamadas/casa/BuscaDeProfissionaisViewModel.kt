@@ -14,7 +14,10 @@ import br.com.frila.core.rede.FuncaoDto
 import br.com.frila.core.rede.MeuEstabelecimentoDto
 import br.com.frila.core.rede.PaginaDeChamadasDto
 import br.com.frila.core.rede.PaginaDeProfissionaisDto
+import br.com.frila.core.rede.PedidoDaSessao
 import br.com.frila.core.rede.RegiaoAdministrativaDto
+import br.com.frila.core.rede.SessaoDaAcao
+import br.com.frila.core.rede.SessaoMudou
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -205,6 +208,8 @@ class BuscaDeProfissionaisViewModel(
     escopo: CoroutineScope? = null,
     /** O envio pendente de cada casa, acima da tela: ver [GuardaDaBusca]. Sem ela, a pendência some com o view model. */
     private val guarda: GuardaDaBusca? = null,
+    /** Cada ação usa a sessão de quem a pediu. */
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -442,20 +447,24 @@ class BuscaDeProfissionaisViewModel(
         val pendente = _estado.value.estado as? EstadoDaBusca.TermosPendentes
         val filtro = filtroBarradoPorTermos
         if (pendente == null || pendente.aceitando || filtro == null) return escopoDeTrabalho.launch { }
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(estado = EstadoDaBusca.TermosPendentes(erro = PedidoDaSessao.SEM_SESSAO)) }
+            return escopoDeTrabalho.launch { }
+        }
         _estado.update { it.copy(estado = EstadoDaBusca.TermosPendentes(aceitando = true)) }
         return escopoDeTrabalho.launch {
-            val aceito = try {
+            val falha = try {
                 val envio = aceitarTermos ?: error("aceitar_termos não ligado")
-                withTimeout(prazoMs) { envio(TERMOS_VERSAO_EXIGIDA) }
-                true
+                pedido.enviar { withTimeout(prazoMs) { envio(TERMOS_VERSAO_EXIGIDA) } }
+                null
             } catch (erro: CancellationException) {
                 if (erro !is TimeoutCancellationException) throw erro
-                false
-            } catch (_: Exception) {
-                false
+                TextosChamadaCasa.BUSCA_TERMOS_ERRO
+            } catch (erro: Exception) {
+                pedido.avisoDeSessao(erro) ?: TextosChamadaCasa.BUSCA_TERMOS_ERRO
             }
-            if (!aceito) {
-                _estado.update { it.copy(estado = EstadoDaBusca.TermosPendentes(erro = TextosChamadaCasa.BUSCA_TERMOS_ERRO)) }
+            if (falha != null) {
+                _estado.update { it.copy(estado = EstadoDaBusca.TermosPendentes(erro = falha)) }
                 return@launch
             }
             filtroBarradoPorTermos = null
@@ -628,6 +637,11 @@ class BuscaDeProfissionaisViewModel(
         if (!tela.podeChamar || trocouODoPendente || (confirmoRecorrencia && (pendentes.isEmpty() || tela.podeReenviar))) {
             return escopoDeTrabalho.launch { }
         }
+        val quem = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            val aEnviar = if (confirmoRecorrencia) pendentes else tela.selecionados
+            avisarQuemNaoSaiu(aEnviar.filter { tela.resultadosDaChamada[it] !is ResultadoDaChamadaDaBusca.Enviada })
+            return escopoDeTrabalho.launch { }
+        }
         ultimoEnvio = trabalho to recado
         val gravouOEnvioDaBusca = busca != null && busca !in enviadosPorBusca
         if (gravouOEnvioDaBusca && busca != null) {
@@ -671,7 +685,7 @@ class BuscaDeProfissionaisViewModel(
                 var pedeTermos: TermosDaVagaAberta? = null
                 val resultado = try {
                     val chamada = try {
-                        withTimeout(prazoMs) { chamarProfissional(pedido) }
+                        quem.enviar { withTimeout(prazoMs) { chamarProfissional(pedido) } }
                     } catch (erro: ErroDaApi) {
                         val vagaAberta = vagaDoTrabalhoAberto(erro) ?: throw erro
                         // 0.2.95: a chamada só entra na vaga aberta, com os termos dela. A leitura que falha segue a
@@ -680,7 +694,7 @@ class BuscaDeProfissionaisViewModel(
                         if (!termos.batemCom(trabalho)) throw TermosDiferentesDaVagaAberta(termos)
                         val pelaVaga = pedidoPelaVagaAberta(vagaAberta, pedido, chaveDoTrabalho)
                         enviado = pelaVaga
-                        withTimeout(prazoMs) { chamarProfissional(pelaVaga) }
+                        quem.enviar { withTimeout(prazoMs) { chamarProfissional(pelaVaga) } }
                     }
                     tentativas.remove(id to chaveDoTrabalho)
                     vagasPorTrabalho.putIfAbsent(chaveDoTrabalho, chamada.vagaId)
@@ -703,6 +717,10 @@ class BuscaDeProfissionaisViewModel(
                     pedeTermos = diferentes.termos
                     tentativas.remove(id to chaveDoTrabalho)
                     ResultadoDaChamadaDaBusca.PedeConfirmacaoDosTermos(diferentes.termos)
+                } catch (_: SessaoMudou) {
+                    if (guardado == null) tentativas.remove(id to chaveDoTrabalho) else tentativas[id to chaveDoTrabalho] = guardado
+                    avisarQuemNaoSaiu(alvos.drop(posicao))
+                    break
                 } catch (_: Exception) {
                     incerto = true
                     ResultadoDaChamadaDaBusca.Erro(TextosChamadaCasa.ERRO, incerto = true)
@@ -749,6 +767,14 @@ class BuscaDeProfissionaisViewModel(
                 )
             }
         }
+    }
+
+    private fun avisarQuemNaoSaiu(ids: List<String>) = _estado.update { tela ->
+        val avisos = ids.associateWith { id ->
+            val incerto = (tela.resultadosDaChamada[id] as? ResultadoDaChamadaDaBusca.Erro)?.incerto == true
+            ResultadoDaChamadaDaBusca.Erro(PedidoDaSessao.SEM_SESSAO, incerto = incerto)
+        }
+        tela.copy(resultadosDaChamada = tela.resultadosDaChamada + avisos, mostrarJ7 = false)
     }
 
     /**
