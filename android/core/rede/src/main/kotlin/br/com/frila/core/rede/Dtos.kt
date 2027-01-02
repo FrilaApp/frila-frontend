@@ -959,9 +959,12 @@ data class ServicoOferecidoDto(
 )
 
 /** Corpo de `POST /rest/v1/rpc/definir_servicos`: **substitui** o conjunto (`servicos: []` limpa), até 10. */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class DefinirServicosDto(
     @SerialName("servicos") val servicos: List<ServicoOferecidoDto>,
+    /** A `versao_dos_servicos` da leitura que a pessoa viu; omitida, grava sem conferir. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) @SerialName("versao_vista") val versaoVista: String? = null,
 )
 
 /**
@@ -1018,6 +1021,9 @@ data class PerfilProfissionalDetalhadoDto(
     @SerialName("regioes") val regioes: List<RegiaoAdministrativaDto> = emptyList(),
     @SerialName("atende_todo_df") val atendeTodoDf: Boolean = false,
     @SerialName("preferencia_chamadas") val preferenciaChamadas: PreferenciaChamadasDto? = null,
+    /** Textos opacos: o app guarda e devolve em `versao_vista`. Ausentes no servidor que ainda não os tem. */
+    @SerialName("versao_dos_servicos") val versaoDosServicos: String? = null,
+    @SerialName("versao_das_regioes") val versaoDasRegioes: String? = null,
 )
 
 /** Parâmetro de `perfil_publico` (o id do profissional ou do estabelecimento). Vai em POST, como `candidatos_da_vaga`. */

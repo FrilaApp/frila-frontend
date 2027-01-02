@@ -54,10 +54,13 @@ class ServicoChamadaDireta(private val provedorDeCliente: () -> ClienteSupabase)
      * `definir_servicos`: **substitui** o conjunto de serviços (lista vazia limpa), até 10. Erros esperados:
      * `422 funcao_nao_marcada` (`details`: o `funcao_id`), `422 campo_invalido` (função repetida em `servicos`,
      * campo fora da unidade, `valor_max_centavos` menor que `valor_centavos`), `403` (`recurso_desligado`,
-     * `conta_suspensa`).
+     * `conta_suspensa`). Com [versaoVista] antiga, `409 perfil_mudou` e nada é gravado.
      */
-    suspend fun definirServicos(servicos: List<ServicoOferecidoDto>): PerfilProfissionalDetalhadoDto =
-        rpc("definir_servicos", DefinirServicosDto(servicos = servicos))
+    suspend fun definirServicos(
+        servicos: List<ServicoOferecidoDto>,
+        versaoVista: String? = null,
+    ): PerfilProfissionalDetalhadoDto =
+        rpc("definir_servicos", DefinirServicosDto(servicos = servicos, versaoVista = versaoVista))
 
     /**
      * `definir_preferencia_chamadas`: campo enviado substitui, omitido fica como está. Ligar `aceita_chamadas`

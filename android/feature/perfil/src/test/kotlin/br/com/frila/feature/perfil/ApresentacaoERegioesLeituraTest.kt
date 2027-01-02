@@ -2,6 +2,7 @@ package br.com.frila.feature.perfil
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -69,6 +70,7 @@ class ApresentacaoERegioesLeituraTest {
     private var perfil = json(perfilGuardado)
     private var catalogo = json(catalogoGuardado)
     private var seguraOPerfil: CompletableDeferred<Unit>? = null
+    private var respostaDasRegioes: Resposta? = null
     private val gravacoes: MutableList<Pair<String, String>> = Collections.synchronizedList(mutableListOf())
 
     private val rede = MonitorDeConectividadeFalso()
@@ -86,7 +88,7 @@ class ApresentacaoERegioesLeituraTest {
                 caminho.endsWith("regiao_administrativa") -> catalogo
                 caminho.endsWith("atualizar_apresentacao_profissional") || caminho.endsWith("definir_regioes_atendidas") -> {
                     gravacoes += caminho.substringAfterLast('/') to (pedido.body as TextContent).text
-                    json(perfilGuardado)
+                    respostaDasRegioes?.takeIf { caminho.endsWith("definir_regioes_atendidas") } ?: json(perfilGuardado)
                 }
                 else -> error("pedido não esperado: $caminho")
             }
@@ -209,6 +211,8 @@ class ApresentacaoERegioesLeituraTest {
         rule.onNodeWithText("Garçom há 8 anos").performScrollTo().assertIsDisplayed()
         assertEquals(0, contar(tentarDeNovo))
         assertEquals(0, contar(TextosApresentacaoERegioes.ERRO_CARREGAR))
+        // Só há pedido da apresentação quando ela mudou: o pedido leva junto o que estava guardado.
+        rule.runOnIdle { viewModel.alternarIdioma("ingles") }
         rule.onNodeWithText(TextosApresentacaoERegioes.SALVAR).assertIsEnabled().performClick()
         esperar { gravacoes.size == 2 }
         val (apresentacao, regioes) = gravacoes.map { it.second }
@@ -225,8 +229,17 @@ class ApresentacaoERegioesLeituraTest {
 
         rule.onNodeWithText(TextosApresentacaoERegioes.SALVAR).assertIsEnabled().performClick()
 
-        esperar { gravacoes.size == 2 }
-        assertEquals(listOf("atualizar_apresentacao_profissional", "definir_regioes_atendidas"), gravacoes.map { it.first })
+        // Em branco não há o que mudar na apresentação: só as regiões vão.
+        esperar { gravacoes.size == 1 && !viewModel.estado.value.salvando }
+        assertEquals(listOf("definir_regioes_atendidas"), gravacoes.map { it.first })
+
+        rule.runOnIdle { viewModel.alterarSobreMim("Primeiro texto") }
+        rule.onNodeWithText(TextosApresentacaoERegioes.SALVAR).assertIsEnabled().performClick()
+        esperar { gravacoes.size == 3 }
+        assertEquals(
+            listOf("definir_regioes_atendidas", "atualizar_apresentacao_profissional", "definir_regioes_atendidas"),
+            gravacoes.map { it.first },
+        )
     }
 
     @Test
@@ -261,5 +274,66 @@ class ApresentacaoERegioesLeituraTest {
         val (apresentacao, regioes) = gravacoes.map { it.second }
         assertTrue(apresentacao, apresentacao.contains("Texto novo que digitei") && apresentacao.contains("Buffet de casamento"))
         assertTrue(regioes, regioes.contains("[3]"))
+        // O servidor deste perfil não tem o campo de versão: o pedido sai como antes.
+        assertTrue(regioes, !regioes.contains("versao_vista"))
+    }
+
+    // ---- Versão das regiões ----
+
+    private fun comVersao(versao: String) = perfilGuardado.trimEnd().dropLast(1) + ",\"versao_das_regioes\":\"" + versao + "\"}"
+
+    @Test
+    fun `regioes mudadas em outro aparelho - a tela avisa, a pessoa escolhe e so o salvar grava`() {
+        perfil = json(comVersao("v1"))
+        abrir()
+        esperar { contar(TextosApresentacaoERegioes.SALVAR) > 0 }
+        // Só há o que escolher para quem mexeu nas regiões.
+        rule.runOnIdle { viewModel.alternarRegiao(1) }
+        perfil = json(comVersao("v2"))
+        respostaDasRegioes = Resposta(HttpStatusCode.Conflict, """{"code":"perfil_mudou","message":"x","details":"regioes"}""")
+
+        rule.onNodeWithText(TextosApresentacaoERegioes.SALVAR).performClick()
+        esperar { contar(TextosApresentacaoERegioes.MANTER_O_DA_TELA) > 0 }
+
+        rule.onNodeWithText(TextosApresentacaoERegioes.REGIOES_MUDARAM_NADA_SALVO).assertIsDisplayed()
+        rule.onNodeWithText(TextosApresentacaoERegioes.USAR_O_SALVO).assertIsDisplayed()
+        rule.onNodeWithText(TextosApresentacaoERegioes.SALVAR).assertIsNotEnabled()
+
+        respostaDasRegioes = null
+        rule.onNodeWithText(TextosApresentacaoERegioes.MANTER_O_DA_TELA).performClick()
+        esperar { contar(TextosApresentacaoERegioes.MANTER_O_DA_TELA) == 0 }
+        assertEquals(1, gravacoes.size)
+
+        rule.onNodeWithText(TextosApresentacaoERegioes.SALVAR).assertIsEnabled().performClick()
+        esperar { gravacoes.size == 2 }
+
+        val enviadas = gravacoes.filter { it.first == "definir_regioes_atendidas" }.map { it.second }
+        assertTrue(enviadas[0], enviadas[0].contains("\"versao_vista\":\"v1\""))
+        assertTrue(enviadas[1], enviadas[1].contains("\"versao_vista\":\"v2\""))
+        // A pessoa não mexeu na apresentação: ela nunca é enviada.
+        assertEquals(0, gravacoes.count { it.first == "atualizar_apresentacao_profissional" })
+    }
+
+    @Test
+    fun `quem nao mexeu nas regioes ve o aviso sem botoes e pode salvar`() {
+        perfil = json(comVersao("v1"))
+        abrir()
+        esperar { contar(TextosApresentacaoERegioes.SALVAR) > 0 }
+        perfil = json(comVersao("v2").replace("\"id\":3,\"numero\":\"III\",\"nome\":\"Taguatinga\"", "\"id\":1,\"numero\":\"I\",\"nome\":\"Plano Piloto\""))
+        respostaDasRegioes = Resposta(HttpStatusCode.Conflict, """{"code":"perfil_mudou","message":"x","details":"regioes"}""")
+
+        rule.onNodeWithText(TextosApresentacaoERegioes.SALVAR).performClick()
+        esperar { contar(TextosApresentacaoERegioes.REGIOES_MUDARAM_NADA_SALVO) > 0 && !viewModel.estado.value.salvando }
+
+        rule.onNodeWithText(TextosApresentacaoERegioes.salvoAgora("Plano Piloto")).assertIsDisplayed()
+        assertEquals(0, contar(TextosApresentacaoERegioes.USAR_O_SALVO))
+        assertEquals(0, contar(TextosApresentacaoERegioes.MANTER_O_DA_TELA))
+
+        respostaDasRegioes = null
+        rule.onNodeWithText(TextosApresentacaoERegioes.SALVAR).assertIsEnabled().performClick()
+        esperar { gravacoes.size == 2 }
+
+        val segunda = gravacoes.last().second
+        assertTrue(segunda, segunda.contains("\"versao_vista\":\"v2\"") && segunda.contains("[1]"))
     }
 }

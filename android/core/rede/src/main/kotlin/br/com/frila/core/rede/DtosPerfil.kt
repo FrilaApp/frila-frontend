@@ -56,10 +56,13 @@ data class ApresentacaoDoProfissionalDto(
  * Corpo de `POST /rest/v1/rpc/definir_regioes_atendidas` (0.2.53; corpo inline, sem schema nomeado).
  * Substitui as regiões marcadas (ids de `GET /regiao_administrativa`). Com [atendeTodoDf] ligado, a lista é ignorada e gravada vazia.
  */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class DefinirRegioesAtendidasDto(
     @SerialName("regioes") val regioes: List<Int>,
     @SerialName("atende_todo_df") val atendeTodoDf: Boolean,
+    /** A `versao_das_regioes` da leitura que a pessoa viu; omitida, grava sem conferir. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) @SerialName("versao_vista") val versaoVista: String? = null,
 )
 
 /** Item de estabelecimento em `equipes_de_confianca` de `CriteriosDeNotificacao` (RF27). */
