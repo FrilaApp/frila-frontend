@@ -72,8 +72,11 @@ class MarcasDaConta(private val arquivo: File?, private val agora: () -> Instant
 }
 
 /** Envia o check-in guardado sem rede e guarda se a casa já pode gerar o código: o prazo conta de quando o servidor recebeu, não do toque. */
-suspend fun enviarCheckinDaFila(servico: ServicoTurnos, marcas: MarcasDaConta, acao: AcaoPendente, agora: () -> Instant = Instant::now) {
+suspend fun enviarCheckinDaFila(
+    servico: ServicoTurnos, marcas: MarcasDaConta, acao: AcaoPendente, agora: () -> Instant = Instant::now,
+): ResultadoRegistroDto {
     val turnoId = checkNotNull(acao.turnoId)
     val resultado = servico.fazerCheckin(turnoId, acao.distanciaMetros, acao.instanteDoToque)
     marcas.guardarCodigoLiberado(turnoId, agora().takeIf { resultado.codigoDisponivel == true })
+    return resultado
 }

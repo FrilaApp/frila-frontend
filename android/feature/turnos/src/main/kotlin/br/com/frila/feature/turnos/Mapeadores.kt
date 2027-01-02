@@ -62,24 +62,27 @@ fun mapearTipoVerificacaoCheckin(
     }
 }
 
+/** O comprovante da chegada que o turno lido traz, ou `null` quando o servidor não tem check-in. */
+internal fun TurnoDto.comprovanteDoServidor(): ComprovanteCheckin? = checkinEm?.let { feitoEm ->
+    // `checkin_em` não nulo: o check-in foi feito. Se a hora não lê, o comprovante existe (a tela segue em "presença marcada", com o
+    // check-out disponível) e a hora fica desconhecida; nunca "agora", que mostraria um horário que ninguém registrou. Só
+    // `checkin_em` nulo é "sem check-in".
+    val instanteCheckin = runCatching { instanteDoServidor(feitoEm) }.getOrNull()
+    val tipoVerificacao = mapearTipoVerificacaoCheckin(
+        verificacao = verificacao,
+        checkinTipo = checkinTipo,
+        checkinConfirmadoEm = checkinConfirmadoEm,
+    )
+    GeradorComprovanteCheckin.gerar(
+        turnoId = id,
+        registradoEm = instanteCheckin,
+        tipoVerificacao = tipoVerificacao,
+        confirmadoPor = QuemConfirmouPresenca.doServidor(checkinConfirmadoPor),
+    )
+}
+
 fun TurnoDto.paraItem(): ItemTurno {
-    val comprovanteMapeado: ComprovanteCheckin? = checkinEm?.let { feitoEm ->
-        // `checkin_em` não nulo: o check-in foi feito. Se a hora não lê, o comprovante existe (a tela segue em "presença marcada", com o
-        // check-out disponível) e a hora fica desconhecida; nunca "agora", que mostraria um horário que ninguém registrou. Só
-        // `checkin_em` nulo é "sem check-in".
-        val instanteCheckin = runCatching { instanteDoServidor(feitoEm) }.getOrNull()
-        val tipoVerificacao = mapearTipoVerificacaoCheckin(
-            verificacao = verificacao,
-            checkinTipo = checkinTipo,
-            checkinConfirmadoEm = checkinConfirmadoEm,
-        )
-        GeradorComprovanteCheckin.gerar(
-            turnoId = id,
-            registradoEm = instanteCheckin,
-            tipoVerificacao = tipoVerificacao,
-            confirmadoPor = QuemConfirmouPresenca.doServidor(checkinConfirmadoPor),
-        )
-    }
+    val comprovanteMapeado = comprovanteDoServidor()
 
     val inicio = instanteDoServidor(vaga.inicioEm)
     val fim = runCatching { instanteDoServidor(vaga.fimEm) }.getOrNull()
