@@ -1,5 +1,5 @@
 import Foundation
-import FrilaDados
+@testable import FrilaDados
 import FrilaDominio
 import SwiftData
 import Testing
@@ -27,6 +27,24 @@ struct SwiftDataTests {
         #expect(try await reaberta.pendentes() == [acao])
         try await reaberta.remover(id: acao.id)
         #expect(try await reaberta.pendentes().isEmpty)
+    }
+
+    @Test("O que não deu para gravar não fica na fila nem é gravado depois")
+    func falhaAoGravarNaoDeixaSobra() async throws {
+        struct Falha: Error {}
+        let container = try PersistenciaFrila.criarContainer(emMemoria: true)
+        let armazenamento = ArmazenamentoSwiftData(modelContainer: container)
+        let acao = AcaoPendente(tipo: .checkin, turnoID: UUID(), instanteDoToque: Date(timeIntervalSince1970: 1_700_000_000),
+                                chave: UUID())
+        await armazenamento.falharAoGravarAFila(Falha())
+
+        await #expect(throws: Falha.self) { try await armazenamento.enfileirar(acao) }
+        #expect(try await armazenamento.pendentes().isEmpty)
+
+        // Outra gravação no mesmo contexto não leva junto o que falhou.
+        try await armazenamento.salvar(funcoes: [])
+        let outraLeitura = ArmazenamentoSwiftData(modelContainer: container)
+        #expect(try await outraLeitura.pendentes().isEmpty)
     }
 
     @Test("Fila mantém instante do toque e chave idempotente")

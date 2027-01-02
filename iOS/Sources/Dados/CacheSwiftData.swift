@@ -166,6 +166,11 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
     private var reenviandoTelemetria = false
     /// Muda a cada `limpar()`. Fica só na memória: uma resposta em voo não atravessa o fim do processo.
     private var epocaAtual: UInt64 = 0
+    #if DEBUG
+    /// Só para teste: a gravação da fila falha, como o banco falharia.
+    private var falhaAoGravarAFila: (any Error)?
+    func falharAoGravarAFila(_ erro: (any Error)?) { falhaAoGravarAFila = erro }
+    #endif
 
     public func salvar(sessao: SessaoUsuario) throws {
         let dados = try JSONEncoder().encode(sessao)
@@ -348,6 +353,9 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
                 instanteDoToque: acao.instanteDoToque
             ))
         }
+        #if DEBUG
+        if let falhaAoGravarAFila { throw falhaAoGravarAFila }
+        #endif
         try modelContext.save()
     }
 
