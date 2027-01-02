@@ -586,9 +586,13 @@ final class ExclusaoDeContaUITests: XCTestCase {
         rolarAte(toggle, em: app)
         toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
         let excluir = app.buttons["botao-excluir-conta-definitivo"]
-        rolarAte(excluir, em: app)
+        // Sem a confirmação marcada o botão fica desligado e o toque não abre nada: confere antes de tocar.
+        let ligado = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: excluir)
+        XCTAssertEqual(XCTWaiter.wait(for: [ligado], timeout: Espera.aparecer), .completed,
+                       "a confirmação das consequências liga o botão de excluir")
         XCTAssertEqual(excluir.label, "Excluir minha conta definitivamente")
-        excluir.tap()
+        // Na letra máxima o `isHittable` aceita o que está coberto ou ainda rolando.
+        tocarNoVisivel(excluir, em: app)
         confirmarExclusaoNoDialogo(no: app)
 
         let aviso = app.descendants(matching: .any)["aviso-erro-exclusao"].firstMatch
