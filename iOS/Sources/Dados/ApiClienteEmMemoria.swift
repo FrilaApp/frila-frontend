@@ -1462,6 +1462,28 @@ public actor ApiClienteEmMemoria: ApiCliente {
         }
     }
 
+    /// Como no servidor (0.2.164), a versão é um texto opaco que só muda quando o conjunto muda.
+    private static func versao(de servicos: [ServicoNoPerfil]) -> String {
+        String(describing: servicos.map(\.servico).sorted { $0.funcaoID.uuidString < $1.funcaoID.uuidString })
+    }
+
+    private var versaoDasRegioes: String { "\(atendeTodoDFCadastrado) \(regioesAtendidasCadastradas.sorted())" }
+
+    public func servicosComVersao() async throws -> ServicosComVersao {
+        let servicos = try await meusServicos()
+        return ServicosComVersao(servicos: servicos, versao: Self.versao(de: servicos))
+    }
+
+    public func definirServicos(_ servicos: [ServicoOferecido], versaoVista: String?) async throws -> ServicosComVersao {
+        let atuais = try await meusServicos()
+        // O conflito vem antes das outras recusas, como com uma função tirada depois da versão vista.
+        if let versaoVista, versaoVista != Self.versao(de: atuais), Set(atuais.map(\.servico)) != Set(servicos) {
+            throw ErroDaApi(codigo: .perfilMudou, detalhes: "servicos")
+        }
+        let gravados = try await definirServicos(servicos)
+        return ServicosComVersao(servicos: gravados, versao: versaoVista == nil ? nil : Self.versao(de: gravados))
+    }
+
     public func definirServicos(_ servicos: [ServicoOferecido]) async throws -> [ServicoNoPerfil] {
         try verificarFalhaGeral()
         if cenario == .servicosSemRede { throw erro("sem_rede") }
@@ -1505,6 +1527,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         }
         guard let perfil = perfilProfissional else { throw erro("nao_encontrado") }
         let regioesObjetos = regioesAdministrativasCadastradas.filter { regioesAtendidasCadastradas.contains($0.id) }
+        let versaoDosServicos = Self.versao(de: try await meusServicos())
         return PerfilProfissionalDetalhado(
             perfil: perfil,
             apresentacao: apresentacaoProfissional?.apresentacao,
@@ -1514,7 +1537,9 @@ public actor ApiClienteEmMemoria: ApiCliente {
             idiomas: apresentacaoProfissional?.idiomas ?? [],
             regioes: regioesObjetos,
             atendeTodoDF: atendeTodoDFCadastrado,
-            preferenciaChamadas: preferenciasDeChamadaArmazenadas
+            preferenciaChamadas: preferenciasDeChamadaArmazenadas,
+            versaoDosServicos: versaoDosServicos,
+            versaoDasRegioes: versaoDasRegioes
         )
     }
 
@@ -1549,8 +1574,13 @@ public actor ApiClienteEmMemoria: ApiCliente {
         if let erro = cenarioApresentacaoErro {
             throw ErroDaApi(codigo: erro, detalhes: detalhesErroApresentacao)
         }
+        let querem = regioes.atendeTodoDF ? [] : regioes.regioes
+        if let vista = regioes.versaoVista, vista != versaoDasRegioes,
+           regioes.atendeTodoDF != atendeTodoDFCadastrado || Set(querem) != Set(regioesAtendidasCadastradas) {
+            throw ErroDaApi(codigo: .perfilMudou, detalhes: "regioes")
+        }
         self.atendeTodoDFCadastrado = regioes.atendeTodoDF
-        self.regioesAtendidasCadastradas = regioes.atendeTodoDF ? [] : regioes.regioes
+        self.regioesAtendidasCadastradas = querem
         return try await meuPerfilDetalhado()
     }
 

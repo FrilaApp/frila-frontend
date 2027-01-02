@@ -454,13 +454,24 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     }
 
     public func meusServicos() async throws -> [ServicoNoPerfil] {
+        try await servicosComVersao().servicos
+    }
+
+    public func servicosComVersao() async throws -> ServicosComVersao {
         let perfil: ContratoAPI.ServicosDoPerfil = try await rpc("meu_perfil_detalhado")
-        return perfil.servicos.map { $0.dominio() }
+        return perfil.dominio()
     }
 
     public func definirServicos(_ servicos: [ServicoOferecido]) async throws -> [ServicoNoPerfil] {
-        let perfil: ContratoAPI.ServicosDoPerfil = try await rpc("definir_servicos", params: ["servicos": servicos.map(ContratoAPI.ServicoOferecidoDTO.init)])
-        return perfil.servicos.map { $0.dominio() }
+        try await definirServicos(servicos, versaoVista: nil).servicos
+    }
+
+    public func definirServicos(_ servicos: [ServicoOferecido], versaoVista: String?) async throws -> ServicosComVersao {
+        let perfil: ContratoAPI.ServicosDoPerfil = try await rpc(
+            "definir_servicos",
+            params: ContratoAPI.DefinirServicosDTO(servicos: servicos.map(ContratoAPI.ServicoOferecidoDTO.init), versaoVista: versaoVista)
+        )
+        return perfil.dominio()
     }
 
     public func especialidades(funcaoID: UUID) async throws -> [Especialidade] {
@@ -500,7 +511,7 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     public func definirRegioesAtendidas(_ regioes: RegioesAtendidas) async throws -> PerfilProfissionalDetalhado {
         let perfil: ContratoAPI.PerfilProfissionalDetalhadoDTO = try await rpc(
             "definir_regioes_atendidas",
-            params: ContratoAPI.RegioesAtendidasDTO(regioes: regioes.regioes, atendeTodoDF: regioes.atendeTodoDF)
+            params: ContratoAPI.RegioesAtendidasDTO(regioes: regioes.regioes, atendeTodoDF: regioes.atendeTodoDF, versaoVista: regioes.versaoVista)
         )
         return try converter { try perfil.dominio() }
     }

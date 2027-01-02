@@ -198,6 +198,11 @@ public final class PerfilProfissionalViewModel {
         mensagemDeErro = nil
     }
 
+    /// O "Concluir" do editor sobre um horário que já existia.
+    public func concluirHorario(_ antiga: JanelaDeDisponibilidade, como nova: JanelaDeDisponibilidade) {
+        substituirJanela(antiga, por: nova)
+    }
+
     /// Troca uma janela por outra, sem remover a antiga antes de saber que a nova é válida: se a nova
     /// for inválida (início igual ao fim) ou a antiga não existir, nada muda. Se a nova já existir, a antiga
     /// some e as duas viram uma só.

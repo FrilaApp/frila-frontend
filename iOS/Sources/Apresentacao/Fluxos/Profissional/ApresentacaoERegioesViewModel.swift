@@ -79,9 +79,15 @@ public final class ApresentacaoERegioesViewModel {
     /// Conta os envios: uma leitura que cruzou com um deles pode ser de antes dele, e não mexe nos campos.
     @ObservationIgnored private var envios = 0
 
+    /// As regiões mudaram em outro aparelho e não foram gravadas.
+    public private(set) var conflito: ConflitoDeRegioes?
+
     public init(api: any ApiCliente) {
         self.api = api
     }
+
+    public func usarOSalvo() {}
+    public func manterOQueEstaNaTela() {}
 
     public func carregar() async {
         guard !carregando else { return }

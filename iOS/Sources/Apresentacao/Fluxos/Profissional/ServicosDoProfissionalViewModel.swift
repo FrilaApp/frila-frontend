@@ -67,7 +67,13 @@ public final class ServicosDoProfissionalViewModel {
     var textoRecusado: Bool { !rascunhosRecusados.isEmpty }
     private let api: any ApiCliente
 
+    /// Os serviços mudaram em outro aparelho e nada foi gravado: o que está salvo, em uma linha.
+    private(set) var conflito: String?
+
     public init(api: any ApiCliente) { self.api = api }
+
+    func usarOSalvo() {}
+    func manterOQueEstaNaTela() {}
 
     func limparSucesso() { sucesso = false }
 
