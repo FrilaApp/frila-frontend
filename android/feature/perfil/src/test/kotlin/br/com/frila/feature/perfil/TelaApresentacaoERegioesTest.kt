@@ -37,6 +37,7 @@ class TelaApresentacaoERegioesTest {
     )
 
     private val estadoBase = EstadoApresentacaoERegioes(
+        leituraFeita = true,
         sobreMim = "Garçom há 8 anos",
         ondeTrabalhei = "Buffet de casamento",
         experienciaFaixa = "de_5_a_10_anos",

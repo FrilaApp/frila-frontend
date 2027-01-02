@@ -128,7 +128,7 @@ class ApresentacaoERegioesViewModelTest {
     @Test
     fun `falha ao carregar diz o motivo e nunca deixa a tela carregando`() = runBlocking {
         val casos = listOf(
-            Result.failure<PerfilProfissionalDetalhadoDto>(erro(CodigoErroAPI.SEM_REDE, "sem_rede")) to TextosApresentacaoERegioes.ERRO_SEM_REDE,
+            Result.failure<PerfilProfissionalDetalhadoDto>(erro(CodigoErroAPI.SEM_REDE, "sem_rede")) to TextosApresentacaoERegioes.ERRO_SEM_REDE_AO_CARREGAR,
             Result.failure<PerfilProfissionalDetalhadoDto>(erro(CodigoErroAPI.SEM_PERMISSAO, "sem_permissao")) to TextosApresentacaoERegioes.ERRO_CARREGAR,
             Result.failure<PerfilProfissionalDetalhadoDto>(IllegalStateException("resposta ilegível")) to TextosApresentacaoERegioes.ERRO_CARREGAR,
         )
@@ -159,6 +159,29 @@ class ApresentacaoERegioesViewModelTest {
             assertEquals("Garçom há 8 anos", vm.estado.value.sobreMim, "rodada $rodada")
             assertEquals(setOf("perfil", "catalogo"), r.chamadas.toSet(), "rodada $rodada")
         }
+    }
+
+    @Test
+    fun `com uma leitura em curso, carregar de novo nao comeca outra que passaria por cima do digitado`() = runBlocking {
+        val liberar = CompletableDeferred<Unit>()
+        var leituras = 0
+        val vm = ApresentacaoERegioesViewModel(
+            carregarPerfil = { leituras++; liberar.await(); perfil() },
+            carregarRegioes = { regioes },
+            salvarApresentacao = { perfil() },
+            salvarRegioes = { perfil() },
+            // Sem troca de linha de execução: cada `carregar` já chega à leitura antes de devolver, e a contagem não é sorte.
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        val primeira = vm.carregar()
+        val segunda = vm.carregar()
+        liberar.complete(Unit)
+        primeira.join()
+        segunda.join()
+
+        assertEquals(1, leituras)
+        assertTrue(vm.estado.value.leituraFeita)
     }
 
     // ---- Cursos ----

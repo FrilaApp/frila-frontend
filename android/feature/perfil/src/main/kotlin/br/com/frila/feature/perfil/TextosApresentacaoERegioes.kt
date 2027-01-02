@@ -38,6 +38,8 @@ object TextosApresentacaoERegioes {
     const val ERRO_SEM_REDE = "Sem conexão com a internet. O rascunho continua salvo para tentar novamente."
     const val ERRO_SALVAR = "Não foi possível salvar a apresentação. Verifique sua conexão e tente novamente."
     const val ERRO_CARREGAR = "Não foi possível carregar sua apresentação."
+    const val ERRO_SEM_REDE_AO_CARREGAR = "Sem conexão. Verifique sua internet e tente novamente."
+    const val TENTAR_DE_NOVO = "Tentar de novo"
 
     fun experiencia(faixa: String): String = when (faixa) {
         "menos_de_1_ano" -> "Menos de 1 ano"

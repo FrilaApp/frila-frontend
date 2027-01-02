@@ -24,6 +24,11 @@ import kotlinx.serialization.json.JsonPrimitive
 /** O rascunho e o estado da tela de apresentação e regiões do profissional. */
 data class EstadoApresentacaoERegioes(
     val carregando: Boolean = false,
+    /**
+     * A leitura deu certo ao menos uma vez (ou o servidor disse que ainda não há perfil). Sem ela o formulário apareceria vazio, e
+     * salvar apagaria o que está guardado: a tela não o desenha e [ApresentacaoERegioesViewModel.salvar] não manda nada.
+     */
+    val leituraFeita: Boolean = false,
     val salvando: Boolean = false,
     val sucesso: Boolean = false,
     val erroGeral: String? = null,
@@ -53,6 +58,9 @@ data class EstadoApresentacaoERegioes(
  * `meu_perfil_detalhado`, [carregarRegioes] é `ServicoPerfil.regioesAdministrativas`, [salvarApresentacao] e [salvarRegioes] são
  * `ServicoPerfil.atualizarApresentacaoProfissional` e `definirRegioesAtendidas`.
  *
+ * Só se salva depois de uma leitura que deu certo, como no iOS: os dois pedidos respondidos, ou `404` do perfil com o catálogo.
+ * A releitura que falha depois disso mantém o que está na tela.
+ *
  * Salvar manda a apresentação e depois as regiões; se a apresentação falhar, as regiões não vão. Texto e experiência vazios saem
  * como `null`, que é o que limpa o campo no servidor (omitido deixaria como estava).
  */
@@ -69,7 +77,9 @@ class ApresentacaoERegioesViewModel(
     private val _estado = MutableStateFlow(EstadoApresentacaoERegioes())
     val estado: StateFlow<EstadoApresentacaoERegioes> = _estado.asStateFlow()
 
+    /** Também é o "Tentar de novo". Com uma leitura em curso, não começa outra. */
     fun carregar(): Job {
+        if (_estado.value.carregando) return escopoDeTrabalho.launch { }
         _estado.update { it.copy(carregando = true, erroGeral = null) }
         return escopoDeTrabalho.launch {
             val (perfil, catalogo) = try {
@@ -89,7 +99,7 @@ class ApresentacaoERegioesViewModel(
                 erroDoCatalogo != null -> falharAoCarregar(erroDoCatalogo)
                 // Quem ainda não tem perfil só precisa do catálogo para marcar as regiões.
                 (erroDoPerfil as? ErroDaApi)?.codigo == CodigoErroAPI.NAO_ENCONTRADO ->
-                    _estado.update { it.copy(carregando = false, regioesDisponiveis = catalogo.getOrThrow()) }
+                    _estado.update { it.copy(carregando = false, leituraFeita = true, regioesDisponiveis = catalogo.getOrThrow()) }
                 erroDoPerfil != null -> falharAoCarregar(erroDoPerfil)
                 else -> aplicarPerfil(perfil.getOrThrow(), catalogo.getOrThrow())
             }
@@ -97,18 +107,23 @@ class ApresentacaoERegioesViewModel(
     }
 
     private fun falharAoCarregar(erro: Throwable) {
-        val mensagem = if ((erro as? ErroDaApi)?.codigo == CodigoErroAPI.SEM_REDE) {
-            TextosApresentacaoERegioes.ERRO_SEM_REDE
-        } else {
-            TextosApresentacaoERegioes.ERRO_CARREGAR
+        val semRede = (erro as? ErroDaApi)?.codigo == CodigoErroAPI.SEM_REDE
+        _estado.update {
+            val mensagem = when {
+                !semRede -> TextosApresentacaoERegioes.ERRO_CARREGAR
+                // Só com o formulário na tela há rascunho de que falar.
+                it.leituraFeita -> TextosApresentacaoERegioes.ERRO_SEM_REDE
+                else -> TextosApresentacaoERegioes.ERRO_SEM_REDE_AO_CARREGAR
+            }
+            it.copy(carregando = false, erroGeral = mensagem)
         }
-        _estado.update { it.copy(carregando = false, erroGeral = mensagem) }
     }
 
     private fun aplicarPerfil(perfil: PerfilProfissionalDetalhadoDto, catalogo: List<RegiaoAdministrativaDto>) {
         _estado.update {
             it.copy(
                 carregando = false,
+                leituraFeita = true,
                 regioesDisponiveis = catalogo,
                 sobreMim = perfil.apresentacao.orEmpty(),
                 ondeTrabalhei = perfil.ondeTrabalhei.orEmpty(),
@@ -173,7 +188,7 @@ class ApresentacaoERegioesViewModel(
 
     fun salvar(): Job {
         val atual = _estado.value
-        if (atual.salvando) return escopoDeTrabalho.launch { }
+        if (!atual.leituraFeita || atual.salvando) return escopoDeTrabalho.launch { }
         val invalido = validar(atual)
         if (invalido != null) {
             _estado.update { invalido }
