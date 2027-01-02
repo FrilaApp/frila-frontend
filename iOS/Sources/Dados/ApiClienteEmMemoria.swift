@@ -50,6 +50,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
         case servicosVazios = "servicos-vazios"
         case servicosSemRede = "servicos-sem-rede"
         case servicosInclusosRecusados = "servicos-inclusos-recusados"
+        /// Antes do primeiro salvar daqui, outro aparelho passa o serviço de diária para hora.
+        case servicosMudadosFora = "servicos-mudados-fora"
         case primeiroAcesso = "primeiro-acesso"
         case vagaPreenchida = "vaga-preenchida"
         case inelegivel
@@ -545,7 +547,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
             catalogo = try FixturesDoContrato.carregar("funcoes", como: [ContratoAPI.FuncaoDTO].self).map { $0.dominio() }
             regioesAdministrativasCadastradas = (try? FixturesDoContrato.carregar("regioes-administrativas", como: [ContratoAPI.RegiaoAdministrativaDTO].self).map { $0.dominio() }) ?? []
             let configuracaoBase = try FixturesDoContrato.carregar("configuracao-do-app", como: ContratoAPI.ConfiguracaoDoAppDTO.self).dominio()
-            let perfilRicoHabilitado = (cenario == .perfilRicoHabilitado || cenario == .servicosVazios || cenario == .servicosInclusosRecusados)
+            let perfilRicoHabilitado = (cenario == .perfilRicoHabilitado || cenario == .servicosVazios || cenario == .servicosInclusosRecusados
+                || cenario == .servicosMudadosFora)
             configuracao = ConfiguracaoApp(
                 versaoMinima: configuracaoBase.versaoMinima,
                 versaoRecomendada: configuracaoBase.versaoRecomendada,
@@ -1475,6 +1478,13 @@ public actor ApiClienteEmMemoria: ApiCliente {
     }
 
     public func definirServicos(_ servicos: [ServicoOferecido], versaoVista: String?) async throws -> ServicosComVersao {
+        // Só uma vez: depois de mudados, `servicosDoPerfil` já existe.
+        if cenario == .servicosMudadosFora, servicosDoPerfil == nil {
+            servicosDoPerfil = try await meusServicos().map {
+                ServicoNoPerfil(funcao: $0.funcao, servico: ServicoOferecido(
+                    funcaoID: $0.servico.funcaoID, unidade: .hora, valorCentavos: 3500, valorMaxCentavos: 4500, minimoHoras: 4))
+            }
+        }
         let atuais = try await meusServicos()
         // O conflito vem antes das outras recusas, como com uma função tirada depois da versão vista.
         if let versaoVista, versaoVista != Self.versao(de: atuais), Set(atuais.map(\.servico)) != Set(servicos) {

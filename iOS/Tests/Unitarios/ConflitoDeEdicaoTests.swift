@@ -357,7 +357,7 @@ struct ConflitoDeEdicaoTests {
         #expect(cena.tela.conflito?.contains(TextosDoConflito.outrosDetalhes) == true)
     }
 
-    @Test("Guarda: o servidor sem o campo de versão não a recebe nos serviços")
+    @Test("Pega: salvar os serviços sem passar pela gravação com versão; sem o campo no servidor, ela vai vazia")
     func servidorSemVersaoNosServicos() async throws {
         api.semVersao = true
         let cena = try await telaDeServicos()
