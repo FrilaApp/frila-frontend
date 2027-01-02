@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -246,40 +245,36 @@ internal fun NavGraphBuilder.rotasDaChamadaDiretaCasa(
             val vagaId = entrada.arguments?.getString("vagaId").orEmpty()
             val buscaEncerrada = entrada.arguments?.getBoolean("buscaEncerrada") ?: false
             val estabelecimentoId = entrada.arguments?.getString("estabelecimentoId")
-            // O aviso de outra vaga reaproveita esta mesma entrada: o modelo, a folha aberta e as perguntas são de cada vaga.
-            key(vagaId) {
-                val viewModel: AcompanharChamadasViewModel =
-                    koinViewModel(key = "acompanhar-$vagaId", parameters = { parametersOf(vagaId, buscaEncerrada, estabelecimentoId) })
-                val estado by viewModel.estado.collectAsStateWithLifecycle()
-                var chamandoOutra by rememberSaveable { mutableStateOf(false) }
-                val vagaPainel = estado.vagaNoPainel
-                // A casa da vaga, que o modelo tira das chamadas: a rota de um aviso não a traz.
-                val casaDaVaga = estado.estabelecimentoId
-                if (chamandoOutra && vagaPainel != null && casaDaVaga != null) {
-                    val chamarVm: ChamarOutraPessoaViewModel = koinViewModel(
-                        key = "chamar-outra-$vagaId",
-                        parameters = { parametersOf(vagaPainel, casaDaVaga) },
-                    )
-                    chamarVm.atualizarVaga(vagaPainel)
-                    TelaChamarOutraPessoa(
-                        viewModel = chamarVm,
-                        aoFechar = { chamandoOutra = false },
-                        aoEnviar = {
-                            chamandoOutra = false
-                            viewModel.chamadaEnviada()
-                        },
-                    )
-                } else {
-                    TelaAcompanharChamadas(
-                        viewModel = viewModel,
-                        aoVoltar = { navController.popBackStack() },
-                        aoChamarOutraPessoa = if (casaDaVaga != null && vagaPainel != null) {
-                            { chamandoOutra = true }
-                        } else {
-                            null
-                        },
-                    )
-                }
+            val viewModel: AcompanharChamadasViewModel = koinViewModel(parameters = { parametersOf(vagaId, buscaEncerrada, estabelecimentoId) })
+            val estado by viewModel.estado.collectAsStateWithLifecycle()
+            var chamandoOutra by rememberSaveable { mutableStateOf(false) }
+            val vagaPainel = estado.vagaNoPainel
+            // A casa da vaga, que o modelo tira das chamadas: a rota de um aviso não a traz.
+            val casaDaVaga = estado.estabelecimentoId
+            if (chamandoOutra && vagaPainel != null && casaDaVaga != null) {
+                val chamarVm: ChamarOutraPessoaViewModel = koinViewModel(
+                    key = "chamar-outra-$vagaId",
+                    parameters = { parametersOf(vagaPainel, casaDaVaga) },
+                )
+                chamarVm.atualizarVaga(vagaPainel)
+                TelaChamarOutraPessoa(
+                    viewModel = chamarVm,
+                    aoFechar = { chamandoOutra = false },
+                    aoEnviar = {
+                        chamandoOutra = false
+                        viewModel.chamadaEnviada()
+                    },
+                )
+            } else {
+                TelaAcompanharChamadas(
+                    viewModel = viewModel,
+                    aoVoltar = { navController.popBackStack() },
+                    aoChamarOutraPessoa = if (casaDaVaga != null && vagaPainel != null) {
+                        { chamandoOutra = true }
+                    } else {
+                        null
+                    },
+                )
             }
         }
     }
