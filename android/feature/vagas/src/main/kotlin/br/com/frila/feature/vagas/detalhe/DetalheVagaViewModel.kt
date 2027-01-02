@@ -4,8 +4,10 @@ import br.com.frila.core.rede.EventoDeTelemetria
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
+import br.com.frila.core.rede.Envio
 import br.com.frila.core.rede.EnviosDaSessao
 import br.com.frila.core.rede.ErroDaApi
+import br.com.frila.core.rede.PedidoDaSessao
 import br.com.frila.core.rede.SessaoDaAcao
 import br.com.frila.core.rede.ServicoVagas
 import br.com.frila.core.rede.VagaAbertaDto
@@ -53,7 +55,9 @@ class DetalheVagaViewModel(
      */
     private val buscarCandidaturaPendente: (suspend (vagaId: String) -> String?)? = null,
     private val prazoEsperaTurnoMs: Long = PRAZO_ESPERA_TURNO_MS,
+    /** A sessão de quem toca; o app sempre a informa. Nula, a tela não exige sessão. */
     private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
+    /** Os pedidos da sessão, que não morrem com a tela. Sem ele, o pedido vive no escopo desta tela. */
     envios: EnviosDaSessao? = null,
 ) : ViewModel() {
 
@@ -76,7 +80,37 @@ class DetalheVagaViewModel(
     private var ultimaLeituraTurnoPedida = 0
     private var ultimaLeituraTurnoAplicada = 0
 
+    private val registro = envios ?: EnviosDaSessao(escopoDeTrabalho)
+    private val chaveDaCandidatura = "candidatar:${vaga.id}"
+
+    /** O andamento, a falha ou o aceite de uma candidatura desta vaga, saia de que tela sair. Não navega sozinha. */
+    private fun mostrar(envio: Envio) = _estado.update { tela ->
+        val fim = envio.dado as? EstadoDetalheVaga
+        if (fim == null) {
+            tela.copy(statusCandidatura = StatusCandidatura.ENVIANDO, mensagem = null)
+        } else {
+            tela.copy(
+                statusCandidatura = fim.statusCandidatura,
+                mensagem = fim.mensagem,
+                candidaturaPendenteId = fim.candidaturaPendenteId,
+                turnoDoAceiteId = fim.turnoDoAceiteId,
+                ehConflitoHorario = fim.ehConflitoHorario,
+                ehVagaPreenchida = fim.ehVagaPreenchida,
+                ehVagaEncerrada = fim.ehVagaEncerrada,
+                ehContaSuspensa = fim.ehContaSuspensa,
+                ehFuncaoIncompativel = fim.ehFuncaoIncompativel,
+            )
+        }
+    }
+
     init {
+        escopoDeTrabalho.launch {
+            registro.acompanhar(chaveDaCandidatura).collect {
+                if (it.dono !== this@DetalheVagaViewModel) mostrar(it)
+                // Mostrado o aceite, ele sai do registro: daí em diante vale o que for lido.
+                if (it.situacao == Envio.Situacao.ACEITO) registro.esquecer(chaveDaCandidatura)
+            }
+        }
         registrarEvento(EventoDeTelemetria.VAGA_DETALHE_ABERTO, vaga.id, null)
         if (detalhe == null) leitura = completarComODetalhe(vaga.id)
         if (buscarTurnoConfirmado != null) leituraTurno = conferirTurno(vaga.id)
@@ -174,6 +208,8 @@ class DetalheVagaViewModel(
                 return@update atual
             }
             ultimaLeituraTurnoAplicada = numero
+            // O turno confirmado supera a falha guardada de uma candidatura.
+            if (situacao == SituacaoTurnoDaVaga.SIM) registro.esquecer(chaveDaCandidatura)
             when (situacao) {
                 SituacaoTurnoDaVaga.SIM -> atual.copy(
                     situacaoTurno = SituacaoTurnoDaVaga.SIM,
@@ -256,8 +292,20 @@ class DetalheVagaViewModel(
             }
         }
         if (!iniciou) return escopoDeTrabalho.launch { }
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(statusCandidatura = StatusCandidatura.ERRO, mensagem = PedidoDaSessao.SEM_SESSAO) }
+            return escopoDeTrabalho.launch { }
+        }
 
-        return escopoDeTrabalho.launch {
+        /** Fica no registro o aceite ou a falha; o que não obteve nem falhou (já havia turno) não fica. */
+        fun fim(): Envio? = _estado.value.let { e ->
+            when (e.statusCandidatura) {
+                StatusCandidatura.CONFIRMADA, StatusCandidatura.PENDENTE -> Envio(Envio.Situacao.ACEITO, e)
+                StatusCandidatura.ERRO -> Envio(Envio.Situacao.FALHOU, e)
+                else -> null
+            }
+        }
+        return registro.enviar(chaveDaCandidatura, this) {
             val turnoEmVoo = leituraTurno
             if (_estado.value.situacaoTurno == SituacaoTurnoDaVaga.CONFERINDO && turnoEmVoo != null) {
                 val terminouNoPrazo = withTimeoutOrNull(prazoEsperaTurnoMs) { turnoEmVoo.join() } != null
@@ -280,10 +328,10 @@ class DetalheVagaViewModel(
                         mensagem = null,
                     )
                 }
-                return@launch
+                return@enviar fim()
             }
             try {
-                val resultado = servicoVagas.candidatar(_estado.value.vaga.id)
+                val resultado = pedido.enviar { servicoVagas.candidatar(_estado.value.vaga.id) }
                 registrarEvento(EventoDeTelemetria.CANDIDATURA_ENVIADA, _estado.value.vaga.id, resultado.turnoId)
                 val confirmada = resultado.estado == "confirmada"
                 _estado.update {
@@ -320,7 +368,7 @@ class DetalheVagaViewModel(
                                 mensagem = null,
                             )
                         }
-                        return@launch
+                        return@enviar fim()
                     }
                     if (situacaoApos409 == SituacaoTurnoDaVaga.NAO_SEI) {
                         _estado.update {
@@ -340,7 +388,7 @@ class DetalheVagaViewModel(
                                 )
                             }
                         }
-                        return@launch
+                        return@enviar fim()
                     }
                     aplicarResultadoDoTurno(numero409, SituacaoTurnoDaVaga.NAO, null)
                 }
@@ -368,7 +416,10 @@ class DetalheVagaViewModel(
                     it.copy(statusCandidatura = StatusCandidatura.ERRO, mensagem = "Não foi possível enviar a candidatura. Tente de novo.")
                 }
             }
-        }
+            // A sessão mudou: o pedido não valeu, e a tela diz isso.
+            if (!pedido.aindaVale()) _estado.update { it.copy(statusCandidatura = StatusCandidatura.ERRO, mensagem = PedidoDaSessao.SEM_SESSAO) }
+            fim()
+        } ?: escopoDeTrabalho.launch { }
     }
 
     /**
