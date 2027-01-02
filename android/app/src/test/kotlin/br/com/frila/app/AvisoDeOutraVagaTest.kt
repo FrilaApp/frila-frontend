@@ -1195,6 +1195,22 @@ class AvisoDeOutraVagaTest {
         esperar("Avaliação registrada", trecho = true)
     }
 
+    // ---- Link sem o item ----
+
+    @Test
+    fun `link com o identificador vazio no caminho nao abre a tela do item`() {
+        montar(Papel.PROFISSIONAL)
+
+        for (link in listOf("frila://vagas/", "frila://meus_turnos/", "frila://chamadas/")) {
+            tocarLink(link)
+            runCatching { rule.waitUntil(8_000) { rota() == Rotas.FEED } }
+                .getOrElse { throw AssertionError("$link ficou em ${rota()}") }
+            rule.waitForIdle()
+        }
+
+        assertEquals(0, consultou("detalhe_vaga"))
+    }
+
     // ---- Suporte pelo link ----
 
     @Test
