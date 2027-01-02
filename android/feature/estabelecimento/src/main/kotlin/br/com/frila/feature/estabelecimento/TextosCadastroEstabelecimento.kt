@@ -7,7 +7,7 @@ object TextosCadastroEstabelecimento {
     const val ROTULO_VOLTAR = "Voltar"
     const val NOME = "Nome do estabelecimento"
     const val DOCUMENTO = "CNPJ ou CPF"
-    const val DOCUMENTO_AJUDA = "Só números: 11 dígitos de CPF ou 14 de CNPJ."
+    const val DOCUMENTO_AJUDA = "Do jeito que está no documento. O CNPJ pode ter letras."
     const val TIPO = "Tipo do estabelecimento"
     const val ENDERECO = "Endereço"
     const val ENDERECO_AJUDA = "Logradouro, número e complemento."
@@ -50,7 +50,7 @@ object TextosCadastroEstabelecimento {
     const val CANCELAR = "Cancelar"
 
     const val CAMPO_OBRIGATORIO = "Preencha este campo."
-    const val DOCUMENTO_INVALIDO = "Informe 11 dígitos (CPF) ou 14 dígitos (CNPJ)."
+    const val DOCUMENTO_INVALIDO = "Informe um CNPJ (14 caracteres) ou CPF (11 números)."
     const val REGIAO_INVALIDA = "Escolha uma Região Administrativa do Distrito Federal."
     const val COORDENADA_INVALIDA = "Confira o valor informado."
     const val CAMPO_INVALIDO = "Confira o valor informado."

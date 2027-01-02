@@ -163,7 +163,47 @@ class CadastroEstabelecimentoViewModelTest {
     }
 
     @Test
-    fun `editarDocumento fica so com digitos e no maximo 14`() {
+    fun `CNPJ com letras entra em maiusculas, sem pontuacao, e e enviado`() = runBlocking {
+        val rede = Rede { ok() }
+        val vm = viewModelCom(rede)
+
+        vm.preencher(documento = "12.abc.345/01de-35")
+        assertEquals("12ABC34501DE35", vm.estado.value.documento)
+        vm.cadastrar().join()
+
+        assertEquals("12ABC34501DE35", rede.pedidos.single().corpo!!["documento"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `letra so vale nas 12 primeiras posicoes, e com letra o documento tem 14`() = runBlocking {
+        val vm = viewModelCom(Rede { ok() })
+        vm.editarDocumento("12ABC34501DEXY35")
+        assertEquals("12ABC34501DE35", vm.estado.value.documento)
+
+        listOf("12ABC34501D", "12ABC34501DE").forEach { documento ->
+            val rede = Rede { ok() }
+            val outro = viewModelCom(rede)
+            outro.preencher(documento = documento)
+            outro.cadastrar().join()
+
+            assertEquals(documento, outro.estado.value.documento)
+            assertTrue(rede.pedidos.isEmpty(), documento)
+            assertEquals(
+                "Informe um CNPJ (14 caracteres) ou CPF (11 números).",
+                outro.estado.value.errosDeCampo[CampoCadastro.DOCUMENTO],
+                documento,
+            )
+        }
+    }
+
+    @Test
+    fun `a ajuda do documento diz que o CNPJ pode ter letras, como na web`() {
+        assertEquals("CNPJ ou CPF", TextosCadastroEstabelecimento.DOCUMENTO)
+        assertEquals("Do jeito que está no documento. O CNPJ pode ter letras.", TextosCadastroEstabelecimento.DOCUMENTO_AJUDA)
+    }
+
+    @Test
+    fun `editarDocumento tira a pontuacao e para em 14`() {
         val vm = viewModelCom(Rede { ok() })
 
         vm.editarDocumento("12.345.678/0001-99 e mais 55")

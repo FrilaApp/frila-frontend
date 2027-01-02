@@ -18,6 +18,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTheme
 import br.com.frila.core.rede.CoordenadaDto
@@ -49,7 +51,7 @@ class TelaCadastroEstabelecimentoTest {
                 ConteudoCadastroEstabelecimento(
                     estado = estado,
                     aoEditarNome = { estado = estado.copy(nome = it) },
-                    aoEditarDocumento = { estado = estado.copy(documento = it.filter(Char::isDigit).take(14)) },
+                    aoEditarDocumento = { estado = estado.copy(documento = filtrarDocumento(it)) },
                     aoEscolherTipo = { estado = estado.copy(tipo = it) },
                     aoEditarEndereco = { estado = estado.copy(endereco = it) },
                     aoEscolherRegiao = { estado = estado.copy(regiaoAdministrativa = it) },
@@ -108,7 +110,7 @@ class TelaCadastroEstabelecimentoTest {
     }
 
     @Test
-    fun digitarNosCamposAtualizaOEstadoEODocumentoFicaSoComDigitos() {
+    fun digitarNosCamposAtualizaOEstadoEODocumentoFicaSemPontuacao() {
         montar()
 
         rule.onNodeWithText(TextosCadastroEstabelecimento.NOME).performScrollTo().performTextInput("Bar da Lia")
@@ -116,6 +118,21 @@ class TelaCadastroEstabelecimentoTest {
 
         rule.onNodeWithText("Bar da Lia").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("12345678000199").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun oCampoDoDocumentoAceitaCnpjComLetras() {
+        montar()
+
+        rule.onNodeWithText(TextosCadastroEstabelecimento.DOCUMENTO).performScrollTo().performTextInput("12.abc.345/01de-35")
+
+        rule.onNodeWithText("12ABC34501DE35").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun oTecladoDoDocumentoDeixaDigitarLetras() {
+        assertEquals(KeyboardType.Ascii, TECLADO_DO_DOCUMENTO.keyboardType)
+        assertEquals(KeyboardCapitalization.Characters, TECLADO_DO_DOCUMENTO.capitalization)
     }
 
     @Test
