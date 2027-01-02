@@ -125,7 +125,7 @@ class CadastroEstabelecimentoViewModel(
     fun editarNome(nome: String) = editar(CampoCadastro.NOME) { copy(nome = nome) }
 
     /** Fica só com os dígitos, até 14: o contrato é `^([0-9]{11}|[0-9]{14})$`. */
-    fun editarDocumento(texto: String) = editar(CampoCadastro.DOCUMENTO) { copy(documento = texto.filter(Char::isDigit).take(14)) }
+    fun editarDocumento(texto: String) = editar(CampoCadastro.DOCUMENTO) { copy(documento = filtrarDocumento(texto)) }
 
     fun escolherTipo(tipo: TipoEstabelecimento) = editar(null) { copy(tipo = tipo) }
 
@@ -355,6 +355,8 @@ class CadastroEstabelecimentoViewModel(
         else -> emptySet()
     }
 }
+
+internal fun filtrarDocumento(texto: String): String = texto.filter(Char::isDigit).take(14)
 
 /** Aceita "-15,78" e "-15.78"; `null` se não for um número finito. */
 /** Como a dica da tela pede: vírgula, e até seis casas (cerca de 11 cm). [lerGrau] lê de volta. */

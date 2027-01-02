@@ -39,6 +39,8 @@ import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
 import br.com.frila.core.rede.EstabelecimentoDto
 
+internal val TECLADO_DO_DOCUMENTO = KeyboardOptions(keyboardType = KeyboardType.Number)
+
 /** Liga o [CadastroEstabelecimentoViewModel] ao [ConteudoCadastroEstabelecimento]. */
 @Composable
 fun TelaCadastroEstabelecimento(
@@ -160,7 +162,7 @@ fun ConteudoCadastroEstabelecimento(
                 apoio = TextosCadastroEstabelecimento.DOCUMENTO_AJUDA,
                 erro = estado.errosDeCampo[CampoCadastro.DOCUMENTO],
                 habilitado = estado.podeEditar,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = TECLADO_DO_DOCUMENTO,
             )
 
             CampoDeTexto(
