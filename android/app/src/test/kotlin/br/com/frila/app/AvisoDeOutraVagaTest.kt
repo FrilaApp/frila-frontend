@@ -1198,6 +1198,18 @@ class AvisoDeOutraVagaTest {
     // ---- Suporte pelo link ----
 
     @Test
+    fun `suporte - o link sem o turno nao abre a ocorrencia`() {
+        montar(Papel.PROFISSIONAL)
+
+        tocarLink("frila://suporte")
+        assertEquals(Rotas.FEED, rota())
+        tocarLink("frila://suporte?turno_id=")
+        esperarRota(Rotas.FEED)
+
+        assertEquals(0, contar("Relatar ocorrência"))
+    }
+
+    @Test
     fun `suporte - voltar do link do outro turno devolve o que estava escolhido no anterior`() {
         montar(Papel.PROFISSIONAL)
         tocarLink("frila://suporte?turno_id=$turnoA")

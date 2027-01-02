@@ -1550,10 +1550,17 @@ fun AppNavegacao(
 
             composable(
                 route = Rotas.OCORRENCIA,
+                // O relato é sempre de um turno: sem a chave dele na consulta, o link não é reconhecido.
+                arguments = listOf(navArgument("turnoId") { type = NavType.StringType }),
                 deepLinks = listOf(navDeepLink { uriPattern = DeepLinks.SUPORTE }),
             ) { entrada ->
                 RotaProtegida(guardaBiometrico) {
                     val turnoId = entrada.arguments?.getString("turnoId").orEmpty()
+                    // Com a chave e sem valor também não há turno.
+                    if (turnoId.isBlank()) {
+                        LaunchedEffect(Unit) { navController.popBackStack() }
+                        return@RotaProtegida
+                    }
                     val viewModel: OcorrenciaTurnoViewModel = koinViewModel(parameters = { parametersOf(turnoId) })
                     val contexto = LocalContext.current
                     TelaOcorrencia(
