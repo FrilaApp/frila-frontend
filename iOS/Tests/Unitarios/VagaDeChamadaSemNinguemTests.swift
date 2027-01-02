@@ -167,6 +167,47 @@ struct ChamadaAceitaSemConferirTests {
         #expect(!vm.confirmacaoNaoConferida)
     }
 
+    private func posicao(_ estado: EstadoPosicao, de pessoa: UUID?, causa: CausaDoCancelamento? = nil) -> PosicaoNoPainel {
+        let perfil = pessoa.map {
+            PerfilPublico(id: $0, tipo: .profissional, nome: "Pessoa sintética",
+                          reputacao: Reputacao(positivas: 0, total: 0, taxaComparecimento: nil, turnosConsiderados: 0, turnosRealizados: 0))
+        }
+        return PosicaoNoPainel(
+            id: UUID(), estado: estado, profissional: perfil, turnoID: nil, verificacao: nil, emAtraso: false,
+            cancelamento: causa.map { CancelamentoDaPosicao(causa: $0, falta: false, motivo: nil, canceladaEm: .now) }
+        )
+    }
+
+    private func mesmaVaga(_ vaga: VagaNoPainel, com posicoes: [PosicaoNoPainel]) -> VagaNoPainel {
+        VagaNoPainel(vaga: vaga.vaga, modo: vaga.modo, estado: vaga.estado, alertaVagaVazia: false,
+                     candidatosPendentes: 0, posicoes: posicoes)
+    }
+
+    @Test("Com outra pessoa no lugar, a chamada de quem saiu deixa o destaque",
+          arguments: [false, true, nil] as [Bool?])
+    func outraPessoaNoLugar(aMesma: Bool?) async throws {
+        let api = ApiComPainel(.doServidor)
+        let (_, antiga) = try await vagaAntiga(api)
+        let daChamada = try #require(try await api.minhasChamadas(estado: nil, cursor: nil, limite: 20)
+            .first { $0.vagaID == vagaID })
+        let noTurno: UUID? = aMesma.map { $0 ? daChamada.profissionalID : UUID() }
+        api.painel = .com(mesmaVaga(antiga, com: [posicao(.confirmada, de: noTurno)]))
+
+        let vm = await aberta(api)
+
+        #expect(vm.outraPessoaNoTurno(daChamada) == (aMesma == false))
+    }
+
+    @Test("No detalhe, sem a leitura o cartão não diz que quem aceitou saiu")
+    func cartaoSemLeitura() async throws {
+        let api = ApiComPainel(.doServidor)
+        let (_, antiga) = try await vagaAntiga(api)
+        let comSaida = mesmaVaga(antiga, com: [posicao(.cancelada, de: nil, causa: .profissional)])
+
+        #expect(TextosMinhasVagas.estadoDoDetalhe(comSaida).0 == TextosChamadaDireta.quemAceitouSaiu)
+        #expect(TextosMinhasVagas.estadoDoDetalhe(comSaida, semLeitura: true).0.isEmpty)
+    }
+
     @Test("Enquanto lê o painel, a chamada não aparece como certa")
     func enquantoLe() async throws {
         let api = ApiComPainel(.comQuemAceitou)

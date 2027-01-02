@@ -144,7 +144,8 @@ public struct TelaAcompanharChamadas: View {
     private func cartaoDaChamada(_ chamada: ChamadaResumo) -> some View {
         // "Aceita" só fica em destaque com o painel lido e a pessoa no turno: sem isso, o selo perde o amarelo e a marca.
         let semConferir = chamada.estado == .aceita && viewModel.confirmacaoNaoConferida
-        let semDestaque = semConferir || (chamada.estado == .aceita && viewModel.posicaoSemNinguem)
+        let foraDoTurno = viewModel.posicaoSemNinguem || viewModel.outraPessoaNoTurno(chamada)
+        let semDestaque = semConferir || (chamada.estado == .aceita && foraDoTurno)
         return VStack(alignment: .leading, spacing: FrilaEspaco.item) {
             SeloDeStatus(verbatim: viewModel.rotuloEstado(chamada.estado),
                          estilo: semDestaque ? .contorno : estiloDoSelo(chamada.estado),

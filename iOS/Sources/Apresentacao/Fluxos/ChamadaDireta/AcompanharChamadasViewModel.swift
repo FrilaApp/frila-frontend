@@ -63,6 +63,14 @@ public final class AcompanharChamadasViewModel {
         return !vaga.posicoes.contains { $0.estado == .confirmada || $0.estado == .cumprida }
     }
 
+    /// O painel mostra no turno só outra pessoa que não a desta chamada: quem aceitou saiu e outra entrou no lugar.
+    public func outraPessoaNoTurno(_ chamada: ChamadaResumo) -> Bool {
+        let noTurno = vaga?.posicoes.filter { $0.estado == .confirmada || $0.estado == .cumprida } ?? []
+        let pessoas = noTurno.compactMap { $0.profissional?.id }
+        // Sem o identificador de quem ocupa alguma posição, não se afirma que é outra pessoa.
+        return !noTurno.isEmpty && pessoas.count == noTurno.count && !pessoas.contains(chamada.profissionalID)
+    }
+
     /// Alguém ocupou a vaga e saiu: a posição reabriu sem ser oferecida a ninguém (RN12), e a chamada continua `aceita`.
     /// O que o painel disse antes não vale como leitura de agora: sem conferir, as saídas ficam fechadas.
     public var posicaoReaberta: Bool {
