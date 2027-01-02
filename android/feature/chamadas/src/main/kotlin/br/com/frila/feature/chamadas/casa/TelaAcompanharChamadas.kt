@@ -122,9 +122,31 @@ fun ConteudoAcompanharChamadas(
                 // Com a lista já na tela, a releitura que falhou não a apaga: a lista fica e a falha vira aviso.
                 falha?.let { AvisoFrila(tom = TomAviso.ERRO, mensagem = it) }
                 tela.sucesso?.let { AvisoFrila(tom = TomAviso.SUCESSO, mensagem = it) }
+                if (tela.oferecerNovaLeitura) {
+                    // A falha da lista já foi dita acima, e a chamada aceita diz a sua ressalva no cartão. Sobra o painel
+                    // não lido sem aceite, que ninguém mais diria.
+                    if (falha == null && !tela.temChamadaAceita) {
+                        AvisoFrila(tom = TomAviso.ALERTA, mensagem = TextosChamadaCasa.NAO_DEU_PARA_CONFERIR_A_VAGA)
+                    }
+                    if (aoTentarNovamente != null) {
+                        BotaoSecundario(
+                            texto = TextosChamadaCasa.TENTAR_NOVAMENTE,
+                            aoClicar = aoTentarNovamente,
+                            habilitado = !tela.acaoEmVoo,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
 
                 RotuloDeGrupo(TextosChamadaCasa.CHAMADAS_ENVIADAS)
-                if (tela.chamadas.isEmpty()) {
+                if (tela.casaDesconhecida) {
+                    EstadoErro(
+                        titulo = TextosChamadaCasa.NAO_DEU_PARA_CONFERIR_A_VAGA,
+                        mensagem = null,
+                        textoBotao = TextosChamadaCasa.TENTAR_NOVAMENTE,
+                        aoTentarNovamente = aoTentarNovamente,
+                    )
+                } else if (tela.chamadas.isEmpty()) {
                     EstadoVazio(titulo = TextosChamadaCasa.NENHUMA_CHAMADA)
                 } else {
                     tela.chamadas.forEach { chamada ->
@@ -257,9 +279,11 @@ private fun CartaoDaChamada(
 ) {
     CartaoFrila(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
+            // Aceita e sem conferir quem está no turno: o selo perde o amarelo do que está confirmado.
+            val semConferir = tela.confirmacaoNaoConferida && chamada.estado == EstadoAcompanharChamadas.ESTADO_ACEITA
             SeloDeStatus(
                 texto = tela.rotuloDoEstado(chamada.estado),
-                estilo = estiloDoEstado(chamada.estado),
+                estilo = if (semConferir) EstiloDoSelo.CONTORNO else estiloDoEstado(chamada.estado),
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
             Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.junto)) {
@@ -272,6 +296,14 @@ private fun CartaoDaChamada(
                         color = FrilaTema.cores.tintaSuave,
                     )
                 }
+            }
+            // No próprio cartão: numa lista longa, a ressalva não pode ficar depois de todos os outros.
+            if (semConferir) {
+                AvisoFrila(
+                    tom = TomAviso.ALERTA,
+                    mensagem = TextosChamadaCasa.NAO_DEU_PARA_CONFERIR_QUEM_ACEITOU,
+                    modifier = Modifier.testTag("chamada-aceita-sem-conferir"),
+                )
             }
             if (chamada.estado == EstadoAcompanharChamadas.ESTADO_ABERTA) {
                 AcaoDiscreta(

@@ -80,7 +80,8 @@ class TelaAcompanharChamadasFalhaTest {
 
         rule.onNodeWithText("Maria S.").assertIsDisplayed()
         rule.onNodeWithText(TextosChamadaCasa.ERRO).assertIsDisplayed()
-        assertEquals(0, contar(TextosChamadaCasa.TENTAR_NOVAMENTE))
+        // Releitura que falhou sempre dá como tentar de novo, uma vez.
+        assertEquals(1, contar(TextosChamadaCasa.TENTAR_NOVAMENTE))
     }
 
     @Test

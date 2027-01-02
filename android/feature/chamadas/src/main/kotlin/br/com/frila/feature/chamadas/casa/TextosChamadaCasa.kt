@@ -87,6 +87,8 @@ object TextosChamadaCasa {
     const val CONFIRMAR_PUBLICACAO_TITULO = "Publicar para todos?"
     const val CONFIRMAR_PUBLICACAO_MENSAGEM = "A vaga vai para todos os profissionais, e as chamadas abertas se encerram."
     const val QUEM_ACEITOU_SAIU = "Quem aceitou a chamada saiu do turno"
+    const val NAO_DEU_PARA_CONFERIR_QUEM_ACEITOU = "Não deu para conferir se quem aceitou continua no turno."
+    const val NAO_DEU_PARA_CONFERIR_A_VAGA = "Não deu para conferir esta vaga."
     const val NINGUEM_CONFIRMADO = "Ninguém confirmado"
     const val SO_QUEM_FOI_CHAMADO_VE = "Os outros profissionais não veem esta vaga: ela só existe para quem você chama."
     const val CHAMAR_OUTRA_EXPLICACAO = "Escolha alguém da sua equipe de confiança. A chamada vai com o horário e o valor desta vaga."
