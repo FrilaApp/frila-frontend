@@ -11,6 +11,7 @@ import br.com.frila.core.rede.ConvitePendenteDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.MembroDoEstabelecimentoDto
 import br.com.frila.core.rede.MembroRemovidoDto
+import br.com.frila.core.rede.SessaoDaAcao
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -132,6 +133,8 @@ class EquipeDaCasaViewModel(
     private val convitesLigados: Boolean = false,
     private val listarConvites: suspend (estabelecimentoId: String) -> List<ConvitePendenteDto> = { emptyList() },
     private val cancelarConvite: (suspend (conviteId: String) -> ConviteCanceladoDto)? = null,
+    /** Cada ação usa a sessão de quem a pediu. */
+    sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
