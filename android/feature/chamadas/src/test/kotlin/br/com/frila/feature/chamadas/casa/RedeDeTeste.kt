@@ -12,6 +12,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 
@@ -23,7 +24,8 @@ import kotlinx.serialization.json.jsonObject
 internal class RedeDeTeste {
     class Pedido(val nome: String, val corpo: JsonObject)
 
-    val pedidos = mutableListOf<Pedido>()
+    // O servidor anota numa thread enquanto o teste lê noutra.
+    val pedidos: MutableList<Pedido> = CopyOnWriteArrayList()
     private val rotas = mutableMapOf<String, suspend MockRequestHandleScope.(Pedido) -> HttpResponseData>()
 
     private val json = headersOf(HttpHeaders.ContentType, "application/json")

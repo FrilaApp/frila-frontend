@@ -11,6 +11,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 
@@ -75,7 +76,8 @@ internal class Pedido(val caminho: String, val metodo: String, val consulta: Str
  * (para o teste provar o corpo do contrato, não só o resultado).
  */
 internal class RedeDeTeste(private val rotas: MutableMap<String, suspend MockRequestHandleScope.() -> HttpResponseData> = mutableMapOf()) {
-    val pedidos = mutableListOf<Pedido>()
+    // O servidor anota numa thread enquanto o teste lê noutra.
+    val pedidos: MutableList<Pedido> = CopyOnWriteArrayList()
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
 
     fun ok(sufixo: String, corpo: String) {
