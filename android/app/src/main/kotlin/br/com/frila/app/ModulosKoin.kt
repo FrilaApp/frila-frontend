@@ -785,6 +785,7 @@ internal fun moduloFeaturesCom(
                 if (consultarConfiguracaoDoApp(get<GestorClienteKtor>().clienteAtual).recursos.valorSugerido) vagas.valoresParaComparar() else emptyList()
             },
             guarda = get(),
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     /**
@@ -805,6 +806,7 @@ internal fun moduloFeaturesCom(
             posicoesAbertas = posicoesAbertas,
             inicioDaVaga = inicioDaVaga,
             relerVaga = estabelecimentoId?.let { casa -> { relerVagaNoPainel(vagas, casa, vagaId) } },
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     /**
@@ -824,6 +826,7 @@ internal fun moduloFeaturesCom(
             filaDeAcoes = get(),
             contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) },
             envios = getOrNull(),
+            sessaoDaAcao = { sessaoDaAcao(armazenamento.obterSessao()) },
         )
     }
     /**
@@ -1098,6 +1101,7 @@ internal fun moduloFeaturesCom(
             republicar = get<ServicoVagas>()::republicarPosicoesRestantes,
             aoRepublicar = aoRepublicar,
             aoMudarOPainel = aoMudarOPainel,
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     /** L2-4: a vaga aberta pelo id (`detalhe_vaga`); as candidaturas da conta e a retirada de uma (`aoRetirar` avisa a lista). */
@@ -1129,6 +1133,7 @@ internal fun moduloFeaturesCom(
             minhasCandidaturas = { vagas.minhasCandidaturas() },
             aoRetirar = aoRetirar,
             registrarEvento = get<RegistradorDeTelemetria>()::disparar,
+            sessaoDaAcao = { sessaoDaAcao(get<ArmazenamentoDeSessao>().obterSessao()) },
         )
     }
     /** L2-5: a situação da conta e a contestação da suspensão (`aoReativar` reavalia a abertura); o pedido de revisão do despacho. */

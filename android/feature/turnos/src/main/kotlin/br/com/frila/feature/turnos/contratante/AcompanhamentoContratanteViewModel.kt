@@ -595,9 +595,10 @@ class AcompanhamentoContratanteViewModel(
         val atual = _estado.value
         if (!atual.podeConfirmar) return escopoDeTrabalho.launch { }
         _estado.update { it.copy(enviando = true, aviso = null) }
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null)
         return escopoDeTrabalho.launch {
             val resultado = try {
-                confirmar(atual.contexto.turnoId)
+                if (pedido == null) confirmar(atual.contexto.turnoId) else pedido.enviar { confirmar(atual.contexto.turnoId) }
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: Exception) {
@@ -614,7 +615,13 @@ class AcompanhamentoContratanteViewModel(
                         )
                     }
                 }
-                .onFailure { erro -> aplicarFalha(erro) }
+                .onFailure { erro ->
+                    if (pedido?.avisoDeSessao(erro) == null) {
+                        aplicarFalha(erro)
+                    } else {
+                        _estado.update { it.copy(enviando = false, aviso = AvisoDaConfirmacao.SEM_SESSAO) }
+                    }
+                }
         }
     }
 

@@ -194,7 +194,7 @@ class MinhasVagasViewModel(
     /** Os pedidos da sessão: o que a casa mandou por outra tela muda o painel quando termina. */
     private val envios: EnviosDaSessao? = null,
     /** Cada ação usa a sessão de quem a pediu. */
-    sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
+    private val sessaoDaAcao: (() -> SessaoDaAcao?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -374,9 +374,10 @@ class MinhasVagasViewModel(
             if (aceita) it.copy(confirmando = it.confirmando + turnoId, avisoDaPresenca = null) else it
         }
         if (!aceita) return escopoDeTrabalho.launch { }
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null)
         return escopoDeTrabalho.launch {
             val resultado = try {
-                confirmar(turnoId)
+                if (pedido == null) confirmar(turnoId) else pedido.enviar { confirmar(turnoId) }
             } catch (erro: CancellationException) {
                 _estado.update { it.copy(confirmando = it.confirmando - turnoId) }
                 throw erro
@@ -402,6 +403,7 @@ class MinhasVagasViewModel(
                             confirmando = it.confirmando - turnoId,
                             recusadas = if (situacaoMudou) it.recusadas + turnoId else it.recusadas,
                             avisoDaPresenca = when {
+                                pedido?.avisoDeSessao(erro) != null -> AvisoDaPresenca.SEM_SESSAO
                                 situacaoMudou -> AvisoDaPresenca.SITUACAO_MUDOU
                                 codigo == CodigoErroAPI.NAO_ENCONTRADO -> AvisoDaPresenca.NAO_ENCONTRADO
                                 codigo == CodigoErroAPI.VAGA_ENCERRADA -> AvisoDaPresenca.VAGA_ENCERRADA
@@ -432,10 +434,14 @@ class MinhasVagasViewModel(
     fun confirmarPararDeProcurar(): Job? {
         val parar = pararDeProcurar ?: return null
         val vagaId = _estado.value.pararDeProcurar?.takeUnless { it.enviando }?.vagaId ?: return null
+        val pedido = PedidoDaSessao.colher(sessaoDaAcao, fila = null) ?: run {
+            _estado.update { it.copy(pararDeProcurar = PerguntaDePararDeProcurar(vagaId, erro = PedidoDaSessao.SEM_SESSAO)) }
+            return escopoDeTrabalho.launch { }
+        }
         _estado.update { it.copy(pararDeProcurar = PerguntaDePararDeProcurar(vagaId, enviando = true)) }
         return escopoDeTrabalho.launch {
             val erro = try {
-                parar(vagaId)
+                pedido.enviar { parar(vagaId) }
                 null
             } catch (erro: CancellationException) {
                 throw erro
@@ -446,7 +452,7 @@ class MinhasVagasViewModel(
                 if (erro == null) {
                     it.copy(pararDeProcurar = null, lista = it.lista.comABuscaEncerrada(vagaId))
                 } else {
-                    it.copy(pararDeProcurar = PerguntaDePararDeProcurar(vagaId, erro = mensagemDaFalhaAoParar(erro)))
+                    it.copy(pararDeProcurar = PerguntaDePararDeProcurar(vagaId, erro = pedido.avisoDeSessao(erro) ?: mensagemDaFalhaAoParar(erro)))
                 }
             }
             // A vaga já tinha acabado, ou acabou de fechar os lugares: o painel na tela ficou velho.
