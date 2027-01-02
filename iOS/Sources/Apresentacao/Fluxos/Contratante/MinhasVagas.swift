@@ -478,8 +478,10 @@ public struct TelaMinhasVagas: View {
                 switch rota {
                 case let .vaga(vagaID):
                     DestinoDaVagaDoContratante(viewModel: viewModel, acompanhamento: acompanhamento, vagaID: vagaID, api: api, fila: fila, sair: sair)
+                        .telaDaRota(vagaID, acompanhamento)
                 case let .turno(turnoID):
                     TelaTurnoDoContratante(viewModel: acompanhamento, turnoID: turnoID, api: api, sair: sair)
+                        .telaDaRota(turnoID, acompanhamento)
                 case let .acompanharChamadas(vagaID):
                     TelaAcompanharChamadas(viewModel: AcompanharChamadasViewModel(
                         vagaID: vagaID, vaga: acompanhamento.vaga(id: vagaID), estabelecimentoID: viewModel.estabelecimentoID, api: api
