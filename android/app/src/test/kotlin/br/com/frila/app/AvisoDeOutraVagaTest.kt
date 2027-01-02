@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import br.com.frila.core.dominio.modelo.TipoDeAlvo
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
@@ -50,6 +51,8 @@ import br.com.frila.feature.turnos.ValidacaoDoCodigoViewModel
 import br.com.frila.feature.turnos.contratante.CodigoDaCasaViewModel
 import br.com.frila.feature.turnos.MeusTurnosViewModel
 import br.com.frila.feature.turnos.OcorrenciaTurnoViewModel
+import br.com.frila.feature.turnos.RegistrosEmAndamento
+import br.com.frila.feature.turnos.TextosCheckin
 import br.com.frila.feature.turnos.StatusAvaliacao
 import br.com.frila.feature.suporte.BloqueioDeAlvoViewModel
 import br.com.frila.feature.turnos.contratante.AcompanhamentoContratanteViewModel
@@ -71,9 +74,6 @@ import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -116,10 +116,13 @@ class AvisoDeOutraVagaTest {
         @Volatile var presa: CompletableDeferred<Unit>? = null
         val leituras = AtomicInteger()
 
-        override suspend fun lerParaCheckin(): LeituraDeLocalizacao {
+        /** O que o aparelho responde: no ponto da vaga, longe dele, ou nada. */
+        @Volatile var leitura: LeituraDeLocalizacao? = LeituraDeLocalizacao(coordenada = ponto, precisaoMetros = 5f, simulada = false)
+
+        override suspend fun lerParaCheckin(): LeituraDeLocalizacao? {
             leituras.incrementAndGet()
             presa?.await()
-            return LeituraDeLocalizacao(coordenada = ponto, precisaoMetros = 5f, simulada = false)
+            return leitura
         }
 
         override suspend fun obterCoordenadaAtual() = ponto
@@ -131,8 +134,8 @@ class AvisoDeOutraVagaTest {
     private val rede = MonitorDeConectividadeFalso()
     private val fila by lazy { FilaDeAcoes(File(pasta.root, "fila.json")) }
 
-    /** O escopo da sessão do app: o que roda nele não morre com a tela. */
-    private val escopoDaSessao = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    /** Um registro por turno de cada vez, valendo para todas as telas, como o app faz. */
+    private val registros = RegistrosEmAndamento()
 
     /** O turno A acontecendo agora, para a chegada ou a saída; nulo deixa os turnos no futuro. */
     private enum class Registro { CHEGADA, SAIDA }
@@ -334,7 +337,7 @@ class AvisoDeOutraVagaTest {
             engine = servidor(papel),
         )
         val vagas = ServicoVagas { cliente }
-        val turnos = ServicoTurnos { cliente }
+        val turnos = ServicoTurnos({ registros.leitura() }) { cliente }
         val membros = ServicoMembros(cliente)
         val perfilDaConta = mockk<PerfilViewModel>(relaxed = true) {
             every { estado } returns MutableStateFlow(EstadoPerfil(status = StatusPerfil.SUCESSO))
@@ -372,7 +375,7 @@ class AvisoDeOutraVagaTest {
                         viewModel { (turnoId: String, ponto: Coordenada?) ->
                             CheckinViewModel(
                                 turnoId, ponto, turnos, gps,
-                                filaDeAcoes = fila, contaAtual = { "conta-1" }, escopoDoRegistro = escopoDaSessao,
+                                filaDeAcoes = fila, contaAtual = { "conta-1" }, registros = registros,
                             )
                         }
                         viewModel { (turnoId: String, _: Coordenada?, aoVerificar: (() -> Unit)?) ->
@@ -382,7 +385,7 @@ class AvisoDeOutraVagaTest {
                                     gps.lerParaCheckin()
                                     10
                                 },
-                                aoPresencaVerificada = aoVerificar, escopoDoRegistro = escopoDaSessao,
+                                aoPresencaVerificada = aoVerificar, registros = registros,
                             )
                         }
                         viewModel { (turnoId: String, aoConfirmar: (() -> Unit)?) ->
@@ -623,16 +626,20 @@ class AvisoDeOutraVagaTest {
     }
 
     @Test
-    fun `candidatos - o aviso da primeira vaga de novo volta a tela dela, sem empilhar`() {
+    fun `candidatos - o aviso de uma vaga que ja esta embaixo entra por cima, sem fechar a outra`() {
         abrirCandidatosDaA()
         val daA = entradaAberta()
         tocarAviso("vaga_vazia", vaga = vagaB)
+        val daB = entradaAberta()
 
         tocarAviso("vaga_vazia", vaga = vagaA)
 
-        assertEquals(daA, entradaAberta())
+        assertNotEquals(daA, entradaAberta())
+        assertNotEquals(daB, entradaAberta())
         voltar()
-        esperarRota(Rotas.MINHAS_VAGAS)
+        assertEquals(daB, entradaAberta())
+        voltar()
+        assertEquals(daA, entradaAberta())
     }
 
     @Test
@@ -974,8 +981,8 @@ class AvisoDeOutraVagaTest {
         esperar("está guardado neste aparelho", trecho = true)
     }
 
-    /** O B primeiro, o A por cima, e o aviso do B de novo: a tela do A é fechada com o pedido em andamento. */
-    private fun pedirNoAeFecharATelaDele(fase: Registro, operacao: String) {
+    /** O B primeiro, o A por cima, e o aviso do B de novo: ele entra por cima, e o pedido do A segue. */
+    private fun pedirNoAeAbrirOBDeNovo(fase: Registro, operacao: String, resultado: String) {
         abrirOTurnoAAcontecendo(fase)
         abrirTurno(turnoB)
         abrirTurno(turnoA)
@@ -986,20 +993,23 @@ class AvisoDeOutraVagaTest {
 
         assertEquals(turnoA, campo(gravou(operacao), "turno_id"))
         assertEquals(1, gps.leituras.get())
+        voltar()
+        assertEquals(turnoA, turnoAberto())
+        esperar(resultado, trecho = true)
     }
 
     @Test
-    fun `chegada - pedida numa tela que o aviso fecha, ainda termina`() {
-        pedirNoAeFecharATelaDele(Registro.CHEGADA, "fazer_checkin")
+    fun `chegada - o aviso de um turno que ja esta embaixo entra por cima e nao a perde`() {
+        pedirNoAeAbrirOBDeNovo(Registro.CHEGADA, "fazer_checkin", "Check-in verificado")
     }
 
     @Test
-    fun `saida - pedida numa tela que o aviso fecha, ainda termina`() {
-        pedirNoAeFecharATelaDele(Registro.SAIDA, "fazer_checkout")
+    fun `saida - o aviso de um turno que ja esta embaixo entra por cima e nao a perde`() {
+        pedirNoAeAbrirOBDeNovo(Registro.SAIDA, "fazer_checkout", "Check-out registrado")
     }
 
     @Test
-    fun `codigo - confirmado numa tela que o aviso fecha, ainda e enviado`() {
+    fun `codigo - o aviso de um turno que ja esta embaixo nao perde o envio`() {
         codigoDeChegada = true
         montar(Papel.PROFISSIONAL)
         abrirTurnoDoProfissional(turnoB)
@@ -1012,9 +1022,130 @@ class AvisoDeOutraVagaTest {
         rule.waitUntil(5_000) { rule.runOnIdle { }; gps.leituras.get() == 1 }
 
         tocarAviso("confirmacao", turno = turnoB)
+        esperarABNoLugarDaA()
         liberar(resposta)
 
         assertEquals(turnoA, campo(gravou("validar_codigo_checkin"), "turno_id"))
+        val leituras = consultou("meus_turnos")
+        voltar()
+        assertEquals(turnoA, turnoAberto())
+        runCatching { rule.waitUntil(5_000) { rule.runOnIdle { }; consultou("meus_turnos") > leituras && noCampoDoCodigo() == 0 } }.getOrElse {
+            throw AssertionError("de volta ao A: leituras a mais=${consultou("meus_turnos") - leituras}, campo do código=${noCampoDoCodigo()}")
+        }
+    }
+
+    // ---- O mesmo turno em duas telas, com o aparelho sem responder ----
+
+    @Test
+    fun `chegada - o cartao do A na tela do B e o A aberto de novo mostram que esta registrando, sem botao para pedir outra vez`() {
+        abrirOTurnoAAcontecendo(Registro.CHEGADA)
+        abrirTurno(turnoA)
+        val resposta = pedirRegistroSemRespostaDoGps()
+
+        abrirTurno(turnoB)
+        esperar(TextosCheckin.REGISTRANDO)
+        assertEquals(0, contar(TextosCheckin.BOTAO_FAZER_CHECKIN))
+        abrirTurno(turnoA)
+        esperar(TextosCheckin.REGISTRANDO)
+        assertEquals(0, contar(TextosCheckin.BOTAO_FAZER_CHECKIN))
+        liberar(resposta)
+
+        assertEquals(turnoA, campo(gravou("fazer_checkin"), "turno_id"))
+        assertEquals(1, gps.leituras.get())
+        esperar("Check-in verificado", trecho = true)
+        assertEquals(1, consultou("fazer_checkin"))
+    }
+
+    /** A tela de baixo saiu da composição: a navegação só a põe como criada depois de a de cima tomar o lugar dela. */
+    private fun esperarABNoLugarDaA() {
+        rule.waitUntil(5_000) {
+            rule.runOnIdle { nav.previousBackStackEntry?.lifecycle?.currentState == Lifecycle.State.CREATED }
+        }
+        rule.waitForIdle()
+        assertEquals("por baixo é o A", turnoA, rule.runOnIdle { nav.previousBackStackEntry?.arguments?.getString("turnoId") })
+        assertEquals("por cima é o B", turnoB, turnoAberto())
+    }
+
+    /** Toca em registrar no A, abre o B por cima, o aparelho responde [leitura], e volta. */
+    private fun responderComOBPorCima(fase: Registro, leitura: LeituraDeLocalizacao?) {
+        abrirOTurnoAAcontecendo(fase)
+        abrirTurno(turnoA)
+        val resposta = pedirRegistroSemRespostaDoGps()
+        abrirTurno(turnoB)
+        esperarABNoLugarDaA()
+
+        gps.leitura = leitura
+        liberar(resposta)
+        assertEquals("a pergunta do A apareceu no B", 0, contar("Localização não confirmada"))
+        voltar()
+
+        assertEquals(turnoA, turnoAberto())
+        esperar("Localização não confirmada")
+    }
+
+    @Test
+    fun `chegada - sem posicao com outra tela por cima, voltar mostra a pergunta e o check-in manual`() {
+        responderComOBPorCima(Registro.CHEGADA, leitura = null)
+
+        tocar("Continuar manual")
+
+        assertEquals(turnoA, campo(gravou("fazer_checkin"), "turno_id"))
+    }
+
+    @Test
+    fun `chegada - longe do local com outra tela por cima, voltar mostra a distancia`() {
+        val longe = Coordenada(latitude = -15.81, longitude = -47.9)
+        responderComOBPorCima(Registro.CHEGADA, LeituraDeLocalizacao(longe, precisaoMetros = 5f, simulada = false))
+
+        assertEquals(1, contar("do endereço da vaga", true))
+        assertEquals(0, consultou("fazer_checkin"))
+    }
+
+    @Test
+    fun `saida - sem posicao com outra tela por cima, voltar mostra a pergunta e a saida sem localizacao`() {
+        responderComOBPorCima(Registro.SAIDA, leitura = null)
+
+        tocar("Registrar saída sem localização")
+
+        assertEquals(turnoA, campo(gravou("fazer_checkout"), "turno_id"))
+    }
+
+    @Test
+    fun `chegada - voltar com o pedido em andamento libera o turno, e o toque seguinte envia uma vez`() {
+        abrirOTurnoAAcontecendo(Registro.CHEGADA)
+        abrirTurno(turnoA)
+        val primeira = pedirRegistroSemRespostaDoGps()
+        voltar()
+        // O aparelho responde ao pedido que saiu junto com a tela, antes do toque seguinte.
+        liberar(primeira)
+
+        abrirTurno(turnoA)
+        esperar(TextosCheckin.BOTAO_FAZER_CHECKIN)
+        tocar(TextosCheckin.BOTAO_FAZER_CHECKIN)
+
+        assertEquals(turnoA, campo(gravou("fazer_checkin"), "turno_id"))
+        assertEquals(1, consultou("fazer_checkin"))
+    }
+
+    // ---- O link compara o item pelo nome do que o identifica ----
+
+    @Test
+    fun `um parametro a mais no link nao troca o item`() {
+        montar(Papel.PROFISSIONAL)
+        abrirTurno(turnoA)
+
+        tocarLink("frila://meus_turnos/$turnoB?origem=$turnoA")
+
+        rule.waitUntil(5_000) { rule.runOnIdle { }; turnoAberto() == turnoB }
+        val daB = entradaAberta()
+        tocarLink("frila://meus_turnos/$turnoB?origem=$turnoA")
+        assertEquals(daB, entradaAberta())
+        tocarLink("frila://meus_turnos/$turnoA?origem=$turnoB")
+        rule.waitUntil(5_000) { rule.runOnIdle { }; turnoAberto() == turnoA }
+        voltar()
+        assertEquals(daB, entradaAberta())
+        voltar()
+        assertEquals(turnoA, turnoAberto())
     }
 
     @Test
